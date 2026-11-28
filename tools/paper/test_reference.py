@@ -97,6 +97,25 @@ def selftest():
         identity = dict(document='main', kind='identity', key='bd:rep',
                         site='parts/partF.tex:315')
         check_paragraph_tag_modes(root, [identity])
+        (root/'generated/documents/slot.tex').write_text(
+            'heading\nchild\nparagraph\n', encoding='utf-8')
+        original_inclusions = (root/'generated/documents/inclusions.tsv').read_text(
+            encoding='utf-8')
+        (root/'generated/documents/inclusions.tsv').write_text(
+            ''.join(f'documents/paper/parts/partF.tex\tsec:fixture:slot-{index}\t'
+                    f'generated/documents/slot.tex\tcorpus-slot\t{line}\n'
+                    for index, line in enumerate((300, 310))) + original_inclusions,
+            encoding='utf-8')
+        shifted = dict(identity, site='parts/partF.tex:319')
+        check_paragraph_tag_modes(root, [shifted])
+        try:
+            check_paragraph_tag_modes(root, [identity])
+        except ValueError as error:
+            assert 'shipped association differs' in str(error), error
+        else:
+            raise AssertionError('source marker mistaken for prepared site')
+        (root/'generated/documents/inclusions.tsv').write_text(
+            original_inclusions, encoding='utf-8')
         for rows, reason in [
             ([identity, dict(identity, kind='locator')], 'print mode differs'),
             ([], 'shipped association differs'),

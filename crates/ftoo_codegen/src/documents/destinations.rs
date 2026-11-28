@@ -606,6 +606,27 @@ fn master_sources<'a>(
     Ok(result)
 }
 
+fn result_number(
+    section: i32,
+    ordinal: u32,
+    appendix: bool,
+    file: &str,
+) -> Result<String, DestinationError> {
+    let section_name = if appendix {
+        let letter = u8::try_from(section)
+            .ok()
+            .filter(|value| *value < 26)
+            .map(|value| char::from(b'A' + value))
+            .ok_or_else(|| {
+                DestinationError::UnsupportedOutline(format!("result section at {file}"))
+            })?;
+        letter.to_string()
+    } else {
+        section.to_string()
+    };
+    Ok(format!("{section_name}.{ordinal}"))
+}
+
 /// Count result events in captured paper order, including unconverted kinds before a slot.
 /// # Errors
 /// Refuses a changed counter declaration, unsupported counter event, missing or repeated slot.
@@ -636,6 +657,7 @@ pub(super) fn result_numbers(
     }
     let mut section = -1_i32;
     let mut ordinal = 0_u32;
+    let mut appendix = false;
     let mut found = BTreeMap::new();
     let known = [
         "theorem",
@@ -651,7 +673,6 @@ pub(super) fn result_numbers(
         for (index, raw) in source.lines().enumerate() {
             let line = without_comment(raw);
             if [
-                "\\appendix",
                 "\\setcounter{section}",
                 "\\addtocounter{section}",
                 "\\stepcounter{section}",
@@ -676,6 +697,20 @@ pub(super) fn result_numbers(
                     "result counter at {file}:{}",
                     index + 1
                 )));
+            }
+            if line.contains("\\appendix") {
+                if appendix
+                    || file != "documents/paper/parts/appendices.tex"
+                    || line.trim() != "\\appendix"
+                {
+                    return Err(DestinationError::UnsupportedOutline(format!(
+                        "result counter at {file}:{}",
+                        index + 1
+                    )));
+                }
+                appendix = true;
+                section = -1;
+                ordinal = 0;
             }
         }
         let markers: Vec<_> = slots
@@ -716,7 +751,10 @@ pub(super) fn result_numbers(
                         ))
                     })?;
                     if found
-                        .insert(unit.clone(), format!("{section}.{ordinal}"))
+                        .insert(
+                            unit.clone(),
+                            result_number(section, ordinal, appendix, file)?,
+                        )
                         .is_some()
                     {
                         return Err(DestinationError::DuplicateTarget(unit.clone()));
@@ -760,7 +798,10 @@ pub(super) fn result_numbers(
                         for (id, selected_key) in &selected {
                             if key == selected_key
                                 && found
-                                    .insert((*id).into(), format!("{section}.{ordinal}"))
+                                    .insert(
+                                        (*id).into(),
+                                        result_number(section, ordinal, appendix, file)?,
+                                    )
                                     .is_some()
                             {
                                 return Err(DestinationError::DuplicateTarget((*id).into()));
@@ -1178,6 +1219,48 @@ mod tests {
             result_numbers(&changed, &slots),
             Err(DestinationError::UnsupportedOutline(_))
         ));
+    }
+
+    #[test]
+    fn result_counter_uses_appendix_section_letter() {
+        use ftoo_manifest::corpus::admit_slot;
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut inputs = real_outline_inputs();
+        let support = "documents/paper/macros_overlap.tex";
+        inputs.insert(support.into(), std::fs::read(root.join(support)).unwrap());
+        let file = "units/fixtures/result-pool.toml";
+        let fixture = std::fs::read_to_string(root.join(file)).unwrap();
+        let fixture = fixture.replace("f:pool", "recov:ext");
+        let draft = crate::parse_slot(&crate::UnitSource {
+            file: file.into(),
+            bytes: fixture.into_bytes(),
+        })
+        .unwrap();
+        let checked = admit_slot(draft, file, |_, _, _| false).unwrap();
+        let slots = BTreeMap::from([(checked.id().to_owned(), checked)]);
+        let source_path = "documents/paper/parts/appendices.tex";
+        let mut source = String::from_utf8(inputs[source_path].clone()).unwrap();
+        let marker = "% generated: result:recov:ext";
+        if !source.contains(marker) {
+            let begin = source.find("\\begin{insight}[\\hdr{recov:ext}]").unwrap();
+            let end =
+                begin + source[begin..].find("\\end{insight}").unwrap() + "\\end{insight}".len();
+            source.replace_range(begin..end, marker);
+        }
+        inputs.insert(source_path.into(), source.into_bytes());
+        assert!(result_numbers(&inputs, &slots).unwrap()["result:recov:ext"].starts_with("A."));
+
+        let mut changed = inputs;
+        let source = String::from_utf8(changed[source_path].clone()).unwrap();
+        changed.insert(
+            source_path.into(),
+            source
+                .replacen("\\appendix", "\\appendix\n\\appendix", 1)
+                .into_bytes(),
+        );
+        assert!(
+            matches!(result_numbers(&changed, &slots), Err(DestinationError::UnsupportedOutline(site)) if site.starts_with("result counter at documents/paper/parts/appendices.tex:"))
+        );
     }
 
     #[test]

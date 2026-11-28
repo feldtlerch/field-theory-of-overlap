@@ -201,7 +201,15 @@ fn duplicate_and_missing_composition_declarations_are_not_native_inclusions() {
     fs::remove_file(copied.join("units/scopes/front.toml")).unwrap();
     let out = output("missing-composition");
     let report = dry_run(&copied, &out).unwrap();
-    assert_eq!(report["refusal_kinds"]["unowned generated marker"][0], 1);
+    let marker_count = fs::read_to_string(copied.join("documents/paper/parts/front.tex"))
+        .unwrap()
+        .lines()
+        .filter(|line| line.starts_with("% generated: "))
+        .count();
+    assert_eq!(
+        report["refusal_kinds"]["unowned generated marker"][0],
+        marker_count
+    );
     fs::remove_dir_all(out).unwrap();
     fs::remove_dir_all(copied).unwrap();
 }

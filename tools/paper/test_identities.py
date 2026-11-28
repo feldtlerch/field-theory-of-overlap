@@ -67,6 +67,10 @@ class Identities(unittest.TestCase):
             target = {'default':'2.13','title':headers[0]['title'],
                       'zc@type':'remark','page':'19','anchor':'theorem.2.13'}
             check_screen_results(root, {'f:pool':target}, Pdf(19), headers)
+            write(generated/'paper-pilot/en.labels.md', screen.replace('2.13', 'A.13'))
+            appendix_target = dict(target, default='A.13', anchor='theorem.A.13')
+            check_screen_results(root, {'f:pool':appendix_target}, Pdf(19), headers)
+            write(generated/'paper-pilot/en.labels.md', screen)
             for field, value in [('default','2.14'),('title','Changed'),
                                  ('zc@type','definition')]:
                 changed = dict(target, **{field:value})
@@ -251,8 +255,8 @@ class Identities(unittest.TestCase):
         write(self.root/paragraph,original)
         body=read(self.root/paragraph).split('}{',1)[1].removesuffix('}\n')
         paper='documents/paper/parts/front.tex'
-        self.replace(paper,'% generated: sec:reading:shadow\n',
-                     '% generated: sec:reading:shadow\n'+body.replace(' the ', '\n the ', 1)+'\n')
+        self.replace(paper,'\\end{document}\n',
+                     body.replace(' the ', '\n the ', 1)+'\n\\end{document}\n')
         with self.assertRaisesRegex(ValueError,'M055: Authored paragraph duplicates a declared fragment'):
             declared_fragments(self.root,rows)
 

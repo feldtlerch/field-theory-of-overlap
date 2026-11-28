@@ -77,22 +77,28 @@ def ledger_binding(lookup, kind, key, spelling, status):
     return source_key
 
 
-def native_virtue_plan(repo):
-    """Join checked inclusions to the prepared source's command positions."""
-    native = {}
+def prepared_inclusion_lines(repo):
+    """Map checked source markers to physical lines after fragment replacement."""
     shifts = collections.Counter()
     rows = [row.split('\t') for row in read(repo/'generated/documents/inclusions.tsv').splitlines()]
     for source, unit, fragment, role, line in sorted(rows, key=lambda row: (row[0], int(row[4]))):
         body = read(repo/fragment)
+        yield source, unit, fragment, role, int(line) + shifts[source]
         if role == 'corpus-slot':
             require(body.endswith('\n'), 'M055: Corpus slot body differs: '+fragment)
             shifts[source] += body.count('\n') - 1
-            continue
+
+
+def native_virtue_plan(repo):
+    """Join checked inclusions to the prepared source's command positions."""
+    native = {}
+    for source, unit, fragment, role, prepared_line in prepared_inclusion_lines(repo):
         if role != 'paragraph':
             continue
+        body = read(repo/fragment)
         calls = re.findall(r'\\(papervirtue|virtue)\{([a-z]+)\}', body)
         if calls:
-            key = (pathlib.PurePosixPath(source).as_posix(), int(line) + shifts[source])
+            key = (pathlib.PurePosixPath(source).as_posix(), prepared_line)
             require(key not in native, 'M064: duplicate native virtue inclusion: '+unit)
             native[key] = (unit, calls)
     return native
@@ -215,7 +221,7 @@ def check_screen_results(repo, paper_auxiliary, paper_pdf, headers):
         label = kind.capitalize()
         style = '**' if kind == 'definition' else '*'
         pattern = (r'<!-- unit '+re.escape(unit)+r' document paper-pilot language en -->\n'
-                   + re.escape(style)+re.escape(label)+r' ([0-9]+\.[0-9]+) '
+                   + re.escape(style)+re.escape(label)+r' ((?:[0-9]+|[A-Z])\.[0-9]+) '
                    + r'\(([^\n]+)\)'+re.escape(style)+r' · '+re.escape(key)
                    + (r' '+re.escape(grade) if grade else '')
                    + r' <a id="result-[a-z0-9-]+"></a>')
@@ -296,8 +302,7 @@ def check_corpus_slot_tag_modes(repo, rows, lookup, targets, pdf):
 
 def check_paragraph_tag_modes(repo, rows):
     """Bind converted tags and handle placements to their authored source and shipped mode."""
-    for row in (repo/'generated/documents/inclusions.tsv').read_text(encoding='utf-8').splitlines():
-        source, unit, fragment, role, marker = row.split('\t')
+    for source, unit, fragment, role, prepared_line in prepared_inclusion_lines(repo):
         if role != 'paragraph':
             continue
         body = (repo/fragment).read_bytes()
@@ -318,7 +323,7 @@ def check_paragraph_tag_modes(repo, rows):
         require(tags == re.findall(r'@tag\{([^{}]+)\}', authored),
                 'M055: Paragraph tag command sequence differs: '+unit)
         site = source.removeprefix('documents/paper/')
-        interval = {int(marker), int(marker)+1}
+        interval = {prepared_line, prepared_line+1}
         def at_marker(item):
             prefix, sep, line = item['site'].rpartition(':')
             return sep and prefix == site and line.isdecimal() and int(line) in interval

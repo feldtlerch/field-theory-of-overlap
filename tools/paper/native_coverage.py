@@ -173,6 +173,7 @@ def paragraph_rows(document, source, root, inclusions):
         tabular_cell = any(item in {"tabular", "tabularx"} for item in stack)
         special = bool(begin or end or re.search(r"\\(?:part|coda|section|subsection|subsubsection|paragraph|refrain|paperrefrain|formalfoot|PaperNativeEquation)\b|(?<!\\)\\\[", line))
         native_paragraph = r"\PaperNativeParagraph{" in line
+        paragraph_end = line.strip() == r"\par"
         boundary = "display" if any(item in MATH_ENV for item in begin + end) else (
             "list" if any(item in LIST_ENV for item in begin + end) else (
             "box/table" if any(item in BOX_ENV | TABLE_ENV for item in begin + end) else (
@@ -181,7 +182,7 @@ def paragraph_rows(document, source, root, inclusions):
             rows.append({"document": document, "file": file, "line": number, "last": number,
                          "origin": origin, "before": prior_boundary, "heading": prior_heading,
                          "tabular_cell": tabular_cell, "text": line, "reader_words": len(words)})
-        if not line.strip() or special or excluded or native_paragraph:
+        if not line.strip() or special or excluded or native_paragraph or paragraph_end:
             paragraph_origin = None
             current = None
             if not line.strip():

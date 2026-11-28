@@ -74,6 +74,19 @@ class InclusionTests(unittest.TestCase):
             rows = native_coverage.paragraph_rows("paper", source, root, {source: {}})
             self.assertEqual([(row["line"], row["last"]) for row in rows], [(2, 3), (5, 5)])
 
+    def test_adjacent_native_corpus_fragments_are_separate_paragraphs(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = "sample.tex"
+            (root / source).write_text("% generated: first\n% generated: second\n", encoding="utf-8")
+            (root / "first.tex").write_text("First.\n\\par\n", encoding="utf-8")
+            (root / "second.tex").write_text("Second.\n\\par\n", encoding="utf-8")
+            rows = native_coverage.paragraph_rows(
+                "explainer", source, root,
+                {source: {"first": "first.tex", "second": "second.tex"}},
+            )
+            self.assertEqual([row["text"] for row in rows], ["First.", "Second."])
+
     def test_wrapper_body_and_nearby_blank_are_not_paragraphs(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
