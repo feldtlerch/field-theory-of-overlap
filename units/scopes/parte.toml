@@ -1,0 +1,9 @@
+schema = 1
+
+[scope]
+document = "paper-pilot"
+source = "documents/paper/parts/partE.tex"
+
+[[scope.occurrences]]
+unit = "sec:corpus:0b37f6d51bb0a248c356dbec6e053ab728b9a5e4826545f090a3afccccfe233b"
+role = "corpus-slot"

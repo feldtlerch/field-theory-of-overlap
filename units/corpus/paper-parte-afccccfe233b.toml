@@ -1,0 +1,25 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:0b37f6d51bb0a248c356dbec6e053ab728b9a5e4826545f090a3afccccfe233b"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "The sparse profile (the infant, the disabled, the demented) is not a lesser " },
+  { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "quantity" }] },
+  { kind = "text", decoded = " of person — there is no quantity: " },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "P:nonorm" },
+  { kind = "text", decoded = " is the type-check, not a low score. And by the self-funding self, such a profile is " },
+  { kind = "style", style = "strong", children = [{ kind = "text", decoded = "dense in the held edges of others" }] },
+  { kind = "text", decoded = ": inclusion folds each member by " },
+  { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "their" }] },
+  { kind = "text", decoded = " holder’s measure (" },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "nrm:incl" },
+  { kind = "text", decoded = ", the aligned stake), and for the infant that stake is large — caring aligns with need, intensely — so the components others hold " },
+  { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "with" }] },
+  { kind = "text", decoded = " them are real, in-dimension, and large. Dignity rides being held, not holding; non-normability and the extended self are one result, read twice. A life is a place, and the place is woven of others’ holdings." }
+]

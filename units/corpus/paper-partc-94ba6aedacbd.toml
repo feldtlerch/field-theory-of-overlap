@@ -1,0 +1,25 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:e48542db5f1c61330a35173e05806128525317e6ce8ffd18ef5f94ba6aedacbd"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "Good and wise are both welfare states differing in time-index, not a state/rate pair: " },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "nrm:good" },
+  { kind = "text", decoded = " the present predicate, authored now, read plural; " },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "nrm:wise" },
+  { kind = "text", decoded = " the forward, settled later, singular. Helping a subject settles into " },
+  { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "enlargement" }] },
+  { kind = "text", decoded = " or " },
+  { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "martyr" }] },
+  { kind = "text", decoded = "; harming settles into " },
+  { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "exploitation-that-paid" }] },
+  { kind = "text", decoded = " or " },
+  { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "spite-that-backfired" }] },
+  { kind = "text", decoded = " — and the row cannot be read at the instant. The act is half-chosen (the column is yours) and half-fated (the row is the network’s settling)." }
+]

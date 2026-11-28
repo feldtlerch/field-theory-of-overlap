@@ -1,0 +1,15 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:cb05cbec638f03c3a48929c0e31bae7e8987517271e230a3c168e93edccb82bb"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "Derivation is a DAG; evidence is not. The two basins meet once, at the flow (" },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "gen:basins" },
+  { kind = "text", decoded = "), and their contact is WARRANT rather than entailment: every back-edge is posted here, and an edge this register does not carry is an edge the document does not lean on." }
+]

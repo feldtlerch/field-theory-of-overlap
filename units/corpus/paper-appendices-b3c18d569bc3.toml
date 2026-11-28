@@ -1,0 +1,21 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:187ab77d588649ec2c10ec5afc4837d36e3a05d5ff2b5d678eedb3c18d569bc3"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "Their terminus is therefore the framework’s: the last thing a strut would have to read is a " },
+  { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "rate held at rest" }] },
+  { kind = "text", decoded = " (" },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "snk:ker" },
+  { kind = "text", decoded = "), which no instrument reads at an instant, or a " },
+  { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "future not yet settled" }] },
+  { kind = "text", decoded = " (" },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "snk:anch" },
+  { kind = "text", decoded = "), which no instrument settles now. Neither is in any strut’s reach. Hence:" }
+]

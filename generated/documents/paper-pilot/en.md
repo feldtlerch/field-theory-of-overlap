@@ -11,6 +11,10 @@ One may assume naively that the fact is the light and the principle its elaborat
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+This is the operational form of epi:fact, and its honest scope is the instrument named in it: *one snapshot*. A time series reads persistence; the fluctuation record reads maintenance &#40;J:tremble&#41;; a probe reads the restoring force. What survives every enrichment of the instrument is the converter principle’s residue &#40;epi:conv&#41;: the price, spent into no record.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 Recovery of a quantity from observation depends on where the quantity is spent, and exactly one configuration has no spend route at all.
 
 Not yet converted: intervening material is omitted from this excerpt.
@@ -36,14 +40,58 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+src:nd is the seam the second half works and the wall the last section names.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+Which fixes the scope of the additive flow, and it is stated here rather than assumed: the additive mean equation is an interior first&#45;moment closure. Near criticality, where fluctuations are not negligible, it is not used as an exact trajectory law; stationary existence and response claims are taken from the exact self&#45;consistency map instead. The first moment it approximates is exact and closure&#45;free below &#40;dyn:moment&#41;; the stationary structure is the map’s &#40;dyn:stat&#41;, with the boundaries it moves posted at dyn:resp.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+The preferred experimental order — held&#45;edge circulation &#40;dyn:loop&#41;, release pitch &#40;dyn:pitch&#41;, then ring&#45;wave observation &#40;dyn:rot&#41; — is a cost&#45;and&#45;access ordering, not a theorem. It applies only under the stated instrumentation and cost assumptions; the three tests remain logically independent, and any one of them can be run first by a reader whose instrument makes it cheapest.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 **Definition 11.1 (The known modest&#45;good corner)** · nrm:modest nec <a id="result-nrm-modest"></a>
 
 The known modest&#45;good corner is the local, presently legible beneficiary&#45;good region in which another’s gain is read by that beneficiary’s own measure and enlargement requires neither speculative surplus nor distant witnessing.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+Good and wise are both welfare states differing in time&#45;index, not a state&#47;rate pair: nrm:good the present predicate, authored now, read plural; nrm:wise the forward, settled later, singular. Helping a subject settles into *enlargement* or *martyr*; harming settles into *exploitation&#45;that&#45;paid* or *spite&#45;that&#45;backfired* — and the row cannot be read at the instant. The act is half&#45;chosen &#40;the column is yours&#41; and half&#45;fated &#40;the row is the network’s settling&#41;.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+One witness can be faithful by being equi&#45;interested; a crowd can be faithful by spanning colours. The first is pr:woven; the second is the ensemble mechanism already latent in pr:report. A crowd is not yet an anchor: it must be independent twice, not copied and not one colour.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <p align="center"><a id="sec-cenemy--to--none"></a><em>Close to all, enemy to none.</em></p>
 <p align="right">sec:enemy&#45;to&#45;none</p>
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+Aggregation is the projection onto the *kernel* of the signal: the global verdict is not forbidden but the component proven to carry zero information; the antecedent that meets this wall is the concordance’s, at e:hayek.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+This is not pr:agg repeated. pr:agg is epistemic: the global scalar is non&#45;identified because reader&#45;independent de&#45;colouring requires the anchor. pr:detach is ontic: stripping reader&#45;colour from a verdict strips the verdict itself. The two nulls agree in consequence, not in mechanism.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+The sparse profile &#40;the infant, the disabled, the demented&#41; is not a lesser *quantity* of person — there is no quantity: P:nonorm is the type&#45;check, not a low score. And by the self&#45;funding self, such a profile is **dense in the held edges of others**: inclusion folds each member by *their* holder’s measure &#40;nrm:incl, the aligned stake&#41;, and for the infant that stake is large — caring aligns with need, intensely — so the components others hold *with* them are real, in&#45;dimension, and large. Dignity rides being held, not holding; non&#45;normability and the extended self are one result, read twice. A life is a place, and the place is woven of others’ holdings.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+The floor is a disagreement between two readouts and nothing more. It infers no motive, grades no magnitude P:nonorm, and does not say that a direct cost borne knowingly is self&#45;deception: a cost read as a cost crosses nothing. What the floor locates is the cell where the two maps part — the same cell&#45;classification op:L bounds, read from the actor’s side.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+Trust, record, and warm affect each serve virtue *and* its camouflage, so a finer instrument funds the counterfeit as much as the detection — instrument&#45;fineness is bounded from below. The counterfeit competes only for the verdict pr:agg, never the local reward, which it must genuinely perform to collect.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+The claim is softer than the spectral prohibition dyn:rot: its discriminator — whether the misreport is *self*&#45;believed — is by epi:fact unreadable at the instant, so the framework offers this as a research program with a built&#45;in observability limit and rests its falsifiable standing on the spectral claim.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -79,6 +127,22 @@ To love is to hold another’s fate as partly your own; to be wise is to widen t
 Not yet converted: intervening material is omitted from this excerpt.
 
 The one joint no antecedent touches is J:occ: economics has no result that the still center is *occupied*. The nearest, warm&#45;glow giving (<a href="#bibliography-andreoni-1990">Andreoni 1990</a>), is a consumed state, not a held rate — the empty preimage is itself the finding.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+Their terminus is therefore the framework’s: the last thing a strut would have to read is a *rate held at rest* &#40;snk:ker&#41;, which no instrument reads at an instant, or a *future not yet settled* &#40;snk:anch&#41;, which no instrument settles now. Neither is in any strut’s reach. Hence:
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+The trilemma’s prices, posted &#40;mod:branch&#41;: every site that survives only under some branches, so that nobody chooses a branch without reading its price.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+Derivation is a DAG; evidence is not. The two basins meet once, at the flow &#40;gen:basins&#41;, and their contact is WARRANT rather than entailment: every back&#45;edge is posted here, and an edge this register does not carry is an edge the document does not lean on.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+A dimension checker cannot catch a functional form: two shapes with one dimension are one type and two theories. Every load&#45;bearing shape choice is therefore posted here, with its site and its priced alternative — the register the baseline’s own repair proved necessary, since a semantic type error can pass every exponent check &#40;op:vmoral&#41;.
 
 Not yet converted: later material is omitted from this excerpt.
 

@@ -1,0 +1,17 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:ba5d4f2c2548b57880b3a20aca1a292630d976d98088bda79ad655f933f64ad0"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "The floor is a disagreement between two readouts and nothing more. It infers no motive, grades no magnitude " },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "P:nonorm" },
+  { kind = "text", decoded = ", and does not say that a direct cost borne knowingly is self-deception: a cost read as a cost crosses nothing. What the floor locates is the cell where the two maps part — the same cell-classification " },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "op:L" },
+  { kind = "text", decoded = " bounds, read from the actor’s side." }
+]

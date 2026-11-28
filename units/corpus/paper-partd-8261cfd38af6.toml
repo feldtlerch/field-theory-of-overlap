@@ -1,0 +1,17 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:478f7b53a8f410e87e1f90318b778a8895c72290e1b0ae162db48261cfd38af6"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "One witness can be faithful by being equi-interested; a crowd can be faithful by spanning colours. The first is " },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "pr:woven" },
+  { kind = "text", decoded = "; the second is the ensemble mechanism already latent in " },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "pr:report" },
+  { kind = "text", decoded = ". A crowd is not yet an anchor: it must be independent twice, not copied and not one colour." }
+]

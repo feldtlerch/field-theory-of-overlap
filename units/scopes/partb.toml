@@ -1,0 +1,17 @@
+schema = 1
+
+[scope]
+document = "paper-pilot"
+source = "documents/paper/parts/partB.tex"
+
+[[scope.occurrences]]
+unit = "sec:corpus:796f14ed1ec545ea0fec6f924f28b1c96bdd41c9df9904f0c73c98cbd6548195"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:3182318e7c5155f8c401ffc30bf20253a4676aaabb9b5433a1dee127cb03c50b"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:370498fbff99834750708dbeb52221583a4099a08d664998be4d1e65c2b71b2b"
+role = "corpus-slot"

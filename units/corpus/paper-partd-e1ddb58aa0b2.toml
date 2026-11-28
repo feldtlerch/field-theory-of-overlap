@@ -1,0 +1,17 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:a7f8035a8087a18e66add3a1d6b09cbc2d90ae6484310747a839e1ddb58aa0b2"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "Aggregation is the projection onto the " },
+  { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "kernel" }] },
+  { kind = "text", decoded = " of the signal: the global verdict is not forbidden but the component proven to carry zero information; the antecedent that meets this wall is the concordance’s, at " },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "e:hayek" },
+  { kind = "text", decoded = "." }
+]

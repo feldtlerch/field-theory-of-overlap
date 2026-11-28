@@ -1,0 +1,19 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:3182318e7c5155f8c401ffc30bf20253a4676aaabb9b5433a1dee127cb03c50b"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "The preferred experimental order — held-edge circulation (" },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "dyn:loop" },
+  { kind = "text", decoded = "), release pitch (" },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "dyn:pitch" },
+  { kind = "text", decoded = "), then ring-wave observation (" },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "dyn:rot" },
+  { kind = "text", decoded = ") — is a cost-and-access ordering, not a theorem. It applies only under the stated instrumentation and cost assumptions; the three tests remain logically independent, and any one of them can be run first by a reader whose instrument makes it cheapest." }
+]

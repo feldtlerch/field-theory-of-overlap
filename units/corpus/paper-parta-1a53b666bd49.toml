@@ -1,0 +1,21 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:2f7d20b9ca7833bab8dfe8c68aa1bcfa08bc02ff695f9d4c4db91a53b666bd49"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "This is the operational form of " },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "epi:fact" },
+  { kind = "text", decoded = ", and its honest scope is the instrument named in it: " },
+  { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "one snapshot" }] },
+  { kind = "text", decoded = ". A time series reads persistence; the fluctuation record reads maintenance (" },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "J:tremble" },
+  { kind = "text", decoded = "); a probe reads the restoring force. What survives every enrichment of the instrument is the converter principle’s residue (" },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "epi:conv" },
+  { kind = "text", decoded = "): the price, spent into no record." }
+]

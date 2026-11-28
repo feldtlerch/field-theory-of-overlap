@@ -1,0 +1,15 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:4d7630720de32d5fc52dd420a5b3ccd7b4ef9a628803ea29c8033337b0561d6d"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "The trilemma’s prices, posted (" },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "mod:branch" },
+  { kind = "text", decoded = "): every site that survives only under some branches, so that nobody chooses a branch without reading its price." }
+]

@@ -1,0 +1,19 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:370498fbff99834750708dbeb52221583a4099a08d664998be4d1e65c2b71b2b"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "Which fixes the scope of the additive flow, and it is stated here rather than assumed: the additive mean equation is an interior first-moment closure. Near criticality, where fluctuations are not negligible, it is not used as an exact trajectory law; stationary existence and response claims are taken from the exact self-consistency map instead. The first moment it approximates is exact and closure-free below (" },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "dyn:moment" },
+  { kind = "text", decoded = "); the stationary structure is the map’s (" },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "dyn:exact" },
+  { kind = "text", decoded = "), with the boundaries it moves posted at " },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "dyn:response" },
+  { kind = "text", decoded = "." }
+]

@@ -7,3 +7,19 @@ source = "documents/paper/parts/appendices.tex"
 [[scope.occurrences]]
 unit = "sec:log:andreoni-joint"
 role = "paragraph"
+
+[[scope.occurrences]]
+unit = "sec:corpus:187ab77d588649ec2c10ec5afc4837d36e3a05d5ff2b5d678eedb3c18d569bc3"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:4d7630720de32d5fc52dd420a5b3ccd7b4ef9a628803ea29c8033337b0561d6d"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:cb05cbec638f03c3a48929c0e31bae7e8987517271e230a3c168e93edccb82bb"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:fdb9e3579ed039f07f7fd7985d0975e3158ba73720214541b54a40e7291bec5d"
+role = "corpus-slot"

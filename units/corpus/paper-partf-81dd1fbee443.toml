@@ -1,0 +1,19 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:c62d695d1f446fd1d0305744e78bdcba00566550f586401bfb1881dd1fbee443"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "The claim is softer than the spectral prohibition " },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "dyn:rot" },
+  { kind = "text", decoded = ": its discriminator — whether the misreport is " },
+  { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "self" }] },
+  { kind = "text", decoded = "-believed — is by " },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "epi:fact" },
+  { kind = "text", decoded = " unreadable at the instant, so the framework offers this as a research program with a built-in observability limit and rests its falsifiable standing on the spectral claim." }
+]

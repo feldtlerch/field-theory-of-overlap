@@ -7,3 +7,15 @@ source = "documents/paper/parts/partD.tex"
 [[scope.occurrences]]
 unit = "sec:say:enemy-to-none"
 role = "refrain"
+
+[[scope.occurrences]]
+unit = "sec:corpus:a8219d682b98d1675980ef717c8b7a1be2bb95470417e78568ca882123262a12"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:478f7b53a8f410e87e1f90318b778a8895c72290e1b0ae162db48261cfd38af6"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:a7f8035a8087a18e66add3a1d6b09cbc2d90ae6484310747a839e1ddb58aa0b2"
+role = "corpus-slot"

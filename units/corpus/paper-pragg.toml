@@ -1,0 +1,19 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:a8219d682b98d1675980ef717c8b7a1be2bb95470417e78568ca882123262a12"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "This is not " },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "pr:agg" },
+  { kind = "text", decoded = " repeated. " },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "pr:agg" },
+  { kind = "text", decoded = " is epistemic: the global scalar is non-identified because reader-independent de-colouring requires the anchor. " },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "pr:detach" },
+  { kind = "text", decoded = " is ontic: stripping reader-colour from a verdict strips the verdict itself. The two nulls agree in consequence, not in mechanism." }
+]
