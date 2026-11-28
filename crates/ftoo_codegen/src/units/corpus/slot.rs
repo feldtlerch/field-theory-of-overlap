@@ -51,15 +51,15 @@ fn boolean(node: &Node, text: &str) -> Result<bool, Box<UnitDiagnostic>> {
     Ok(toml::raw(node, text) == "true")
 }
 
-fn runs(node: &Node) -> Result<Vec<SlotRun>, Box<UnitDiagnostic>> {
+fn runs(node: &Node, text: &str) -> Result<Vec<SlotRun>, Box<UnitDiagnostic>> {
     toml::typed(node, ShapeKind::Array)?
         .elements
         .iter()
-        .map(run)
+        .map(|node| run(node, text))
         .collect()
 }
 
-fn run(node: &Node) -> Result<SlotRun, Box<UnitDiagnostic>> {
+fn run(node: &Node, text: &str) -> Result<SlotRun, Box<UnitDiagnostic>> {
     toml::typed(node, ShapeKind::Table)?;
     let discriminator = field(node, "kind")?;
     let kind = string(discriminator)?;
@@ -92,13 +92,21 @@ fn run(node: &Node) -> Result<SlotRun, Box<UnitDiagnostic>> {
             };
             Ok(SlotRun::Style {
                 kind,
-                children: runs(fields[2])?,
+                children: runs(fields[2], text)?,
+            })
+        }
+        "paper-tag" => {
+            let fields = toml::fixed(node, &["kind", "command", "star", "key"])?;
+            Ok(SlotRun::PaperTag {
+                command: string(fields[1])?,
+                star: boolean(fields[2], text)?,
+                key: string(fields[3])?,
             })
         }
         _ => Err(token(
             discriminator.site.clone(),
             kind,
-            &["text", "space", "style"],
+            &["text", "space", "style", "paper-tag"],
         )),
     }
 }
@@ -117,14 +125,14 @@ fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
             Ok(SlotBlock::Heading {
                 level,
                 star: boolean(fields[2], text)?,
-                title: runs(fields[3])?,
+                title: runs(fields[3], text)?,
                 label: string(fields[4])?,
             })
         }
         "paragraph" => {
             let fields = toml::fixed(node, &["kind", "runs"])?;
             Ok(SlotBlock::Paragraph {
-                runs: runs(fields[1])?,
+                runs: runs(fields[1], text)?,
             })
         }
         "use" => {

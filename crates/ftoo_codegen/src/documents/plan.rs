@@ -178,6 +178,8 @@ pub(super) enum Inline {
     PaperTag {
         value: ftoo_manifest::PaperTagValue,
         mint: Option<String>,
+        source_command: Option<String>,
+        star: bool,
         site: UnitSite,
     },
     See {
@@ -830,6 +832,24 @@ fn recover_tex(body: &str, prose: bool, initial_line: TexLine) -> Option<Vec<Rec
             });
             at += prefix.len() + end + 1;
             line = TexLine::MidLine;
+        } else if tail.starts_with(r"\ftag{") || tail.starts_with(r"\ftag*{") {
+            let (rest, prefix, star) = if let Some(rest) = tail.strip_prefix(r"\ftag*{") {
+                (rest, r"\ftag*{", true)
+            } else {
+                (tail.strip_prefix(r"\ftag{")?, r"\ftag{", false)
+            };
+            let end = rest.find('}')?;
+            if rest[..end].contains('{') {
+                return None;
+            }
+            flush_text(&mut output, &mut text);
+            output.push(Recovered::Tag {
+                handle: rest[..end].into(),
+                label: rest[..end].into(),
+                token: star.then(|| "*".into()),
+            });
+            at += prefix.len() + end + 1;
+            line = TexLine::MidLine;
         } else if let Some(rest) = tail.strip_prefix(r"\handle{") {
             let end = rest.find('}')?;
             if rest[..end].contains('{') {
@@ -947,12 +967,16 @@ fn expected_run(run: &Inline, target: DocumentTarget, prose: bool) -> Option<Rec
             label: label.clone(),
             token: (target == DocumentTarget::Latex).then(|| token.clone()),
         },
-        Inline::PaperTag { value, mint, .. } => Recovered::Tag {
+        Inline::PaperTag {
+            value, mint, star, ..
+        } => Recovered::Tag {
             handle: value.spelling.clone(),
             label: value.target.clone(),
-            token: (target == DocumentTarget::Markdown)
-                .then(|| mint.clone())
-                .flatten(),
+            token: if target == DocumentTarget::Markdown {
+                mint.clone()
+            } else {
+                star.then(|| "*".into())
+            },
         },
         Inline::See {
             label,
@@ -1198,6 +1222,7 @@ fn slot_recovered_text(runs: &[Recovered]) -> Option<String> {
     for run in runs {
         match run {
             Recovered::Text(value) => text.push_str(value),
+            Recovered::Tag { handle, .. } => text.push_str(handle),
             Recovered::Styled { children, .. } => text.push_str(&slot_recovered_text(children)?),
             Recovered::Virtue { word, .. } => text.push_str(word),
             _ => return None,
@@ -4144,9 +4169,13 @@ pub(super) fn check_handle_position(
 
 #[allow(clippy::too_many_lines)] // Document positions, recovery sites and screen inventories share one pass.
 #[allow(clippy::too_many_arguments)] // All checked document inputs remain explicit at this boundary.
-fn slot_inline(source: &[ftoo_manifest::corpus::SlotRun], site: &UnitSite) -> Vec<Inline> {
+fn slot_inline(
+    source: &[ftoo_manifest::corpus::SlotRun],
+    site: &UnitSite,
+    paper_lookup: Option<&super::registry::CheckedPaperLookup>,
+) -> Result<Vec<Inline>, DocumentError> {
     let mut output = Vec::new();
-    for run in source {
+    for (index, run) in source.iter().enumerate() {
         match run {
             ftoo_manifest::corpus::SlotRun::Text(value) => {
                 if let Some(Inline::Text(previous)) = output.last_mut() {
@@ -4163,7 +4192,7 @@ fn slot_inline(source: &[ftoo_manifest::corpus::SlotRun], site: &UnitSite) -> Ve
                 }
             }
             ftoo_manifest::corpus::SlotRun::Style { kind, children } => {
-                let children = slot_inline(children, site);
+                let children = slot_inline(children, site, paper_lookup)?;
                 output.push(Inline::Styled {
                     kind: match kind {
                         ftoo_manifest::corpus::SlotStyle::Strong => StyleKind::Strong,
@@ -4174,9 +4203,38 @@ fn slot_inline(source: &[ftoo_manifest::corpus::SlotRun], site: &UnitSite) -> Ve
                     site: site.clone(),
                 });
             }
+            ftoo_manifest::corpus::SlotRun::PaperTag { command, star, key } => {
+                let mut run_site = site.child("runs").child(&index.to_string());
+                run_site.occurrence = Some(index);
+                let value = paper_lookup
+                    .and_then(|lookup| lookup.resolve(key))
+                    .and_then(|resolution| match resolution {
+                        ftoo_manifest::PaperResolution::Available(value) => Some(value),
+                        ftoo_manifest::PaperResolution::Unavailable { .. } => None,
+                    })
+                    .filter(|value| value.key == *key)
+                    .ok_or_else(|| {
+                        super::failure(
+                            RuleId::M042,
+                            AssemblyStage::Ownership,
+                            AssemblySite::Source(run_site.clone()),
+                            AssemblyFault::UnknownToken {
+                                value: key.clone(),
+                                expected: vec!["available checked paper reference tag".into()],
+                            },
+                        )
+                    })?;
+                output.push(Inline::PaperTag {
+                    value,
+                    mint: None,
+                    source_command: Some(command.clone()),
+                    star: *star,
+                    site: run_site,
+                });
+            }
         }
     }
-    output
+    Ok(output)
 }
 
 #[allow(clippy::too_many_arguments)] // The checked child uses the ordinary plan's full owner context.
@@ -4245,9 +4303,13 @@ fn slot_blocks(
                             .iter()
                             .enumerate()
                             .map(|(index, runs)| {
-                                slot_inline(runs, &site.child("children").child(&index.to_string()))
+                                slot_inline(
+                                    runs,
+                                    &site.child("children").child(&index.to_string()),
+                                    paper_lookup,
+                                )
                             })
-                            .collect(),
+                            .collect::<Result<Vec<_>, _>>()?,
                         fragment,
                     }),
                     site,
@@ -4259,13 +4321,13 @@ fn slot_blocks(
                 slot.id().to_owned(),
                 Some(2),
                 false,
-                slot_inline(title, &site),
+                slot_inline(title, &site, paper_lookup)?,
             ),
             ftoo_manifest::corpus::SlotBlock::Paragraph { runs } => (
                 format!("{}::paragraph:{child_index}", slot.id()),
                 None,
                 true,
-                slot_inline(runs, &site),
+                slot_inline(runs, &site, paper_lookup)?,
             ),
             ftoo_manifest::corpus::SlotBlock::Use { unit, .. } => {
                 let (index, checked) = corpus
@@ -4962,6 +5024,8 @@ fn runs(
                 ftoo_manifest::ResolvedTagTarget::Paper(value) => Inline::PaperTag {
                     value: value.clone(),
                     mint: None,
+                    source_command: None,
+                    star: false,
                     site: occurrence.site().clone(),
                 },
             },
@@ -4983,6 +5047,8 @@ fn runs(
             Inline::PaperTag {
                 value,
                 mint: Some(placement.selector().to_owned()),
+                source_command: None,
+                star: false,
                 site: placement.site().clone(),
             },
         ));
@@ -5294,7 +5360,19 @@ fn recover_block(body: &str, block: &Block, target: DocumentTarget) -> Option<Ve
         } else {
             Some(body)
         };
-        framed.and_then(recover_prose_latex)
+        framed.and_then(recover_prose_latex).map(|mut recovered| {
+            for actual in &mut recovered {
+                if let Recovered::Tag { handle, label, .. } = actual
+                    && let Some(value) = block.runs.iter().find_map(|planned| match planned {
+                        Inline::PaperTag { value, .. } if value.spelling == *handle => Some(value),
+                        _ => None,
+                    })
+                {
+                    label.clone_from(&value.target);
+                }
+            }
+            recovered
+        })
     }
 }
 
@@ -5351,6 +5429,7 @@ fn recovered_tag_site(
                     value,
                     mint: Some(_),
                     site,
+                    ..
                 } if value.spelling == *handle => Some(site),
                 _ => None,
             })
@@ -6630,6 +6709,53 @@ pub(super) fn fixture_citation_plan(welded: &WeldedUnits<'_, '_, '_, '_, '_, '_>
 #[cfg(test)]
 mod spacing_tests {
     use super::*;
+
+    #[test]
+    fn corpus_paper_alias_keeps_source_key_and_checked_printed_spelling() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let lookup = super::super::registry::CheckedPaperLookup::check(&root).unwrap();
+        let source = [ftoo_manifest::corpus::SlotRun::PaperTag {
+            command: r"\ftag".into(),
+            star: false,
+            key: "dyn:exact".into(),
+        }];
+        let runs = slot_inline(
+            &source,
+            &super::super::input::site("units/corpus/fixture.toml"),
+            Some(&lookup),
+        )
+        .unwrap();
+        let [
+            Inline::PaperTag {
+                value,
+                source_command,
+                star,
+                site,
+                ..
+            },
+        ] = runs.as_slice()
+        else {
+            panic!("checked alias must retain its paper tag run")
+        };
+        assert_eq!(value.key, "dyn:exact");
+        assert_eq!(value.spelling, "dyn:stat");
+        assert_eq!(source_command.as_deref(), Some(r"\ftag"));
+        assert!(!*star);
+        assert_eq!(site.occurrence, Some(0));
+        let unavailable = [ftoo_manifest::corpus::SlotRun::PaperTag {
+            command: r"\ftag".into(),
+            star: false,
+            key: "g:knock".into(),
+        }];
+        let Err(error) = slot_inline(
+            &unavailable,
+            &super::super::input::site("units/corpus/fixture.toml"),
+            Some(&lookup),
+        ) else {
+            panic!("documentary tags remain unavailable to corpus paragraphs")
+        };
+        assert!(format!("{error:?}").contains("available checked paper reference tag"));
+    }
 
     #[test]
     fn identity_literals_require_exact_escaping() {

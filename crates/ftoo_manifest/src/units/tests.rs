@@ -2139,11 +2139,11 @@ fn register_m042_literal_statement_scope_and_state() {
     assert_eq!(rule.number, RuleId::M042);
     assert_eq!(
         rule.statement,
-        "Every tag-facing statement-text occurrence and each econ reference and derived departure-handle occurrence first resolves through the supplied AddressBook's live resolver. Only an unknown permanent spelling in a document declaring paper context may fall back to the checked paper-scoped lookup; retired and out-of-slice refusals and documentary-target refusals are terminal. The fallback accepts only paper or alias rows of kind node or evidence; admitted and candidate rows refuse. Resolution preserves the target domain, printed spelling, source key and evidence without permanent admission, or refuses with its unit, language and site."
+        "Every tag-facing statement-text occurrence and each econ reference and derived departure-handle occurrence first resolves through the supplied AddressBook's live resolver. Only an unknown permanent spelling in a document declaring paper context may fall back to the checked paper-scoped lookup; retired and out-of-slice refusals and documentary-target refusals are terminal. The fallback accepts only paper or alias rows of kind node or evidence; admitted and candidate rows refuse. Resolution preserves the target domain, printed spelling, source key and evidence without permanent admission, or refuses with its unit, language and site. Corpus paper reference-tag runs in the paper document use the same resolution order and refusals under that document's paper context, with the slot, child and run occurrence retained in the checked result."
     );
     assert_eq!(
         rule.scope,
-        "All tag insertions in every admitted language text and the reference and derived departure-handle occurrences of econ metadata."
+        "All tag insertions in every admitted language text, the reference and derived departure-handle occurrences of econ metadata, and checked paper reference-tag runs in admitted corpus-slot paragraphs."
     );
     assert_eq!(rule.state, crate::RuleState::Enforced);
     assert_eq!(rule.deferred_reason, None);

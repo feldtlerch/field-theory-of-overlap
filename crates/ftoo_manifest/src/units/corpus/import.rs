@@ -459,6 +459,12 @@ fn inline_with_locations(
                 }
             }
             Production::Tag => {
+                pieces.push(LocatedPiece {
+                    start: base + cursor,
+                    end: base + next,
+                    semantic: argument.into(),
+                    control: Some("paper-tag"),
+                });
                 targets.push(TargetDraft {
                     selector: argument.into(),
                     exact_key: argument.into(),

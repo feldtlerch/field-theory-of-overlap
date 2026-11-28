@@ -231,6 +231,69 @@ def check_screen_results(repo, paper_auxiliary, paper_pdf, headers):
         check_destination('main', key, target['anchor'], int(target['page']),
                           paper_pdf.destination(target['anchor']))
 
+def check_corpus_slot_tag_modes(repo, rows, lookup, targets, pdf):
+    """Pair each corpus reference with its own captured identity and locator rows."""
+    fixture = json.loads((repo / 'tools/paper/fixtures/tag-print-real.json').read_text(
+        encoding='utf-8'))
+    for line in (repo / 'generated/documents/inclusions.tsv').read_text(
+            encoding='utf-8').splitlines():
+        source, unit, fragment, role, marker = line.split('\t')
+        if role != 'corpus-slot':
+            continue
+        body = (repo / fragment).read_text(encoding='utf-8')
+        printed = [(bool(star), key) for star, key in re.findall(
+            r'\\ftag(\*)?\{([A-Za-z][A-Za-z0-9_:-]*)\}', body)]
+        if not printed:
+            continue
+        owners = [path for path in (repo / 'units/corpus').glob('*.toml')
+                  if tomllib.loads(path.read_text(encoding='utf-8'))['unit']['id'] == unit]
+        require(len(owners) == 1, 'M055: Corpus tag owner differs: ' + unit)
+        native = []
+        for block in tomllib.loads(owners[0].read_text(encoding='utf-8'))['unit']['blocks']:
+            if block['kind'] != 'paragraph':
+                continue
+            for run in block['runs']:
+                if run['kind'] == 'paper-tag':
+                    native.append((run['command'], run['star'], run['key']))
+        require(native == [('\\ftag', star, key) for star, key in printed],
+                'M055: Corpus tag command sequence differs: ' + unit)
+        selected = [row for row in fixture['records']
+                    if row['source'] == source + ':' + marker]
+        require([(row['command'], row['star'], row['key']) for row in selected] ==
+                [('ftag', star, key) for star, key in printed],
+                'M055: Corpus tag capture sequence differs: ' + unit)
+        by_site = collections.defaultdict(list)
+        for row in selected:
+            by_site[row['site']].append(row)
+        for site, expected in by_site.items():
+            evidence = [row for row in rows if row['document'] == 'main' and
+                        row['site'] == site and row['kind'] in ('identity', 'locator')]
+            cursor = 0
+            for occurrence in expected:
+                key = occurrence['key']
+                require(key in lookup and key in targets and
+                        occurrence['spelling'] == lookup[key]['spelling'] and
+                        cursor < len(evidence) and evidence[cursor]['kind'] == 'identity' and
+                        evidence[cursor]['key'] == key and
+                        evidence[cursor]['spelling'] == occurrence['spelling'],
+                        'M055: Corpus tag identity association differs: ' + site + ':' + key)
+                cursor += 1
+                if occurrence['mode'] == 'located':
+                    require(cursor < len(evidence) and
+                            evidence[cursor]['kind'] == 'locator' and
+                            evidence[cursor]['key'] == key,
+                            'M055: Corpus tag locator association differs: ' + site + ':' + key)
+                    cursor += 1
+                target = targets[key]
+                require(target['anchor'] == occurrence['target_anchor'] and
+                        int(target['page']) == occurrence['target_page'],
+                        'M055: Corpus tag target differs: ' + site + ':' + key)
+                check_destination('main', key, target['anchor'], int(target['page']),
+                                  pdf.destination(target['anchor']))
+            require(cursor == len(evidence),
+                    'M055: Corpus tag evidence has an extra row: ' + site)
+
+
 def check_paragraph_tag_modes(repo, rows):
     """Bind converted tags and handle placements to their authored source and shipped mode."""
     for row in (repo/'generated/documents/inclusions.tsv').read_text(encoding='utf-8').splitlines():
@@ -369,6 +432,7 @@ def check(repo, work):
     check_virtue_inventory(native, native_seen, shipped_first, virtues, aux['main'])
     write(work/'identity-ledger.json',json.dumps(rows,ensure_ascii=False,indent=2)+'\n')
     check_paragraph_tag_modes(repo, rows)
+    check_corpus_slot_tag_modes(repo, rows, lookup, aux['main'], docs['main'])
     emitted=collections.Counter((r['document'],r['page'],r['spelling'].casefold()) for r in rows if r['spelling'] and r['visibility']=='page')
     coverage=occurrence_differences(observed,emitted)
     write(work/'identity-coverage.json',json.dumps(coverage,indent=2)+'\n')

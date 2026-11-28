@@ -206,7 +206,17 @@ def source_line(repository, request):
     require(index < len(lines), 'Tag source line absent: ' + source)
     line = lines[index]
     command = r'\ftag' + ('*' if request['star'] else '') + '{' + request['key'] + '}'
-    require(command in line, 'Tag source command absent: ' + source + ':' + request['key'])
+    if command not in line:
+        marker = re.fullmatch(r'% generated: (sec:corpus:[0-9a-f]{64})', line)
+        require(marker is not None, 'Tag source command absent: ' + source + ':' + request['key'])
+        inclusions = (repository / 'generated/documents/inclusions.tsv').read_text(
+            encoding='utf-8').splitlines()
+        selected = [row.split('\t') for row in inclusions if row.split('\t')[0] == match.group(1)
+                    and row.split('\t')[1] == marker[1]
+                    and row.split('\t')[4] == match.group(2)]
+        require(len(selected) == 1 and selected[0][3] == 'corpus-slot' and
+                command in (repository / selected[0][2]).read_text(encoding='utf-8'),
+                'Tag generated source command absent: ' + source + ':' + request['key'])
     return hashlib.sha256(line.encode('utf-8')).hexdigest()
 
 

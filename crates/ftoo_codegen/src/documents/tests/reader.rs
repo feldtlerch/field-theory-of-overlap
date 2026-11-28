@@ -1415,6 +1415,8 @@ fn paper_tag_reader_span() {
                         declaration_sites: vec![evidence],
                     },
                     mint: None,
+                    source_command: None,
+                    star: false,
                     site: site.clone(),
                 },
                 Inline::Text(" span.".into()),
@@ -3397,6 +3399,8 @@ fn paper_mint_handle_recovers_its_position_key_and_selector() {
             declaration_sites: vec![evidence.clone()],
         },
         mint: Some(selector.into()),
+        source_command: None,
+        star: false,
         site: site.clone(),
     };
     plan.blocks[0].runs = vec![

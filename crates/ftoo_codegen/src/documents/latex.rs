@@ -174,6 +174,7 @@ pub(super) fn inline(output: &mut String, runs: &[Inline]) {
 pub(super) fn prose_inline(output: &mut String, runs: &[Inline]) {
     emit_inline(output, runs, true);
 }
+#[allow(clippy::too_many_lines)] // Each admitted inline kind keeps its checked TeX spelling in one dispatch.
 fn emit_inline(output: &mut String, runs: &[Inline], prose: bool) {
     let mut commented = false;
     for run in runs {
@@ -202,11 +203,22 @@ fn emit_inline(output: &mut String, runs: &[Inline], prose: bool) {
                     .expect("string write");
                 commented = true;
             }
-            Inline::PaperTag { value, mint, .. } => {
+            Inline::PaperTag {
+                value,
+                mint,
+                source_command,
+                star,
+                ..
+            } => {
                 write!(
                     output,
-                    "\\{}{{{}}}",
+                    "\\{}{}{{{}}}",
                     if mint.is_some() { "handle" } else { "ftag" },
+                    if source_command.is_some() && *star {
+                        "*"
+                    } else {
+                        ""
+                    },
                     value.key
                 )
                 .expect("string write");

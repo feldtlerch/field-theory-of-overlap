@@ -1824,21 +1824,7 @@ fn slot_html_start(
             Node::Element { name, attributes, .. } if name == "h2" && attributes == &[("id".into(), fragment.clone())]
         )).ok_or_else(|| mismatch(plan, "HTML corpus heading"))
     } else {
-        fn run_text(runs: &[ftoo_manifest::corpus::SlotRun]) -> String {
-            let mut text = String::new();
-            for run in runs {
-                match run {
-                    ftoo_manifest::corpus::SlotRun::Text(value) => text.push_str(value),
-                    ftoo_manifest::corpus::SlotRun::EnSpace => text.push(' '),
-                    ftoo_manifest::corpus::SlotRun::Style { children, .. } => {
-                        text.push_str(&run_text(children));
-                    }
-                }
-            }
-            text
-        }
-        let Some(ftoo_manifest::corpus::SlotBlock::Paragraph { runs }) = slot.blocks().first()
-        else {
+        let Some(ftoo_manifest::corpus::SlotBlock::Paragraph { .. }) = slot.blocks().first() else {
             return Err(mismatch(plan, "HTML corpus first paragraph"));
         };
         let first = plan
@@ -1866,10 +1852,40 @@ fn slot_html_start(
         if name != "p" {
             return Err(mismatch(plan, "HTML corpus paragraph position"));
         }
-        if slot_node_text(&main[at]).as_deref() != Some(run_text(runs).as_str()) {
+        let expected = flat(&plan.blocks[first].runs);
+        if slot_node_text(&main[at]).as_deref() != Some(expected.as_str()) {
             return Err(mismatch(plan, "HTML corpus paragraph position"));
         }
         Ok(at)
+    }
+}
+
+#[cfg(test)]
+mod corpus_alias_tests {
+    use super::{Inline, flat};
+
+    #[test]
+    fn corpus_alias_position_uses_checked_printed_spelling() {
+        let site = ftoo_manifest::PaperEvidenceSite {
+            file: "documents/paper-build/paper-tags.tsv".into(),
+            line: 1,
+        };
+        let run = Inline::PaperTag {
+            value: ftoo_manifest::PaperTagValue {
+                key: "dyn:exact".into(),
+                spelling: "dyn:stat".into(),
+                target: "dyn:stat".into(),
+                target_kind: "paper".into(),
+                lookup_site: site.clone(),
+                alias_site: Some(site.clone()),
+                declaration_sites: vec![site],
+            },
+            mint: None,
+            source_command: Some("ftag".into()),
+            star: false,
+            site: super::super::input::site("corpus-alias.toml"),
+        };
+        assert_eq!(flat(&[run]), "dyn:stat");
     }
 }
 

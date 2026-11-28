@@ -15,6 +15,11 @@ pub enum SlotStyle {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SlotRun {
     Text(String),
+    PaperTag {
+        command: String,
+        star: bool,
+        key: String,
+    },
     Style {
         kind: SlotStyle,
         children: Vec<Self>,
@@ -180,9 +185,30 @@ fn valid_runs(runs: &[SlotRun], inside_style: bool) -> bool {
                 }
                 adjacent_text.clear();
             }
+            SlotRun::PaperTag { command, key, .. } => {
+                if merges_tex_text(&adjacent_text)
+                    || inside_style
+                    || command != "\\ftag"
+                    || key.is_empty()
+                    || !key.bytes().all(|byte| {
+                        byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'-' | b'_')
+                    })
+                {
+                    return false;
+                }
+                adjacent_text.clear();
+            }
         }
     }
     !merges_tex_text(&adjacent_text)
+}
+
+fn has_paper_tag(runs: &[SlotRun]) -> bool {
+    runs.iter().any(|run| match run {
+        SlotRun::PaperTag { .. } => true,
+        SlotRun::Style { children, .. } => has_paper_tag(children),
+        SlotRun::Text(_) | SlotRun::EnSpace => false,
+    })
 }
 
 fn result_mint(draft: &SlotDraft, target: &str, key: &str, source: &str) -> bool {
@@ -251,7 +277,7 @@ pub fn admit_slot(
             return Err(SlotFault::ChildOrder { index: 0 });
         }
         for (index, runs) in children.iter().enumerate() {
-            if !valid_runs(runs, false) {
+            if !valid_runs(runs, false) || has_paper_tag(runs) {
                 return Err(SlotFault::UnsupportedRun { index });
             }
         }
@@ -355,6 +381,11 @@ fn imported_runs(runs: &[Run], final_paragraph: bool) -> Option<Vec<SlotRun>> {
                     _ => return None,
                 },
                 children: imported_runs(runs, false)?,
+            }),
+            Run::Tag { command, star, key } if command == "\\ftag" => Some(SlotRun::PaperTag {
+                command: command.clone(),
+                star: *star,
+                key: key.clone(),
             }),
             _ => None,
         })
@@ -873,15 +904,109 @@ fn check_selected_accounting(
         .filter(|target| target.site.start_byte >= begin && target.site.start_byte < end)
         .collect();
     let headed = matches!(slot.blocks().first(), Some(SlotBlock::Heading { .. }));
+    let label_targets: Vec<_> = targets
+        .iter()
+        .filter(|target| target.source_command == "\\label")
+        .collect();
+    let tag_targets: Vec<_> = targets
+        .iter()
+        .filter(|target| target.source_command != "\\label")
+        .collect();
+    let expected_tags: Vec<_> = slot
+        .blocks()
+        .iter()
+        .filter_map(|block| match block {
+            SlotBlock::Paragraph { runs } => Some(runs),
+            _ => None,
+        })
+        .flat_map(|runs| runs.iter())
+        .filter_map(|run| match run {
+            SlotRun::PaperTag { command, star, key } => Some((command, star, key)),
+            _ => None,
+        })
+        .collect();
     if (headed
         && (labels != 1
-            || !matches!(targets.as_slice(), [target] if target.exact_key == slot.id()
-            && target.selector == slot.id() && target.source_command == "\\label")))
-        || (!headed && (labels != 0 || !targets.is_empty()))
+            || !matches!(label_targets.as_slice(), [target] if target.exact_key == slot.id()
+            && target.selector == slot.id())))
+        || (!headed && (labels != 0 || !label_targets.is_empty()))
+        || tag_targets.len() != expected_tags.len()
+        || tag_targets
+            .iter()
+            .zip(expected_tags)
+            .any(|(target, (command, star, key))| {
+                target.source_command != format!("{command}{}", if *star { "*" } else { "" })
+                    || target.exact_key != *key
+                    || target.selector != *key
+            })
     {
         return Err(SlotFault::SourceMint);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod paper_tag_tests {
+    use super::*;
+    use crate::corpus::import_source;
+
+    #[test]
+    fn checked_paragraph_tags_keep_each_command_star_key_and_site() {
+        let path = "documents/paper/parts/partD.tex";
+        let bytes = b"\n\nA \\ftag{pr:agg} B \\ftag*{pr:agg} C.\n\n";
+        let source = import_source(path, bytes, "digest".into(), &[]).unwrap();
+        let paragraph = source
+            .blocks
+            .iter()
+            .find_map(|block| match &block.fields {
+                BlockFields::Paragraph { runs, .. }
+                    if runs.iter().any(|run| matches!(run, Run::Tag { .. })) =>
+                {
+                    Some(runs)
+                }
+                _ => None,
+            })
+            .unwrap();
+        let runs = imported_runs(paragraph, true).unwrap();
+        let make_slot = |runs| SlotDraft {
+            schema: 1,
+            id: format!("sec:corpus:{}", "0".repeat(64)),
+            document: "paper-pilot".into(),
+            composition: "corpus-slot".into(),
+            language: "en".into(),
+            paper_mint: None,
+            blocks: vec![SlotBlock::Paragraph { runs }],
+        };
+        let checked = admit_slot(make_slot(runs.clone()), path, |_, _, _| false).unwrap();
+        assert_eq!(check_transfer(&checked, &source, path, bytes, 3, 3), Ok(()));
+        let mut changed = runs.clone();
+        let SlotRun::PaperTag { star, .. } = &mut changed[3] else {
+            panic!("second tag run is required")
+        };
+        *star = false;
+        let checked = admit_slot(make_slot(changed), path, |_, _, _| false).unwrap();
+        assert_eq!(
+            check_transfer(&checked, &source, path, bytes, 3, 3),
+            Err(SlotFault::SourceContent { index: 0 })
+        );
+        let mut changed = runs.clone();
+        let SlotRun::PaperTag { command, .. } = &mut changed[1] else {
+            panic!("first tag run is required")
+        };
+        *command = "\\other".into();
+        assert_eq!(
+            admit_slot(make_slot(changed), path, |_, _, _| false),
+            Err(SlotFault::UnsupportedRun { index: 0 })
+        );
+        let nested = vec![SlotRun::Style {
+            kind: SlotStyle::Emphasis,
+            children: vec![runs[1].clone()],
+        }];
+        assert_eq!(
+            admit_slot(make_slot(nested), path, |_, _, _| false),
+            Err(SlotFault::UnsupportedRun { index: 0 })
+        );
+    }
 }
 
 #[cfg(test)]

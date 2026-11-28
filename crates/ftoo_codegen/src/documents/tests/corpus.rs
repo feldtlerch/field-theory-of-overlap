@@ -70,7 +70,7 @@ fn prefix_fixture() -> Result<NativeFixture, Box<dyn std::error::Error>> {
         let entry = entry?;
         if !matches!(
             entry.file_name().to_str(),
-            Some("result-pool.toml" | "result-modest.toml")
+            Some("result-pool.toml" | "result-modest.toml" | "paper-pragg.toml")
         ) {
             fs::remove_file(entry.path())?;
         }
@@ -115,6 +115,50 @@ fn support_required_corpus_slot_renders_and_recovers_the_real_prefix()
     let root = &fixture.directory.0;
     let support = NativeSupport::from_environment(root).map_err(|error| format!("{error:?}"))?;
     let prepared = generate_documents(root, &support)?;
+    if root.join("units/corpus/paper-pragg.toml").exists() {
+        let tag_id = "sec:corpus:a8219d682b98d1675980ef717c8b7a1be2bb95470417e78568ca882123262a12";
+        let tag_fragment = prepared
+            .artifacts()
+            .iter()
+            .find(|artifact| {
+                artifact.path()
+                    == format!(
+                        "generated/documents/paper-pilot/{}.tex",
+                        tag_id.replace(':', "-")
+                    )
+            })
+            .unwrap();
+        let tag_tex = std::str::from_utf8(tag_fragment.bytes())?;
+        assert_eq!(tag_tex.matches(r"\ftag{pr:agg}").count(), 2);
+        assert_eq!(tag_tex.matches(r"\ftag{pr:detach}").count(), 1);
+        for medium in ["markdown", "html"] {
+            let recovered = prepared
+                .corpus_slot_recovery_export(
+                    medium,
+                    "documents/paper/parts/partD.tex",
+                    422,
+                    422,
+                    tag_id,
+                )
+                .unwrap();
+            assert_eq!(
+                recovered["text"]
+                    .as_str()
+                    .unwrap()
+                    .matches("pr:agg")
+                    .count(),
+                2
+            );
+            assert_eq!(
+                recovered["text"]
+                    .as_str()
+                    .unwrap()
+                    .matches("pr:detach")
+                    .count(),
+                1
+            );
+        }
+    }
     let paper_id = "sec:corpus:ccadaf2cc3dc17d84c32c7584c51d8ff6647fec15731f8859dbfcf384492f40a";
     let paper_fragment = prepared
         .artifacts()

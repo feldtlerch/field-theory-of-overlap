@@ -157,7 +157,7 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
             bodies.append(checked_paragraph_body(
                 match[2], fragment, source, repository, auxiliary_keys))
         else:
-            require(body and not re.search(rb'\\(?!textbf\b|emph\b|enspace\b)[A-Za-z]+', body)
+            require(body and not re.search(rb'\\(?!textbf\b|emph\b|enspace\b|ftag\b)[A-Za-z]+', body)
                     and b'\\label{' not in body and b'% generated:' not in body,
                     'M055: Corpus slot paragraph differs: '+fragment)
             paragraphs += 1

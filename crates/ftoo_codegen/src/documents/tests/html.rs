@@ -795,6 +795,8 @@ fn support_required_html_paper_tag_span_allows_following_punctuation_only_when_p
                 declaration_sites: vec![evidence],
             },
             mint: None,
+            source_command: None,
+            star: false,
             site,
         },
         plan::Inline::Text(": yes.".into()),
@@ -1635,6 +1637,8 @@ fn support_required_html_paper_key_exception_is_exact() {
                 declaration_sites: vec![evidence],
             },
             mint: None,
+            source_command: None,
+            star: false,
             site: site.clone(),
         },
         plan::Inline::Text(" span.".into()),
@@ -1697,6 +1701,8 @@ fn support_required_html_auxiliary_handles_keep_both_plain_spans() {
             declaration_sites: vec![evidence.clone()],
         },
         mint: Some(selector.into()),
+        source_command: None,
+        star: false,
         site: site.clone(),
     };
     plan.blocks[1].runs = vec![
