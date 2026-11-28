@@ -61,6 +61,7 @@ mod econ_controls {
         {
             inputs.insert(path.into(), fs::read(root.join(path)).unwrap());
         }
+        super::super::destinations::expand_heading_markers(&root, &mut inputs);
         let site = unit.econ().unwrap().citations[0].site.clone();
         let entry = super::super::bibliography::Entry {
             key: "a:sencapability".into(),
@@ -2891,7 +2892,7 @@ pub(super) fn check_excerpt_shape(
                         !child.is_empty() && child.iter().all(|run| matches!(run, Inline::Text(_)))
                     });
             }
-            if block.depth == Some(2) {
+            if block.depth.is_some() {
                 return corpus_child && matches!(block.runs.as_slice(), [Inline::Text(_)]);
             }
             block.depth.is_none()
@@ -3179,6 +3180,7 @@ fn resolve_see(
     selected: &BTreeMap<String, Vec<ftoo_manifest::DocumentOutput>>,
     inputs: &BTreeMap<String, Vec<u8>>,
     mints: &BTreeMap<String, ftoo_manifest::MintOrigin>,
+    slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
     anchors: &BTreeSet<(String, String, String)>,
     virtues: &BTreeMap<String, super::registry::VirtueBinding>,
 ) -> Result<(SeeLinks, SeeIndexes), DocumentError> {
@@ -3321,7 +3323,7 @@ fn resolve_see(
                     locator: String::new(),
                 }
             } else {
-                destinations::target_from_inputs(&reference.target, mints, inputs)
+                destinations::target_from_inputs_with_slots(&reference.target, mints, inputs, slots)
                     .map_err(|error| fault(&reference.target, format!("{error:?}")))?
             };
             let fragment = destinations::fragment(&target)
@@ -3589,7 +3591,7 @@ pub(super) fn plan_screens_with_slots(
             }
         }
     }
-    let (links, indexes) = resolve_see(plans, selected, inputs, mints, &anchors, virtues)?;
+    let (links, indexes) = resolve_see(plans, selected, inputs, mints, slots, &anchors, virtues)?;
     for plan in plans.iter_mut() {
         let targets = &selected[&plan.document];
         if !targets.contains(&ftoo_manifest::DocumentOutput::Markdown)
@@ -4317,9 +4319,14 @@ fn slot_blocks(
                 });
                 continue;
             }
-            ftoo_manifest::corpus::SlotBlock::Heading { title, .. } => (
+            ftoo_manifest::corpus::SlotBlock::Heading { level, title, .. } => (
                 slot.id().to_owned(),
-                Some(2),
+                Some(match level.as_str() {
+                    "part" | "coda" => 1,
+                    "section" => 2,
+                    "subsection" => 3,
+                    _ => unreachable!("checked corpus heading level"),
+                }),
                 false,
                 slot_inline(title, &site, paper_lookup)?,
             ),
@@ -4511,13 +4518,14 @@ pub(super) fn build_with_slots(
                     paper_lookup,
                 )?;
                 let econ = if position.econ() {
-                    Some(econ_plan(
+                    Some(econ_plan_with_slots(
                         unit,
                         language,
                         &runs,
                         book,
                         paper_lookup,
                         inputs,
+                        slots,
                     )?)
                 } else {
                     None
@@ -4570,7 +4578,7 @@ pub(super) fn build_with_slots(
     Ok(plans)
 }
 
-#[allow(clippy::too_many_lines)] // Bind each econ field and refusal to its source site in one plan boundary.
+#[cfg(test)]
 fn econ_plan(
     unit: &ftoo_manifest::CheckedUnit,
     language: &str,
@@ -4578,6 +4586,19 @@ fn econ_plan(
     book: &ftoo_manifest::AddressBook<'_>,
     lookup: Option<&super::registry::CheckedPaperLookup>,
     inputs: &BTreeMap<String, Vec<u8>>,
+) -> Result<EconPlan, DocumentError> {
+    econ_plan_with_slots(unit, language, runs, book, lookup, inputs, &BTreeMap::new())
+}
+
+#[allow(clippy::too_many_lines)] // Bind each econ field and refusal to its source site in one plan boundary.
+fn econ_plan_with_slots(
+    unit: &ftoo_manifest::CheckedUnit,
+    language: &str,
+    runs: &[Inline],
+    book: &ftoo_manifest::AddressBook<'_>,
+    lookup: Option<&super::registry::CheckedPaperLookup>,
+    inputs: &BTreeMap<String, Vec<u8>>,
+    slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
 ) -> Result<EconPlan, DocumentError> {
     let metadata = unit.econ().expect("econ role requires metadata");
     let site = &metadata.target.site;
@@ -4645,14 +4666,15 @@ fn econ_plan(
         ));
     }
     let number =
-        super::destinations::economics_number(unit.label().as_str(), inputs).map_err(|error| {
-            refuse(
-                site,
-                EconReason::CounterContext {
-                    detail: format!("{error:?}"),
-                },
-            )
-        })?;
+        super::destinations::economics_number_with_slots(unit.label().as_str(), inputs, slots)
+            .map_err(|error| {
+                refuse(
+                    site,
+                    EconReason::CounterContext {
+                        detail: format!("{error:?}"),
+                    },
+                )
+            })?;
     let mut citations = Vec::new();
     let mut citation_sites = Vec::new();
     for run in runs {

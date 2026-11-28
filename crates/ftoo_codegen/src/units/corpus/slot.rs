@@ -111,6 +111,7 @@ fn run(node: &Node, text: &str) -> Result<SlotRun, Box<UnitDiagnostic>> {
     }
 }
 
+#[allow(clippy::too_many_lines)] // One parser keeps every closed corpus child kind on the same source node.
 fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
     toml::typed(node, ShapeKind::Table)?;
     let discriminator = field(node, "kind")?;
@@ -119,8 +120,12 @@ fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
         "heading" => {
             let fields = toml::fixed(node, &["kind", "level", "star", "title", "label"])?;
             let level = string(fields[1])?;
-            if level != "section" {
-                return Err(token(fields[1].site.clone(), level, &["section"]));
+            if !matches!(level.as_str(), "section" | "subsection" | "part" | "coda") {
+                return Err(token(
+                    fields[1].site.clone(),
+                    level,
+                    &["section", "subsection", "part", "coda"],
+                ));
             }
             Ok(SlotBlock::Heading {
                 level,

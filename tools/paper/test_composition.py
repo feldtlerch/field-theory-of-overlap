@@ -31,6 +31,24 @@ def checked_fragments(root, rows):
 
 
 class Composition(unittest.TestCase):
+    def test_heading_only_slot_keeps_level_label_and_plain_title(self):
+        repository = pathlib.Path(__file__).resolve().parents[2]
+        unit = 'sec:foo'
+        fragment = 'generated/documents/paper-pilot/sec-foo.tex'
+        body = b'\\section{A plain title}\n\\label{sec:foo}\n'
+        self.assertEqual(corpus_slot_bodies(
+            body, unit, fragment, 'documents/paper/parts/front.tex', repository, set(), []),
+            ([], set()))
+        for changed, reason in (
+            (body.replace(b'sec:foo', b'sec:other'), 'Corpus heading label differs'),
+            (body.replace(b'\\section', b'\\part'), 'Corpus heading identity differs'),
+            (body.replace(b'A plain title', b'A \\emph{title}'), 'Corpus slot body differs'),
+        ):
+            with self.subTest(changed=changed):
+                with self.assertRaisesRegex(ValueError, reason):
+                    corpus_slot_bodies(changed, unit, fragment,
+                                       'documents/paper/parts/front.tex', repository, set(), [])
+
     def test_adapter_import_does_not_require_inclusions(self):
         repository = pathlib.Path(__file__).resolve().parents[2]
         with tempfile.TemporaryDirectory() as directory:

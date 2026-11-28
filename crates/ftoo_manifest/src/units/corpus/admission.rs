@@ -231,6 +231,7 @@ pub fn admit_slot(
     }
     let result_slot = matches!(draft.blocks.as_slice(), [SlotBlock::Result { .. }]);
     let headed = matches!(draft.blocks.first(), Some(SlotBlock::Heading { .. }));
+    let heading_only = matches!(draft.blocks.as_slice(), [SlotBlock::Heading { .. }]);
     let paragraph_id = draft.id.strip_prefix("sec:corpus:").is_some_and(|suffix| {
         suffix.len() == 64
             && suffix
@@ -242,9 +243,12 @@ pub fn admit_slot(
             && crate::units::label_name(&draft.id)
             && draft.document == "paper-pilot"
     } else if headed {
-        draft.document == "explainer-pilot"
-            && draft.id.starts_with("sec:")
-            && crate::units::label_name(&draft.id)
+        matches!(draft.document.as_str(), "paper-pilot" | "explainer-pilot")
+            && (draft.document == "paper-pilot" || draft.id.starts_with("sec:"))
+            && (crate::units::label_name(&draft.id)
+                || (heading_only
+                    && (paragraph_id
+                        || matches!(draft.blocks.first(), Some(SlotBlock::Heading { label, .. }) if !label.is_empty() && label == &draft.id && label.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'-' | b'_'))))))
     } else {
         paragraph_id
     }) || !matches!(draft.document.as_str(), "paper-pilot" | "explainer-pilot")
@@ -290,10 +294,11 @@ pub fn admit_slot(
         return Err(SlotFault::SourceMint);
     }
     if draft.blocks.is_empty()
-        || !draft
-            .blocks
-            .iter()
-            .any(|block| matches!(block, SlotBlock::Paragraph { .. }))
+        || (!heading_only
+            && !draft
+                .blocks
+                .iter()
+                .any(|block| matches!(block, SlotBlock::Paragraph { .. })))
     {
         return Err(SlotFault::ChildOrder {
             index: draft.blocks.len(),
@@ -306,9 +311,25 @@ pub fn admit_slot(
                 star,
                 title,
                 label,
-            } if level == "section"
+            } if ((draft.document == "explainer-pilot"
+                && level == "section"
                 && !star
-                && label == &draft.id
+                && label == &draft.id)
+                || (draft.document == "explainer-pilot"
+                    && heading_only
+                    && level == "part"
+                    && *star
+                    && label.is_empty()
+                    && paragraph_id)
+                || (draft.document == "paper-pilot"
+                    && heading_only
+                    && (((level == "section" || level == "subsection")
+                        && !star
+                        && label == &draft.id)
+                        || ((level == "part" || level == "coda")
+                            && (level != "coda" || !star)
+                            && label.is_empty()
+                            && paragraph_id))))
                 && matches!(title.as_slice(), [SlotRun::Text(text)] if !text.trim().is_empty()
                 && !text.chars().any(|ch| matches!(ch, '{' | '}' | '\\' | '\n' | '\r'))
                 && !merges_tex_text(text)) => {}
@@ -882,7 +903,7 @@ fn check_selected_accounting(
                     return Err(SlotFault::SourceAccounting);
                 }
                 if event.kind == "label-event"
-                    && event.source == format!("\\label{{{}}}", slot.id())
+                    && matches!(slot.blocks().first(), Some(SlotBlock::Heading { label, .. }) if !label.is_empty() && event.source == format!("\\label{{{label}}}"))
                 {
                     labels += 1;
                 } else if event.kind != "lexical-trivia"
@@ -903,7 +924,10 @@ fn check_selected_accounting(
         .iter()
         .filter(|target| target.site.start_byte >= begin && target.site.start_byte < end)
         .collect();
-    let headed = matches!(slot.blocks().first(), Some(SlotBlock::Heading { .. }));
+    let heading_label = match slot.blocks().first() {
+        Some(SlotBlock::Heading { label, .. }) => label.as_str(),
+        _ => "",
+    };
     let label_targets: Vec<_> = targets
         .iter()
         .filter(|target| target.source_command == "\\label")
@@ -925,11 +949,11 @@ fn check_selected_accounting(
             _ => None,
         })
         .collect();
-    if (headed
+    if (!heading_label.is_empty()
         && (labels != 1
-            || !matches!(label_targets.as_slice(), [target] if target.exact_key == slot.id()
-            && target.selector == slot.id())))
-        || (!headed && (labels != 0 || !label_targets.is_empty()))
+            || !matches!(label_targets.as_slice(), [target] if target.exact_key == heading_label
+            && target.selector == heading_label)))
+        || (heading_label.is_empty() && (labels != 0 || !label_targets.is_empty()))
         || tag_targets.len() != expected_tags.len()
         || tag_targets
             .iter()

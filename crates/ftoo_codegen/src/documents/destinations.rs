@@ -332,16 +332,45 @@ fn unsupported_outline_form(line: &str) -> bool {
         .any(|event| line.contains(event))
 }
 
+#[allow(clippy::too_many_lines)] // Source outline events and native heading markers share one ordered scan.
 fn scan_source(
     outline: &mut Outline<'_>,
     file: &str,
     source: &str,
+    slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
 ) -> Result<(), DestinationError> {
     let requested = format!("\\label{{{}}}", outline.label);
     let mut started = false;
     let mut ended = false;
     for (index, raw) in source.lines().enumerate() {
         let line_number = index + 1;
+        if let Some(unit) = raw.trim().strip_prefix("% generated: ")
+            && let Some(slot) = slots.get(unit)
+            && let [
+                ftoo_manifest::corpus::SlotBlock::Heading {
+                    level,
+                    title,
+                    label,
+                    ..
+                },
+            ] = slot.blocks()
+        {
+            if slot.document() != "paper-pilot" {
+                return Err(outline.error(file, line_number));
+            }
+            if matches!(level.as_str(), "section" | "subsection") {
+                let [ftoo_manifest::corpus::SlotRun::Text(title)] = title.as_slice() else {
+                    return Err(outline.error(file, line_number));
+                };
+                outline.heading(level, title, file, line_number)?;
+                if label == outline.label {
+                    outline.bind(file, line_number)?;
+                }
+            } else {
+                outline.pending = None;
+            }
+            continue;
+        }
         let mut line = without_comment(raw).trim();
         if line.is_empty() {
             continue;
@@ -454,7 +483,7 @@ pub(super) fn appendix_target(
         found: None,
         located_errors: false,
     };
-    scan_source(&mut outline, "appendix", source)?;
+    scan_source(&mut outline, "appendix", source, &BTreeMap::new())?;
     outline
         .found
         .map(|(target, _)| target)
@@ -736,6 +765,18 @@ pub(super) fn result_numbers(
                     ordinal = 0;
                 }
                 BlockFields::NativeInclusion { unit, role, .. }
+                    if role == "corpus-slot"
+                        && matches!(slots.get(unit).map(ftoo_manifest::corpus::CheckedSlot::blocks), Some([SlotBlock::Heading { level, star: false, .. }]) if level == "section") =>
+                {
+                    section = section.checked_add(1).ok_or_else(|| {
+                        DestinationError::UnsupportedOutline(format!(
+                            "result section at {file}:{}",
+                            block.site.start_line
+                        ))
+                    })?;
+                    ordinal = 0;
+                }
+                BlockFields::NativeInclusion { unit, role, .. }
                     if role == "corpus-slot" && selected.contains_key(unit.as_str()) =>
                 {
                     if section < 0 {
@@ -828,9 +869,19 @@ pub(super) fn result_numbers(
 
 /// Count the inherited economics events in paper order, including a converted marker.
 #[allow(clippy::too_many_lines)] // Counter events and their source-order refusals form one bounded reader.
+#[cfg(test)]
 pub(super) fn economics_number(
     unit: &str,
     inputs: &BTreeMap<String, Vec<u8>>,
+) -> Result<String, DestinationError> {
+    economics_number_with_slots(unit, inputs, &BTreeMap::new())
+}
+
+#[allow(clippy::too_many_lines)] // The economics counter retains source-order section and environment events.
+pub(super) fn economics_number_with_slots(
+    unit: &str,
+    inputs: &BTreeMap<String, Vec<u8>>,
+    slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
 ) -> Result<String, DestinationError> {
     let support = inputs
         .get("documents/paper/econ_membrane.tex")
@@ -886,7 +937,13 @@ pub(super) fn economics_number(
             if !body {
                 continue;
             }
-            if line.starts_with("\\section{") {
+            if let Some(marker) = raw.trim().strip_prefix("% generated: ") {
+                if matches!(slots.get(marker).map(ftoo_manifest::corpus::CheckedSlot::blocks), Some([ftoo_manifest::corpus::SlotBlock::Heading { level, star: false, .. }]) if level == "section")
+                {
+                    section += 1;
+                    economics = 0;
+                }
+            } else if line.starts_with("\\section{") {
                 argument(line, "\\section")
                     .filter(|(_, tail)| tail.is_empty())
                     .ok_or_else(|| {
@@ -971,10 +1028,20 @@ pub(super) fn economics_title(
     Ok(found[0].replace('~', " "))
 }
 
+#[cfg(test)]
 pub(super) fn target_from_inputs(
     label: &str,
     mints: &BTreeMap<String, ftoo_manifest::MintOrigin>,
     inputs: &BTreeMap<String, Vec<u8>>,
+) -> Result<Target, DestinationError> {
+    target_from_inputs_with_slots(label, mints, inputs, &BTreeMap::new())
+}
+
+pub(super) fn target_from_inputs_with_slots(
+    label: &str,
+    mints: &BTreeMap<String, ftoo_manifest::MintOrigin>,
+    inputs: &BTreeMap<String, Vec<u8>>,
+    slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
 ) -> Result<Target, DestinationError> {
     let Some(ftoo_manifest::MintOrigin {
         kind: ftoo_manifest::MintKind::PaperTex,
@@ -995,7 +1062,7 @@ pub(super) fn target_from_inputs(
         located_errors: true,
     };
     for (path, source) in sources {
-        scan_source(&mut outline, path, source)?;
+        scan_source(&mut outline, path, source, slots)?;
     }
     let (target, actual_file) = outline
         .found
@@ -1120,13 +1187,57 @@ pub(super) fn release(entries: &[IndexEntry], gaps: bool) -> Result<(), Destinat
 }
 
 #[cfg(test)]
+pub(super) fn expand_heading_markers(
+    root: &std::path::Path,
+    inputs: &mut BTreeMap<String, Vec<u8>>,
+) {
+    for (path, bytes) in inputs.iter_mut() {
+        if !path.starts_with("documents/paper/parts/") {
+            continue;
+        }
+        let source = String::from_utf8(bytes.clone()).expect("fixture source is UTF-8");
+        let expanded = source
+            .lines()
+            .map(|line| {
+                let Some(unit) = line.trim().strip_prefix("% generated: ") else {
+                    return format!("{line}\n");
+                };
+                let fragment = root.join(format!(
+                    "generated/documents/paper-pilot/{}.tex",
+                    unit.replace(':', "-")
+                ));
+                let Ok(body) = std::fs::read_to_string(fragment) else {
+                    return format!("{line}\n");
+                };
+                if [
+                    "\\section{",
+                    "\\subsection{",
+                    "\\part{",
+                    "\\part*{",
+                    "\\coda{",
+                ]
+                .iter()
+                .any(|prefix| body.starts_with(prefix))
+                {
+                    body
+                } else {
+                    format!("{line}\n")
+                }
+            })
+            .collect::<String>();
+        *bytes = expanded.into_bytes();
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     fn real_outline_inputs() -> BTreeMap<String, Vec<u8>> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let list = std::fs::read_to_string(root.join("documents/paper-build/sources.tsv")).unwrap();
-        list.lines()
+        let mut inputs: BTreeMap<_, _> = list
+            .lines()
             .filter(|path| {
                 *path == "documents/paper/main.tex" || path.starts_with("documents/paper/parts/")
             })
@@ -1135,7 +1246,9 @@ mod tests {
                 "documents/paper-build/sources.tsv".into(),
                 list.as_bytes().to_vec(),
             )))
-            .collect()
+            .collect();
+        expand_heading_markers(&root, &mut inputs);
+        inputs
     }
 
     fn real_target(
@@ -1886,7 +1999,8 @@ mod tests {
 
     #[test]
     fn source_outline_locates_the_first_index_target() {
-        let source = include_str!("../../../../documents/paper/parts/appendices.tex");
+        let inputs = real_outline_inputs();
+        let source = std::str::from_utf8(&inputs["documents/paper/parts/appendices.tex"]).unwrap();
         let target = appendix_target(source, "app:self-limit", Reading::Paper).unwrap();
         assert!(target.locator.starts_with("appendix "));
         assert_eq!(target.decoded_title, "The method’s self-limit");

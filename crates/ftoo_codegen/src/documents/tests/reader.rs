@@ -42,7 +42,8 @@ fn appendix_outline_inputs() -> BTreeMap<String, Vec<u8>> {
 
 fn captured_outline_inputs(root: &Path) -> BTreeMap<String, Vec<u8>> {
     let list = fs::read_to_string(root.join("documents/paper-build/sources.tsv")).unwrap();
-    list.lines()
+    let mut inputs: BTreeMap<_, _> = list
+        .lines()
         .filter(|path| {
             *path == "documents/paper/main.tex" || path.starts_with("documents/paper/parts/")
         })
@@ -51,7 +52,9 @@ fn captured_outline_inputs(root: &Path) -> BTreeMap<String, Vec<u8>> {
             "documents/paper-build/sources.tsv".into(),
             list.as_bytes().to_vec(),
         )))
-        .collect()
+        .collect();
+    super::super::destinations::expand_heading_markers(root, &mut inputs);
+    inputs
 }
 
 #[test]
@@ -85,6 +88,7 @@ fn reference_fault_uses_the_first_matching_reference_site_and_document() {
         &selected,
         &inputs,
         &mints,
+        &BTreeMap::new(),
         &BTreeSet::new(),
         &BTreeMap::new(),
     )
@@ -108,6 +112,7 @@ fn reference_fault_uses_the_first_matching_reference_site_and_document() {
         &selected,
         &BTreeMap::new(),
         &mints,
+        &BTreeMap::new(),
         &BTreeSet::new(),
         &BTreeMap::new(),
     )
@@ -140,6 +145,7 @@ fn virtue_key_cannot_enter_the_heading_reference_form() {
     let fault = resolve_see(
         &plans,
         &selected,
+        &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeSet::new(),
@@ -179,6 +185,7 @@ fn virtue_occurrence_requires_a_screen_document() {
     let fault = resolve_see(
         &[plan],
         &selected,
+        &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeMap::new(),
         &BTreeSet::new(),
@@ -230,6 +237,7 @@ fn virtue_occurrence_refuses_an_unsupported_reading_at_its_site() {
         &selected,
         &BTreeMap::new(),
         &BTreeMap::new(),
+        &BTreeMap::new(),
         &BTreeSet::new(),
         &virtues,
     )
@@ -270,6 +278,7 @@ fn computed_index_entry_requires_an_owning_screen() {
         &selected,
         &inputs,
         &mints,
+        &BTreeMap::new(),
         &BTreeSet::new(),
         &BTreeMap::new(),
     )
@@ -369,6 +378,7 @@ fn regular_heading_see_uses_real_master_outline_and_unit_scanner() {
         &selected,
         &inputs,
         integrated.mints(),
+        &BTreeMap::new(),
         &BTreeSet::new(),
         &BTreeMap::new(),
     )

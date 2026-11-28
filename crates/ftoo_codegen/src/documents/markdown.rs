@@ -408,8 +408,8 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
                 block.unit, plan.document, plan.language
             )
             .expect("string write");
-            if block.depth == Some(2) {
-                output.push_str("## ");
+            if let Some(depth) = block.depth {
+                write!(output, "{} ", "#".repeat(depth)).expect("string write");
                 inline(&mut output, &block.runs);
                 output.push_str("\n\n");
                 continue;

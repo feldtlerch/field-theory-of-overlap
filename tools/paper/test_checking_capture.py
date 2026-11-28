@@ -44,9 +44,13 @@ def changed_file(path, suffix):
 
 def stored_controls():
     repository = pathlib.Path(__file__).resolve().parents[2]
+    from prepare import declared_fragments, replaced_source_bytes
+    rows = (repository / 'documents/paper-build/sources.tsv').read_text(encoding='utf-8').splitlines()
+    fragments = declared_fragments(repository, rows)
     paths = {path for _, path, _, _ in (*capture.SCOPES, *capture.WINDOWS)}
     paths.update(path for _, path, _, _, _ in capture.NESTED)
-    sources = {path: (repository / path).read_text(encoding='utf-8') for path in paths}
+    sources = {path: replaced_source_bytes(str(path), (repository / path).read_bytes(), fragments)
+               .decode('utf-8') for path in paths}
     capture.source_locations(sources)
     lost = dict(sources)
     _, _, body_path, anchor = capture.WINDOW_BODIES[-1]

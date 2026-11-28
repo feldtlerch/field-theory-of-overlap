@@ -99,7 +99,7 @@ fn paragraph_tail_requires_a_captured_source_boundary() {
 }
 
 #[test]
-fn a_paper_heading_slot_refuses_at_identity() {
+fn a_paper_heading_requires_the_isolated_checked_form() {
     let paragraph = SlotBlock::Paragraph {
         runs: vec![SlotRun::Text("A sentence.".into())],
     };
@@ -119,9 +119,89 @@ fn a_paper_heading_slot_refuses_at_identity() {
         blocks: vec![heading, paragraph],
     };
     assert_eq!(
-        admit_slot(slot, "units/corpus/paper-heading.toml", |_, _, _| false),
+        admit_slot(
+            slot.clone(),
+            "units/corpus/paper-heading.toml",
+            |_, _, _| false
+        ),
+        Err(SlotFault::ChildOrder { index: 0 })
+    );
+    let mut isolated = slot;
+    isolated.blocks.pop();
+    assert!(
+        admit_slot(
+            isolated.clone(),
+            "units/corpus/paper-heading.toml",
+            |_, _, _| false
+        )
+        .is_ok()
+    );
+    let mut wrong_level = isolated.clone();
+    if let SlotBlock::Heading { level, .. } = &mut wrong_level.blocks[0] {
+        *level = "chapter".into();
+    }
+    assert_eq!(
+        admit_slot(wrong_level, "units/corpus/paper-heading.toml", |_, _, _| {
+            false
+        }),
+        Err(SlotFault::ChildOrder { index: 0 })
+    );
+    let mut missing_label = isolated.clone();
+    if let SlotBlock::Heading { label, .. } = &mut missing_label.blocks[0] {
+        label.clear();
+    }
+    assert_eq!(
+        admit_slot(
+            missing_label,
+            "units/corpus/paper-heading.toml",
+            |_, _, _| false
+        ),
+        Err(SlotFault::ChildOrder { index: 0 })
+    );
+    let mut unsupported_title = isolated;
+    if let SlotBlock::Heading { title, .. } = &mut unsupported_title.blocks[0] {
+        title.push(SlotRun::EnSpace);
+    }
+    assert_eq!(
+        admit_slot(
+            unsupported_title,
+            "units/corpus/paper-heading.toml",
+            |_, _, _| false
+        ),
+        Err(SlotFault::ChildOrder { index: 0 })
+    );
+}
+
+#[test]
+fn an_explainer_heading_with_paragraphs_requires_a_section_id() {
+    let mut slot = SlotDraft {
+        schema: 1,
+        id: "topic:other:heading".into(),
+        document: "explainer-pilot".into(),
+        composition: "corpus-slot".into(),
+        language: "en".into(),
+        paper_mint: None,
+        blocks: vec![
+            SlotBlock::Heading {
+                level: "section".into(),
+                star: false,
+                title: vec![SlotRun::Text("A heading".into())],
+                label: "topic:other:heading".into(),
+            },
+            SlotBlock::Paragraph {
+                runs: vec![SlotRun::Text("A sentence.".into())],
+            },
+        ],
+    };
+    assert_eq!(
+        admit_slot(slot.clone(), "units/corpus/heading.toml", |_, _, _| false),
         Err(SlotFault::Identity)
     );
+    slot.id = "sec:topic:heading".into();
+    if let SlotBlock::Heading { label, .. } = &mut slot.blocks[0] {
+        *label = slot.id.clone();
+    }
+    assert!(admit_slot(slot, "units/corpus/heading.toml", |_, _, _| false).is_ok());
 }
 
 #[test]

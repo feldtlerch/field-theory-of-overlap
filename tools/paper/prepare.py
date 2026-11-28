@@ -129,6 +129,18 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
         expected = prefix+body+('\\end{'+block['result-kind']+'}\n').encode()
         require(data == expected, 'M055: Corpus result fragment differs: '+fragment)
         return [b' '.join(text.encode().split()) for text in printed], set()
+    heading = re.fullmatch(
+        rb'\\(section|subsection|part\*?|coda)\{([^{}\\\n]+)\}\n'
+        rb'(?:\\label\{([^{}\\\n]+)\}\n)?', data)
+    if heading is not None:
+        command, _, label = heading.groups()
+        if command in (b'section', b'subsection'):
+            require(label == unit.encode(),
+                    'M055: Corpus heading label differs: '+fragment)
+        else:
+            require(label is None and re.fullmatch(r'sec:corpus:[0-9a-f]{64}', unit),
+                    'M055: Corpus heading identity differs: '+fragment)
+        return [], set()
     require(data.endswith(b'\\par\n') and b'\r' not in data and b'\0' not in data,
             'M055: Corpus slot body differs: '+fragment)
     parts = data[:-len(b'\\par\n')].rstrip(b'\n').split(b'\n\n')
@@ -302,17 +314,20 @@ def package_names(repository, rows):
     return packages
 
 
+def replaced_source_bytes(source, content, fragments):
+    """Replace checked marker lines against the source's original line indices."""
+    lines = content.splitlines(keepends=True)
+    for (path, first), data in fragments.items():
+        if path == source:
+            lines[first-1] = data
+    return b''.join(lines)
+
+
 def apply_fragment_replacements(work, fragments):
     """Replace every marker against its source file's original line indices."""
-    by_source = {}
-    for (source, first), data in fragments.items():
-        by_source.setdefault(source, {})[first] = data
-    for source, replacements in by_source.items():
+    for source in {path for path, _ in fragments}:
         target = work/pathlib.Path(source).relative_to(SOURCES)
-        lines = target.read_bytes().splitlines(keepends=True)
-        for first, data in replacements.items():
-            lines[first-1] = data
-        target.write_bytes(b''.join(lines))
+        target.write_bytes(replaced_source_bytes(source, target.read_bytes(), fragments))
 
 
 def prepare(repository, support, work):

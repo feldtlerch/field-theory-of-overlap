@@ -855,7 +855,7 @@ pub(super) fn check_destinations(
 
 pub(super) fn screen_block_node_count(block: &Block, withheld: bool) -> usize {
     if withheld
-        || block.depth == Some(2)
+        || block.depth.is_some()
         || block.result.is_some()
         || block.econ.is_some()
         || block.paragraph
@@ -939,11 +939,11 @@ pub(super) fn model(
             ));
             continue;
         }
-        if block.depth == Some(2) {
+        if let Some(depth) = block.depth {
             debug_assert_eq!(expected_nodes, 1);
             let fragment = super::plan::public_fragment(plan, &block.site, &block.unit)?;
             main.push(element(
-                "h2",
+                &format!("h{depth}"),
                 &[("id", &fragment)],
                 inline(&block.runs, prepared, index),
             ));

@@ -1016,13 +1016,13 @@ fn check_main(
             at += 1;
             continue;
         }
-        if block.depth == Some(2) {
+        if let Some(depth) = block.depth {
             let fragment = super::plan::public_fragment(plan, &block.site, &block.unit)?;
             let heading = element(
                 plan,
                 known,
                 body,
-                "h2",
+                &format!("h{depth}"),
                 &[("id", &fragment)],
                 "HTML corpus heading",
             )?;
@@ -1710,7 +1710,7 @@ fn slot_node_text(node: &Node) -> Option<String> {
             .then(|| word.clone())
         }
         Node::Element { name, children, .. }
-            if matches!(name.as_str(), "strong" | "em" | "p" | "h2") =>
+            if matches!(name.as_str(), "strong" | "em" | "p" | "h1" | "h2" | "h3") =>
         {
             let mut text = String::new();
             for child in children {
@@ -1819,9 +1819,17 @@ fn slot_html_start(
         slot.blocks().first(),
         Some(ftoo_manifest::corpus::SlotBlock::Heading { .. })
     ) {
-        let fragment = super::plan::public_fragment(plan, &plan.blocks[0].site, slot.id())?;
+        let block = plan
+            .blocks
+            .iter()
+            .find(|block| block.unit == slot.id())
+            .ok_or_else(|| mismatch(plan, "HTML corpus heading plan"))?;
+        let depth = block
+            .depth
+            .ok_or_else(|| mismatch(plan, "HTML corpus heading depth"))?;
+        let fragment = super::plan::public_fragment(plan, &block.site, slot.id())?;
         main.iter().position(|node| matches!(node,
-            Node::Element { name, attributes, .. } if name == "h2" && attributes == &[("id".into(), fragment.clone())]
+            Node::Element { name, attributes, .. } if name == &format!("h{depth}") && attributes == &[("id".into(), fragment.clone())]
         )).ok_or_else(|| mismatch(plan, "HTML corpus heading"))
     } else {
         let Some(ftoo_manifest::corpus::SlotBlock::Paragraph { .. }) = slot.blocks().first() else {

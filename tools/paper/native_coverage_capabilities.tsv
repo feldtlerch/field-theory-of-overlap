@@ -9,7 +9,7 @@ figures	none	No native figure block is admitted.
 footnotes	none	No native footnote block is admitted.
 formal notes	none	No native formal-note block is admitted.
 granting notes	none	No native granting block is admitted.
-headings	subset	Unnumbered explainer section headings in corpus slots; `dec:documents:bounded-corpus-slot`.
+headings	subset	Plain-titled heading-only corpus slots and unnumbered explainer section headings; `dec:documents:native-heading-forms`, `dec:documents:bounded-corpus-slot`.
 inline mathematics	subset	Compared inherited symbols and observed HTML expressions cover selected contexts; `dec:notation:compared-inherited-native-support`, `rec:adr:042-html-mathematics`.
 list items	none	No native list-item block is admitted.
 lists	none	No native list block is admitted.

@@ -108,6 +108,7 @@ fn paper_runs(output: &mut String, runs: &[ftoo_manifest::corpus::SlotRun]) {
     }
 }
 
+#[allow(clippy::too_many_lines)] // Each admitted child keeps its checked plan fields at the emission site.
 pub(super) fn fragment(
     slot: &CheckedSlot,
     blocks: &[super::plan::Block],
@@ -181,10 +182,19 @@ pub(super) fn fragment(
                 writeln!(output, "\\end{{{}}}", kind.name()).expect("string write");
                 return Ok(output);
             }
-            ftoo_manifest::corpus::SlotBlock::Heading { title, .. } => {
-                output.push_str("\\section{");
+            ftoo_manifest::corpus::SlotBlock::Heading {
+                level,
+                star,
+                title,
+                label,
+            } => {
+                write!(output, "\\{level}{}{{", if *star { "*" } else { "" })
+                    .expect("string write");
                 paper_runs(&mut output, title);
-                writeln!(output, "}}\n\\label{{{}}}", slot.id()).expect("string write");
+                writeln!(output, "}}").expect("string write");
+                if !label.is_empty() {
+                    writeln!(output, "\\label{{{label}}}").expect("string write");
+                }
             }
             ftoo_manifest::corpus::SlotBlock::Use { unit, .. } => {
                 if block.unit != *unit {
@@ -206,6 +216,11 @@ pub(super) fn fragment(
             }
         }
     }
-    output.push_str("\\par\n");
+    if !matches!(
+        slot.blocks(),
+        [ftoo_manifest::corpus::SlotBlock::Heading { .. }]
+    ) {
+        output.push_str("\\par\n");
+    }
     Ok(output)
 }

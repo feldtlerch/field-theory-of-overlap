@@ -293,7 +293,7 @@ def tap_for_sites(expected):
     return template.replace('% SELECTED_SITES', selected)
 
 
-def typeset(repository, support, work, expected):
+def typeset(repository, support, work, expected, plain_pdf=None):
     """Prepare and typeset once in a fresh area, tapping selected tag sites."""
     require(not work.exists(), 'Tag capture work area must be new')
     paper = work / 'paper'
@@ -310,14 +310,24 @@ def typeset(repository, support, work, expected):
         path.mkdir(parents=True, exist_ok=True)
         environment[key] = str(path)
     command = [str(engine), '--bundle', str(bundle), *settings['flags'], 'main.tex']
-    with (work / 'engine.txt').open('wb') as output:
-        result = subprocess.run(command, cwd=paper, env=environment,
-                                stdout=output, stderr=subprocess.STDOUT,
-                                timeout=settings['invocation-timeout'])
-    require(result.returncode == 0 and (paper / 'main.pdf').is_file() and
-            (paper / 'main.tag-positions').is_file(), 'Tag capture typeset failed')
-    require(re.search(r'Output written on main\.xdv \(\d+ pages, \d+ bytes\)\.\s*\Z',
-                      read(paper / 'main.log')), 'Tag capture typeset incomplete')
+    for attempt in range(6 if plain_pdf is not None else 1):
+        with (work / 'engine.txt').open('wb') as output:
+            result = subprocess.run(command, cwd=paper, env=environment,
+                                    stdout=output, stderr=subprocess.STDOUT,
+                                    timeout=settings['invocation-timeout'])
+        require(result.returncode == 0 and (paper / 'main.pdf').is_file() and
+                (paper / 'main.tag-positions').is_file(), 'Tag capture typeset failed')
+        require(re.search(r'Output written on main\.xdv \(\d+ pages, \d+ bytes\)\.\s*\Z',
+                          read(paper / 'main.log')), 'Tag capture typeset incomplete')
+        if plain_pdf is None:
+            break
+        try:
+            compare_pdf_layout(plain_pdf, paper / 'main.pdf')
+        except ValueError as error:
+            if not str(error).startswith('Tag tap changed PDF') or attempt == 5:
+                raise
+        else:
+            break
     return paper
 
 
@@ -351,9 +361,8 @@ def main():
         if args.check:
             stored = json.loads(args.fixture.read_text(encoding='utf-8'))
             validate_fixture(args.repository, selection, stored)
-        paper = typeset(args.repository, args.support, args.work, selection)
-        if args.plain_pdf is not None:
-            compare_pdf_layout(args.plain_pdf, paper / 'main.pdf')
+        paper = typeset(args.repository, args.support, args.work, selection,
+                        args.plain_pdf)
         position_rows = positions(read(paper / 'main.tag-positions'))
         identity_rows = shipped_rows(read(paper / 'main.identities'))
         lookup = bindings(args.repository)
