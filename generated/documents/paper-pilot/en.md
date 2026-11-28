@@ -73,6 +73,10 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<a id="paper-mint-872f5dc82421f15e38d75cc4791b17970827137662d76d8d14a54ab12aeb47a5"></a><a id="paper-mint-d7e90285cfab1bd5a7e4122ca644e2a8e084d0bc549e53e86b678b31a6dc84db"></a>Two independent questions attach to any act: its effect on a subject, and its effect on the actor’s extended self — each an outcome read in a welfare unit.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 ## The ontic basin I: object and fields
 
 ### The operator, and its readings
@@ -727,6 +731,8 @@ Pushed to its limit, the audit’s prongs are structurally dual to the framework
 Not yet converted: intervening material is omitted from this excerpt.
 
 Their terminus is therefore the framework’s: the last thing a strut would have to read is a *rate held at rest* &#40;snk:ker&#41;, which no instrument reads at an instant, or a *future not yet settled* &#40;snk:anch&#41;, which no instrument settles now. Neither is in any strut’s reach. Hence:
+
+*the audit terminates at the two feet and admits no formal closure* &#40;snk:two&#41;; *no formalism contains the reading; no instrument reads the future.*
 
 Not yet converted: intervening material is omitted from this excerpt.
 

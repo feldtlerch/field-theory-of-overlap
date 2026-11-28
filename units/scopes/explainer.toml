@@ -194,6 +194,18 @@ unit = "sec:explainer:typed"
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "sec:corpus:5aeaf4876d7bafde704a90bb66323d5e1682b72b93a810db28b1627be94050d1"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:1c23a35aac2ff99f6a069fd0bf52ff1180a28f6abbae3b215e32380a592ab4cc"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:e59a1f838c82170e0326e0be0d0cea0d3fa65a7fcccc58cba31b8b596ed2d6d8"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:explainer:two-feet"
 role = "corpus-slot"
 

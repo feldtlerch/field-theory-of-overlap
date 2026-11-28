@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:1a1abb8de93f2ead7a62461003ab33953dff2f0e9d56d09c029c1481e5192877"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "the audit terminates at the two feet and admits no formal closure" }] }, { kind = "text", decoded = " (" }, { kind = "paper-tag", command = "\\ftag", star = false, key = "snk:two" }, { kind = "text", decoded = "); " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "no formalism contains the reading; no instrument reads the future." }] }]

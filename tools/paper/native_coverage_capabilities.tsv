@@ -28,7 +28,7 @@ result box: statement	none	No native statement box is admitted.
 result box: theorem	none	No native theorem box is admitted.
 tables	subset	A native display table exists outside the body inclusions; M055.
 tag index section	none	The paper index remains a derived back-matter view.
-tag or handle references	subset	Checked paper tag runs and visible handles cover selected targets; `dec:documents:paper-tagged-paragraphs`, `rec:adr:048-reference-forms`.
+tag or handle references	subset	Checked paper tag runs, visible handles and leading invisible corpus handles cover selected targets; `dec:documents:paper-tagged-paragraphs`, `rec:adr:048-reference-forms`, `dec:documents:invisible-corpus-handles`.
 paragraph form: TeX quotes/dashes	yes	The importer decodes these source spellings into text.
 paragraph form: citation	not yet	Citation is not a corpus-slot run.
 paragraph form: code mention	not yet	Opaque code is not a corpus-slot run.

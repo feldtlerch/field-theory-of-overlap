@@ -94,6 +94,11 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:corpus:c4261be9cf21e3180e134bed7a5cd7cec046d707fad49d7156f6575391ea5efa::paragraph:0 document paper-pilot language en -->
+<a id="paper-mint-872f5dc82421f15e38d75cc4791b17970827137662d76d8d14a54ab12aeb47a5"></a><!-- handle nrm:good nrm:good --><a id="paper-mint-d7e90285cfab1bd5a7e4122ca644e2a8e084d0bc549e53e86b678b31a6dc84db"></a><!-- handle nrm:wise nrm:wise -->Two independent questions attach to any act: its effect on a subject, and its effect on the actor’s extended self — each an outcome read in a welfare unit.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:ontic-fields document paper-pilot language en -->
 ## The ontic basin I: object and fields
 
@@ -926,6 +931,9 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 <!-- unit sec:corpus:187ab77d588649ec2c10ec5afc4837d36e3a05d5ff2b5d678eedb3c18d569bc3::paragraph:0 document paper-pilot language en -->
 Their terminus is therefore the framework’s: the last thing a strut would have to read is a *rate held at rest* &#40;snk:ker<!-- label sem:sink:readout-kernel -->&#41;, which no instrument reads at an instant, or a *future not yet settled* &#40;snk:anch<!-- label sem:sink:anchor-settlement -->&#41;, which no instrument settles now. Neither is in any strut’s reach. Hence:
+
+<!-- unit sec:corpus:1a1abb8de93f2ead7a62461003ab33953dff2f0e9d56d09c029c1481e5192877::paragraph:0 document paper-pilot language en -->
+*the audit terminates at the two feet and admits no formal closure* &#40;snk:two<!-- label sem:sink:two-feet -->&#41;; *no formalism contains the reading; no instrument reads the future.*
 
 Not yet converted: intervening material is omitted from this excerpt.
 

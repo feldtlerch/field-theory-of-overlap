@@ -105,6 +105,10 @@ unit = "sec:corpus:187ab77d588649ec2c10ec5afc4837d36e3a05d5ff2b5d678eedb3c18d569
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "sec:corpus:1a1abb8de93f2ead7a62461003ab33953dff2f0e9d56d09c029c1481e5192877"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "app:ledger"
 role = "corpus-slot"
 

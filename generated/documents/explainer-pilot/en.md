@@ -187,6 +187,12 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 ## The Paper and Its Checks
 
+The demand this theory makes of every score — *show me your conversion rates* — is made of the paper itself, at every build, as far as its typed notation reaches.
+
+Every quantity written in the paper’s typed notation is declared once, with its units and with the list of posted rates it spends. Every result carries a grade: a result that spends no converter is marked as standing on construction alone; a result that leans on the public metric is marked as anchored, true within a community that shares the rod; a result that leans on someone’s private weighting is marked as settling only in that holder’s own biography, in arrears. Where its quantities are typed, two of these are *checked*, not merely asserted: mark a result as standing on construction alone when it records any spend, or as anchored when it leans on a held or openly owed one, and the document is refused at typesetting. The exchange rates themselves sit in one generated ledger — posted, held, or openly owed — rendered from the same declarations the spends are checked against, so a typed debt cannot hide at a call site; a judgment call the checker had to make would be published as a ruling rather than smuggled, and none is posted; and the fork in the dynamics is a priced menu, so nobody inherits the chosen branch without seeing what the other branches would have cost.
+
+And the paper states the limit of its own trick, in the same breath: the build certifies *consistency with the declarations*, never the declarations’ truth. Spends are self&#45;reported; a determined author could lie to the machine. Nor does the checker reach everything: the flagship dynamics displays are set outside the typed notation and pass unchecked, and so does ordinary algebra in the prose. Beyond that, the build reproduces both documents byte for byte and resolves every tag and reference; whether the reported spends are true and complete, and whether the argument holds, is for the reader. What the machinery buys is compression — the whole audit surface reduced to one screen a skeptical reader can check in an afternoon — which is precisely the paper’s own doctrine applied to itself: settlement in arrears, by other hands.
+
 Not yet converted: intervening material is omitted from this excerpt.
 
 ## The Two Feet, and the Ground

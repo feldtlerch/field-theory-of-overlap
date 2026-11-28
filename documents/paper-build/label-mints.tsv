@@ -370,7 +370,6 @@ nrm:annex	documents/paper/parts/partA.tex
 nrm:assign	documents/paper/parts/gateways.tex
 nrm:expo	documents/paper/parts/partA.tex
 nrm:floor	documents/paper/parts/partF.tex
-nrm:good	documents/paper/parts/partA.tex
 nrm:grid	documents/paper/parts/partA.tex
 nrm:incl	documents/paper/parts/partA.tex
 nrm:incl-expo	documents/paper/explainer/explainer.tex
@@ -382,7 +381,6 @@ nrm:public	documents/paper/parts/gateways.tex
 nrm:self	documents/paper/parts/partC.tex
 nrm:telos	documents/paper/parts/partD.tex
 nrm:wedge	documents/paper/parts/partD.tex
-nrm:wise	documents/paper/parts/partA.tex
 op:L	documents/paper/parts/partF.tex
 op:afriat	documents/paper/parts/partF.tex
 op:cancel	documents/paper/parts/partC.tex

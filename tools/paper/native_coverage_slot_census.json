@@ -1,13 +1,13 @@
 {
   "schema": 2,
   "source": "documents/paper/explainer/explainer.tex",
-  "source_sha256": "08063f298899507cd229d651e20a9641e83c313a1be5365954b37677b23ee26a",
+  "source_sha256": "561c38da2b0525465cac517739b971624e32443346737c278db76431161597c9",
   "source_list_digest": "e3fa37f59b91c9d640737b309e7dcbd72e532fd29d998f6841b0ef117ea111fd",
-  "import_context_digest": "9f4610c8cb65ad359e708145f8b2a4a1410617d0c9b14efe88ab1ccb31d4fd40",
+  "import_context_digest": "1b92892ae7bd9519f0e972673b77c897e593b5dc2057ddc080e7959e92d33333",
   "source_digests": {
-    "documents/paper/explainer/explainer.tex": "08063f298899507cd229d651e20a9641e83c313a1be5365954b37677b23ee26a",
+    "documents/paper/explainer/explainer.tex": "561c38da2b0525465cac517739b971624e32443346737c278db76431161597c9",
     "documents/paper/parts/front.tex": "cd1ab44b4253c67b57f095c36837711444251fc895cade0492b8dca63d8cdf76",
-    "documents/paper/parts/partA.tex": "7e471f6e9dd3a3a2ed149ba19a6aafed2027c39abb60733ca8fb245e0776d72f",
+    "documents/paper/parts/partA.tex": "ddf910ff8777bf882cf3d6ec737a64bc80d10aa9128c21715caf04906a5ee08f",
     "documents/paper/parts/partB.tex": "6fb56dbbef6e3f2f9f4314ff470fd4fc60fdf80f810206a04401a779aac40652",
     "documents/paper/parts/gateways.tex": "b54eb5186315a66daea312e78873fa78e94d1de260484839691d4ee7e9d076f9",
     "documents/paper/parts/partC.tex": "4f28927e674bd0a8b6c1c31cb771b002b504ef7a51cfa6b3ad5735a810c497f9",
@@ -16,7 +16,7 @@
     "documents/paper/parts/partF.tex": "50a47fcc55dd6bff3a5912fab2b27f9e042e6101b6c461744859cbd5b6fe871c",
     "documents/paper/parts/partG.tex": "173f310d18198fd934c99e380b5ae2fd58db5033055c9500ae5b82c159f93005",
     "documents/paper/parts/coda.tex": "5e8561aa55df53f4513c802bb441dee99a54b30c32fc5457d5c60f791262456a",
-    "documents/paper/parts/appendices.tex": "d3a08b5ad1fc8e526d51a046f9ea91a47ebd75ae23a0a70f52cfa3fdea613c72"
+    "documents/paper/parts/appendices.tex": "fcc72033cc338ba2ee5cdee2904cf25835788c60ef414b4c724c63c0651ba5bf"
   },
   "files": {
     "documents/paper/explainer/explainer.tex": {
@@ -26,7 +26,7 @@
           "refused": 1
         },
         "existing-native-inclusion": {
-          "decoded": 51,
+          "decoded": 54,
           "refused": 0
         },
         "list": {
@@ -34,7 +34,7 @@
           "refused": 2
         },
         "paragraph": {
-          "decoded": 5,
+          "decoded": 2,
           "refused": 43
         },
         "refusal": {
@@ -86,8 +86,8 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 4,
-          "refused": 12
+          "decoded": 5,
+          "refused": 11
         },
         "refusal": {
           "decoded": 0,
@@ -103,8 +103,7 @@
         }
       },
       "refusal_kinds": {
-        "comment in content": 2,
-        "unresolved mathematics": 5,
+        "unresolved mathematics": 6,
         "unsupported command \\addcontentsline": 1,
         "unsupported command \\gradeword": 1,
         "unsupported command \\hypersetup": 1,
@@ -131,12 +130,12 @@
           "refused": 9
         },
         "existing-native-inclusion": {
-          "decoded": 25,
+          "decoded": 26,
           "refused": 0
         },
         "paragraph": {
           "decoded": 4,
-          "refused": 27
+          "refused": 26
         },
         "refusal": {
           "decoded": 0,
@@ -156,8 +155,8 @@
         }
       },
       "refusal_kinds": {
-        "comment in content": 3,
-        "unresolved mathematics": 19,
+        "comment in content": 1,
+        "unresolved mathematics": 20,
         "unsupported command \\PaperNeedLines": 1,
         "unsupported command \\refrain": 1,
         "unsupported command \\virtue": 1,
@@ -290,8 +289,7 @@
         }
       },
       "refusal_kinds": {
-        "comment in content": 1,
-        "unresolved mathematics": 13,
+        "unresolved mathematics": 14,
         "unsupported command \\refrain": 2,
         "unsupported command \\see": 1,
         "unsupported command \\zcref": 2,
@@ -351,8 +349,8 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 0,
-          "refused": 12
+          "decoded": 1,
+          "refused": 11
         },
         "statement-box": {
           "decoded": 0,
@@ -368,7 +366,6 @@
         }
       },
       "refusal_kinds": {
-        "comment in content": 1,
         "unresolved mathematics": 7,
         "unsupported command \\refrain": 2,
         "unsupported command \\setcounter": 1,
@@ -443,8 +440,8 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 0,
-          "refused": 4
+          "decoded": 1,
+          "refused": 3
         },
         "refusal": {
           "decoded": 0,
@@ -464,7 +461,6 @@
         }
       },
       "refusal_kinds": {
-        "comment in content": 1,
         "unresolved mathematics": 2,
         "unsupported command \\refrain": 1,
         "unsupported environment econ": 2,
@@ -503,7 +499,7 @@
           "refused": 2
         },
         "existing-native-inclusion": {
-          "decoded": 38,
+          "decoded": 39,
           "refused": 0
         },
         "heading": {
@@ -512,7 +508,7 @@
         },
         "paragraph": {
           "decoded": 5,
-          "refused": 40
+          "refused": 39
         },
         "refusal": {
           "decoded": 0,
@@ -532,7 +528,6 @@
         }
       },
       "refusal_kinds": {
-        "comment in content": 1,
         "unresolved mathematics": 17,
         "unsupported command \\GenerateBranchLedger": 1,
         "unsupported command \\GenerateConcordanceE": 1,
@@ -559,29 +554,5 @@
       }
     }
   },
-  "admitted_slot_intervals": [
-    {
-      "blocks": [
-        {
-          "first": 605,
-          "kind": "paragraph",
-          "last": 607
-        },
-        {
-          "first": 608,
-          "kind": "paragraph",
-          "last": 621
-        },
-        {
-          "first": 622,
-          "kind": "paragraph",
-          "last": 632
-        }
-      ],
-      "first": 605,
-      "last": 632,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:634 Paragraph Unresolved",
-      "unit": "sec:corpus:594bfae4edbcd00abadb80284193848339b4b0fd91c5511940fcd8beb6666d05"
-    }
-  ]
+  "admitted_slot_intervals": []
 }

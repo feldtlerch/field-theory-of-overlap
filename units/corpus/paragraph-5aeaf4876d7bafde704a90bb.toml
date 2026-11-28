@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:5aeaf4876d7bafde704a90bb66323d5e1682b72b93a810db28b1627be94050d1"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The demand this theory makes of every score — " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "show me your conversion rates" }] }, { kind = "text", decoded = " — is made of the paper itself, at every build, as far as its typed notation reaches." }]

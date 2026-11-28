@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:e59a1f838c82170e0326e0be0d0cea0d3fa65a7fcccc58cba31b8b596ed2d6d8"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "And the paper states the limit of its own trick, in the same breath: the build certifies " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "consistency with the declarations" }] }, { kind = "text", decoded = ", never the declarations’ truth. Spends are self-reported; a determined author could lie to the machine. Nor does the checker reach everything: the flagship dynamics displays are set outside the typed notation and pass unchecked, and so does ordinary algebra in the prose. Beyond that, the build reproduces both documents byte for byte and resolves every tag and reference; whether the reported spends are true and complete, and whether the argument holds, is for the reader. What the machinery buys is compression — the whole audit surface reduced to one screen a skeptical reader can check in an afternoon — which is precisely the paper’s own doctrine applied to itself: settlement in arrears, by other hands." }]

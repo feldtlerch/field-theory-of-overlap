@@ -242,11 +242,11 @@
     },
     {
       "after-unit": "sec:explainer:two-feet",
-      "before-unit": "sec:explainer:typed",
+      "before-unit": "sec:corpus:e59a1f838c82170e0326e0be0d0cea0d3fa65a7fcccc58cba31b8b596ed2d6d8::paragraph:0",
       "document": "explainer-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 59
+      "position": 62
     },
     {
       "after-unit": null,
@@ -254,7 +254,7 @@
       "document": "explainer-pilot",
       "language": "en",
       "message": "Not yet converted: later material is omitted from this excerpt.",
-      "position": 66
+      "position": 69
     },
     {
       "after-unit": "sec:corpus:72c3ac1fa240dda84d873f83bf67622da8771661170c7b3cf363f2e985318f90",
@@ -369,7 +369,7 @@
       "position": 18
     },
     {
-      "after-unit": "sec:ontic-fields",
+      "after-unit": "sec:corpus:c4261be9cf21e3180e134bed7a5cd7cec046d707fad49d7156f6575391ea5efa::paragraph:0",
       "before-unit": "subsec:epi:grid",
       "document": "paper-pilot",
       "language": "en",
@@ -377,12 +377,20 @@
       "position": 19
     },
     {
+      "after-unit": "sec:ontic-fields",
+      "before-unit": "sec:corpus:c4261be9cf21e3180e134bed7a5cd7cec046d707fad49d7156f6575391ea5efa::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 20
+    },
+    {
       "after-unit": "sec:say:direction",
       "before-unit": "subsec:ont:operator",
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 21
+      "position": 22
     },
     {
       "after-unit": "subsec:ont:loom",
@@ -390,7 +398,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 22
+      "position": 23
     },
     {
       "after-unit": "subsec:ont:zeros",
@@ -398,7 +406,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 23
+      "position": 24
     },
     {
       "after-unit": "subsec:ont:density",
@@ -406,7 +414,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 24
+      "position": 25
     },
     {
       "after-unit": "sec:corpus:19d2c353dd55a9c09d23f64fe041b61ba569dd28bba3420e5812714f15e82d5a::paragraph:0",
@@ -414,7 +422,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 25
+      "position": 26
     },
     {
       "after-unit": "result:f:pool",
@@ -422,7 +430,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 26
+      "position": 27
     },
     {
       "after-unit": "subsec:ont:accountability",
@@ -430,7 +438,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 27
+      "position": 28
     },
     {
       "after-unit": "sec:corpus:85649d76c93f474eda42913fa1520661a839480050e2fe144e3df1d35d9607fd::paragraph:0",
@@ -438,7 +446,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 28
+      "position": 29
     },
     {
       "after-unit": "subsec:ont:opposition",
@@ -446,7 +454,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 29
+      "position": 30
     },
     {
       "after-unit": "sec:say:harm-enlargement",
@@ -454,7 +462,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 30
+      "position": 31
     },
     {
       "after-unit": "sec:say:wonder-beauty",
@@ -462,7 +470,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 31
+      "position": 32
     },
     {
       "after-unit": "sec:signed-will",
@@ -470,7 +478,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 32
+      "position": 33
     },
     {
       "after-unit": "sec:corpus:9b22c7c3130050393a61ef5f6adad59f569c1e5bfa516641ea9c45539ef58be1::paragraph:0",
@@ -478,7 +486,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 34
+      "position": 35
     },
     {
       "after-unit": "subsec:will:faces",
@@ -486,7 +494,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 35
+      "position": 36
     },
     {
       "after-unit": "sec:corpus:823971bd8b4bf3c8255848bbff27e66c9bd6c041f774baaf9b56b3a61c81bb4d",
@@ -494,7 +502,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 36
+      "position": 37
     },
     {
       "after-unit": "sec:corpus:2d487e295ab1aeead56018476f467559d4aa7dcb459976bec2c9dd3ad12fd26e::paragraph:0",
@@ -502,7 +510,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 39
+      "position": 40
     },
     {
       "after-unit": "subsec:flow:confluence",
@@ -510,7 +518,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 40
+      "position": 41
     },
     {
       "after-unit": "sec:corpus:1fa53c75281e0db767104e2b5a7e3861c27680c45f84b84e08189b6822f71b3e::paragraph:0",
@@ -518,7 +526,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 41
+      "position": 42
     },
     {
       "after-unit": "sec:corpus:796f14ed1ec545ea0fec6f924f28b1c96bdd41c9df9904f0c73c98cbd6548195::paragraph:0",
@@ -526,7 +534,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 42
+      "position": 43
     },
     {
       "after-unit": "sec:readout",
@@ -534,7 +542,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 43
+      "position": 44
     },
     {
       "after-unit": "subsec:readout:kernel",
@@ -542,7 +550,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 45
+      "position": 46
     },
     {
       "after-unit": "sec:fixed-points",
@@ -550,7 +558,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 46
+      "position": 47
     },
     {
       "after-unit": "subsec:fixed:tri",
@@ -558,7 +566,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 48
+      "position": 49
     },
     {
       "after-unit": "subsec:fixed:exact",
@@ -566,7 +574,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 49
+      "position": 50
     },
     {
       "after-unit": "sec:corpus:e0a19014dbed30aff53736f45b318af6967be96d520caa5705e8a13224d8638c::paragraph:0",
@@ -574,7 +582,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 50
+      "position": 51
     },
     {
       "after-unit": "subsec:fixed:latency",
@@ -582,7 +590,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 52
+      "position": 53
     },
     {
       "after-unit": "sec:maintenance",
@@ -590,7 +598,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 53
+      "position": 54
     },
     {
       "after-unit": "subsec:maint:stock",
@@ -598,7 +606,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 55
+      "position": 56
     },
     {
       "after-unit": "sec:corpus:89ef78a7c24e1e0a83a03a805f38149586f13c7e07c9164c30ddec4c7bb34fed::paragraph:0",
@@ -606,7 +614,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 56
+      "position": 57
     },
     {
       "after-unit": "subsec:maint:ident",
@@ -614,7 +622,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 57
+      "position": 58
     },
     {
       "after-unit": "subsec:maint:filled",
@@ -622,7 +630,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 58
+      "position": 59
     },
     {
       "after-unit": "subsec:maint:twosided",
@@ -630,7 +638,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 59
+      "position": 60
     },
     {
       "after-unit": "sec:corpus:fbe331aea2cc122bfa628427e0a635954e7c0c746eaf4998b16b9de8cea66725::paragraph:0",
@@ -638,7 +646,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 60
+      "position": 61
     },
     {
       "after-unit": "sec:oscillation",
@@ -646,7 +654,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 61
+      "position": 62
     },
     {
       "after-unit": "subsec:osc:polar",
@@ -654,7 +662,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 63
+      "position": 64
     },
     {
       "after-unit": "subsec:osc:release",
@@ -662,7 +670,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 64
+      "position": 65
     },
     {
       "after-unit": "subsec:osc:tremor",
@@ -670,7 +678,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 65
+      "position": 66
     },
     {
       "after-unit": "subsec:osc:dag",
@@ -678,7 +686,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 66
+      "position": 67
     },
     {
       "after-unit": "subsec:osc:spectrum",
@@ -686,7 +694,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 67
+      "position": 68
     },
     {
       "after-unit": "subsec:osc:soft",
@@ -694,7 +702,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 68
+      "position": 69
     },
     {
       "after-unit": "subsec:osc:precommit",
@@ -702,7 +710,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 69
+      "position": 70
     },
     {
       "after-unit": "sec:corpus:4f0ad44fc4499efe28aef6d8e771a583180930468a6f96759d934658198de85a::paragraph:0",
@@ -710,7 +718,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 70
+      "position": 71
     },
     {
       "after-unit": "sec:corpus:3182318e7c5155f8c401ffc30bf20253a4676aaabb9b5433a1dee127cb03c50b::paragraph:0",
@@ -718,7 +726,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 71
+      "position": 72
     },
     {
       "after-unit": "sec:anchor",
@@ -726,7 +734,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 72
+      "position": 73
     },
     {
       "after-unit": "sec:corpus:4a37a6d8aa9d19a6e2a31eaf150f7d3884609430ceeefa33a083de6b6dd0d926::paragraph:0",
@@ -734,7 +742,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 74
+      "position": 75
     },
     {
       "after-unit": "subsec:anchor:overlaps",
@@ -742,7 +750,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 75
+      "position": 76
     },
     {
       "after-unit": "subsec:anchor:second-foot",
@@ -750,7 +758,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 76
+      "position": 77
     },
     {
       "after-unit": "sec:hip",
@@ -758,7 +766,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 77
+      "position": 78
     },
     {
       "after-unit": "subsec:hip:cartel",
@@ -766,7 +774,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 79
+      "position": 80
     },
     {
       "after-unit": "sec:corpus:4de44907dd122cd21825488d928b23d7c782c368ed155446fb69173ca40d33f6",
@@ -774,7 +782,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 80
+      "position": 81
     },
     {
       "after-unit": "result:nrm:modest",
@@ -782,7 +790,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 83
+      "position": 84
     },
     {
       "after-unit": "subsec:good:baseline",
@@ -790,7 +798,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 85
+      "position": 86
     },
     {
       "after-unit": "subsec:good:spends",
@@ -798,7 +806,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 86
+      "position": 87
     },
     {
       "after-unit": "subsec:good:kernel",
@@ -806,7 +814,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 87
+      "position": 88
     },
     {
       "after-unit": "subsec:good:licenses",
@@ -814,7 +822,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 88
+      "position": 89
     },
     {
       "after-unit": "sec:good-wise",
@@ -822,7 +830,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 89
+      "position": 90
     },
     {
       "after-unit": "sec:corpus:e48542db5f1c61330a35173e05806128525317e6ce8ffd18ef5f94ba6aedacbd::paragraph:0",
@@ -830,7 +838,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 91
+      "position": 92
     },
     {
       "after-unit": "result:nrm:funding",
@@ -838,7 +846,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 93
+      "position": 94
     },
     {
       "after-unit": "subsec:gw:bottom-left",
@@ -846,7 +854,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 94
+      "position": 95
     },
     {
       "after-unit": "sec:corpus:7578f2a1ac2d064f2f725ba4c96576f626b34763fea9a355c3f4fdfb325e2814",
@@ -854,7 +862,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 95
+      "position": 96
     },
     {
       "after-unit": "subsec:colour-span",
@@ -862,7 +870,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 98
+      "position": 99
     },
     {
       "after-unit": "sec:corpus:478f7b53a8f410e87e1f90318b778a8895c72290e1b0ae162db48261cfd38af6::paragraph:0",
@@ -870,7 +878,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 99
+      "position": 100
     },
     {
       "after-unit": "sec:corpus:9d0f227f8870fb8aeccfdf6886fe16df10b1a60c1a2dcff55b4614487c9bc076::paragraph:0",
@@ -878,7 +886,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 100
+      "position": 101
     },
     {
       "after-unit": "subsec:rep:silencing",
@@ -886,7 +894,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 103
+      "position": 104
     },
     {
       "after-unit": "sec:witness-functional",
@@ -894,7 +902,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 104
+      "position": 105
     },
     {
       "after-unit": "subsec:wit:functional",
@@ -902,7 +910,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 106
+      "position": 107
     },
     {
       "after-unit": "subsec:wit:manifold",
@@ -910,7 +918,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 107
+      "position": 108
     },
     {
       "after-unit": "sec:say:enemy-to-none",
@@ -918,7 +926,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 108
+      "position": 109
     },
     {
       "after-unit": "sec:null-verdict",
@@ -926,7 +934,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 109
+      "position": 110
     },
     {
       "after-unit": "subsec:verd:null-projection",
@@ -934,7 +942,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 111
+      "position": 112
     },
     {
       "after-unit": "sec:corpus:a7f8035a8087a18e66add3a1d6b09cbc2d90ae6484310747a839e1ddb58aa0b2::paragraph:0",
@@ -942,7 +950,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 112
+      "position": 113
     },
     {
       "after-unit": "sec:corpus:a8219d682b98d1675980ef717c8b7a1be2bb95470417e78568ca882123262a12::paragraph:0",
@@ -950,7 +958,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 114
+      "position": 115
     },
     {
       "after-unit": "sec:convergence",
@@ -958,7 +966,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 116
+      "position": 117
     },
     {
       "after-unit": "sec:corpus:1086845ced6d4e17e36cad32257104c0b54f767a6e96d3be0e7358ceea5fa225::paragraph:0",
@@ -966,7 +974,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 118
+      "position": 119
     },
     {
       "after-unit": "sec:corpus:683c8feef7d5b39656777fc25a7e382c0df79376e784fc37b1eed8a7d18db7ef::paragraph:0",
@@ -974,7 +982,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 119
+      "position": 120
     },
     {
       "after-unit": "subsec:conv:forge",
@@ -982,7 +990,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 120
+      "position": 121
     },
     {
       "after-unit": "sec:corpus:43cada34fdd2e70a02d6f5898e3d98218502f790ea7e3a2775490a8c55b22ce4::paragraph:0",
@@ -990,7 +998,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 121
+      "position": 122
     },
     {
       "after-unit": "sec:corpus:21617a460a397d4f644b72dd0d6b1a95036593c7f5e9ac450d476808eb980ad0",
@@ -998,7 +1006,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 122
+      "position": 123
     },
     {
       "after-unit": "subsec:prof:gates",
@@ -1006,7 +1014,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 124
+      "position": 125
     },
     {
       "after-unit": "subsec:prof:nonorm",
@@ -1014,7 +1022,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 125
+      "position": 126
     },
     {
       "after-unit": "subsec:prof:leak",
@@ -1022,7 +1030,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 126
+      "position": 127
     },
     {
       "after-unit": "subsec:prof:order",
@@ -1030,7 +1038,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 127
+      "position": 128
     },
     {
       "after-unit": "subsec:prof:antichain",
@@ -1038,7 +1046,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 128
+      "position": 129
     },
     {
       "after-unit": "sec:corpus:5e1403bd25c394d471f393d341c81f18533adcd4c4ce03a2f81a6128f73abcf3::paragraph:0",
@@ -1046,7 +1054,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 129
+      "position": 130
     },
     {
       "after-unit": "subsec:prof:athome",
@@ -1054,7 +1062,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 130
+      "position": 131
     },
     {
       "after-unit": "subsec:prof:dignity",
@@ -1062,7 +1070,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 131
+      "position": 132
     },
     {
       "after-unit": "sec:corpus:0b37f6d51bb0a248c356dbec6e053ab728b9a5e4826545f090a3afccccfe233b::paragraph:0",
@@ -1070,7 +1078,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 132
+      "position": 133
     },
     {
       "after-unit": "sec:corpus:56a3c2a8d88bf27de7cb73c472b38fd4728dc4e79cb7b611e1ad780d0a70b1c7",
@@ -1078,7 +1086,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 133
+      "position": 134
     },
     {
       "after-unit": "subsec:decep:Lrestrict",
@@ -1086,7 +1094,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 136
+      "position": 137
     },
     {
       "after-unit": "subsec:decep:floor",
@@ -1094,7 +1102,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 137
+      "position": 138
     },
     {
       "after-unit": "sec:corpus:ba5d4f2c2548b57880b3a20aca1a292630d976d98088bda79ad655f933f64ad0::paragraph:0",
@@ -1102,7 +1110,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 138
+      "position": 139
     },
     {
       "after-unit": "sec:corpus:eea4dddbe8aed24797df61b6a847991fc35c9378d1d9ecb7d33e6a49a19c1045::paragraph:0",
@@ -1110,7 +1118,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 140
+      "position": 141
     },
     {
       "after-unit": "subsec:decep:second-prediction",
@@ -1118,7 +1126,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 141
+      "position": 142
     },
     {
       "after-unit": "sec:corpus:c62d695d1f446fd1d0305744e78bdcba00566550f586401bfb1881dd1fbee443::paragraph:0",
@@ -1126,7 +1134,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 142
+      "position": 143
     },
     {
       "after-unit": "sec:still-center",
@@ -1134,7 +1142,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 143
+      "position": 144
     },
     {
       "after-unit": "subsec:still:deontic",
@@ -1142,7 +1150,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 145
+      "position": 146
     },
     {
       "after-unit": "sec:corpus:350b6f499f76b74ea938d33d02a6ec4f15aa9abefd4da38d03ef3b29ea2232a2::paragraph:0",
@@ -1150,7 +1158,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 146
+      "position": 147
     },
     {
       "after-unit": "subsec:still:hides",
@@ -1158,7 +1166,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 147
+      "position": 148
     },
     {
       "after-unit": "subsec:still:severance",
@@ -1166,7 +1174,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 148
+      "position": 149
     },
     {
       "after-unit": "sec:two-boundaries",
@@ -1174,7 +1182,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 149
+      "position": 150
     },
     {
       "after-unit": "sec:boundary:ratio-rate",
@@ -1182,7 +1190,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 151
+      "position": 152
     },
     {
       "after-unit": "subsec:bd:edge",
@@ -1190,7 +1198,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 152
+      "position": 153
     },
     {
       "after-unit": "subsec:bd:darknesses",
@@ -1198,7 +1206,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 153
+      "position": 154
     },
     {
       "after-unit": "sec:corpus:859eebe9c1ec9d8c22b0c006caaff31c89e94e5ed28f981e6efec1778c0b488f",
@@ -1206,7 +1214,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 154
+      "position": 155
     },
     {
       "after-unit": "subsec:artifact:buildables",
@@ -1214,7 +1222,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 157
+      "position": 158
     },
     {
       "after-unit": "subsec:artifact:refusals",
@@ -1222,7 +1230,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 158
+      "position": 159
     },
     {
       "after-unit": "subsec:artifact:theorems",
@@ -1230,7 +1238,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 159
+      "position": 160
     },
     {
       "after-unit": "subsec:artifact:wills",
@@ -1238,7 +1246,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 160
+      "position": 161
     },
     {
       "after-unit": "sec:corpus:c31f31c1866b26fdd7cd08ba23cbed8fd4c9343ad278a36861bb04d3d7941740",
@@ -1246,7 +1254,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 161
+      "position": 162
     },
     {
       "after-unit": "sec:coda:audit-bottoms",
@@ -1254,7 +1262,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 164
+      "position": 165
     },
     {
       "after-unit": "sec:coda:flourishing-pole",
@@ -1262,7 +1270,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 166
+      "position": 167
     },
     {
       "after-unit": "sec:coda:eight-words",
@@ -1270,7 +1278,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 168
+      "position": 169
     },
     {
       "after-unit": "sec:corpus:f7004a794f333342784e046c9bff29fcc271875fce263ade7a39a1ce8f67be12",
@@ -1278,7 +1286,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 172
+      "position": 173
     },
     {
       "after-unit": "app:recovery",
@@ -1286,7 +1294,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 173
+      "position": 174
     },
     {
       "after-unit": "result:recov:ext",
@@ -1294,7 +1302,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 174
+      "position": 175
     },
     {
       "after-unit": "result:recov:scope",
@@ -1302,7 +1310,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 175
+      "position": 176
     },
     {
       "after-unit": "result:recov:auditor",
@@ -1310,7 +1318,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 177
+      "position": 178
     },
     {
       "after-unit": "result:recov:contrast",
@@ -1318,7 +1326,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 178
+      "position": 179
     },
     {
       "after-unit": "result:recov:hold",
@@ -1326,7 +1334,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 179
+      "position": 180
     },
     {
       "after-unit": "app:log",
@@ -1334,7 +1342,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 181
+      "position": 182
     },
     {
       "after-unit": "sec:corpus:4c02b509e243d843df684cce3e9532aeb4a5cd7eb8745ec0a0a5b0c44077c81d::paragraph:0",
@@ -1342,7 +1350,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 182
+      "position": 183
     },
     {
       "after-unit": "sec:corpus:ab44863d50a73da1af9b95e182f31ffe7634be57609edf59323b0b6f18ecb394::paragraph:0",
@@ -1350,7 +1358,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 183
+      "position": 184
     },
     {
       "after-unit": "subsec:log:concordance",
@@ -1358,7 +1366,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 184
+      "position": 185
     },
     {
       "after-unit": "sec:log:andreoni-joint",
@@ -1366,7 +1374,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 185
+      "position": 186
     },
     {
       "after-unit": "app:index",
@@ -1374,7 +1382,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 186
+      "position": 187
     },
     {
       "after-unit": "app:corners",
@@ -1382,7 +1390,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 187
+      "position": 188
     },
     {
       "after-unit": "sec:corpus:b27235d8289bed56d9238af7a089b4dd44612c780b508ee99848ccd00114a833::paragraph:0",
@@ -1390,7 +1398,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 189
+      "position": 190
     },
     {
       "after-unit": "app:portraits",
@@ -1398,7 +1406,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 191
+      "position": 192
     },
     {
       "after-unit": "app:cosine",
@@ -1406,7 +1414,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 192
+      "position": 193
     },
     {
       "after-unit": "app:self-limit",
@@ -1414,7 +1422,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 193
+      "position": 194
     },
     {
       "after-unit": "sec:corpus:9deb6f3bbd6f4b832bab543f523f48fba25f98aedcc76f8d1178bd0547992839::paragraph:0",
@@ -1422,7 +1430,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 194
+      "position": 195
     },
     {
       "after-unit": "sec:corpus:6b7a2d7c2a868cbb633359f9c154e4cf37717f44473a23cddfc2a45def49a223::paragraph:0",
@@ -1430,7 +1438,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 195
+      "position": 196
     },
     {
       "after-unit": "sec:corpus:187ab77d588649ec2c10ec5afc4837d36e3a05d5ff2b5d678eedb3c18d569bc3::paragraph:0",
@@ -1438,15 +1446,15 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 196
+      "position": 197
     },
     {
       "after-unit": "app:ledger",
-      "before-unit": "sec:corpus:187ab77d588649ec2c10ec5afc4837d36e3a05d5ff2b5d678eedb3c18d569bc3::paragraph:0",
+      "before-unit": "sec:corpus:1a1abb8de93f2ead7a62461003ab33953dff2f0e9d56d09c029c1481e5192877::paragraph:0",
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 197
+      "position": 199
     },
     {
       "after-unit": "subsec:ledger:rulings",
@@ -1454,7 +1462,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 198
+      "position": 200
     },
     {
       "after-unit": "subsec:ledger:verify",
@@ -1462,7 +1470,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 199
+      "position": 201
     },
     {
       "after-unit": "subsec:ledger:branches",
@@ -1470,7 +1478,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 200
+      "position": 202
     },
     {
       "after-unit": "subsec:ledger:equiv",
@@ -1478,7 +1486,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 202
+      "position": 204
     },
     {
       "after-unit": "subsec:ledger:evidence",
@@ -1486,7 +1494,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 204
+      "position": 206
     },
     {
       "after-unit": "subsec:ledger:shapes",
@@ -1494,7 +1502,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 206
+      "position": 208
     },
     {
       "after-unit": "subsec:ledger:debts",
@@ -1502,7 +1510,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 208
+      "position": 210
     },
     {
       "after-unit": null,
@@ -1510,7 +1518,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: later material is omitted from this excerpt.",
-      "position": 210
+      "position": 212
     }
   ],
   "entries": [
