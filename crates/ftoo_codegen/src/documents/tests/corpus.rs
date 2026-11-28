@@ -68,10 +68,7 @@ fn prefix_fixture() -> Result<NativeFixture, Box<dyn std::error::Error>> {
     )?;
     for entry in fs::read_dir(root.join("units/corpus"))? {
         let entry = entry?;
-        if !matches!(
-            entry.file_name().to_str(),
-            Some("result-pool.toml" | "result-modest.toml" | "paper-pragg.toml")
-        ) {
+        if fs::read_to_string(entry.path())?.contains("document = \"explainer-pilot\"") {
             fs::remove_file(entry.path())?;
         }
     }
