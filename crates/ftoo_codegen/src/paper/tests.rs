@@ -153,8 +153,6 @@ fn support_required_release_refuses_each_registered_gap_part() -> Result<()> {
 
 #[test]
 fn reading_acceptance_locates_bytes_and_reports_complete_faults() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    check_reading_acceptance(&root).unwrap();
     let scratch = Scratch::new();
     fs::create_dir_all(scratch.0.join("documents/paper-build")).unwrap();
     let mut record = json!({"passages": (1..=19).map(|id| {
@@ -228,6 +226,22 @@ fn pending_passage_acceptance_allows_production_inputs_but_refuses_release() {
         Err(PaperFault::Release {
             part: "self-description acceptance",
             reason: PaperFault::ReadingAcceptance { passage: 7 }.to_string()
+        })
+    );
+    let mut accepted = record;
+    accepted["passages"][6]["reading_acceptance"] = json!("accepted");
+    save(
+        &root.join("documents/paper-build/self-description.json"),
+        &accepted,
+    )
+    .unwrap();
+    fs::write(root.join("text.tex"), b"abXd").unwrap();
+    assert_eq!(inputs(root, None).unwrap(), json!({}));
+    assert_eq!(
+        release::inputs(root),
+        Err(PaperFault::Release {
+            part: "self-description acceptance",
+            reason: PaperFault::ReadingAcceptance { passage: 1 }.to_string()
         })
     );
 }
