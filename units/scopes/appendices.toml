@@ -5,6 +5,14 @@ document = "paper-pilot"
 source = "documents/paper/parts/appendices.tex"
 
 [[scope.occurrences]]
+unit = "sec:corpus:f7004a794f333342784e046c9bff29fcc271875fce263ade7a39a1ce8f67be12"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "app:recovery"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "result:recov:ext"
 role = "corpus-slot"
 
@@ -32,14 +40,20 @@ role = "corpus-slot"
 unit = "result:recov:held"
 role = "corpus-slot"
 
+[[scope.occurrences]]
+unit = "app:log"
+role = "corpus-slot"
 
 [[scope.occurrences]]
 unit = "sec:corpus:4c02b509e243d843df684cce3e9532aeb4a5cd7eb8745ec0a0a5b0c44077c81d"
 role = "corpus-slot"
 
-
 [[scope.occurrences]]
 unit = "sec:corpus:ab44863d50a73da1af9b95e182f31ffe7634be57609edf59323b0b6f18ecb394"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:log:concordance"
 role = "corpus-slot"
 
 [[scope.occurrences]]
@@ -47,7 +61,35 @@ unit = "sec:log:andreoni-joint"
 role = "paragraph"
 
 [[scope.occurrences]]
+unit = "app:index"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "app:corners"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:corners:corners"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:b27235d8289bed56d9238af7a089b4dd44612c780b508ee99848ccd00114a833"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:corners:scales"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "app:portraits"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "app:cosine"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "app:self-limit"
 role = "corpus-slot"
 
 [[scope.occurrences]]
@@ -63,7 +105,27 @@ unit = "sec:corpus:187ab77d588649ec2c10ec5afc4837d36e3a05d5ff2b5d678eedb3c18d569
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "app:ledger"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:ledger:rulings"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:ledger:verify"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:ledger:branches"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:4d7630720de32d5fc52dd420a5b3ccd7b4ef9a628803ea29c8033337b0561d6d"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:ledger:equiv"
 role = "corpus-slot"
 
 [[scope.occurrences]]
@@ -71,11 +133,23 @@ unit = "sec:corpus:197e8e933d3b6b019d64348055f64d05742fbff8311b2ef127b0cf8e312e7
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "subsec:ledger:evidence"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:cb05cbec638f03c3a48929c0e31bae7e8987517271e230a3c168e93edccb82bb"
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "subsec:ledger:shapes"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:fdb9e3579ed039f07f7fd7985d0975e3158ba73720214541b54a40e7291bec5d"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:ledger:debts"
 role = "corpus-slot"
 
 [[scope.occurrences]]

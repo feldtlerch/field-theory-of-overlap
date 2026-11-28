@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:anchor:internal"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "Independence is not internally computed" }]
+label = "subsec:anchor:internal"

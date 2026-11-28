@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:explainer:goods"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "section"
+star = false
+title = [{ kind = "text", decoded = "Goods, Converters, and the One Fact" }]
+label = "sec:explainer:goods"

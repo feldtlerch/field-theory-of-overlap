@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:goodness"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "section"
+star = false
+title = [{ kind = "text", decoded = "Goodness, the two faces, the baseline" }]
+label = "sec:goodness"

@@ -5,6 +5,10 @@ document = "explainer-pilot"
 source = "documents/paper/explainer/explainer.tex"
 
 [[scope.occurrences]]
+unit = "sec:corpus:ffc7542b37b451a3c20d1189813ab368dfecf3422c51cb6dd2bafd0bcf6368c0"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:explainer:plain"
 role = "corpus-slot"
 
@@ -57,6 +61,10 @@ unit = "sec:say:direction"
 role = "quotation"
 
 [[scope.occurrences]]
+unit = "sec:explainer:goods"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:8496a0f6fb52c29c4c4dcc183768edf0ea1b64cbb44f4af5c2e6e12154065abd"
 role = "corpus-slot"
 
@@ -70,6 +78,10 @@ role = "corpus-slot"
 
 [[scope.occurrences]]
 unit = "sec:corpus:369d10cf18e43c260ab975f856b67ce2c70f220c63dd181c927eb9141d9a711a"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:explainer:will"
 role = "corpus-slot"
 
 [[scope.occurrences]]
@@ -98,6 +110,10 @@ unit = "sec:corpus:935ed2d8bb5634323c6b4d49cdaa5a987e9030903d4bd24fe76bf593822f9
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "sec:explainer:good-wise"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:0ed7d51c0403b52192167aa869f181a87971c8ac911012a7a340c56889b5ccdf"
 role = "corpus-slot"
 
@@ -106,11 +122,19 @@ unit = "sec:corpus:c3d10eb418b202691595690177aa7ee17a975e33f9528b718b1a62ac32481
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "sec:explainer:the-L"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:bc42830ca6e38ec193586acac66421295cde68ce781b4ab850125fe250e3b1bc"
 role = "corpus-slot"
 
 [[scope.occurrences]]
 unit = "sec:explainer:accountability"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:explainer:witnesses"
 role = "corpus-slot"
 
 [[scope.occurrences]]
@@ -163,6 +187,10 @@ role = "corpus-slot"
 
 [[scope.occurrences]]
 unit = "sec:corpus:b37dcf6065b4401738c6b0757bc45c7feacdf261e6d9cbc7a543b30f51009b8e"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:explainer:typed"
 role = "corpus-slot"
 
 [[scope.occurrences]]

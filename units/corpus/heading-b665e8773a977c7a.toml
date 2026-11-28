@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:maint:stock"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "The stock rival, bounded" }]
+label = "subsec:maint:stock"

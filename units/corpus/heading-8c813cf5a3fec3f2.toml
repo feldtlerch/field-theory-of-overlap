@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:gen:place"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "A life is a place, not a height" }]
+label = "subsec:gen:place"

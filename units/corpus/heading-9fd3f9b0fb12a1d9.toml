@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:ont:accountability"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "Accountability — the first gate" }]
+label = "subsec:ont:accountability"

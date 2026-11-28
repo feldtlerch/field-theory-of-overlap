@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:wit:manifold"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "Two stationary points on one manifold" }]
+label = "subsec:wit:manifold"

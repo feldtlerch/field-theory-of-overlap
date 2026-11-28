@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:56a3c2a8d88bf27de7cb73c472b38fd4728dc4e79cb7b611e1ad780d0a70b1c7"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "part"
+star = false
+title = [{ kind = "text", decoded = "The descent" }]
+label = ""

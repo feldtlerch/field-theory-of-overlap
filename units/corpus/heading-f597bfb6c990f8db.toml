@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:explainer:good-wise"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "section"
+star = false
+title = [{ kind = "text", decoded = "Good and Wise" }]
+label = "sec:explainer:good-wise"

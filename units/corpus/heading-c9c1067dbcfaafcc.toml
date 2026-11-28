@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:fixed:gate"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "The second gate" }]
+label = "subsec:fixed:gate"

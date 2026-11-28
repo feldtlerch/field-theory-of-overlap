@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:decep:second-prediction"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "The second prediction" }]
+label = "subsec:decep:second-prediction"

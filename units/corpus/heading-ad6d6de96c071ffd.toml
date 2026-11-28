@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:artifact:buildables"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "Four buildables" }]
+label = "subsec:artifact:buildables"

@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:log:concordance"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "Concordance E — the departure-spine" }]
+label = "subsec:log:concordance"

@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:corners:corners"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "The corners" }]
+label = "subsec:corners:corners"

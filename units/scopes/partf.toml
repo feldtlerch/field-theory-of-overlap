@@ -5,7 +5,31 @@ document = "paper-pilot"
 source = "documents/paper/parts/partF.tex"
 
 [[scope.occurrences]]
+unit = "sec:corpus:56a3c2a8d88bf27de7cb73c472b38fd4728dc4e79cb7b611e1ad780d0a70b1c7"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:self-deception"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:decep:recession"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:decep:Lrestrict"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:decep:floor"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:ba5d4f2c2548b57880b3a20aca1a292630d976d98088bda79ad655f933f64ad0"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:decep:coins"
 role = "corpus-slot"
 
 [[scope.occurrences]]
@@ -13,12 +37,53 @@ unit = "sec:corpus:eea4dddbe8aed24797df61b6a847991fc35c9378d1d9ecb7d33e6a49a19c1
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "subsec:decep:second-prediction"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:c62d695d1f446fd1d0305744e78bdcba00566550f586401bfb1881dd1fbee443"
 role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:still-center"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:still:tenants"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:still:deontic"
+role = "corpus-slot"
+
 [[scope.occurrences]]
 unit = "sec:corpus:350b6f499f76b74ea938d33d02a6ec4f15aa9abefd4da38d03ef3b29ea2232a2"
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "subsec:still:hides"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:still:severance"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:two-boundaries"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:bd:ratio-rate"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:boundary:ratio-rate"
 role = "paragraph"
+
+[[scope.occurrences]]
+unit = "subsec:bd:edge"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:bd:darknesses"
+role = "corpus-slot"

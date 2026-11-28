@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "app:index"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "section"
+star = false
+title = [{ kind = "text", decoded = "The visible-label index" }]
+label = "app:index"

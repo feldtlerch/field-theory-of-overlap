@@ -5,8 +5,45 @@ document = "paper-pilot"
 source = "documents/paper/parts/partE.tex"
 
 [[scope.occurrences]]
+unit = "sec:corpus:21617a460a397d4f644b72dd0d6b1a95036593c7f5e9ac450d476808eb980ad0"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:nonnormable"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:prof:gates"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:prof:nonorm"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:prof:leak"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:prof:order"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:prof:antichain"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:5e1403bd25c394d471f393d341c81f18533adcd4c4ce03a2f81a6128f73abcf3"
 role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:prof:athome"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:prof:dignity"
+role = "corpus-slot"
+
 [[scope.occurrences]]
 unit = "sec:corpus:0b37f6d51bb0a248c356dbec6e053ab728b9a5e4826545f090a3afccccfe233b"
 role = "corpus-slot"

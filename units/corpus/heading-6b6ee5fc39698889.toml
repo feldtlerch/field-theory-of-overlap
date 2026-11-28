@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:4de44907dd122cd21825488d928b23d7c782c368ed155446fb69173ca40d33f6"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "part"
+star = false
+title = [{ kind = "text", decoded = "The normative turn" }]
+label = ""

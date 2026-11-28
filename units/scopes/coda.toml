@@ -5,16 +5,40 @@ document = "paper-pilot"
 source = "documents/paper/parts/coda.tex"
 
 [[scope.occurrences]]
+unit = "sec:corpus:c31f31c1866b26fdd7cd08ba23cbed8fd4c9343ad278a36861bb04d3d7941740"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:coda"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:coda:tenses"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:coda:audit-bottoms"
 role = "paragraph"
+
+[[scope.occurrences]]
+unit = "subsec:coda:wall"
+role = "corpus-slot"
 
 [[scope.occurrences]]
 unit = "sec:coda:flourishing-pole"
 role = "econ"
 
 [[scope.occurrences]]
+unit = "subsec:coda:words"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:coda:eight-words"
 role = "paragraph"
+
+[[scope.occurrences]]
+unit = "subsec:coda:close"
+role = "corpus-slot"
 
 [[scope.occurrences]]
 unit = "sec:coda:whole-field"

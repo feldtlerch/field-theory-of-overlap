@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:readout:image-kernel"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "Image and kernel" }]
+label = "subsec:readout:image-kernel"

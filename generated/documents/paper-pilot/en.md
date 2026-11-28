@@ -7,7 +7,35 @@ Audit scope: finite source jet of order 5, residual order 4 and derivative order
 
 Not yet converted: earlier material is omitted from this excerpt.
 
+# Introduction
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## The object, the stance, the generators
+
+### The object
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The two posits
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 One may assume naively that the fact is the light and the principle its elaboration; the dependence runs the other way — the fact is the shadow the principle casts on the poorest instrument, and the still center’s population is scoped by exactly that dependence: darkness is the set of held, unposted converters, with the unspendable ground beneath &#40;src:nd&#41;.
+
+### A life is a place, not a height
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Two basins
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Audit
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Grades
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -15,7 +43,21 @@ Each result carries one grade, fixing what it rests on.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+### Covenant
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+# The two basins
+
+## The epistemic basin
+
+### Alphabet and fact
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 This is the operational form of epi:fact, and its honest scope is the instrument named in it: *one snapshot*. A time series reads persistence; the fluctuation record reads maintenance &#40;J:tremble&#41;; a probe reads the restoring force. What survives every enrichment of the instrument is the converter principle’s residue &#40;epi:conv&#41;: the price, spent into no record.
+
+### Readability, by spend route
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -23,8 +65,34 @@ Recovery of a quantity from observation depends on where the quantity is spent, 
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+### Scope
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The moral grid
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## The ontic basin I: object and fields
+
+### The operator, and its readings
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <p align="center"><a id="sec-cwhich--way"></a><em>Direction tells which way two fates lean, never how much fate there is to lean.</em></p>
 <p align="right">sec:which&#45;way</p>
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The loom: two nodes, two goods
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The two zeros
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Witness density
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -38,7 +106,15 @@ Coherence pools the value; independence supplies the weight.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+### Accountability — the first gate
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 The frenemy takes his quantifier from the grid: real capacity, standing lean zero, event leans wildly nonzero act by act, netting out — a sequence of felt events, each nonzero and anchor&#45;free, summing to a standing zero that was never any single act’s truth.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Gradient opposition, and the sign that sets it
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -52,11 +128,33 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+## The ontic basin II: the signed will
+
+### The will, signed
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 The formalism is dyadic exactly where it should be — in the forcing term — and third&#45;party reach is real exactly where the field already carries it: in the parameters. Every register of every other person is reachable by argument, incentive, and love — as parameters — and forced by no one: no agent has a forcing term on any heart but their own.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+### The two faces of the connective will
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+# The heart
+
+## The flow equation
+
+### The branch, chosen
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 Three theories fit the geometry upstream, and no argument selects among them. The alignment cannot be a cosine of persistent objects, decay linearly, and live in a noiseless world at once: any two of these exclude the third. At the poles the cosine of persistent covectors is stationary in every metric, so a linear lapse of alignment is unwritable there; an isotropic fade of caring decays the coupling and leaves the lean untouched; only a diffusing caring *direction* yields the linear law, and only in the mean. The choice among the three consistent theories is empirical in principle and open in fact; this document **chooses**, and posts the price.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Confluence
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -68,9 +166,47 @@ src:nd is the seam the second half works and the wall the last section names.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+## The readout
+
+### Image and kernel
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The kernel, born descriptive
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## Fixed points: the trichotomy, and the seed
+
+### The second gate
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The three regimes
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The exact map
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 The closure can be retired from everything stationary. On the stochastic branch the sphere is not a metaphor but a computable world, and the fixed&#45;point structure above is that world’s own, not the closure’s.
 
 Which fixes the scope of the additive flow, and it is stated here rather than assumed: the additive mean equation is an interior first&#45;moment closure. Near criticality, where fluctuations are not negligible, it is not used as an exact trajectory law; stationary existence and response claims are taken from the exact self&#45;consistency map instead. The first moment it approximates is exact and closure&#45;free below &#40;dyn:moment&#41;; the stationary structure is the map’s &#40;dyn:stat&#41;, with the boundaries it moves posted at dyn:resp.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Latency is triply modal
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## Maintenance: the kernel is occupied
+
+### Standing will against decay
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The stock rival, bounded
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -78,7 +214,53 @@ The strongest rival to the rate reading is not a rival ontology but a rival plum
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+### The will, identified
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The kernel is filled
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The kernel is two&#45;sided
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 One may assume naively that the occupied kernel is virtue’s hiding place; the trichotomy forbids the assumption from the other side.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## The skew sector: turning, at three scales
+
+### The generator, split
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The coupling’s own law
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Release: neglect as protocol
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The tremor turns
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Derivation&#45;DAG, dynamical loop
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Standing and rotating, by spectrum
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The second, softer prediction
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The falsifiers, pre&#45;committed
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -90,7 +272,39 @@ The preferred experimental order — held&#45;edge circulation &#40;dyn:loop&#41
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+## Independence and the Sybil wall
+
+### Independence is not internally computed
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 A funded Sybil farm, a clannish clique, and a sealed commons are one object: bought co&#45;movement internally indistinguishable from independent witnessing. The gap is detection, not description. And the fabrication is single&#45;authored — staging the witness and staging the co&#45;movement it reports are one act, so a forger cannot stage the stake while leaving the witnessing independently honest. The one combination an attacker would most want is the one the constraint forbids.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The two overlaps
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The second foot
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## Weight is not overlap
+
+### The three&#45;way split
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The cartel is entailed, not added
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+# The normative turn
+
+## Goodness, the two faces, the baseline
+
+### Goodness, located
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -102,13 +316,53 @@ The known modest&#45;good corner is the local, presently legible beneficiary&#45
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+### The full baseline
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The two spends
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The kernel takes its moral content
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Two licenses
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## Good versus wise
+
+### The temporal split
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 Good and wise are both welfare states differing in time&#45;index, not a state&#47;rate pair: nrm:good the present predicate, authored now, read plural; nrm:wise the forward, settled later, singular. Helping a subject settles into *enlargement* or *martyr*; harming settles into *exploitation&#45;that&#45;paid* or *spite&#45;that&#45;backfired* — and the row cannot be read at the instant. The act is half&#45;chosen &#40;the column is yours&#41; and half&#45;fated &#40;the row is the network’s settling&#41;.
+
+### Self&#45;funding uniqueness
 
 Not yet converted: intervening material is omitted from this excerpt.
 
 *Insight 12.3 (Only funding type is necessary)* · nrm:funding nec <a id="result-nrm-funding"></a>
 
 The only necessary content is the type of the funding fact. The public line is anchored; the tipping point is anchored twice.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The bottom&#45;left, resolved
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+# The per&#45;reader field
+
+## The coloured report
+
+### The report carries content and slant
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Colour&#45;span: when enemies agree
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -120,6 +374,26 @@ Science is the clean institutional corner: independent replication is colour&#45
 
 A fact is what survives the colour sweep. A verdict is the colour sweep. Thus cross&#45;colour agreement can make the world agree on what happened, and still cannot make the world agree what the actor is.
 
+### Four factors on four edges
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The silencing, derived
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## The witness functional
+
+### The third gate
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The functional
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Two stationary points on one manifold
+
 Not yet converted: intervening material is omitted from this excerpt.
 
 <p align="center"><a id="sec-cenemy--to--none"></a><em>Close to all, enemy to none.</em></p>
@@ -127,13 +401,31 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+## The null verdict
+
+### The standing vector
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Aggregation is the null projection
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 Aggregation is the projection onto the *kernel* of the signal: the global verdict is not forbidden but the component proven to carry zero information; the antecedent that meets this wall is the concordance’s, at e:hayek.
+
+### The certificate is null
 
 Not yet converted: intervening material is omitted from this excerpt.
 
 This is not pr:agg repeated. pr:agg is epistemic: the global scalar is non&#45;identified because reader&#45;independent de&#45;colouring requires the anchor. pr:detach is ontic: stripping reader&#45;colour from a verdict strips the verdict itself. The two nulls agree in consequence, not in mechanism.
 
 Above the fabrication line a Sybil mints marks of either sign for free, so the count carries no information. There is no throne to refuse: certificate and blacklist are category errors, not prohibited acts. The flywheel is unharmed — *seen* enlargement still pays through the record and the reader’s own stake — only the *sum into a person* is empty.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## Convergence and forgeability
+
+### The telos
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -145,7 +437,37 @@ The telos is a positivity lemma — one line, nearly definitional — and its no
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+### The node is forgeable
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 The configuration entails everything except independence: closeness is about the node’s edges, independence about *who authored the node*. So the woven node admits a counterfeit.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+# The profile
+
+## The non&#45;normable life
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The reachability gates
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### No dimensionally&#45;natural norm
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Every score smuggles an exchange&#45;rate
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The only choice&#45;free structure
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The antichain, shown
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -153,11 +475,37 @@ Four lives, four incomparable points, placed by the gates.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+### At home, too
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The dignity landing
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 The sparse profile &#40;the infant, the disabled, the demented&#41; is not a lesser *quantity* of person — there is no quantity: P:nonorm is the type&#45;check, not a low score. And by the self&#45;funding self, such a profile is **dense in the held edges of others**: inclusion folds each member by *their* holder’s measure &#40;nrm:incl, the aligned stake&#41;, and for the infant that stake is large — caring aligns with need, intensely — so the components others hold *with* them are real, in&#45;dimension, and large. Dignity rides being held, not holding; non&#45;normability and the extended self are one result, read twice. A life is a place, and the place is woven of others’ holdings.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+# The descent
+
+## Self&#45;deception
+
+### The recession&#45;dual
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The L&#45;restriction
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The self&#45;nondeception floor
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 The floor is a disagreement between two readouts and nothing more. It infers no motive, grades no magnitude P:nonorm, and does not say that a direct cost borne knowingly is self&#45;deception: a cost read as a cost crosses nothing. What the floor locates is the cell where the two maps part — the same cell&#45;classification op:L bounds, read from the actor’s side.
+
+### Three coins, and the funded fake
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -165,7 +513,21 @@ Trust, record, and warm affect each serve virtue *and* its camouflage, so a fine
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+### The second prediction
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 The claim is softer than the spectral prohibition dyn:rot: its discriminator — whether the misreport is *self*&#45;believed — is by epi:fact unreadable at the instant, so the framework offers this as a research program with a built&#45;in observability limit and rests its falsifiable standing on the spectral claim.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## The still center, in full
+
+### The eight tenants
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The deontic, typed
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -173,11 +535,67 @@ The straddle is not an anomaly; it is one consistent sentence, said with a type.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+### What the kernel hides
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Severance and its phases
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## The two boundaries
+
+### A ratio is not a rate
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 bd:rep is the representability boundary, a ratio: where against&#45;gradient will becomes load&#45;bearing. bd:fab is the fabrication line, a rate: where authored witnesses outpace anchored ones and the funded fake goes stable. A ratio and a rate are not one curve; equating them would collapse will&#45;space onto reward&#45;space.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+### Economics’ edge is a gated rate
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The darknesses, ranked
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+# The artifact
+
+## The signed externality log
+
+### Directive
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Four buildables
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Three refusals
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Four theorems
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### Four wills it rests on
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+# The two feet, and the ground
+
+## Truth and flourishing
+
+### The three tenses
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 The audit bottoms out here, for the framework’s own reasons &#40;<a href="../paper-pilot/en.md#method-self-limit">→ appendix G</a>&#41;: no formalism contains the reading, no instrument reads the future at the instant — so the document, read, concludes its own audit has no formal close. This is not a weakness but the shape of the thing: it stands on exactly two feet, the unreadable&#45;now and the settled&#45;later, on a ground neither reaches.
+
+### The wall, named
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -191,16 +609,26 @@ Not yet converted: intervening material is omitted from this excerpt.
 </tr>
 </table>
 
+### The eight words
+
 Not yet converted: intervening material is omitted from this excerpt.
 
 What the document welded, gathered — each word standing on the bone it was welded to: <a href="../paper-pilot/en.md#virtue-wonder"><strong><em>wonder</em></strong></a> and <a href="../paper-pilot/en.md#virtue-beauty"><strong><em>beauty</em></strong></a>, the will that crosses before the reward exists and what it finds on the far side; <a href="../paper-pilot/en.md#virtue-goodness"><strong><em>goodness</em></strong></a> and <a href="../paper-pilot/en.md#virtue-kindness"><strong><em>kindness</em></strong></a>, the enlargement that raises real overlap, the second its quiet form at the modest good; <a href="../paper-pilot/en.md#virtue-love"><strong><em>love</em></strong></a>, the overlap drawing the self&#45;boundary along held edges, the only rule that funds the grenade; <a href="../paper-pilot/en.md#virtue-wisdom"><strong><em>wisdom</em></strong></a>, the guard of the whole orthant boundary, refusing self&#45;erasure on one wall and exploitation on the other; <a href="../paper-pilot/en.md#virtue-truth"><strong><em>truth</em></strong></a>, anchored legibility built against the toll&#45;keeper; and <a href="../paper-pilot/en.md#virtue-health"><strong><em>health</em></strong></a>, the self&#45;floor, the boundary self&#45;deception is defined as crossing.
 
-Not yet converted: intervening material is omitted from this excerpt.
+### The close
 
 To love is to hold another’s fate as partly your own; to be wise is to widen that holding without erasing the holder. The judge everyone can trust, the reporter who favours no one, and the self for whom every good act returns are not three but one, reached the one way the whole field points: by raising $`S`$ toward all until your field is the whole field and you are enemy to none — folding every other’s goods by every other’s own measure — at the price, in the plural dimension of outcomes, of bearing all of it. And it can be counterfeited by anyone with funding enough to look beloved, so the last thing the field can do is the first thing it most needs: to tell the woven from the one only paid to seem so — which settles, if ever, in arrears, the only way unposted prices are ever read: spent, at a crossing, by other hands.
 
 <p align="center"><a id="sec-crecord--limit"></a><em>The record can watch the hand’s tremor turning. It cannot see what the righting is paid in.</em></p>
 <p align="right">sec:record&#45;limit</p>
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+# Appendices
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## Recovery
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -242,6 +670,10 @@ A verdict is held, not had.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+## The dimensional log, and the concordance
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 Every cross&#45;dimensional identity the document refuses, with the mismatch that kills it.
 
 Not yet converted: intervening material is omitted from this excerpt.
@@ -250,11 +682,39 @@ Same&#45;dimension conflations the document refuses by a finer reading, caught n
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+### Concordance E — the departure&#45;spine
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 The one joint no antecedent touches is J:occ: economics has no result that the still center is *occupied*. The nearest, warm&#45;glow giving (<a href="#bibliography-andreoni-1990">Andreoni 1990</a>), is a consumed state, not a held rate — the empty preimage is itself the finding.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+## The visible&#45;label index
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## The degenerate corners, and the four scales
+
+### The corners
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 A form that does not reduce to its corner is wrong on the restricted domain — the reduction&#45;strut catching commission.
+
+### The gate&#45;stride, four scales
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## Phase portraits, and the prohibition
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## The cosine and the stake
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## The method’s self&#45;limit
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -270,21 +730,43 @@ Their terminus is therefore the framework’s: the last thing a strut would have
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+## The exchange&#45;rate ledger, and the registers
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The rulings register
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The verification contract
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+### The branch&#45;breakage ledger
+
 The trilemma’s prices, posted &#40;mod:branch&#41;: every site that survives only under some branches, so that nobody chooses a branch without reading its price.
 
 Not yet converted: intervening material is omitted from this excerpt.
+
+### The equivalence register
 
 Posted identity claims: one object under two names is declared, glossed, and audited by readers, never silently forked.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+### The evidential register
+
 Derivation is a DAG; evidence is not. The two basins meet once, at the flow &#40;gen:basins&#41;, and their contact is WARRANT rather than entailment: every back&#45;edge is posted here, and an edge this register does not carry is an edge the document does not lean on.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+### The shapes register
+
 A dimension checker cannot catch a functional form: two shapes with one dimension are one type and two theories. Every load&#45;bearing shape choice is therefore posted here, with its site and its priced alternative — the register the baseline’s own repair proved necessary, since a semantic type error can pass every exponent check &#40;op:vmoral&#41;.
 
 Not yet converted: intervening material is omitted from this excerpt.
+
+### The debts register
 
 A named debt is not a flaw; an unnamed one is. The status of every debt the document posts, in one place: discharged, scheduled, scoped, or open.
 

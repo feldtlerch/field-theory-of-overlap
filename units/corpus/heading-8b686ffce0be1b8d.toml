@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:explainer:will"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "section"
+star = false
+title = [{ kind = "text", decoded = "Will as Rate" }]
+label = "sec:explainer:will"

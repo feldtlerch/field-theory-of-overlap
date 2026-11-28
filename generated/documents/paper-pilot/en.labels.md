@@ -9,8 +9,44 @@ Audit scope: finite source jet of order 5, residual order 4 and derivative order
 
 Not yet converted: earlier material is omitted from this excerpt.
 
+<!-- unit sec:corpus:72c3ac1fa240dda84d873f83bf67622da8771661170c7b3cf363f2e985318f90 document paper-pilot language en -->
+# Introduction
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:generators document paper-pilot language en -->
+## The object, the stance, the generators
+
+<!-- unit subsec:gen:object document paper-pilot language en -->
+### The object
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:gen:posits document paper-pilot language en -->
+### The two posits
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:reading:shadow document paper-pilot language en -->
 One may assume naively that the fact is the light and the principle its elaboration; the dependence runs the other way — the fact is the shadow the principle casts on the poorest instrument, and the still center’s population is scoped by exactly that dependence: darkness is the set of held, unposted converters, with the unspendable ground beneath &#40;src:nd<!-- label sem:unrepresented:motive-distinction -->&#41;.
+
+<!-- unit subsec:gen:place document paper-pilot language en -->
+### A life is a place, not a height
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:gen:basins document paper-pilot language en -->
+### Two basins
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:gen:audit document paper-pilot language en -->
+### Audit
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:gen:grades document paper-pilot language en -->
+### Grades
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -19,8 +55,27 @@ Each result carries one grade, fixing what it rests on.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit subsec:gen:covenant document paper-pilot language en -->
+### Covenant
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:corpus:518eced36079b8daef6da02ecbd185a4f23618f9a530e1c8d58131c381a8d5b7 document paper-pilot language en -->
+# The two basins
+
+<!-- unit sec:epistemic document paper-pilot language en -->
+## The epistemic basin
+
+<!-- unit subsec:epi:fact document paper-pilot language en -->
+### Alphabet and fact
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:2f7d20b9ca7833bab8dfe8c68aa1bcfa08bc02ff695f9d4c4db91a53b666bd49::paragraph:0 document paper-pilot language en -->
 This is the operational form of epi:fact<!-- label sem:claim:single-snapshot-rate-blindness -->, and its honest scope is the instrument named in it: *one snapshot*. A time series reads persistence; the fluctuation record reads maintenance &#40;J:tremble<!-- label sem:claim:trembling-identity -->&#41;; a probe reads the restoring force. What survives every enrichment of the instrument is the converter principle’s residue &#40;epi:conv<!-- label sem:claim:converter-principle -->&#41;: the price, spent into no record.
+
+<!-- unit subsec:epi:readability document paper-pilot language en -->
+### Readability, by spend route
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -29,9 +84,42 @@ Recovery of a quantity from observation depends on where the quantity is spent, 
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit subsec:epi:scope document paper-pilot language en -->
+### Scope
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:epi:grid document paper-pilot language en -->
+### The moral grid
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:ontic-fields document paper-pilot language en -->
+## The ontic basin I: object and fields
+
+<!-- unit subsec:ont:operator document paper-pilot language en -->
+### The operator, and its readings
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:say:direction document paper-pilot language en -->
 <p align="center"><a id="sec-cwhich--way"></a><em>Direction tells which way two fates lean, never how much fate there is to lean.</em></p>
 <p align="right">sec:which&#45;way<!-- label sec:say:direction --></p>
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:ont:loom document paper-pilot language en -->
+### The loom: two nodes, two goods
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:ont:zeros document paper-pilot language en -->
+### The two zeros
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:ont:density document paper-pilot language en -->
+### Witness density
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -47,8 +135,18 @@ Coherence pools the value; independence supplies the weight.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit subsec:ont:accountability document paper-pilot language en -->
+### Accountability — the first gate
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:85649d76c93f474eda42913fa1520661a839480050e2fe144e3df1d35d9607fd::paragraph:0 document paper-pilot language en -->
 The frenemy takes his quantifier from the grid: real capacity, standing lean zero, event leans wildly nonzero act by act, netting out — a sequence of felt events, each nonzero and anchor&#45;free, summing to a standing zero that was never any single act’s truth.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:ont:opposition document paper-pilot language en -->
+### Gradient opposition, and the sign that sets it
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -64,13 +162,42 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:signed-will document paper-pilot language en -->
+## The ontic basin II: the signed will
+
+<!-- unit subsec:will:signed document paper-pilot language en -->
+### The will, signed
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:9b22c7c3130050393a61ef5f6adad59f569c1e5bfa516641ea9c45539ef58be1::paragraph:0 document paper-pilot language en -->
 The formalism is dyadic exactly where it should be — in the forcing term — and third&#45;party reach is real exactly where the field already carries it: in the parameters. Every register of every other person is reachable by argument, incentive, and love — as parameters — and forced by no one: no agent has a forcing term on any heart but their own.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit subsec:will:faces document paper-pilot language en -->
+### The two faces of the connective will
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:corpus:823971bd8b4bf3c8255848bbff27e66c9bd6c041f774baaf9b56b3a61c81bb4d document paper-pilot language en -->
+# The heart
+
+<!-- unit sec:flow document paper-pilot language en -->
+## The flow equation
+
+<!-- unit subsec:flow:branch document paper-pilot language en -->
+### The branch, chosen
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:2d487e295ab1aeead56018476f467559d4aa7dcb459976bec2c9dd3ad12fd26e::paragraph:0 document paper-pilot language en -->
 Three theories fit the geometry upstream, and no argument selects among them. The alignment cannot be a cosine of persistent objects, decay linearly, and live in a noiseless world at once: any two of these exclude the third. At the poles the cosine of persistent covectors is stationary in every metric, so a linear lapse of alignment is unwritable there; an isotropic fade of caring decays the coupling and leaves the lean untouched; only a diffusing caring *direction* yields the linear law, and only in the mean. The choice among the three consistent theories is empirical in principle and open in fact; this document **chooses**, and posts the price.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:flow:confluence document paper-pilot language en -->
+### Confluence
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -84,6 +211,37 @@ src:nd<!-- label sem:unrepresented:motive-distinction --> is the seam the second
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:readout document paper-pilot language en -->
+## The readout
+
+<!-- unit subsec:readout:image-kernel document paper-pilot language en -->
+### Image and kernel
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:readout:kernel document paper-pilot language en -->
+### The kernel, born descriptive
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:fixed-points document paper-pilot language en -->
+## Fixed points: the trichotomy, and the seed
+
+<!-- unit subsec:fixed:gate document paper-pilot language en -->
+### The second gate
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:fixed:tri document paper-pilot language en -->
+### The three regimes
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:fixed:exact document paper-pilot language en -->
+### The exact map
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:e0a19014dbed30aff53736f45b318af6967be96d520caa5705e8a13224d8638c::paragraph:0 document paper-pilot language en -->
 The closure can be retired from everything stationary. On the stochastic branch the sphere is not a metaphor but a computable world, and the fixed&#45;point structure above is that world’s own, not the closure’s.
 
@@ -92,13 +250,89 @@ Which fixes the scope of the additive flow, and it is stated here rather than as
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit subsec:fixed:latency document paper-pilot language en -->
+### Latency is triply modal
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:maintenance document paper-pilot language en -->
+## Maintenance: the kernel is occupied
+
+<!-- unit subsec:maint:standing document paper-pilot language en -->
+### Standing will against decay
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:maint:stock document paper-pilot language en -->
+### The stock rival, bounded
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:89ef78a7c24e1e0a83a03a805f38149586f13c7e07c9164c30ddec4c7bb34fed::paragraph:0 document paper-pilot language en -->
 The strongest rival to the rate reading is not a rival ontology but a rival plumbing: maintenance drawn from a *reservoir* — goodwill as capital, invested now and drawn down in neglect. The framework does not refute the reservoir; it **bounds** it, twice, with instruments this section already owns.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit subsec:maint:ident document paper-pilot language en -->
+### The will, identified
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:maint:filled document paper-pilot language en -->
+### The kernel is filled
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:maint:twosided document paper-pilot language en -->
+### The kernel is two&#45;sided
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:fbe331aea2cc122bfa628427e0a635954e7c0c746eaf4998b16b9de8cea66725::paragraph:0 document paper-pilot language en -->
 One may assume naively that the occupied kernel is virtue’s hiding place; the trichotomy forbids the assumption from the other side.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:oscillation document paper-pilot language en -->
+## The skew sector: turning, at three scales
+
+<!-- unit subsec:osc:split document paper-pilot language en -->
+### The generator, split
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:osc:polar document paper-pilot language en -->
+### The coupling’s own law
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:osc:release document paper-pilot language en -->
+### Release: neglect as protocol
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:osc:tremor document paper-pilot language en -->
+### The tremor turns
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:osc:dag document paper-pilot language en -->
+### Derivation&#45;DAG, dynamical loop
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:osc:spectrum document paper-pilot language en -->
+### Standing and rotating, by spectrum
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:osc:soft document paper-pilot language en -->
+### The second, softer prediction
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:osc:precommit document paper-pilot language en -->
+### The falsifiers, pre&#45;committed
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -112,8 +346,50 @@ The preferred experimental order — held&#45;edge circulation &#40;dyn:loop<!--
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:anchor document paper-pilot language en -->
+## Independence and the Sybil wall
+
+<!-- unit subsec:anchor:internal document paper-pilot language en -->
+### Independence is not internally computed
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:4a37a6d8aa9d19a6e2a31eaf150f7d3884609430ceeefa33a083de6b6dd0d926::paragraph:0 document paper-pilot language en -->
 A funded Sybil farm, a clannish clique, and a sealed commons are one object: bought co&#45;movement internally indistinguishable from independent witnessing. The gap is detection, not description. And the fabrication is single&#45;authored — staging the witness and staging the co&#45;movement it reports are one act, so a forger cannot stage the stake while leaving the witnessing independently honest. The one combination an attacker would most want is the one the constraint forbids.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:anchor:overlaps document paper-pilot language en -->
+### The two overlaps
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:anchor:second-foot document paper-pilot language en -->
+### The second foot
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:hip document paper-pilot language en -->
+## Weight is not overlap
+
+<!-- unit subsec:hip:split document paper-pilot language en -->
+### The three&#45;way split
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:hip:cartel document paper-pilot language en -->
+### The cartel is entailed, not added
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:corpus:4de44907dd122cd21825488d928b23d7c782c368ed155446fb69173ca40d33f6 document paper-pilot language en -->
+# The normative turn
+
+<!-- unit sec:goodness document paper-pilot language en -->
+## Goodness, the two faces, the baseline
+
+<!-- unit subsec:good:located document paper-pilot language en -->
+### Goodness, located
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -127,8 +403,39 @@ The known modest&#45;good corner is the local, presently legible beneficiary&#45
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit subsec:good:baseline document paper-pilot language en -->
+### The full baseline
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:good:spends document paper-pilot language en -->
+### The two spends
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:good:kernel document paper-pilot language en -->
+### The kernel takes its moral content
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:good:licenses document paper-pilot language en -->
+### Two licenses
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:good-wise document paper-pilot language en -->
+## Good versus wise
+
+<!-- unit subsec:gw:temporal document paper-pilot language en -->
+### The temporal split
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:e48542db5f1c61330a35173e05806128525317e6ce8ffd18ef5f94ba6aedacbd::paragraph:0 document paper-pilot language en -->
 Good and wise are both welfare states differing in time&#45;index, not a state&#47;rate pair: nrm:good<!-- label sem:normative:present-good --> the present predicate, authored now, read plural; nrm:wise<!-- label sem:normative:forward-wise --> the forward, settled later, singular. Helping a subject settles into *enlargement* or *martyr*; harming settles into *exploitation&#45;that&#45;paid* or *spite&#45;that&#45;backfired* — and the row cannot be read at the instant. The act is half&#45;chosen &#40;the column is yours&#41; and half&#45;fated &#40;the row is the network’s settling&#41;.
+
+<!-- unit subsec:gw:uniqueness document paper-pilot language en -->
+### Self&#45;funding uniqueness
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -136,6 +443,27 @@ Not yet converted: intervening material is omitted from this excerpt.
 *Insight 12.3 (Only funding type is necessary)* · nrm:funding nec <a id="result-nrm-funding"></a>
 
 The only necessary content is the type of the funding fact. The public line is anchored; the tipping point is anchored twice.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:gw:bottom-left document paper-pilot language en -->
+### The bottom&#45;left, resolved
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:corpus:7578f2a1ac2d064f2f725ba4c96576f626b34763fea9a355c3f4fdfb325e2814 document paper-pilot language en -->
+# The per&#45;reader field
+
+<!-- unit sec:coloured-report document paper-pilot language en -->
+## The coloured report
+
+<!-- unit subsec:rep:content document paper-pilot language en -->
+### The report carries content and slant
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:colour-span document paper-pilot language en -->
+### Colour&#45;span: when enemies agree
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -150,6 +478,32 @@ Science is the clean institutional corner: independent replication is colour&#45
 <!-- unit sec:corpus:65be354c9f3a384ec389189815d822527b965f891d40f7abf443a06e6c3aa658::paragraph:0 document paper-pilot language en -->
 A fact is what survives the colour sweep. A verdict is the colour sweep. Thus cross&#45;colour agreement can make the world agree on what happened, and still cannot make the world agree what the actor is.
 
+<!-- unit subsec:rep:factors document paper-pilot language en -->
+### Four factors on four edges
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:rep:silencing document paper-pilot language en -->
+### The silencing, derived
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:witness-functional document paper-pilot language en -->
+## The witness functional
+
+<!-- unit subsec:wit:gate document paper-pilot language en -->
+### The third gate
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:wit:functional document paper-pilot language en -->
+### The functional
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:wit:manifold document paper-pilot language en -->
+### Two stationary points on one manifold
+
 Not yet converted: intervening material is omitted from this excerpt.
 
 <!-- unit sec:say:enemy-to-none document paper-pilot language en -->
@@ -158,8 +512,24 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:null-verdict document paper-pilot language en -->
+## The null verdict
+
+<!-- unit subsec:verd:standing document paper-pilot language en -->
+### The standing vector
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:verd:null-projection document paper-pilot language en -->
+### Aggregation is the null projection
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:a7f8035a8087a18e66add3a1d6b09cbc2d90ae6484310747a839e1ddb58aa0b2::paragraph:0 document paper-pilot language en -->
 Aggregation is the projection onto the *kernel* of the signal: the global verdict is not forbidden but the component proven to carry zero information; the antecedent that meets this wall is the concordance’s, at e:hayek<!-- label sem:membrane:hayek -->.
+
+<!-- unit subsec:verd:certificate document paper-pilot language en -->
+### The certificate is null
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -168,6 +538,14 @@ This is not pr:agg<!-- label sem:claim:null-aggregate --> repeated. pr:agg<!-- l
 
 <!-- unit sec:corpus:1a5756652ef94fe35cb4036c7b7d8053325c9fc650bf50a62e4e2e5d41d80911::paragraph:0 document paper-pilot language en -->
 Above the fabrication line a Sybil mints marks of either sign for free, so the count carries no information. There is no throne to refuse: certificate and blacklist are category errors, not prohibited acts. The flywheel is unharmed — *seen* enlargement still pays through the record and the reader’s own stake — only the *sum into a person* is empty.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:convergence document paper-pilot language en -->
+## Convergence and forgeability
+
+<!-- unit subsec:conv:telos document paper-pilot language en -->
+### The telos
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -181,8 +559,46 @@ The telos is a positivity lemma — one line, nearly definitional — and its no
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit subsec:conv:forge document paper-pilot language en -->
+### The node is forgeable
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:43cada34fdd2e70a02d6f5898e3d98218502f790ea7e3a2775490a8c55b22ce4::paragraph:0 document paper-pilot language en -->
 The configuration entails everything except independence: closeness is about the node’s edges, independence about *who authored the node*. So the woven node admits a counterfeit.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:corpus:21617a460a397d4f644b72dd0d6b1a95036593c7f5e9ac450d476808eb980ad0 document paper-pilot language en -->
+# The profile
+
+<!-- unit sec:nonnormable document paper-pilot language en -->
+## The non&#45;normable life
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:prof:gates document paper-pilot language en -->
+### The reachability gates
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:prof:nonorm document paper-pilot language en -->
+### No dimensionally&#45;natural norm
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:prof:leak document paper-pilot language en -->
+### Every score smuggles an exchange&#45;rate
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:prof:order document paper-pilot language en -->
+### The only choice&#45;free structure
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:prof:antichain document paper-pilot language en -->
+### The antichain, shown
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -191,13 +607,47 @@ Four lives, four incomparable points, placed by the gates.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit subsec:prof:athome document paper-pilot language en -->
+### At home, too
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:prof:dignity document paper-pilot language en -->
+### The dignity landing
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:0b37f6d51bb0a248c356dbec6e053ab728b9a5e4826545f090a3afccccfe233b::paragraph:0 document paper-pilot language en -->
 The sparse profile &#40;the infant, the disabled, the demented&#41; is not a lesser *quantity* of person — there is no quantity: P:nonorm<!-- label sem:claim:no-dimensionally-natural-norm --> is the type&#45;check, not a low score. And by the self&#45;funding self, such a profile is **dense in the held edges of others**: inclusion folds each member by *their* holder’s measure &#40;nrm:incl<!-- label sem:normative:inclusion -->, the aligned stake&#41;, and for the infant that stake is large — caring aligns with need, intensely — so the components others hold *with* them are real, in&#45;dimension, and large. Dignity rides being held, not holding; non&#45;normability and the extended self are one result, read twice. A life is a place, and the place is woven of others’ holdings.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:corpus:56a3c2a8d88bf27de7cb73c472b38fd4728dc4e79cb7b611e1ad780d0a70b1c7 document paper-pilot language en -->
+# The descent
+
+<!-- unit sec:self-deception document paper-pilot language en -->
+## Self&#45;deception
+
+<!-- unit subsec:decep:recession document paper-pilot language en -->
+### The recession&#45;dual
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:decep:Lrestrict document paper-pilot language en -->
+### The L&#45;restriction
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:decep:floor document paper-pilot language en -->
+### The self&#45;nondeception floor
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:ba5d4f2c2548b57880b3a20aca1a292630d976d98088bda79ad655f933f64ad0::paragraph:0 document paper-pilot language en -->
 The floor is a disagreement between two readouts and nothing more. It infers no motive, grades no magnitude P:nonorm<!-- label sem:claim:no-dimensionally-natural-norm -->, and does not say that a direct cost borne knowingly is self&#45;deception: a cost read as a cost crosses nothing. What the floor locates is the cell where the two maps part — the same cell&#45;classification op:L<!-- label sem:claim:l-region-restriction --> bounds, read from the actor’s side.
+
+<!-- unit subsec:decep:coins document paper-pilot language en -->
+### Three coins, and the funded fake
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -206,8 +656,26 @@ Trust, record, and warm affect each serve virtue *and* its camouflage, so a fine
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit subsec:decep:second-prediction document paper-pilot language en -->
+### The second prediction
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:c62d695d1f446fd1d0305744e78bdcba00566550f586401bfb1881dd1fbee443::paragraph:0 document paper-pilot language en -->
 The claim is softer than the spectral prohibition dyn:rot<!-- label sem:dynamics:travelling-phase-wave -->: its discriminator — whether the misreport is *self*&#45;believed — is by epi:fact<!-- label sem:claim:single-snapshot-rate-blindness --> unreadable at the instant, so the framework offers this as a research program with a built&#45;in observability limit and rests its falsifiable standing on the spectral claim.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:still-center document paper-pilot language en -->
+## The still center, in full
+
+<!-- unit subsec:still:tenants document paper-pilot language en -->
+### The eight tenants
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:still:deontic document paper-pilot language en -->
+### The deontic, typed
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -216,13 +684,86 @@ The straddle is not an anomaly; it is one consistent sentence, said with a type.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit subsec:still:hides document paper-pilot language en -->
+### What the kernel hides
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:still:severance document paper-pilot language en -->
+### Severance and its phases
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:two-boundaries document paper-pilot language en -->
+## The two boundaries
+
+<!-- unit subsec:bd:ratio-rate document paper-pilot language en -->
+### A ratio is not a rate
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:boundary:ratio-rate document paper-pilot language en -->
 bd:rep<!-- handle representation bd:rep --> is the representability boundary, a ratio: where against&#45;gradient will becomes load&#45;bearing. bd:fab<!-- handle fabrication bd:fab --> is the fabrication line, a rate: where authored witnesses outpace anchored ones and the funded fake goes stable. A ratio and a rate are not one curve; equating them would collapse will&#45;space onto reward&#45;space.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit subsec:bd:edge document paper-pilot language en -->
+### Economics’ edge is a gated rate
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:bd:darknesses document paper-pilot language en -->
+### The darknesses, ranked
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:corpus:859eebe9c1ec9d8c22b0c006caaff31c89e94e5ed28f981e6efec1778c0b488f document paper-pilot language en -->
+# The artifact
+
+<!-- unit sec:artifact document paper-pilot language en -->
+## The signed externality log
+
+<!-- unit subsec:artifact:directive document paper-pilot language en -->
+### Directive
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:artifact:buildables document paper-pilot language en -->
+### Four buildables
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:artifact:refusals document paper-pilot language en -->
+### Three refusals
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:artifact:theorems document paper-pilot language en -->
+### Four theorems
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:artifact:wills document paper-pilot language en -->
+### Four wills it rests on
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:corpus:c31f31c1866b26fdd7cd08ba23cbed8fd4c9343ad278a36861bb04d3d7941740 document paper-pilot language en -->
+# The two feet, and the ground
+
+<!-- unit sec:coda document paper-pilot language en -->
+## Truth and flourishing
+
+<!-- unit subsec:coda:tenses document paper-pilot language en -->
+### The three tenses
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:coda:audit-bottoms document paper-pilot language en -->
 The audit bottoms out here, for the framework’s own reasons &#40;<a href="../paper-pilot/en.md#method-self-limit">→ appendix G</a><!-- see app:self-limit -->&#41;: no formalism contains the reading, no instrument reads the future at the instant — so the document, read, concludes its own audit has no formal close. This is not a weakness but the shape of the thing: it stands on exactly two feet, the unreadable&#45;now and the settled&#45;later, on a ground neither reaches.
+
+<!-- unit subsec:coda:wall document paper-pilot language en -->
+### The wall, named
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -237,12 +778,16 @@ Not yet converted: intervening material is omitted from this excerpt.
 </tr>
 </table>
 
+<!-- unit subsec:coda:words document paper-pilot language en -->
+### The eight words
+
 Not yet converted: intervening material is omitted from this excerpt.
 
 <!-- unit sec:coda:eight-words document paper-pilot language en -->
 What the document welded, gathered — each word standing on the bone it was welded to: <a href="../paper-pilot/en.md#virtue-wonder"><strong><em>wonder</em></strong></a><!-- virtue v:wonder --> and <a href="../paper-pilot/en.md#virtue-beauty"><strong><em>beauty</em></strong></a><!-- virtue v:beauty -->, the will that crosses before the reward exists and what it finds on the far side; <a href="../paper-pilot/en.md#virtue-goodness"><strong><em>goodness</em></strong></a><!-- virtue v:goodness --> and <a href="../paper-pilot/en.md#virtue-kindness"><strong><em>kindness</em></strong></a><!-- virtue v:kindness -->, the enlargement that raises real overlap, the second its quiet form at the modest good; <a href="../paper-pilot/en.md#virtue-love"><strong><em>love</em></strong></a><!-- virtue v:love -->, the overlap drawing the self&#45;boundary along held edges, the only rule that funds the grenade; <a href="../paper-pilot/en.md#virtue-wisdom"><strong><em>wisdom</em></strong></a><!-- virtue v:wisdom -->, the guard of the whole orthant boundary, refusing self&#45;erasure on one wall and exploitation on the other; <a href="../paper-pilot/en.md#virtue-truth"><strong><em>truth</em></strong></a><!-- virtue v:truth -->, anchored legibility built against the toll&#45;keeper; and <a href="../paper-pilot/en.md#virtue-health"><strong><em>health</em></strong></a><!-- virtue v:health -->, the self&#45;floor, the boundary self&#45;deception is defined as crossing.
 
-Not yet converted: intervening material is omitted from this excerpt.
+<!-- unit subsec:coda:close document paper-pilot language en -->
+### The close
 
 <!-- unit sec:coda:whole-field document paper-pilot language en -->
 To love is to hold another’s fate as partly your own; to be wise is to widen that holding without erasing the holder. The judge everyone can trust, the reporter who favours no one, and the self for whom every good act returns are not three but one, reached the one way the whole field points: by raising $`S`$ toward all until your field is the whole field and you are enemy to none — folding every other’s goods by every other’s own measure — at the price, in the plural dimension of outcomes, of bearing all of it. And it can be counterfeited by anyone with funding enough to look beloved, so the last thing the field can do is the first thing it most needs: to tell the woven from the one only paid to seem so — which settles, if ever, in arrears, the only way unposted prices are ever read: spent, at a crossing, by other hands.
@@ -250,6 +795,16 @@ To love is to hold another’s fate as partly your own; to be wise is to widen t
 <!-- unit sec:coda:record-limit document paper-pilot language en -->
 <p align="center"><a id="sec-crecord--limit"></a><em>The record can watch the hand’s tremor turning. It cannot see what the righting is paid in.</em></p>
 <p align="right">sec:record&#45;limit<!-- label sec:coda:record-limit --></p>
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:corpus:f7004a794f333342784e046c9bff29fcc271875fce263ade7a39a1ce8f67be12 document paper-pilot language en -->
+# Appendices
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit app:recovery document paper-pilot language en -->
+## Recovery
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -298,6 +853,11 @@ A verdict is held, not had.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit app:log document paper-pilot language en -->
+## The dimensional log, and the concordance
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:4c02b509e243d843df684cce3e9532aeb4a5cd7eb8745ec0a0a5b0c44077c81d::paragraph:0 document paper-pilot language en -->
 Every cross&#45;dimensional identity the document refuses, with the mismatch that kills it.
 
@@ -308,13 +868,49 @@ Same&#45;dimension conflations the document refuses by a finer reading, caught n
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit subsec:log:concordance document paper-pilot language en -->
+### Concordance E — the departure&#45;spine
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:log:andreoni-joint document paper-pilot language en -->
 The one joint no antecedent touches is J:occ<!-- label sem:joint:occupancy -->: economics has no result that the still center is *occupied*. The nearest, warm&#45;glow giving (<a href="#bibliography-andreoni-1990">Andreoni 1990</a>)<!-- bibcite a:andreoni -->, is a consumed state, not a held rate — the empty preimage is itself the finding.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit app:index document paper-pilot language en -->
+## The visible&#45;label index
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit app:corners document paper-pilot language en -->
+## The degenerate corners, and the four scales
+
+<!-- unit subsec:corners:corners document paper-pilot language en -->
+### The corners
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:b27235d8289bed56d9238af7a089b4dd44612c780b508ee99848ccd00114a833::paragraph:0 document paper-pilot language en -->
 A form that does not reduce to its corner is wrong on the restricted domain — the reduction&#45;strut catching commission.
+
+<!-- unit subsec:corners:scales document paper-pilot language en -->
+### The gate&#45;stride, four scales
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit app:portraits document paper-pilot language en -->
+## Phase portraits, and the prohibition
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit app:cosine document paper-pilot language en -->
+## The cosine and the stake
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit app:self-limit document paper-pilot language en -->
+## The method’s self&#45;limit
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -333,25 +929,55 @@ Their terminus is therefore the framework’s: the last thing a strut would have
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit app:ledger document paper-pilot language en -->
+## The exchange&#45;rate ledger, and the registers
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:ledger:rulings document paper-pilot language en -->
+### The rulings register
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:ledger:verify document paper-pilot language en -->
+### The verification contract
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:ledger:branches document paper-pilot language en -->
+### The branch&#45;breakage ledger
+
 <!-- unit sec:corpus:4d7630720de32d5fc52dd420a5b3ccd7b4ef9a628803ea29c8033337b0561d6d::paragraph:0 document paper-pilot language en -->
 The trilemma’s prices, posted &#40;mod:branch<!-- label sem:model-shape:stochastic-branch-choice -->&#41;: every site that survives only under some branches, so that nobody chooses a branch without reading its price.
 
 Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:ledger:equiv document paper-pilot language en -->
+### The equivalence register
 
 <!-- unit sec:corpus:197e8e933d3b6b019d64348055f64d05742fbff8311b2ef127b0cf8e312e7637::paragraph:0 document paper-pilot language en -->
 Posted identity claims: one object under two names is declared, glossed, and audited by readers, never silently forked.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit subsec:ledger:evidence document paper-pilot language en -->
+### The evidential register
+
 <!-- unit sec:corpus:cb05cbec638f03c3a48929c0e31bae7e8987517271e230a3c168e93edccb82bb::paragraph:0 document paper-pilot language en -->
 Derivation is a DAG; evidence is not. The two basins meet once, at the flow &#40;gen:basins<!-- label sem:foundation:two-basin-architecture -->&#41;, and their contact is WARRANT rather than entailment: every back&#45;edge is posted here, and an edge this register does not carry is an edge the document does not lean on.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit subsec:ledger:shapes document paper-pilot language en -->
+### The shapes register
+
 <!-- unit sec:corpus:fdb9e3579ed039f07f7fd7985d0975e3158ba73720214541b54a40e7291bec5d::paragraph:0 document paper-pilot language en -->
 A dimension checker cannot catch a functional form: two shapes with one dimension are one type and two theories. Every load&#45;bearing shape choice is therefore posted here, with its site and its priced alternative — the register the baseline’s own repair proved necessary, since a semantic type error can pass every exponent check &#40;op:vmoral<!-- label sem:operator:moral-baseline -->&#41;.
 
 Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit subsec:ledger:debts document paper-pilot language en -->
+### The debts register
 
 <!-- unit sec:corpus:565d159b36f121edeb76f77c8bf5862f6c8103b9322c9bb9c9f7e316c0977832::paragraph:0 document paper-pilot language en -->
 A named debt is not a flaw; an unnamed one is. The status of every debt the document posts, in one place: discharged, scheduled, scoped, or open.

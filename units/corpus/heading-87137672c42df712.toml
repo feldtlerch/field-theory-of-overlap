@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:explainer:witnesses"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "section"
+star = false
+title = [{ kind = "text", decoded = "Witnesses" }]
+label = "sec:explainer:witnesses"

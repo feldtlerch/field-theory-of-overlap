@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:859eebe9c1ec9d8c22b0c006caaff31c89e94e5ed28f981e6efec1778c0b488f"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "part"
+star = false
+title = [{ kind = "text", decoded = "The artifact" }]
+label = ""

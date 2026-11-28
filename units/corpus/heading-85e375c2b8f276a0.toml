@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:two-boundaries"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "section"
+star = false
+title = [{ kind = "text", decoded = "The two boundaries" }]
+label = "sec:two-boundaries"

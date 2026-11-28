@@ -15,7 +15,6 @@ Each member is an occurrence of its class. Inline forms and objects may be neste
 | inline mathematics | 1 / 1031 | 0 / 6 | 1 / 1037 | subset | Compared inherited symbols and observed HTML expressions cover selected contexts; `dec:notation:compared-inherited-native-support`, `rec:adr:042-html-mathematics`. |
 | tag or handle references | 34 / 651 | 0 / 138 | 34 / 789 | subset | Checked paper tag runs and visible handles cover selected targets; `dec:documents:paper-tagged-paragraphs`, `rec:adr:048-reference-forms`. |
 | paragraphs | 50 / 238 | 48 / 76 | 98 / 314 | subset | Tagged paragraph units and bounded corpus slots; `dec:documents:paper-tagged-paragraphs`, `dec:documents:bounded-corpus-slot`, `dec:documents:source-bounded-paragraph-slots`. |
-| headings | 0 / 149 | 7 / 14 | 7 / 163 | subset | Plain-titled heading-only corpus slots and unnumbered explainer section headings; `dec:documents:native-heading-forms`, `dec:documents:bounded-corpus-slot`. |
 | displayed equations | 0 / 141 | 1 / 1 | 1 / 142 | subset | The explainer's admitted equation unit covers one display form; M055 and `dec:documents:markdown-display-spacing`. |
 | cross-references | 1 / 117 | 0 / 13 | 1 / 130 | subset | Checked see references and visible handles cover selected targets; `rec:adr:048-reference-forms`. |
 | bibliography citations | 2 / 74 | 0 / 0 | 2 / 74 | subset | Verified parenthetical citations in native paragraphs and the economics box; `dec:documents:paper-tagged-paragraphs`, `dec:documents:native-econ`. |
@@ -31,6 +30,7 @@ Each member is an occurrence of its class. Inline forms and objects may be neste
 | result box: corollary | 0 / 10 | 0 / 0 | 0 / 10 | none | No native corollary box is admitted. |
 | result box: remark | 3 / 10 | 0 / 0 | 3 / 10 | subset | A checked result-form slot carries a registered remark header, its actual optional grade and admitted gap, and one plain paragraph child; `dec:documents:checked-result-containers`. |
 | lists | 0 / 4 | 0 / 2 | 0 / 6 | none | No native list block is admitted. |
+| headings | 144 / 149 | 14 / 14 | 158 / 163 | subset | Plain-titled heading-only corpus slots and unnumbered explainer section headings; `dec:documents:native-heading-forms`, `dec:documents:bounded-corpus-slot`. |
 | result box: insight | 6 / 9 | 0 / 0 | 6 / 9 | subset | A checked result-form slot carries a registered insight header, its actual optional grade and admitted gap, and one plain paragraph child; `dec:documents:checked-result-containers`. |
 | result box: lemma | 0 / 3 | 0 / 0 | 0 / 3 | none | No native lemma box is admitted. |
 | result box: postulate | 0 / 3 | 0 / 0 | 0 / 3 | none | No native postulate box is admitted. |
@@ -104,8 +104,8 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 | display | 0 | 23 |
 | economics-box | 0 | 33 |
 | epistemology-box | 0 | 1 |
-| existing-native-inclusion | 110 | 0 |
-| heading | 151 | 2 |
+| existing-native-inclusion | 261 | 0 |
+| heading | 0 | 2 |
 | list | 0 | 2 |
 | paragraph | 28 | 232 |
 | refusal | 0 | 12 |
@@ -166,15 +166,15 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 
 | Explainer admissible interval | Stopping condition |
 |---|---|
-| 608–639 | `documents/paper/explainer/explainer.tex:640 Paragraph Unresolved` |
+| 605–632 | `documents/paper/explainer/explainer.tex:634 Paragraph Unresolved` |
 
 ## Coverage by reader words
 
 | Document | Native words / all | Word share |
 |---|---:|---:|
-| paper | 2478 / 28919 | 8.57% |
-| explainer | 4062 / 8601 | 47.23% |
-| all | 6540 / 37520 | 17.43% |
+| paper | 2988 / 28919 | 10.33% |
+| explainer | 4086 / 8601 | 47.51% |
+| all | 7074 / 37520 | 18.85% |
 
 ## Per-file detail
 
@@ -182,21 +182,21 @@ Word tokens count literal headings, captions, table cells and prose; they exclud
 
 | Document | Source | Native words / all | Word share | Source blob |
 |---|---|---:|---:|---|
-| paper | [`documents/paper/parts/front.tex`](../../documents/paper/parts/front.tex) | 67 / 2163 | 3.10% | `50a5b7d775f7edf5aaabcf60839ea4b632690954` |
-| paper | [`documents/paper/parts/partA.tex`](../../documents/paper/parts/partA.tex) | 240 / 3944 | 6.09% | `111ff93df2b9b5687e12489333df2c4136ed837d` |
-| paper | [`documents/paper/parts/partB.tex`](../../documents/paper/parts/partB.tex) | 394 / 6180 | 6.38% | `ea295784c12ae6b789fc0cdb8e44feef3c914fe8` |
-| paper | [`documents/paper/parts/gateways.tex`](../../documents/paper/parts/gateways.tex) | 71 / 863 | 8.23% | `1c896b8f61bdbf1ff07caefff5bcb974e0e0fbf9` |
-| paper | [`documents/paper/parts/partC.tex`](../../documents/paper/parts/partC.tex) | 173 / 2569 | 6.73% | `71e0b3beadef7b0b3ac29eadb6c09c908ae3c4e3` |
-| paper | [`documents/paper/parts/partD.tex`](../../documents/paper/parts/partD.tex) | 327 / 2690 | 12.16% | `f37c74b82c09fe923825bee9d0a66f0335e58b53` |
-| paper | [`documents/paper/parts/partE.tex`](../../documents/paper/parts/partE.tex) | 117 / 1103 | 10.61% | `51504586122c857a3babb130b380ce8f08661bad` |
-| paper | [`documents/paper/parts/partF.tex`](../../documents/paper/parts/partF.tex) | 210 / 2570 | 8.17% | `3ac8a359607d1230c8f16e2516ae72bedc7ece5c` |
-| paper | [`documents/paper/parts/partG.tex`](../../documents/paper/parts/partG.tex) | 0 / 1369 | 0.00% | `affe4e9abf3c661d94e9efbfcfab29c4e015c844` |
-| paper | [`documents/paper/parts/coda.tex`](../../documents/paper/parts/coda.tex) | 463 / 992 | 46.67% | `f32fad8baa9a806cb745c984509a53ebdad356f0` |
-| paper | [`documents/paper/parts/appendices.tex`](../../documents/paper/parts/appendices.tex) | 416 / 4476 | 9.29% | `d523da048c11df501801d9c49bd4ff679f588ebb` |
-| paper | Total | 2478 / 28919 | 8.57% | — |
-| explainer | [`documents/paper/explainer/explainer.tex`](../../documents/paper/explainer/explainer.tex) | 4062 / 8601 | 47.23% | `4799beb3cdb222d60466b0a4dc51e5963d630be6` |
-| explainer | Total | 4062 / 8601 | 47.23% | — |
-| all | Total | 6540 / 37520 | 17.43% | — |
+| paper | [`documents/paper/parts/front.tex`](../../documents/paper/parts/front.tex) | 92 / 2163 | 4.25% | `3e3a429c9269d6bb8924e4afa62a5cedb5b28ced` |
+| paper | [`documents/paper/parts/partA.tex`](../../documents/paper/parts/partA.tex) | 309 / 3944 | 7.83% | `0b5b7d01ab37b0a70157dbf807edf90f10af38d2` |
+| paper | [`documents/paper/parts/partB.tex`](../../documents/paper/parts/partB.tex) | 492 / 6180 | 7.96% | `f56320a7a9910a868f22e853763ebeab949fbdba` |
+| paper | [`documents/paper/parts/gateways.tex`](../../documents/paper/parts/gateways.tex) | 100 / 863 | 11.59% | `9e00a649bf2d80e369640528b73945228358bb26` |
+| paper | [`documents/paper/parts/partC.tex`](../../documents/paper/parts/partC.tex) | 209 / 2569 | 8.14% | `1b46459be25a5bd36706217b8e61bd07061c5b21` |
+| paper | [`documents/paper/parts/partD.tex`](../../documents/paper/parts/partD.tex) | 389 / 2690 | 14.46% | `39ca70a16f9ab25729291df022fc389ed1d7e8d9` |
+| paper | [`documents/paper/parts/partE.tex`](../../documents/paper/parts/partE.tex) | 146 / 1103 | 13.24% | `c90cce50fe4fb7c9338404dd1e25e781a0265205` |
+| paper | [`documents/paper/parts/partF.tex`](../../documents/paper/parts/partF.tex) | 266 / 2570 | 10.35% | `0eed162cf87a5776f7ebb0495a102d83e5675716` |
+| paper | [`documents/paper/parts/partG.tex`](../../documents/paper/parts/partG.tex) | 18 / 1369 | 1.31% | `72bbaa9f33a702d0fd97ff602f9020d628767935` |
+| paper | [`documents/paper/parts/coda.tex`](../../documents/paper/parts/coda.tex) | 483 / 992 | 48.69% | `354821196b15c34abe8ef96d86fccccb8fd80b3a` |
+| paper | [`documents/paper/parts/appendices.tex`](../../documents/paper/parts/appendices.tex) | 484 / 4476 | 10.81% | `0ae624bf6fcabcb663a70bca67ceaf9f4c72b992` |
+| paper | Total | 2988 / 28919 | 10.33% | — |
+| explainer | [`documents/paper/explainer/explainer.tex`](../../documents/paper/explainer/explainer.tex) | 4086 / 8601 | 47.51% | `c8d019ca7d6759aa96a42f5ce0e5a51d29eaa968` |
+| explainer | Total | 4086 / 8601 | 47.51% | — |
+| all | Total | 7074 / 37520 | 18.85% | — |
 
 ## Limits and regeneration
 
@@ -210,9 +210,9 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 |---|---|
 | `documents/paper/main.tex` | `06bf235acb58b61df74058a8411e6b64a84d2bed` |
 | `documents/paper-build/sources.tsv` | `03eb4406b96f3f730b7b4113b9306983b2e88ad3` |
-| `generated/documents/inclusions.tsv` | `22ce5e66214247d13b3f0467e53f08e3a074dac9` |
+| `generated/documents/inclusions.tsv` | `f94e21fd8f16fa4960baef4b957f074348d551a7` |
 | `tools/paper/native_coverage_capabilities.tsv` | `7da97678783029284fe58420d572a230d7b46326` |
-| `tools/paper/native_coverage_slot_census.json` | `56b8208b5d381565349f5cddb23e54d4352e09bb` |
+| `tools/paper/native_coverage_slot_census.json` | `ab5e4651878613c4a62d1be1fd251baa2a7e5eb1` |
 | `generated/documents/explainer-pilot/eq-explainer-overlap-flow.tex` | `b85e6aad8526aac08e02ea0bcf591bedf9fc060e` |
 | `generated/documents/explainer-pilot/sec-coda-record-limit.tex` | `a65badd079a35732942e07e0142456f85c0b96f3` |
 | `generated/documents/explainer-pilot/sec-corpus-0ed7d51c0403b52192167aa869f181a87971c8ac911012a7a340c56889b5ccdf.tex` | `6019d1e05e9c7d2ea23503cf60077d4e3b8638c3` |
@@ -248,15 +248,30 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 | `generated/documents/explainer-pilot/sec-corpus-f5d0bb51f9235f526ee78a6dbbdad7071dd71a2e9f1e1c0465cb7ca02774e545.tex` | `e7647791e46df85231707d21d7d03d52439da7df` |
 | `generated/documents/explainer-pilot/sec-corpus-f8dbbda152ed6df98dba80237054d76db6802d8ac31113377c8f27ab326512c6.tex` | `f867a3354547fac1b1da521f09e709a3456938a0` |
 | `generated/documents/explainer-pilot/sec-corpus-fceb57e5bb1b60ec56a3a2a5d866ab819e54bac11c172e43a9124fa65348ad3d.tex` | `04df510797b8fd1064f66b2fe4ca931f5aee8add` |
+| `generated/documents/explainer-pilot/sec-corpus-ffc7542b37b451a3c20d1189813ab368dfecf3422c51cb6dd2bafd0bcf6368c0.tex` | `d457991351fbd4c1c1ea10aa70ddeee6e9af85e3` |
 | `generated/documents/explainer-pilot/sec-explainer-accountability.tex` | `288faebf96c340e284e83cb1a248ca936cb0024f` |
 | `generated/documents/explainer-pilot/sec-explainer-edge.tex` | `18d7a7134f02fdd2652e5db12039e29e11a10f8b` |
 | `generated/documents/explainer-pilot/sec-explainer-falsifier.tex` | `599a6582f99a47566b551db244fab78d80820ff4` |
+| `generated/documents/explainer-pilot/sec-explainer-good-wise.tex` | `6c1c50b9b9777130aa4a0afc7134e3e9822c9c6c` |
+| `generated/documents/explainer-pilot/sec-explainer-goods.tex` | `4147d7ada73a9248c98f709275767520f07c1e89` |
 | `generated/documents/explainer-pilot/sec-explainer-log.tex` | `be7307dda2247ed163c7badb33ae783098eb25a3` |
 | `generated/documents/explainer-pilot/sec-explainer-plain.tex` | `dbc811c11427ce161a883be934582a4ed7473b09` |
+| `generated/documents/explainer-pilot/sec-explainer-the-L.tex` | `3a1d83a03528e04da46a5268fc193b926522b6c0` |
 | `generated/documents/explainer-pilot/sec-explainer-two-feet.tex` | `73c37637360a11a5ca8720d71c91d856bd6fcf66` |
+| `generated/documents/explainer-pilot/sec-explainer-typed.tex` | `49e3e09d9ad1a6d8e3c1c08a8fc40aa20324bf2a` |
 | `generated/documents/explainer-pilot/sec-explainer-verdicts-lives.tex` | `c200aa0f4b1936e0ffdda035ef6a4bef1a5233d5` |
+| `generated/documents/explainer-pilot/sec-explainer-will.tex` | `0109714a404a7c46022169cabdc80df46f5754eb` |
+| `generated/documents/explainer-pilot/sec-explainer-witnesses.tex` | `03510b5a3ff5c7712655a565bd3d5f4bac750d71` |
 | `generated/documents/explainer-pilot/sec-say-direction.tex` | `3c7f5590a578c5dcced2cebf2f856faff2f677df` |
 | `generated/documents/explainer-pilot/sec-say-enemy-to-none.tex` | `24799d78631c1e1fbb6bd57e83b5fa9b49d78995` |
+| `generated/documents/paper-pilot/app-corners.tex` | `702e9494b4ad1e5b18ef215acae9672a91262ffc` |
+| `generated/documents/paper-pilot/app-cosine.tex` | `6961630f79eecf39dd2735269b629237a918fe69` |
+| `generated/documents/paper-pilot/app-index.tex` | `6ab77cfaffd2e6b4e46b1b4716002157ec2299ba` |
+| `generated/documents/paper-pilot/app-ledger.tex` | `49e513b9d43f7e769cb32738b59ff9a8bcc042ca` |
+| `generated/documents/paper-pilot/app-log.tex` | `0518bd59d2f6f54cc593e2f6c88ef5ff02dd1e19` |
+| `generated/documents/paper-pilot/app-portraits.tex` | `5b773de7a881ae69a56bfc78f842f5f16fd8b477` |
+| `generated/documents/paper-pilot/app-recovery.tex` | `59b4f51f7670dedee7b4b10f8d32a28a6fb6d728` |
+| `generated/documents/paper-pilot/app-self-limit.tex` | `ae7608e37eac3dbc600a680f43345f22253eb179` |
 | `generated/documents/paper-pilot/result-f-pool.tex` | `290034c96b157208dfa6158f57d93361f1ca0559` |
 | `generated/documents/paper-pilot/result-nrm-funding.tex` | `0534beef25980b81d4be62c455cf86fcb29797f3` |
 | `generated/documents/paper-pilot/result-nrm-modest.tex` | `b2756594af9c6992fcca7e7b5d101740133af3b4` |
@@ -267,12 +282,17 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 | `generated/documents/paper-pilot/result-recov-hold.tex` | `02e13e772228ec0e4d54238f7490d99ae68f8706` |
 | `generated/documents/paper-pilot/result-recov-scope.tex` | `c7f0109a9a65c618dd305ad812e870b9c70e3e03` |
 | `generated/documents/paper-pilot/result-recov-victim.tex` | `68ad4b4aba313962d401808be4594c5abd0861c2` |
+| `generated/documents/paper-pilot/sec-anchor.tex` | `b8bab8860e5518175594f816594445720c2028ba` |
+| `generated/documents/paper-pilot/sec-artifact.tex` | `b735061e609bd791773aaabb48a9fbf88c543f98` |
 | `generated/documents/paper-pilot/sec-boundary-ratio-rate.tex` | `53b2cee7819403c753f604a395517dd07dc9266b` |
 | `generated/documents/paper-pilot/sec-coda-audit-bottoms.tex` | `54dd9cce20c26390e517c3a16e8227e008988439` |
 | `generated/documents/paper-pilot/sec-coda-eight-words.tex` | `db01f1b2c4f4f0d5a03d3355fd11dca3877aecb0` |
 | `generated/documents/paper-pilot/sec-coda-flourishing-pole.tex` | `ff6de3c59c37ec44d9f485e3aa211049f539e90c` |
 | `generated/documents/paper-pilot/sec-coda-record-limit.tex` | `4e692f961a84b1c7e31b17aa300249dd742057f6` |
 | `generated/documents/paper-pilot/sec-coda-whole-field.tex` | `9a1406a274eef4ae74b9af51d7880160bde5bc7c` |
+| `generated/documents/paper-pilot/sec-coda.tex` | `c9064bb803e7eba8360cb3b8d2900d1442bbfaab` |
+| `generated/documents/paper-pilot/sec-coloured-report.tex` | `40832dfc5b96d7eeb6bf3cd18c7df431ceb194a9` |
+| `generated/documents/paper-pilot/sec-convergence.tex` | `29a5102d195e6b73c6ad8126136a626218657198` |
 | `generated/documents/paper-pilot/sec-corpus-0b37f6d51bb0a248c356dbec6e053ab728b9a5e4826545f090a3afccccfe233b.tex` | `48858a94172e786502ff89f609b221b67ba101dc` |
 | `generated/documents/paper-pilot/sec-corpus-1086845ced6d4e17e36cad32257104c0b54f767a6e96d3be0e7358ceea5fa225.tex` | `d5b81cd71de8977b2d25b8ba67a66aef707a3961` |
 | `generated/documents/paper-pilot/sec-corpus-187ab77d588649ec2c10ec5afc4837d36e3a05d5ff2b5d678eedb3c18d569bc3.tex` | `b9c9132be9869aeda76d3697b47320689dde278f` |
@@ -280,6 +300,7 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 | `generated/documents/paper-pilot/sec-corpus-19d2c353dd55a9c09d23f64fe041b61ba569dd28bba3420e5812714f15e82d5a.tex` | `4a1571dabb00be53eb5a25c701ae07c0a10ad0cf` |
 | `generated/documents/paper-pilot/sec-corpus-1a5756652ef94fe35cb4036c7b7d8053325c9fc650bf50a62e4e2e5d41d80911.tex` | `4ce3d81790751dd09aa62f0dc0af30aefb08f707` |
 | `generated/documents/paper-pilot/sec-corpus-1fa53c75281e0db767104e2b5a7e3861c27680c45f84b84e08189b6822f71b3e.tex` | `64e6d7defda4bfceae90c46c449c157fd3a89e7c` |
+| `generated/documents/paper-pilot/sec-corpus-21617a460a397d4f644b72dd0d6b1a95036593c7f5e9ac450d476808eb980ad0.tex` | `3f6c06c50687a2da1bae9902f23da86c9fa53abf` |
 | `generated/documents/paper-pilot/sec-corpus-2d487e295ab1aeead56018476f467559d4aa7dcb459976bec2c9dd3ad12fd26e.tex` | `61d9a7822b05c64414803f1999c485ad518707a4` |
 | `generated/documents/paper-pilot/sec-corpus-2f7d20b9ca7833bab8dfe8c68aa1bcfa08bc02ff695f9d4c4db91a53b666bd49.tex` | `def7170baa89d6584fa7a5de30995ca8f1efcfe0` |
 | `generated/documents/paper-pilot/sec-corpus-3182318e7c5155f8c401ffc30bf20253a4676aaabb9b5433a1dee127cb03c50b.tex` | `c3691db4cbfaa49f1b5034624f23b3abf6fb5f97` |
@@ -290,15 +311,22 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 | `generated/documents/paper-pilot/sec-corpus-4a37a6d8aa9d19a6e2a31eaf150f7d3884609430ceeefa33a083de6b6dd0d926.tex` | `c590d539377f51b1a7a5de18e2c6653fc3fa89b8` |
 | `generated/documents/paper-pilot/sec-corpus-4c02b509e243d843df684cce3e9532aeb4a5cd7eb8745ec0a0a5b0c44077c81d.tex` | `17aaeb92d27e000474d35b761c9e055130846d9c` |
 | `generated/documents/paper-pilot/sec-corpus-4d7630720de32d5fc52dd420a5b3ccd7b4ef9a628803ea29c8033337b0561d6d.tex` | `e47d123e4777943eff3a1b01c9c22cf464fbe610` |
+| `generated/documents/paper-pilot/sec-corpus-4de44907dd122cd21825488d928b23d7c782c368ed155446fb69173ca40d33f6.tex` | `caca3b9167502c23bea040cfaae33e987c6688fa` |
 | `generated/documents/paper-pilot/sec-corpus-4f0ad44fc4499efe28aef6d8e771a583180930468a6f96759d934658198de85a.tex` | `88e979bb259ea6abf77de840a7c28e9a7671b81f` |
+| `generated/documents/paper-pilot/sec-corpus-518eced36079b8daef6da02ecbd185a4f23618f9a530e1c8d58131c381a8d5b7.tex` | `1bcc076fde607c6f3670c013d542da4b8b5850d9` |
 | `generated/documents/paper-pilot/sec-corpus-565d159b36f121edeb76f77c8bf5862f6c8103b9322c9bb9c9f7e316c0977832.tex` | `489aa1c26306f677fb692287b5781a93e18bc601` |
+| `generated/documents/paper-pilot/sec-corpus-56a3c2a8d88bf27de7cb73c472b38fd4728dc4e79cb7b611e1ad780d0a70b1c7.tex` | `32c6f65d73dc4a846bea29e0fc4bbc0d09a71a54` |
 | `generated/documents/paper-pilot/sec-corpus-5e1403bd25c394d471f393d341c81f18533adcd4c4ce03a2f81a6128f73abcf3.tex` | `0eb35a38391f44dc238d5cff369c3979dfd22822` |
 | `generated/documents/paper-pilot/sec-corpus-65be354c9f3a384ec389189815d822527b965f891d40f7abf443a06e6c3aa658.tex` | `99b4d4a271e9aaf75430493f8a78c76208288a49` |
 | `generated/documents/paper-pilot/sec-corpus-683c8feef7d5b39656777fc25a7e382c0df79376e784fc37b1eed8a7d18db7ef.tex` | `f98c0496d984383d31314b910ebd451430c74d9f` |
 | `generated/documents/paper-pilot/sec-corpus-6b7a2d7c2a868cbb633359f9c154e4cf37717f44473a23cddfc2a45def49a223.tex` | `18e4b66fb39c84b63dca2720d3ec5b8a6d644113` |
+| `generated/documents/paper-pilot/sec-corpus-72c3ac1fa240dda84d873f83bf67622da8771661170c7b3cf363f2e985318f90.tex` | `9804a880fb4a3427872915706b99daacffdebb78` |
+| `generated/documents/paper-pilot/sec-corpus-7578f2a1ac2d064f2f725ba4c96576f626b34763fea9a355c3f4fdfb325e2814.tex` | `e7fca5f1890bdfc4fd397760308e73590702e171` |
 | `generated/documents/paper-pilot/sec-corpus-796f14ed1ec545ea0fec6f924f28b1c96bdd41c9df9904f0c73c98cbd6548195.tex` | `bf07e7d5b9915349ee3186f31b2425bdf4f22dbd` |
 | `generated/documents/paper-pilot/sec-corpus-7faea6a4af0595c600c0879cfcca4a37b51f0b766b62a775e8a0d370227f57f1.tex` | `9d5469b6f44e26d8f3a2f488723661fd8e466313` |
+| `generated/documents/paper-pilot/sec-corpus-823971bd8b4bf3c8255848bbff27e66c9bd6c041f774baaf9b56b3a61c81bb4d.tex` | `54755e1a8d16f3480048932f8e3eabcb9505b416` |
 | `generated/documents/paper-pilot/sec-corpus-85649d76c93f474eda42913fa1520661a839480050e2fe144e3df1d35d9607fd.tex` | `603bf2dc7297b7a04ed03e4ca8c1022054cb53a0` |
+| `generated/documents/paper-pilot/sec-corpus-859eebe9c1ec9d8c22b0c006caaff31c89e94e5ed28f981e6efec1778c0b488f.tex` | `260750cf733084d19966fcfd418807966a12f28d` |
 | `generated/documents/paper-pilot/sec-corpus-89ef78a7c24e1e0a83a03a805f38149586f13c7e07c9164c30ddec4c7bb34fed.tex` | `0839de2bfbd464230b74543ec8769caa4f5b1808` |
 | `generated/documents/paper-pilot/sec-corpus-9b22c7c3130050393a61ef5f6adad59f569c1e5bfa516641ea9c45539ef58be1.tex` | `121531be1305180c154d773a8e99944b236c07b7` |
 | `generated/documents/paper-pilot/sec-corpus-9d0f227f8870fb8aeccfdf6886fe16df10b1a60c1a2dcff55b4614487c9bc076.tex` | `4de595da5e1612ce74b15d3e57818e511878552c` |
@@ -309,20 +337,143 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 | `generated/documents/paper-pilot/sec-corpus-b27235d8289bed56d9238af7a089b4dd44612c780b508ee99848ccd00114a833.tex` | `08c0a2e0a66c7669c62dc84efe51a5f40c050a6b` |
 | `generated/documents/paper-pilot/sec-corpus-ba5d4f2c2548b57880b3a20aca1a292630d976d98088bda79ad655f933f64ad0.tex` | `80ad3d7fb410efb5981bb49f03a5d92976a0273d` |
 | `generated/documents/paper-pilot/sec-corpus-c04144515892475c87c487006baf0db5e6b3084a4ee5c2a191961e45b029f5db.tex` | `10849cd9957b44bfbf181f2d8640f292b77e0b53` |
+| `generated/documents/paper-pilot/sec-corpus-c31f31c1866b26fdd7cd08ba23cbed8fd4c9343ad278a36861bb04d3d7941740.tex` | `c3093cef9bfc893d4d29765769b32036bf238041` |
 | `generated/documents/paper-pilot/sec-corpus-c62d695d1f446fd1d0305744e78bdcba00566550f586401bfb1881dd1fbee443.tex` | `3d71ddc6788bf4b9400f609c4b85321d937932e3` |
 | `generated/documents/paper-pilot/sec-corpus-cb05cbec638f03c3a48929c0e31bae7e8987517271e230a3c168e93edccb82bb.tex` | `99ce85c93cd93b22de0e442b6f851d955aa26826` |
 | `generated/documents/paper-pilot/sec-corpus-ccadaf2cc3dc17d84c32c7584c51d8ff6647fec15731f8859dbfcf384492f40a.tex` | `e7dfb7e04755639102cede50c184318983b777f1` |
 | `generated/documents/paper-pilot/sec-corpus-e0a19014dbed30aff53736f45b318af6967be96d520caa5705e8a13224d8638c.tex` | `da4d54b8f4a1c2e5288a0dbd5c46fc6c699eda70` |
 | `generated/documents/paper-pilot/sec-corpus-e48542db5f1c61330a35173e05806128525317e6ce8ffd18ef5f94ba6aedacbd.tex` | `a9c4c68817e754382a2ad34f360e7a96c702baae` |
 | `generated/documents/paper-pilot/sec-corpus-eea4dddbe8aed24797df61b6a847991fc35c9378d1d9ecb7d33e6a49a19c1045.tex` | `002d9ce7d3797ccbb7f862cf21d7b3e88972b89a` |
+| `generated/documents/paper-pilot/sec-corpus-f7004a794f333342784e046c9bff29fcc271875fce263ade7a39a1ce8f67be12.tex` | `d797b81cd35faddbdb77fe7fea11a69dc495c158` |
 | `generated/documents/paper-pilot/sec-corpus-fbe331aea2cc122bfa628427e0a635954e7c0c746eaf4998b16b9de8cea66725.tex` | `2971416f6615ca4623b1b92ab801ad3aa6ec2701` |
 | `generated/documents/paper-pilot/sec-corpus-fdb9e3579ed039f07f7fd7985d0975e3158ba73720214541b54a40e7291bec5d.tex` | `dc67bc3c1c1b416b386fbf9a69e7a80681c99ba9` |
+| `generated/documents/paper-pilot/sec-epistemic.tex` | `dfb30a71c63118901bad22cc9ea4af8d9485e030` |
+| `generated/documents/paper-pilot/sec-fixed-points.tex` | `256addd9e78c4fe080de2507a65de418488143f4` |
+| `generated/documents/paper-pilot/sec-flow.tex` | `1a78dc4cb2edfe6240d40783c25edc0af38c70dc` |
+| `generated/documents/paper-pilot/sec-generators.tex` | `af0f8dc4657ca8e6d15f43ae20d36a356b55ead4` |
+| `generated/documents/paper-pilot/sec-good-wise.tex` | `ebb752152fbcaf322759ef7f253624ab621307e7` |
+| `generated/documents/paper-pilot/sec-goodness.tex` | `0b08dcbd81f4fd91960f6e72077ba8286effedff` |
+| `generated/documents/paper-pilot/sec-hip.tex` | `5f61250f1320f33e08896cde1b2d9f92e6069dc0` |
 | `generated/documents/paper-pilot/sec-log-andreoni-joint.tex` | `503cc3699a946fc6ea4b2048d535e648c50a29ed` |
+| `generated/documents/paper-pilot/sec-maintenance.tex` | `678ff019a95ec2f62eff8a01012b3490fbc8932e` |
+| `generated/documents/paper-pilot/sec-nonnormable.tex` | `47c14f154f3b509989545b1e3379b025c0b6239d` |
+| `generated/documents/paper-pilot/sec-null-verdict.tex` | `ac198e8c959a25c067ddba37c1ad186da997f61f` |
+| `generated/documents/paper-pilot/sec-ontic-fields.tex` | `e0c0c88c6ed15e583c5933937264ee5625e2ebf9` |
+| `generated/documents/paper-pilot/sec-oscillation.tex` | `8e1ab6f47072dde82ec9ba61785c3a2842b1a99e` |
 | `generated/documents/paper-pilot/sec-reading-shadow.tex` | `4d24564f24d4c7860a8fd3841246a07a116d0c43` |
+| `generated/documents/paper-pilot/sec-readout.tex` | `bc7cf48c0bd14649c117d597084c11dfdb855bb3` |
 | `generated/documents/paper-pilot/sec-say-direction.tex` | `21a05ec3f67d78af620773dde80c8cce27d783e8` |
 | `generated/documents/paper-pilot/sec-say-enemy-to-none.tex` | `7ae2609a06b0638666ac3c42b334e4cc0ac2e778` |
 | `generated/documents/paper-pilot/sec-say-harm-enlargement.tex` | `d176ea92cb1354422be09006170e568edeaac5a2` |
 | `generated/documents/paper-pilot/sec-say-wonder-beauty.tex` | `8c9970a011b7e79099ee66857e9fb610893879e3` |
+| `generated/documents/paper-pilot/sec-self-deception.tex` | `22442dd810e06a783a1f944313754ebcd4c94c0a` |
+| `generated/documents/paper-pilot/sec-signed-will.tex` | `561e13767590a9bc631edd690de36b22918030c2` |
+| `generated/documents/paper-pilot/sec-still-center.tex` | `ab52eec98c28203078073370d351d1d1034ad069` |
+| `generated/documents/paper-pilot/sec-two-boundaries.tex` | `a18ae56165bffe1757d01737cb9a02de099aecbf` |
+| `generated/documents/paper-pilot/sec-witness-functional.tex` | `c3912abf2be60583f1edbc9613be58ded17e7106` |
+| `generated/documents/paper-pilot/subsec-anchor-internal.tex` | `916a62ebd14123f4c11fc8e00ac9b931014c3831` |
+| `generated/documents/paper-pilot/subsec-anchor-overlaps.tex` | `2b2f9c90c37ef4c84954567f7f5f40a48a3a4840` |
+| `generated/documents/paper-pilot/subsec-anchor-second-foot.tex` | `60b611826bfafaa07b7d364ca5bf3441efbd1866` |
+| `generated/documents/paper-pilot/subsec-artifact-buildables.tex` | `e5808a95cea580f67eceb78c712b560ba4cbde60` |
+| `generated/documents/paper-pilot/subsec-artifact-directive.tex` | `2207203cd55f509d93b57f10cb2b993263948844` |
+| `generated/documents/paper-pilot/subsec-artifact-refusals.tex` | `3428e169b6f5427e5ac002eea3cc0e25a917beb9` |
+| `generated/documents/paper-pilot/subsec-artifact-theorems.tex` | `1caba7cb9fde6d2631a4d2b3ae4df502731377e7` |
+| `generated/documents/paper-pilot/subsec-artifact-wills.tex` | `09737e74b7d60f5b287db06bb02ef60cb5814f2b` |
+| `generated/documents/paper-pilot/subsec-bd-darknesses.tex` | `1d91ba6caed29b33f0d0c1f0872d4e734082b406` |
+| `generated/documents/paper-pilot/subsec-bd-edge.tex` | `4eb64bb5ce6c65ecfaf6af197b4ee3add3612cbd` |
+| `generated/documents/paper-pilot/subsec-bd-ratio-rate.tex` | `04ee2e2fe5721981202615da07c9100b3f3fa9bc` |
+| `generated/documents/paper-pilot/subsec-coda-close.tex` | `09feb8dfb2bb4a2e8f55e3561af8e326048f1c0e` |
+| `generated/documents/paper-pilot/subsec-coda-tenses.tex` | `424e827866f8846b89ae9f4b0f13e587585c935f` |
+| `generated/documents/paper-pilot/subsec-coda-wall.tex` | `0204e8bce43cdd50cbfbf15b47861055124702ac` |
+| `generated/documents/paper-pilot/subsec-coda-words.tex` | `bcd4618f3dd707251020fadde3997db6c284b408` |
+| `generated/documents/paper-pilot/subsec-colour-span.tex` | `8aebeedb4c90d7462d2d2444f7c6938b004c6af1` |
+| `generated/documents/paper-pilot/subsec-conv-forge.tex` | `20b784aa51f42d0e7ab97ee26343f1df28065de1` |
+| `generated/documents/paper-pilot/subsec-conv-telos.tex` | `a787eb963ab248a35a7d2e9dcd9f2a852cd390b4` |
+| `generated/documents/paper-pilot/subsec-corners-corners.tex` | `79a2f15e996ad76703d66965e44849587256110a` |
+| `generated/documents/paper-pilot/subsec-corners-scales.tex` | `a8346b9beffe89a0447ca37e5567ab2a57a6cdfc` |
+| `generated/documents/paper-pilot/subsec-decep-Lrestrict.tex` | `bdcd6b01955e0642e381c634a24947504a47cb01` |
+| `generated/documents/paper-pilot/subsec-decep-coins.tex` | `a5885508cbe6bedd503c73de6c4fc59cab8a14ea` |
+| `generated/documents/paper-pilot/subsec-decep-floor.tex` | `a3cb50fa3e980b6685cd5458e60e3661ca7dc591` |
+| `generated/documents/paper-pilot/subsec-decep-recession.tex` | `c43a25dae7adc9683b41a984e2c56dfca87dee83` |
+| `generated/documents/paper-pilot/subsec-decep-second-prediction.tex` | `d08566b2735956f9e5c871be6b17f21e190734e0` |
+| `generated/documents/paper-pilot/subsec-epi-fact.tex` | `cd168f7a917ecee18fa9412858b6a90dfabd1203` |
+| `generated/documents/paper-pilot/subsec-epi-grid.tex` | `57f5ac3deebe8dd4b8260ac92039a9c443017450` |
+| `generated/documents/paper-pilot/subsec-epi-readability.tex` | `fe40a7be73adf1030717e0ec5265b4b5a2dc2f5c` |
+| `generated/documents/paper-pilot/subsec-epi-scope.tex` | `35b18174b3fa8bb0389dd815c31de75863a785c7` |
+| `generated/documents/paper-pilot/subsec-fixed-exact.tex` | `4b8f8bd66779a984dbaf1123241cf096d1475f7f` |
+| `generated/documents/paper-pilot/subsec-fixed-gate.tex` | `438feb0e2bd3af482ff4ffd2c4a60d6cae8e268e` |
+| `generated/documents/paper-pilot/subsec-fixed-latency.tex` | `d77efb2a7bd26dc518e265dcecfc688fe5a4d4c8` |
+| `generated/documents/paper-pilot/subsec-fixed-tri.tex` | `a168ea4499438d7ce20ebfc939cffbe889590260` |
+| `generated/documents/paper-pilot/subsec-flow-branch.tex` | `7d02fc73f31511f6eb35d137c8a17e010bd7f963` |
+| `generated/documents/paper-pilot/subsec-flow-confluence.tex` | `69b077a36742bbac2ff681ffac1928167abbadc4` |
+| `generated/documents/paper-pilot/subsec-gen-audit.tex` | `e5c11724a1a569dbcd88bb7af0e9f173329ac6e4` |
+| `generated/documents/paper-pilot/subsec-gen-basins.tex` | `2efeb1b44d5c14b1236bb90174067996b0d1a596` |
+| `generated/documents/paper-pilot/subsec-gen-covenant.tex` | `8c056b9f661c8530af40e36fd2812d6778acf7af` |
+| `generated/documents/paper-pilot/subsec-gen-grades.tex` | `85e352addd0d3aea0920022c9fc376dc553217a0` |
+| `generated/documents/paper-pilot/subsec-gen-object.tex` | `7eca6876ec1c93e58d07403c4aa6cc719d9f7b0d` |
+| `generated/documents/paper-pilot/subsec-gen-place.tex` | `ed64d5f4880d37f268b6251abd5eb4518d29fea2` |
+| `generated/documents/paper-pilot/subsec-gen-posits.tex` | `fade20e72e5a5159cd0c959355d51424142ed87c` |
+| `generated/documents/paper-pilot/subsec-good-baseline.tex` | `b09a8282590e20ca9711eee102de579a6a349f21` |
+| `generated/documents/paper-pilot/subsec-good-kernel.tex` | `a06122cf64c8f36f5c81132cd7b9a26f74aa4054` |
+| `generated/documents/paper-pilot/subsec-good-licenses.tex` | `713bd510245ecf3cf7b732270c46f05270f9564c` |
+| `generated/documents/paper-pilot/subsec-good-located.tex` | `74eecf5fc245a41f313106ea0a4192f69229ba33` |
+| `generated/documents/paper-pilot/subsec-good-spends.tex` | `84bbbb0e12d654688f364cad0950fbb8d2e77b8f` |
+| `generated/documents/paper-pilot/subsec-gw-bottom-left.tex` | `c82a1e1c2a2645f71611b1368d577da0dce4089c` |
+| `generated/documents/paper-pilot/subsec-gw-temporal.tex` | `bc739715679156fcc98724b57f0360ba285a4abe` |
+| `generated/documents/paper-pilot/subsec-gw-uniqueness.tex` | `7bfca8b127b854d2978d7e7aef7640e8cefcd616` |
+| `generated/documents/paper-pilot/subsec-hip-cartel.tex` | `fb3e8fdb34867458a35c37dd79924fb3a693d157` |
+| `generated/documents/paper-pilot/subsec-hip-split.tex` | `0fa4c0e9334d24c75f6c970f67dac377e9428559` |
+| `generated/documents/paper-pilot/subsec-ledger-branches.tex` | `e2f1b7ea9433e4f8e1c097806cc4905815dbc785` |
+| `generated/documents/paper-pilot/subsec-ledger-debts.tex` | `608a24e9e5a2379e2f6ffadb52654d446b641e8e` |
+| `generated/documents/paper-pilot/subsec-ledger-equiv.tex` | `04b33c50df1a7fcde30b64d88237081916d06673` |
+| `generated/documents/paper-pilot/subsec-ledger-evidence.tex` | `2884ef60f2159524e20b0196d14776ac3993741c` |
+| `generated/documents/paper-pilot/subsec-ledger-rulings.tex` | `b22596abddefa5addc2f0949e878f2873ac26c24` |
+| `generated/documents/paper-pilot/subsec-ledger-shapes.tex` | `2229dfd398381af629e8afbb8dbbd1eb5a6aba96` |
+| `generated/documents/paper-pilot/subsec-ledger-verify.tex` | `5fdcd0cc81e87be53e692024d39cb2ef40b42824` |
+| `generated/documents/paper-pilot/subsec-log-concordance.tex` | `fedd4bd2726f411e26a7e5f4b28ea67167fd1749` |
+| `generated/documents/paper-pilot/subsec-maint-filled.tex` | `6fe9e3deb10437b1182265b92836fcd05e62a37c` |
+| `generated/documents/paper-pilot/subsec-maint-ident.tex` | `9a14266c7caa71ebc4644b1ba44daf34e001d6b5` |
+| `generated/documents/paper-pilot/subsec-maint-standing.tex` | `27b00fcaff6caa543247fef67f75ced9c1911a81` |
+| `generated/documents/paper-pilot/subsec-maint-stock.tex` | `90de5b321c4815a1c63e363bfc3ed004d495d796` |
+| `generated/documents/paper-pilot/subsec-maint-twosided.tex` | `db662e93afc5e7fde96d610ab7adb5b8cc61b00c` |
+| `generated/documents/paper-pilot/subsec-ont-accountability.tex` | `72fd4fd517be95ce5891ca1eb62788c79c2d3db4` |
+| `generated/documents/paper-pilot/subsec-ont-density.tex` | `b3891cda9ec6a02a5988ba72ea9ab2bb5456991c` |
+| `generated/documents/paper-pilot/subsec-ont-loom.tex` | `4c8ca7b2e505b757abe7013da58945a0fa3a5b69` |
+| `generated/documents/paper-pilot/subsec-ont-operator.tex` | `a48a9722adf0ca6578624396911b2f8f75736578` |
+| `generated/documents/paper-pilot/subsec-ont-opposition.tex` | `2b697a8c1fbadc08e9aa1bd87e0cd9682fba35aa` |
+| `generated/documents/paper-pilot/subsec-ont-zeros.tex` | `27caf0de0ffbd74cfe2124fe5545ec225245f53d` |
+| `generated/documents/paper-pilot/subsec-osc-dag.tex` | `5bed4cd5d5c53a6b5dfe6d1f4ed5b2ea9237d8ee` |
+| `generated/documents/paper-pilot/subsec-osc-polar.tex` | `a54dc5b70d47f688335ddafd0c612209b7897e1c` |
+| `generated/documents/paper-pilot/subsec-osc-precommit.tex` | `a39e1f670745aafc8603003fc735e5e5ff5d8edf` |
+| `generated/documents/paper-pilot/subsec-osc-release.tex` | `72b5ec7c2684b5fb21c2e529773a1f81c273f0eb` |
+| `generated/documents/paper-pilot/subsec-osc-soft.tex` | `42e1c28cd3b6c66dde3b2c5285b854067a7417b4` |
+| `generated/documents/paper-pilot/subsec-osc-spectrum.tex` | `c86de6472d8cc6bd3d3b9a6e59ca3dde116bbde6` |
+| `generated/documents/paper-pilot/subsec-osc-split.tex` | `f92bcb5aff740d6ae6e016b0f5a0cead725c1f52` |
+| `generated/documents/paper-pilot/subsec-osc-tremor.tex` | `63a5334e59cefd3edacb264a5903d3a4d9d3f5f0` |
+| `generated/documents/paper-pilot/subsec-prof-antichain.tex` | `6136b66a43cb1bda4ace4e763127b87a4dd16201` |
+| `generated/documents/paper-pilot/subsec-prof-athome.tex` | `12f8db488531e4243ed8f56419792002fb29f88b` |
+| `generated/documents/paper-pilot/subsec-prof-dignity.tex` | `194094063a21341a575f296d2304f45fcf98b30d` |
+| `generated/documents/paper-pilot/subsec-prof-gates.tex` | `5219979442da3a9f3f3cd675649eba2a90a409eb` |
+| `generated/documents/paper-pilot/subsec-prof-leak.tex` | `6fd4553f253fb451eaa3fe25d56abea746a92888` |
+| `generated/documents/paper-pilot/subsec-prof-nonorm.tex` | `74c97c371ac3db146bf0305d3b64a5509eb43a53` |
+| `generated/documents/paper-pilot/subsec-prof-order.tex` | `fdaa41a0711f7cbb13cae6bea229aa19f8e723e6` |
+| `generated/documents/paper-pilot/subsec-readout-image-kernel.tex` | `8e1e2d39d23d9b25f45d72286b2b3f8909ab7e33` |
+| `generated/documents/paper-pilot/subsec-readout-kernel.tex` | `41d9a700456cf5a88232d6b8ccaab99941474b89` |
+| `generated/documents/paper-pilot/subsec-rep-content.tex` | `0b057e0f91774224a2bfe9e2034d7f502fb78b04` |
+| `generated/documents/paper-pilot/subsec-rep-factors.tex` | `1dc88e07d2c43ecfed0f298f5abee2ed55bf2e17` |
+| `generated/documents/paper-pilot/subsec-rep-silencing.tex` | `df2ca501a3e39e799dcd24f0c1d37ac77a6d6a9b` |
+| `generated/documents/paper-pilot/subsec-still-deontic.tex` | `f11ab9bda22a0c0f67ffcd90cd4db267c1c84bab` |
+| `generated/documents/paper-pilot/subsec-still-hides.tex` | `e08e1bca6ce2a2905b3370509b9203e4282e7000` |
+| `generated/documents/paper-pilot/subsec-still-severance.tex` | `d406416e0e5cd8b99b590ef1e55e3fd3faec67d3` |
+| `generated/documents/paper-pilot/subsec-still-tenants.tex` | `e265feb33da4267b27c4fdb25e64671c4bfafff9` |
+| `generated/documents/paper-pilot/subsec-verd-certificate.tex` | `eca8fe78feed5de77afa89e7f947524e5c534103` |
+| `generated/documents/paper-pilot/subsec-verd-null-projection.tex` | `bd06f29cdc1793f5696fd96ff519dff18ee6a492` |
+| `generated/documents/paper-pilot/subsec-verd-standing.tex` | `519a20fea195ef2159ee4abb3fb0e692c932fb47` |
+| `generated/documents/paper-pilot/subsec-will-faces.tex` | `87ea1d0652cdc587924de38c3740338cafd1ddb9` |
+| `generated/documents/paper-pilot/subsec-will-signed.tex` | `fa0b990cb1f6c461035139f89538fa96435062bf` |
+| `generated/documents/paper-pilot/subsec-wit-functional.tex` | `bd787762318c09d0c53ff3ea827d894b33e35e0d` |
+| `generated/documents/paper-pilot/subsec-wit-gate.tex` | `01022951e3f3479199450fe7413560ad6fa74d27` |
+| `generated/documents/paper-pilot/subsec-wit-manifold.tex` | `367a48a7d92ddec48930963c2bf163262599ed05` |
 
 Importer source-list digest: `e3fa37f59b91c9d640737b309e7dcbd72e532fd29d998f6841b0ef117ea111fd`.
 

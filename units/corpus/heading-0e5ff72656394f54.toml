@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:artifact:wills"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "Four wills it rests on" }]
+label = "subsec:artifact:wills"

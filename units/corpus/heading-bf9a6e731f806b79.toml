@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:ont:loom"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "The loom: two nodes, two goods" }]
+label = "subsec:ont:loom"

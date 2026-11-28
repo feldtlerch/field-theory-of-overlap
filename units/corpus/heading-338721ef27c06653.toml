@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "app:self-limit"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "section"
+star = false
+title = [{ kind = "text", decoded = "The method’s self-limit" }]
+label = "app:self-limit"

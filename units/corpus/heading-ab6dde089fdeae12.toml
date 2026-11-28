@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:ffc7542b37b451a3c20d1189813ab368dfecf3422c51cb6dd2bafd0bcf6368c0"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "part"
+star = true
+title = [{ kind = "text", decoded = "The Explainer" }]
+label = ""

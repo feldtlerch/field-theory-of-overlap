@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:osc:release"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "Release: neglect as protocol" }]
+label = "subsec:osc:release"

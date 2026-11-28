@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "app:ledger"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "section"
+star = false
+title = [{ kind = "text", decoded = "The exchange-rate ledger, and the registers" }]
+label = "app:ledger"

@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:72c3ac1fa240dda84d873f83bf67622da8771661170c7b3cf363f2e985318f90"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "part"
+star = true
+title = [{ kind = "text", decoded = "Introduction" }]
+label = ""

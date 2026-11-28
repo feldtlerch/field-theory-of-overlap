@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:anchor:second-foot"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "The second foot" }]
+label = "subsec:anchor:second-foot"

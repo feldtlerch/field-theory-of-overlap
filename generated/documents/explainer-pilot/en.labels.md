@@ -9,6 +9,11 @@ Audit scope: finite source jet of order 5, residual order 4 and derivative order
 
 Not yet converted: earlier material is omitted from this excerpt.
 
+<!-- unit sec:corpus:ffc7542b37b451a3c20d1189813ab368dfecf3422c51cb6dd2bafd0bcf6368c0 document explainer-pilot language en -->
+# The Explainer
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:explainer:plain document explainer-pilot language en -->
 ## The Whole Idea, in Plain Words
 
@@ -81,6 +86,11 @@ The paper works all four readings through one tiny worked world — two neighbou
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:explainer:goods document explainer-pilot language en -->
+## Goods, Converters, and the One Fact
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:8496a0f6fb52c29c4c4dcc183768edf0ea1b64cbb44f4af5c2e6e12154065abd::paragraph:0 document explainer-pilot language en -->
 The paper grounds all of this in one epistemic principle, stated as a posit and then made to earn its keep:
 
@@ -96,6 +106,11 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 <!-- unit sec:corpus:369d10cf18e43c260ab975f856b67ce2c70f220c63dd181c927eb9141d9a711a::paragraph:0 document explainer-pilot language en -->
 A *state* is how things stand — a balance, a temperature, a photograph. A *rate* is how hard something is being pushed — and no single instant shows it. The fact is the shadow the converter principle casts on the poorest possible instrument, the single passive snapshot; richer instruments read more, and the principle says exactly how much more. A time series reads persistence; a fluctuation record reads maintenance — the trembling of the held glass; a probe reads the restoring push. Each rung of that ladder removes from the dark precisely what is spent into it, and nothing that is not. The ladder never reaches the unspent converter. That is the theory’s map of ignorance: not a lament that we cannot know, but an exact accounting of which darkness is an instrument problem and which is a fact about the world.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:explainer:will document explainer-pilot language en -->
+## Will as Rate
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -123,11 +138,21 @@ This gives the theory one of its deepest claims:
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:explainer:good-wise document explainer-pilot language en -->
+## Good and Wise
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:corpus:0ed7d51c0403b52192167aa869f181a87971c8ac911012a7a340c56889b5ccdf::paragraph:0 document explainer-pilot language en -->
 The extended self is one of the most beautiful ideas here. You do not expand yourself by announcing that everyone matters. You expand yourself by actually holding edges — making another’s good come home to you as partly your own. And the other must be folded in *by their own measure*, not yours: forcing your values over their life is annexation, the cartel run inside care — the parent who “gives everything” to a child while deciding, unilaterally, what the child is to want. The paper notes, dryly, that annexation is also the path of least resistance in the arithmetic: folding the other by your own weighting needs no currency conversion, while honoring their measure requires the harder work of exchange — the cartel of love is cheaper in the units as well as the heart.
 
 <!-- unit sec:corpus:c3d10eb418b202691595690177aa7ee17a975e33f9528b718b1a62ac32481409::paragraph:0 document explainer-pilot language en -->
 That matters because closeness can become a cartel. If I weight my friends’ welfare higher simply because they are close, I may excuse harm to outsiders — the warm in&#45;group and the cruel cartel are one inequality in two settings, the harm *entailed* by any closeness&#45;keyed weighting, not added as a separate vice. Care may guide where I invest myself. It may never make another person’s harm count for less.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:explainer:the-L document explainer-pilot language en -->
+## Self&#45;Deception and the L
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -144,6 +169,11 @@ Accountability is about the channel and the charge, never the lean. If your acti
 
 <!-- unit sec:explainer:accountability::paragraph:2 document explainer-pilot language en -->
 This gives three different zeros, sorted by their quantifiers:
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:explainer:witnesses document explainer-pilot language en -->
+## Witnesses
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -212,6 +242,11 @@ And the log runs on four wills it cannot build: someone must fill it; someone mu
 
 <!-- unit sec:corpus:b37dcf6065b4401738c6b0757bc45c7feacdf261e6d9cbc7a543b30f51009b8e::paragraph:0 document explainer-pilot language en -->
 The surveillance machine is this same artifact with the safeguards removed: stake added, compulsion added, and the null verdict sold as truth.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:explainer:typed document explainer-pilot language en -->
+## The Paper and Its Checks
 
 Not yet converted: intervening material is omitted from this excerpt.
 

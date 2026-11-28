@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:good:kernel"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "The kernel takes its moral content" }]
+label = "subsec:good:kernel"

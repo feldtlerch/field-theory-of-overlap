@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:coloured-report"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "section"
+star = false
+title = [{ kind = "text", decoded = "The coloured report" }]
+label = "sec:coloured-report"

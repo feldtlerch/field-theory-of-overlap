@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:823971bd8b4bf3c8255848bbff27e66c9bd6c041f774baaf9b56b3a61c81bb4d"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "part"
+star = false
+title = [{ kind = "text", decoded = "The heart" }]
+label = ""

@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:decep:recession"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "The recession-dual" }]
+label = "subsec:decep:recession"

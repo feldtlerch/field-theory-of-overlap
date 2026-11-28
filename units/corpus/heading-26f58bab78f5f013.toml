@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:prof:gates"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "The reachability gates" }]
+label = "subsec:prof:gates"

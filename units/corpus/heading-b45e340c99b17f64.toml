@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:f7004a794f333342784e046c9bff29fcc271875fce263ade7a39a1ce8f67be12"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "part"
+star = true
+title = [{ kind = "text", decoded = "Appendices" }]
+label = ""

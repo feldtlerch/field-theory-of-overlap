@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:epistemic"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "section"
+star = false
+title = [{ kind = "text", decoded = "The epistemic basin" }]
+label = "sec:epistemic"

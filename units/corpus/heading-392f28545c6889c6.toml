@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:bd:ratio-rate"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "A ratio is not a rate" }]
+label = "subsec:bd:ratio-rate"

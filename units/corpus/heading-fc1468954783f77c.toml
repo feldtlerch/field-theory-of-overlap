@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:7578f2a1ac2d064f2f725ba4c96576f626b34763fea9a355c3f4fdfb325e2814"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "part"
+star = false
+title = [{ kind = "text", decoded = "The per-reader field" }]
+label = ""

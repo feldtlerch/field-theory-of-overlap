@@ -7,6 +7,10 @@ Audit scope: finite source jet of order 5, residual order 4 and derivative order
 
 Not yet converted: earlier material is omitted from this excerpt.
 
+# The Explainer
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 ## The Whole Idea, in Plain Words
 
 This first section says everything the theory says, once, in ordinary words. There are no symbols in it and no cross&#45;references; the small&#45;caps marker at the foot of a box or a table is a bookmark for later readers, never vocabulary. Every idea here returns later with its formal name attached. If you read nothing else, read this.
@@ -60,6 +64,10 @@ The paper works all four readings through one tiny worked world — two neighbou
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+## Goods, Converters, and the One Fact
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 The paper grounds all of this in one epistemic principle, stated as a posit and then made to earn its keep:
 
 Not yet converted: intervening material is omitted from this excerpt.
@@ -71,6 +79,10 @@ This is why the paper keeps doing unit checks — the physicist’s habit of ref
 Not yet converted: intervening material is omitted from this excerpt.
 
 A *state* is how things stand — a balance, a temperature, a photograph. A *rate* is how hard something is being pushed — and no single instant shows it. The fact is the shadow the converter principle casts on the poorest possible instrument, the single passive snapshot; richer instruments read more, and the principle says exactly how much more. A time series reads persistence; a fluctuation record reads maintenance — the trembling of the held glass; a probe reads the restoring push. Each rung of that ladder removes from the dark precisely what is spent into it, and nothing that is not. The ladder never reaches the unspent converter. That is the theory’s map of ignorance: not a lament that we cannot know, but an exact accounting of which darkness is an instrument problem and which is a fact about the world.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## Will as Rate
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -92,9 +104,17 @@ This gives the theory one of its deepest claims:
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+## Good and Wise
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 The extended self is one of the most beautiful ideas here. You do not expand yourself by announcing that everyone matters. You expand yourself by actually holding edges — making another’s good come home to you as partly your own. And the other must be folded in *by their own measure*, not yours: forcing your values over their life is annexation, the cartel run inside care — the parent who “gives everything” to a child while deciding, unilaterally, what the child is to want. The paper notes, dryly, that annexation is also the path of least resistance in the arithmetic: folding the other by your own weighting needs no currency conversion, while honoring their measure requires the harder work of exchange — the cartel of love is cheaper in the units as well as the heart.
 
 That matters because closeness can become a cartel. If I weight my friends’ welfare higher simply because they are close, I may excuse harm to outsiders — the warm in&#45;group and the cruel cartel are one inequality in two settings, the harm *entailed* by any closeness&#45;keyed weighting, not added as a separate vice. Care may guide where I invest myself. It may never make another person’s harm count for less.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## Self&#45;Deception and the L
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -107,6 +127,10 @@ Not yet converted: intervening material is omitted from this excerpt.
 Accountability is about the channel and the charge, never the lean. If your action moves someone’s fate, you answer for the movement — even if you feel nothing, even if your feelings cancel, even if your private weighting hides the tie. The careless landlord who “feels nothing” for a tenant still holds the tenant’s winter in his hands; the not&#45;feeling changes nothing about the holding. And the structure is cleanly two&#45;stage: the *gate* is capacity — could anything move through this edge at all? — and it shuts only for the genuine stranger, where the channel itself is zero; the *charge* is what this act actually moved. An act that happens to miss today, over a live channel, leaves you answerable still: the gate never consulted the act.
 
 This gives three different zeros, sorted by their quantifiers:
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## Witnesses
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -158,6 +182,10 @@ Two honest costs are named rather than hidden. The cut is always a wound: every 
 And the log runs on four wills it cannot build: someone must fill it; someone must look from outside; the keepers must refuse to become what the log would make them — the broker over every edge, the highest&#45;rent capture available, refused in an act of restraint only the keepers fully understand, the one silence in the paper that is a refusal rather than an absence; and someone must seed the frame before any reward for doing so exists. A ledger is a body; these are its pulse.
 
 The surveillance machine is this same artifact with the safeguards removed: stake added, compulsion added, and the null verdict sold as truth.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+## The Paper and Its Checks
 
 Not yet converted: intervening material is omitted from this excerpt.
 

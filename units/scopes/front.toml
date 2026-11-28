@@ -5,9 +5,45 @@ document = "paper-pilot"
 source = "documents/paper/parts/front.tex"
 
 [[scope.occurrences]]
+unit = "sec:corpus:72c3ac1fa240dda84d873f83bf67622da8771661170c7b3cf363f2e985318f90"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:generators"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:gen:object"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:gen:posits"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:reading:shadow"
 role = "paragraph"
 
 [[scope.occurrences]]
+unit = "subsec:gen:place"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:gen:basins"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:gen:audit"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:gen:grades"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:c04144515892475c87c487006baf0db5e6b3084a4ee5c2a191961e45b029f5db"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:gen:covenant"
 role = "corpus-slot"

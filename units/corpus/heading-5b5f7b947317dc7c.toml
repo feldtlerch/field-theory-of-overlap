@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:generators"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "section"
+star = false
+title = [{ kind = "text", decoded = "The object, the stance, the generators" }]
+label = "sec:generators"

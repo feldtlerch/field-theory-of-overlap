@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:ledger:branches"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "The branch-breakage ledger" }]
+label = "subsec:ledger:branches"

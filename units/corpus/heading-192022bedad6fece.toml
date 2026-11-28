@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:fixed-points"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "section"
+star = false
+title = [{ kind = "text", decoded = "Fixed points: the trichotomy, and the seed" }]
+label = "sec:fixed-points"

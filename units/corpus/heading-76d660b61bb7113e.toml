@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:hip:cartel"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "The cartel is entailed, not added" }]
+label = "subsec:hip:cartel"

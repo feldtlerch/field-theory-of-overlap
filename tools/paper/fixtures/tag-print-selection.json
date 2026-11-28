@@ -1,265 +1,265 @@
 [
   {
-    "source": "documents/paper/parts/partA.tex:28",
+    "source": "documents/paper/parts/partA.tex:26",
     "site": "parts/partA.tex:28",
     "command": "ftag",
     "star": false,
     "key": "epi:fact"
   },
   {
-    "source": "documents/paper/parts/partA.tex:28",
+    "source": "documents/paper/parts/partA.tex:26",
     "site": "parts/partA.tex:28",
     "command": "ftag",
     "star": false,
     "key": "J:tremble"
   },
   {
-    "source": "documents/paper/parts/partA.tex:28",
+    "source": "documents/paper/parts/partA.tex:26",
     "site": "parts/partA.tex:28",
     "command": "ftag",
     "star": false,
     "key": "epi:conv"
   },
   {
-    "source": "documents/paper/parts/partA.tex:55",
+    "source": "documents/paper/parts/partA.tex:52",
     "site": "parts/partA.tex:57",
     "command": "ftag",
     "star": false,
     "key": "src:nd"
   },
   {
-    "source": "documents/paper/parts/partA.tex:56",
+    "source": "documents/paper/parts/partA.tex:53",
     "site": "parts/partA.tex:58",
     "command": "ftag",
     "star": false,
     "key": "g:knock"
   },
   {
-    "source": "documents/paper/parts/partA.tex:418",
+    "source": "documents/paper/parts/partA.tex:408",
     "site": "parts/partA.tex:423",
     "command": "ftag",
     "star": false,
     "key": "J:anchor"
   },
   {
-    "source": "documents/paper/parts/partB.tex:97",
+    "source": "documents/paper/parts/partB.tex:94",
     "site": "parts/partB.tex:99",
     "command": "ftag",
     "star": false,
     "key": "src:nd"
   },
   {
-    "source": "documents/paper/parts/partB.tex:226",
+    "source": "documents/paper/parts/partB.tex:216",
     "site": "parts/partB.tex:230",
     "command": "ftag",
     "star": false,
     "key": "dyn:moment"
   },
   {
-    "source": "documents/paper/parts/partB.tex:226",
+    "source": "documents/paper/parts/partB.tex:216",
     "site": "parts/partB.tex:230",
     "command": "ftag",
     "star": false,
     "key": "dyn:exact"
   },
   {
-    "source": "documents/paper/parts/partB.tex:226",
+    "source": "documents/paper/parts/partB.tex:216",
     "site": "parts/partB.tex:230",
     "command": "ftag",
     "star": false,
     "key": "dyn:response"
   },
   {
-    "source": "documents/paper/parts/partB.tex:903",
+    "source": "documents/paper/parts/partB.tex:879",
     "site": "parts/partB.tex:910",
     "command": "ftag",
     "star": false,
     "key": "g:knock"
   },
   {
-    "source": "documents/paper/parts/partB.tex:1024",
+    "source": "documents/paper/parts/partB.tex:998",
     "site": "parts/partB.tex:1032",
     "command": "ftag",
     "star": false,
     "key": "dyn:loop"
   },
   {
-    "source": "documents/paper/parts/partB.tex:1024",
+    "source": "documents/paper/parts/partB.tex:998",
     "site": "parts/partB.tex:1032",
     "command": "ftag",
     "star": false,
     "key": "dyn:pitch"
   },
   {
-    "source": "documents/paper/parts/partB.tex:1024",
+    "source": "documents/paper/parts/partB.tex:998",
     "site": "parts/partB.tex:1032",
     "command": "ftag",
     "star": false,
     "key": "dyn:rot"
   },
   {
-    "source": "documents/paper/parts/partC.tex:275",
+    "source": "documents/paper/parts/partC.tex:267",
     "site": "parts/partC.tex:278",
     "command": "ftag",
     "star": false,
     "key": "nrm:good"
   },
   {
-    "source": "documents/paper/parts/partC.tex:275",
+    "source": "documents/paper/parts/partC.tex:267",
     "site": "parts/partC.tex:278",
     "command": "ftag",
     "star": false,
     "key": "nrm:wise"
   },
   {
-    "source": "documents/paper/parts/partD.tex:41",
+    "source": "documents/paper/parts/partD.tex:38",
     "site": "parts/partD.tex:41",
     "command": "ftag",
     "star": false,
     "key": "pr:woven"
   },
   {
-    "source": "documents/paper/parts/partD.tex:41",
+    "source": "documents/paper/parts/partD.tex:38",
     "site": "parts/partD.tex:41",
     "command": "ftag",
     "star": false,
     "key": "pr:report"
   },
   {
-    "source": "documents/paper/parts/partD.tex:361",
+    "source": "documents/paper/parts/partD.tex:349",
     "site": "parts/partD.tex:364",
     "command": "ftag",
     "star": false,
     "key": "e:hayek"
   },
   {
-    "source": "documents/paper/parts/partD.tex:411",
+    "source": "documents/paper/parts/partD.tex:398",
     "site": "parts/partD.tex:415",
     "command": "ftag",
     "star": false,
     "key": "pr:agg"
   },
   {
-    "source": "documents/paper/parts/partD.tex:411",
+    "source": "documents/paper/parts/partD.tex:398",
     "site": "parts/partD.tex:415",
     "command": "ftag",
     "star": false,
     "key": "pr:agg"
   },
   {
-    "source": "documents/paper/parts/partD.tex:411",
+    "source": "documents/paper/parts/partD.tex:398",
     "site": "parts/partD.tex:415",
     "command": "ftag",
     "star": false,
     "key": "pr:detach"
   },
   {
-    "source": "documents/paper/parts/partE.tex:187",
+    "source": "documents/paper/parts/partE.tex:179",
     "site": "parts/partE.tex:188",
     "command": "ftag",
     "star": false,
     "key": "P:nonorm"
   },
   {
-    "source": "documents/paper/parts/partE.tex:187",
+    "source": "documents/paper/parts/partE.tex:179",
     "site": "parts/partE.tex:188",
     "command": "ftag",
     "star": false,
     "key": "nrm:incl"
   },
   {
-    "source": "documents/paper/parts/partF.tex:41",
+    "source": "documents/paper/parts/partF.tex:38",
     "site": "parts/partF.tex:41",
     "command": "ftag",
     "star": false,
     "key": "g:rec"
   },
   {
-    "source": "documents/paper/parts/partF.tex:48",
+    "source": "documents/paper/parts/partF.tex:45",
     "site": "parts/partF.tex:48",
     "command": "ftag",
     "star": false,
     "key": "P:nonorm"
   },
   {
-    "source": "documents/paper/parts/partF.tex:63",
+    "source": "documents/paper/parts/partF.tex:59",
     "site": "parts/partF.tex:63",
     "command": "ftag",
     "star": false,
     "key": "P:nonorm"
   },
   {
-    "source": "documents/paper/parts/partF.tex:63",
+    "source": "documents/paper/parts/partF.tex:59",
     "site": "parts/partF.tex:63",
     "command": "ftag",
     "star": false,
     "key": "op:L"
   },
   {
-    "source": "documents/paper/parts/partF.tex:68",
+    "source": "documents/paper/parts/partF.tex:63",
     "site": "parts/partF.tex:69",
     "command": "ftag",
     "star": false,
     "key": "pr:agg"
   },
   {
-    "source": "documents/paper/parts/partF.tex:126",
+    "source": "documents/paper/parts/partF.tex:120",
     "site": "parts/partF.tex:128",
     "command": "ftag",
     "star": false,
     "key": "dyn:rot"
   },
   {
-    "source": "documents/paper/parts/partF.tex:126",
+    "source": "documents/paper/parts/partF.tex:120",
     "site": "parts/partF.tex:128",
     "command": "ftag",
     "star": false,
     "key": "epi:fact"
   },
   {
-    "source": "documents/paper/parts/appendices.tex:575",
+    "source": "documents/paper/parts/appendices.tex:569",
     "site": "parts/appendices.tex:591",
     "command": "ftag",
     "star": false,
     "key": "g:rec"
   },
   {
-    "source": "documents/paper/parts/appendices.tex:921",
+    "source": "documents/paper/parts/appendices.tex:911",
     "site": "parts/appendices.tex:940",
     "command": "ftag",
     "star": false,
     "key": "snk:ker"
   },
   {
-    "source": "documents/paper/parts/appendices.tex:921",
+    "source": "documents/paper/parts/appendices.tex:911",
     "site": "parts/appendices.tex:940",
     "command": "ftag",
     "star": false,
     "key": "snk:anch"
   },
   {
-    "source": "documents/paper/parts/appendices.tex:923",
+    "source": "documents/paper/parts/appendices.tex:913",
     "site": "parts/appendices.tex:943",
     "command": "ftag",
     "star": false,
     "key": "snk:two"
   },
   {
-    "source": "documents/paper/parts/appendices.tex:1020",
+    "source": "documents/paper/parts/appendices.tex:1006",
     "site": "parts/appendices.tex:1040",
     "command": "ftag",
     "star": false,
     "key": "mod:branch"
   },
   {
-    "source": "documents/paper/parts/appendices.tex:1032",
+    "source": "documents/paper/parts/appendices.tex:1016",
     "site": "parts/appendices.tex:1054",
     "command": "ftag",
     "star": false,
     "key": "gen:basins"
   },
   {
-    "source": "documents/paper/parts/appendices.tex:1038",
+    "source": "documents/paper/parts/appendices.tex:1021",
     "site": "parts/appendices.tex:1061",
     "command": "ftag",
     "star": false,

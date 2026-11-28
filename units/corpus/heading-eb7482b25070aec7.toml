@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:c31f31c1866b26fdd7cd08ba23cbed8fd4c9343ad278a36861bb04d3d7941740"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "coda"
+star = false
+title = [{ kind = "text", decoded = "The two feet, and the ground" }]
+label = ""

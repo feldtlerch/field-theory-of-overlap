@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:ledger:debts"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "The debts register" }]
+label = "subsec:ledger:debts"

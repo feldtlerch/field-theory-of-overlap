@@ -5,15 +5,60 @@ document = "paper-pilot"
 source = "documents/paper/parts/partA.tex"
 
 [[scope.occurrences]]
+unit = "sec:corpus:518eced36079b8daef6da02ecbd185a4f23618f9a530e1c8d58131c381a8d5b7"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:epistemic"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:epi:fact"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:2f7d20b9ca7833bab8dfe8c68aa1bcfa08bc02ff695f9d4c4db91a53b666bd49"
 role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:epi:readability"
+role = "corpus-slot"
+
 [[scope.occurrences]]
 unit = "sec:corpus:ccadaf2cc3dc17d84c32c7584c51d8ff6647fec15731f8859dbfcf384492f40a"
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "subsec:epi:scope"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:epi:grid"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:ontic-fields"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:ont:operator"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:say:direction"
 role = "refrain"
+
+[[scope.occurrences]]
+unit = "subsec:ont:loom"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:ont:zeros"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:ont:density"
+role = "corpus-slot"
 
 [[scope.occurrences]]
 unit = "sec:corpus:19d2c353dd55a9c09d23f64fe041b61ba569dd28bba3420e5812714f15e82d5a"
@@ -24,7 +69,15 @@ unit = "result:f:pool"
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "subsec:ont:accountability"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:85649d76c93f474eda42913fa1520661a839480050e2fe144e3df1d35d9607fd"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:ont:opposition"
 role = "corpus-slot"
 
 [[scope.occurrences]]
@@ -36,5 +89,17 @@ unit = "sec:say:wonder-beauty"
 role = "refrain"
 
 [[scope.occurrences]]
+unit = "sec:signed-will"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:will:signed"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:9b22c7c3130050393a61ef5f6adad59f569c1e5bfa516641ea9c45539ef58be1"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "subsec:will:faces"
 role = "corpus-slot"

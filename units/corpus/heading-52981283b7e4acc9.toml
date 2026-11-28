@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "subsec:osc:split"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "heading"
+level = "subsection"
+star = false
+title = [{ kind = "text", decoded = "The generator, split" }]
+label = "subsec:osc:split"
