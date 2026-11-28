@@ -107,6 +107,14 @@ struct Walker<'a> {
     cursor: usize,
 }
 
+fn empty_line_join(source: &str, start: usize, end: usize, limit: usize) -> bool {
+    matches!(source.get(start..end), Some("%\n" | "%\r\n"))
+        && start > 0
+        && end < limit
+        && !source.as_bytes()[start - 1].is_ascii_whitespace()
+        && !source.as_bytes()[end].is_ascii_whitespace()
+}
+
 impl<'a> Walker<'a> {
     fn new(text: &'a str, cursor: usize) -> Self {
         Self { text, cursor }
@@ -253,6 +261,7 @@ fn inline_with_locations(
     let mut walker = Walker::new(source, 0);
     while let Some((cursor, end, token)) = walker.next() {
         let command = match token {
+            Lexeme::Comment if empty_line_join(source, cursor, end, source.len()) => continue,
             Lexeme::Comment => {
                 return Err((
                     base + cursor,
@@ -1165,6 +1174,7 @@ impl Importer<'_> {
                 {
                     None
                 }
+                Lexeme::Comment if empty_line_join(self.text, at, next, end) => None,
                 Lexeme::Comment => {
                     Some((at, at + 1, "comment in content".to_owned(), "%".to_owned()))
                 }

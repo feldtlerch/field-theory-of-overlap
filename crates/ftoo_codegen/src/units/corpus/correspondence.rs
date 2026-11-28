@@ -728,6 +728,7 @@ fn append_native_runs(runs: &[SlotRun], out: &mut String) {
             SlotRun::Text(text) => out.push_str(text),
             SlotRun::EnSpace => out.push(' '),
             SlotRun::PaperTag { key, .. } => out.push_str(key),
+            SlotRun::InvisibleHandle { .. } => {}
             SlotRun::Style { children, .. } => append_native_runs(children, out),
         }
     }

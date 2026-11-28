@@ -334,6 +334,30 @@ class CorpusSlotPreparation(unittest.TestCase):
                 corpus_slot_bodies(prefix + body, unit, 'fragment.tex',
                                    'documents/paper/parts/partA.tex', pathlib.Path('.'), set(), [])
 
+    def test_invisible_corpus_handles_keep_order_and_owner(self):
+        unit = 'sec:corpus:' + 'a' * 64
+        path = 'units/corpus/handles.toml'
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root/path).parent.mkdir(parents=True)
+            (root/path).write_text(
+                '[unit]\nid = "'+unit+'"\n[[unit.blocks]]\nkind = "paragraph"\n'
+                'runs = [{kind = "invisible-handle", key = "nrm:good"}, '
+                '{kind = "invisible-handle", key = "nrm:wise"}]\n', encoding='utf-8')
+            rows = [dict(unit=unit, key=key, site=dict(file=path))
+                    for key in ('nrm:good', 'nrm:wise')]
+            body = b'\\handle*{nrm:good}\\handle*{nrm:wise}Words.\n\\par\n'
+            self.assertEqual(corpus_slot_bodies(body, unit, 'fragment.tex',
+                'documents/paper/parts/partA.tex', root, set(), [], rows)[0],
+                [b'\\handle*{nrm:good}\\handle*{nrm:wise}Words.'])
+            for changed in (body.replace(b'nrm:wise', b'nrm:good'),
+                            body.replace(b'\\handle*{nrm:wise}', b''),
+                            body.replace(b'nrm:good}\\handle*{nrm:wise}',
+                                         b'nrm:wise}\\handle*{nrm:good}')):
+                with self.assertRaisesRegex(ValueError, 'Corpus handle order differs'):
+                    corpus_slot_bodies(changed, unit, 'fragment.tex',
+                        'documents/paper/parts/partA.tex', root, set(), [], rows)
+
 
 if __name__ == '__main__':
     unittest.main()

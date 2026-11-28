@@ -406,6 +406,11 @@ fn flat(runs: &[Inline]) -> String {
         match run {
             Inline::Text(value) | Inline::Mention { text: value, .. } => result.push_str(value),
             Inline::Tag { handle, .. } => result.push_str(handle),
+            Inline::PaperTag {
+                mint: Some(_),
+                star: true,
+                ..
+            } => {}
             Inline::PaperTag { value, .. } => result.push_str(&value.spelling),
             Inline::Citation { identity, .. } => result.push_str(&identity.handle),
             Inline::Styled { children, .. } => result.push_str(&flat(children)),
@@ -576,6 +581,31 @@ fn runs(
             }
             Inline::Tag { handle, .. } => {
                 pending.push_str(handle);
+            }
+            Inline::PaperTag {
+                value,
+                mint: Some(_),
+                star: true,
+                ..
+            } => {
+                flush(&mut pending, &mut paper, &mut at)?;
+                let node = actual
+                    .get(at)
+                    .ok_or_else(|| mismatch(plan, "HTML invisible handle"))?;
+                let anchor = super::plan::invisible_handle_anchor(&value.key);
+                if !element(
+                    plan,
+                    known,
+                    node,
+                    "a",
+                    &[("id", &anchor)],
+                    "HTML invisible handle",
+                )?
+                .is_empty()
+                {
+                    return Err(mismatch(plan, "HTML invisible handle"));
+                }
+                at += 1;
             }
             Inline::PaperTag { value, .. } => {
                 let start = pending.len();
@@ -1674,6 +1704,18 @@ pub(super) fn check(
 fn slot_node_text(node: &Node) -> Option<String> {
     match node {
         Node::Text(value) => Some(value.clone()),
+        Node::Element {
+            name,
+            attributes,
+            children,
+        } if name == "a"
+            && children.is_empty()
+            && attributes.len() == 1
+            && attributes[0].0 == "id"
+            && attributes[0].1.starts_with("paper-mint-") =>
+        {
+            Some(String::new())
+        }
         Node::Element {
             name,
             attributes,

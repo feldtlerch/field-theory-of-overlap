@@ -103,10 +103,16 @@ fn run(node: &Node, text: &str) -> Result<SlotRun, Box<UnitDiagnostic>> {
                 key: string(fields[3])?,
             })
         }
+        "invisible-handle" => {
+            let fields = toml::fixed(node, &["kind", "key"])?;
+            Ok(SlotRun::InvisibleHandle {
+                key: string(fields[1])?,
+            })
+        }
         _ => Err(token(
             discriminator.site.clone(),
             kind,
-            &["text", "space", "style", "paper-tag"],
+            &["text", "space", "style", "paper-tag", "invisible-handle"],
         )),
     }
 }
@@ -216,6 +222,7 @@ fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
     }
 }
 
+#[allow(clippy::too_many_lines)] // One source-order pass binds the slot header, runs and mint declarations.
 fn parse(source: &UnitSource) -> Result<SlotDraft, Box<UnitDiagnostic>> {
     let text = toml::encoding(source)?;
     let tree = toml::parse(&source.file, text)?;
@@ -274,6 +281,58 @@ fn parse(source: &UnitSource) -> Result<SlotDraft, Box<UnitDiagnostic>> {
     } else {
         None
     };
+    let mut handle_sites = Vec::new();
+    for (block, node) in blocks
+        .iter()
+        .zip(&toml::typed(fields[4], ShapeKind::Array)?.elements)
+    {
+        if let SlotBlock::Paragraph { runs } = block {
+            let run_nodes = &toml::typed(field(node, "runs")?, ShapeKind::Array)?.elements;
+            for (run, run_node) in runs.iter().zip(run_nodes) {
+                if let SlotRun::InvisibleHandle { key } = run {
+                    handle_sites.push((key, field(run_node, "key")?.site.clone()));
+                }
+            }
+        }
+    }
+    let handle_mints = if handle_sites.is_empty() {
+        if paper_mint.is_none() && keys.contains(&"documentary-targets") {
+            return Err(token(
+                root[1].site.clone(),
+                "documentary-targets".into(),
+                &["no unplaced targets"],
+            ));
+        }
+        Vec::new()
+    } else {
+        let targets = field(root[1], "documentary-targets")?;
+        toml::typed(targets, ShapeKind::Table)?;
+        if targets.fields.len() != handle_sites.len() {
+            return Err(token(
+                targets.site.clone(),
+                "documentary-targets".into(),
+                &["one declaration per handle"],
+            ));
+        }
+        let mut mints = Vec::new();
+        for (key, placement) in handle_sites {
+            let declaration = field(targets, key)?;
+            if string(declaration)? != *key {
+                return Err(token(
+                    declaration.site.clone(),
+                    key.clone(),
+                    &["matching key"],
+                ));
+            }
+            mints.push(SlotPaperMint {
+                selector: key.clone(),
+                key: key.clone(),
+                declaration: declaration.site.clone(),
+                placement,
+            });
+        }
+        mints
+    };
     Ok(SlotDraft {
         schema: 1,
         id: string(fields[0])?,
@@ -281,6 +340,7 @@ fn parse(source: &UnitSource) -> Result<SlotDraft, Box<UnitDiagnostic>> {
         composition: string(fields[2])?,
         language: string(fields[3])?,
         paper_mint,
+        handle_mints,
         blocks,
     })
 }

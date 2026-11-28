@@ -92,7 +92,7 @@ def checked_paragraph_body(body, fragment, source, repository, auxiliary_keys):
 
 
 def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
-                       result_headers):
+                       result_headers, native_targets=()):
     """Check each ordered slot part and reuse paragraph checks for every child use."""
     headers = [row for row in result_headers if row['unit'] == unit]
     if headers:
@@ -158,7 +158,21 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
     bodies = []
     children = set()
     paragraphs = 0
-    for body in parts[int(headed):]:
+    target_rows = [row for row in native_targets if row['unit'] == unit]
+    mint_rows = [row for row in target_rows if row['site']['file'].startswith('units/corpus/')]
+    owner_blocks = []
+    if mint_rows:
+        files = {row['site']['file'] for row in mint_rows}
+        require(len(files) == 1, 'M055: Corpus handle owner differs: '+fragment)
+        owner = tomllib.loads(read(repository/next(iter(files))))['unit']
+        require(owner['id'] == unit,
+                'M055: Corpus handle owner differs: '+fragment)
+        owner_blocks = owner['blocks'][int(headed):]
+        declared_mints = [run['key'] for block in owner_blocks if block['kind'] == 'paragraph'
+                          for run in block['runs'] if run['kind'] == 'invisible-handle']
+        require(set(declared_mints) == {row['key'] for row in mint_rows},
+                'M055: Corpus handle inventory differs: '+fragment)
+    for part_index, body in enumerate(parts[int(headed):]):
         match = re.fullmatch(rb'\\PaperNativeParagraph\{([A-Za-z][A-Za-z0-9_:-]*)\}\{(.+)\}',
                              body)
         if match is not None:
@@ -169,7 +183,19 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
             bodies.append(checked_paragraph_body(
                 match[2], fragment, source, repository, auxiliary_keys))
         else:
-            require(body and not re.search(rb'\\(?!textbf\b|emph\b|enspace\b|ftag\b)[A-Za-z]+', body)
+            prefix = re.match(rb'(?:\\handle\*\{[A-Za-z][A-Za-z0-9_:-]*\})*', body).group()
+            found_mints = [key.decode('ascii') for key in re.findall(rb'\\handle\*\{([^{}]+)\}', prefix)]
+            expected_mints = ([run['key'] for run in owner_blocks[part_index]['runs']
+                               if run['kind'] == 'invisible-handle']
+                              if owner_blocks and part_index < len(owner_blocks)
+                              and owner_blocks[part_index]['kind'] == 'paragraph' else [])
+            require(found_mints == expected_mints,
+                    'M055: Corpus handle order differs: '+fragment)
+            for key in found_mints:
+                require(key not in auxiliary_keys, 'M055: Duplicate auxiliary handle: '+key)
+                auxiliary_keys.add(key)
+            prose = body[len(prefix):]
+            require(prose and not re.search(rb'\\(?!textbf\b|emph\b|enspace\b|ftag\b)[A-Za-z]+', prose)
                     and b'\\label{' not in body and b'% generated:' not in body,
                     'M055: Corpus slot paragraph differs: '+fragment)
             paragraphs += 1
@@ -203,7 +229,7 @@ def declared_fragments(repository, rows):
         if role == 'corpus-slot':
             slot_bodies, child_labels = corpus_slot_bodies(
                 data, unit, fragment, source, repository, auxiliary_keys,
-                bridge['result_headers'])
+                bridge['result_headers'], bridge['native_targets'])
             paragraph_bodies.extend(slot_bodies)
             require(not child_use_labels.intersection(child_labels),
                     'M055: Corpus slot child occurs twice: '+fragment)

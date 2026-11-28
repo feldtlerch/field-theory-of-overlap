@@ -15,6 +15,9 @@ pub enum SlotStyle {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SlotRun {
     Text(String),
+    InvisibleHandle {
+        key: String,
+    },
     PaperTag {
         command: String,
         star: bool,
@@ -69,6 +72,7 @@ pub struct SlotDraft {
     pub composition: String,
     pub language: String,
     pub paper_mint: Option<SlotPaperMint>,
+    pub handle_mints: Vec<SlotPaperMint>,
     pub blocks: Vec<SlotBlock>,
 }
 
@@ -108,6 +112,11 @@ impl CheckedSlot {
     #[must_use]
     pub fn paper_mint(&self) -> Option<&SlotPaperMint> {
         self.draft.paper_mint.as_ref()
+    }
+
+    #[must_use]
+    pub fn handle_mints(&self) -> &[SlotPaperMint] {
+        &self.draft.handle_mints
     }
 }
 
@@ -165,25 +174,40 @@ fn valid_runs(runs: &[SlotRun], inside_style: bool) -> bool {
         return false;
     }
     let mut adjacent_text = String::new();
+    let mut visible = false;
     for run in runs {
         match run {
+            SlotRun::InvisibleHandle { key } => {
+                if inside_style
+                    || visible
+                    || key.is_empty()
+                    || !key.bytes().all(|byte| {
+                        byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'-' | b'_')
+                    })
+                {
+                    return false;
+                }
+            }
             SlotRun::Text(text) => {
                 if text.is_empty() || text.chars().any(char::is_control) {
                     return false;
                 }
                 adjacent_text.push_str(text);
+                visible = true;
             }
             SlotRun::Style { children, .. } => {
                 if merges_tex_text(&adjacent_text) || inside_style || !valid_runs(children, true) {
                     return false;
                 }
                 adjacent_text.clear();
+                visible = true;
             }
             SlotRun::EnSpace => {
                 if merges_tex_text(&adjacent_text) || inside_style {
                     return false;
                 }
                 adjacent_text.clear();
+                visible = true;
             }
             SlotRun::PaperTag { command, key, .. } => {
                 if merges_tex_text(&adjacent_text)
@@ -197,6 +221,7 @@ fn valid_runs(runs: &[SlotRun], inside_style: bool) -> bool {
                     return false;
                 }
                 adjacent_text.clear();
+                visible = true;
             }
         }
     }
@@ -205,7 +230,7 @@ fn valid_runs(runs: &[SlotRun], inside_style: bool) -> bool {
 
 fn has_paper_tag(runs: &[SlotRun]) -> bool {
     runs.iter().any(|run| match run {
-        SlotRun::PaperTag { .. } => true,
+        SlotRun::PaperTag { .. } | SlotRun::InvisibleHandle { .. } => true,
         SlotRun::Style { children, .. } => has_paper_tag(children),
         SlotRun::Text(_) | SlotRun::EnSpace => false,
     })
@@ -268,7 +293,7 @@ pub fn admit_slot(
         },
     ] = draft.blocks.as_slice()
     {
-        if !result_mint(&draft, target, key, source) {
+        if !draft.handle_mints.is_empty() || !result_mint(&draft, target, key, source) {
             return Err(SlotFault::SourceMint);
         }
         if key.is_empty()
@@ -291,6 +316,32 @@ pub fn admit_slot(
         });
     }
     if draft.paper_mint.is_some() {
+        return Err(SlotFault::SourceMint);
+    }
+    let handles: Vec<_> = draft
+        .blocks
+        .iter()
+        .filter_map(|block| match block {
+            SlotBlock::Paragraph { runs } => Some(runs),
+            _ => None,
+        })
+        .flat_map(|runs| runs.iter())
+        .filter_map(|run| match run {
+            SlotRun::InvisibleHandle { key } => Some(key),
+            _ => None,
+        })
+        .collect();
+    let unique: std::collections::BTreeSet<_> = handles.iter().copied().collect();
+    if !handles.is_empty() && draft.document != "paper-pilot"
+        || unique.len() != handles.len()
+        || handles.len() != draft.handle_mints.len()
+        || handles.iter().zip(&draft.handle_mints).any(|(key, mint)| {
+            mint.key != **key
+                || mint.selector != **key
+                || mint.declaration.file != source
+                || mint.placement.file != source
+        })
+    {
         return Err(SlotFault::SourceMint);
     }
     if draft.blocks.is_empty()
@@ -407,6 +458,12 @@ fn imported_runs(runs: &[Run], final_paragraph: bool) -> Option<Vec<SlotRun>> {
                 command: command.clone(),
                 star: *star,
                 key: key.clone(),
+            }),
+            Run::Handle {
+                star: true,
+                selector,
+            } => Some(SlotRun::InvisibleHandle {
+                key: selector.clone(),
             }),
             _ => None,
         })
@@ -536,6 +593,7 @@ fn headed_intervals(
                 composition: "corpus-slot".into(),
                 language: "en".into(),
                 paper_mint: None,
+                handle_mints: Vec::new(),
                 blocks: children.clone(),
             };
             let checked = match admit_slot(candidate, &source.path, has_child) {
@@ -656,6 +714,7 @@ fn paragraph_intervals(
                 composition: "corpus-slot".into(),
                 language: "en".into(),
                 paper_mint: None,
+                handle_mints: Vec::new(),
                 blocks: children.clone(),
             };
             let checked = match admit_slot(candidate, &source.path, has_child) {
@@ -862,6 +921,8 @@ pub fn check_transfer(
     check_selected_accounting(slot, source, &blocks, begin, end)
 }
 
+// Keep the ordered source-event proof in one pass over the selected interval.
+#[allow(clippy::too_many_lines)]
 fn check_selected_accounting(
     slot: &CheckedSlot,
     source: &SourceDraft,
@@ -945,7 +1006,10 @@ fn check_selected_accounting(
         })
         .flat_map(|runs| runs.iter())
         .filter_map(|run| match run {
-            SlotRun::PaperTag { command, star, key } => Some((command, star, key)),
+            SlotRun::PaperTag { command, star, key } => {
+                Some((format!("{command}{}", if *star { "*" } else { "" }), key))
+            }
+            SlotRun::InvisibleHandle { key } => Some(("\\handle*".into(), key)),
             _ => None,
         })
         .collect();
@@ -958,8 +1022,8 @@ fn check_selected_accounting(
         || tag_targets
             .iter()
             .zip(expected_tags)
-            .any(|(target, (command, star, key))| {
-                target.source_command != format!("{command}{}", if *star { "*" } else { "" })
+            .any(|(target, (command, key))| {
+                target.source_command != command
                     || target.exact_key != *key
                     || target.selector != *key
             })
@@ -999,6 +1063,7 @@ mod paper_tag_tests {
             composition: "corpus-slot".into(),
             language: "en".into(),
             paper_mint: None,
+            handle_mints: Vec::new(),
             blocks: vec![SlotBlock::Paragraph { runs }],
         };
         let checked = admit_slot(make_slot(runs.clone()), path, |_, _, _| false).unwrap();
@@ -1105,6 +1170,7 @@ mod result_tests {
             composition: "corpus-slot".into(),
             language: "en".into(),
             paper_mint: Some(mint(&source.path, key)),
+            handle_mints: Vec::new(),
             blocks: vec![SlotBlock::Result {
                 kind: *result_kind,
                 target: "header".into(),
@@ -1253,6 +1319,7 @@ mod result_tests {
             composition: "corpus-slot".into(),
             language: "en".into(),
             paper_mint: Some(mint(path, "r:plain")),
+            handle_mints: Vec::new(),
             blocks: vec![SlotBlock::Result {
                 kind: ResultKind::Remark,
                 target: "header".into(),

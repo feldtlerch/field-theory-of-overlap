@@ -13,6 +13,86 @@ fn draft(text: &str) -> SourceDraft {
 }
 
 #[test]
+fn invisible_handle_mints_join_only_empty_line_ends_and_keep_order() {
+    let path = "documents/paper/parts/front.tex";
+    let owner = "units/corpus/handles.toml";
+    let source = "\\subsection{Test}\n\\label{subsec:test}\n\\secgrade{nec}%\n\\handle*{P:sig}\\handle*{P:dens}%\nThe body follows.\n\n";
+    let imported = draft(source);
+    let paragraph = imported
+        .blocks
+        .iter()
+        .find(|block| block.kind == BlockKind::Paragraph)
+        .unwrap();
+    assert_eq!(paragraph.status, BlockStatus::Decoded);
+    let site = crate::UnitSite {
+        file: owner.into(),
+        path: Vec::new(),
+        anchor: crate::SourceAnchor::Unavailable,
+        decoded: None,
+        occurrence: None,
+    };
+    let mint = |key: &str| SlotPaperMint {
+        selector: key.into(),
+        key: key.into(),
+        declaration: site.clone(),
+        placement: site.clone(),
+    };
+    let make = |keys: Vec<&str>| SlotDraft {
+        schema: 1,
+        id: format!("sec:corpus:{}", "a".repeat(64)),
+        document: "paper-pilot".into(),
+        composition: "corpus-slot".into(),
+        language: "en".into(),
+        paper_mint: None,
+        handle_mints: keys.iter().map(|key| mint(key)).collect(),
+        blocks: vec![SlotBlock::Paragraph {
+            runs: vec![
+                SlotRun::InvisibleHandle {
+                    key: "P:sig".into(),
+                },
+                SlotRun::InvisibleHandle {
+                    key: "P:dens".into(),
+                },
+                SlotRun::Text("The body follows.".into()),
+            ],
+        }],
+    };
+    let checked = admit_slot(make(vec!["P:sig", "P:dens"]), owner, |_, _, _| false).unwrap();
+    assert_eq!(
+        check_transfer(
+            &checked,
+            &imported,
+            path,
+            source.as_bytes(),
+            paragraph.site.start_line,
+            paragraph.site.end_line
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        admit_slot(make(vec!["P:dens", "P:sig"]), owner, |_, _, _| false),
+        Err(SlotFault::SourceMint)
+    );
+    assert_eq!(
+        admit_slot(make(vec!["P:sig"]), owner, |_, _, _| false),
+        Err(SlotFault::SourceMint)
+    );
+    for changed in [
+        source.replace("%\nThe body", "% note\nThe body"),
+        source.replace("}%\nThe body", "} %\nThe body"),
+        source.replace("%\nThe body", "%\n  The body"),
+    ] {
+        let refused = draft(&changed);
+        assert!(
+            refused
+                .refusals
+                .iter()
+                .any(|row| row.code == "comment in content")
+        );
+    }
+}
+
+#[test]
 fn paragraph_tail_requires_a_captured_source_boundary() {
     let identity = format!("sec:corpus:{}", "a".repeat(64));
     let body = "Recovery of a quantity from observation depends on where the quantity is spent, and\nexactly one configuration has no spend route at all.\n";
@@ -24,6 +104,7 @@ fn paragraph_tail_requires_a_captured_source_boundary() {
         composition: "corpus-slot".into(),
         language: "en".into(),
         paper_mint: None,
+        handle_mints: Vec::new(),
         blocks: vec![SlotBlock::Paragraph { runs: vec![SlotRun::Text(
             "Recovery of a quantity from observation depends on where the quantity is spent, and exactly one configuration has no spend route at all.".into()
         )] }],
@@ -116,6 +197,7 @@ fn a_paper_heading_requires_the_isolated_checked_form() {
         composition: "corpus-slot".into(),
         language: "en".into(),
         paper_mint: None,
+        handle_mints: Vec::new(),
         blocks: vec![heading, paragraph],
     };
     assert_eq!(
@@ -181,6 +263,7 @@ fn an_explainer_heading_with_paragraphs_requires_a_section_id() {
         composition: "corpus-slot".into(),
         language: "en".into(),
         paper_mint: None,
+        handle_mints: Vec::new(),
         blocks: vec![
             SlotBlock::Heading {
                 level: "section".into(),
@@ -213,6 +296,7 @@ fn paragraph_slot_id_requires_lowercase_hex_digest() {
         composition: "corpus-slot".into(),
         language: "en".into(),
         paper_mint: None,
+        handle_mints: Vec::new(),
         blocks: vec![SlotBlock::Paragraph {
             runs: vec![SlotRun::Text("A sentence.".into())],
         }],
@@ -244,6 +328,7 @@ fn selecting_both_pieces_of_a_comment_split_paragraph_refuses() {
             composition: "corpus-slot".into(),
             language: "en".into(),
             paper_mint: None,
+            handle_mints: Vec::new(),
             blocks: vec![
                 SlotBlock::Paragraph {
                     runs: vec![SlotRun::Text("Recovery of a quantity from observation depends on where the quantity is spent, and".into())],

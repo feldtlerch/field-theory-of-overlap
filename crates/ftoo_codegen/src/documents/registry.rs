@@ -238,6 +238,7 @@ impl CheckedPaperLookup {
     pub(crate) fn validate_econ(
         &self,
         corpus: &ftoo_manifest::LanguageCheckedUnits,
+        slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
     ) -> Result<(), PaperLookupError> {
         let mut seen = BTreeSet::new();
         for unit in corpus.units() {
@@ -275,6 +276,37 @@ impl CheckedPaperLookup {
             if !matches!(self.entries.get(key), Some(PaperResolution::Available(value)) if value.target != *key && value.key == *key)
             {
                 return Err(protocol(key, "native target binding is not canonical"));
+            }
+        }
+        for slot in slots.values() {
+            for mint in slot.handle_mints() {
+                let key = &mint.key;
+                let (owner, site) = self
+                    .native_targets
+                    .get(key)
+                    .ok_or_else(|| protocol(key, "native target row absent"))?;
+                if owner != slot.id()
+                    || site.file != mint.declaration.file
+                    || !seen.insert(key.clone())
+                {
+                    return Err(protocol(key, "native target owner differs"));
+                }
+                let bytes = self
+                    .inputs
+                    .get(&site.file)
+                    .ok_or_else(|| protocol(key, "native target source absent"))?;
+                let ftoo_manifest::SourceAnchor::Bytes(start, _) = &mint.declaration.anchor else {
+                    return Err(protocol(key, "native target has no byte site"));
+                };
+                if *start > bytes.len()
+                    || site.line != bytes[..*start].split(|byte| *byte == b'\n').count()
+                {
+                    return Err(protocol(key, "native target field site differs"));
+                }
+                if !matches!(self.entries.get(key), Some(PaperResolution::Available(value)) if value.target != *key && value.key == *key)
+                {
+                    return Err(protocol(key, "native target binding is not canonical"));
+                }
             }
         }
         if seen.len() != self.native_targets.len() {

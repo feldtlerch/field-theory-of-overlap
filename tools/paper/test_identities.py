@@ -16,7 +16,7 @@ from unittest import mock
 import argparse
 from common import read, write, timed
 import compare_words
-from identities import CapturedInputs, _assignment_line, assembly_json, bindings, holds, virtue_roster, result_header_requests
+from identities import CapturedInputs, _assignment_line, assembly_json, bindings, holds, virtue_roster, result_header_requests, native_target_requests
 from ledger import leaks, occurrence_differences, ledger_binding, check_destination, screen_references, check_screen_references, check_screen_results, virtue_site, check_native_virtue_row, check_virtue_context, check_virtue_inventory, check_companion_mints, auxiliary, native_virtue_plan
 from prepare import declared_fragments, versioned, paper_master, scope_fragments
 
@@ -99,6 +99,23 @@ class Identities(unittest.TestCase):
         files['units/corpus/pool.toml'] = source.replace('target = "header"', 'target = "other"')
         with self.assertRaisesRegex(ValueError, 'result header selector differs'):
             result_header_requests(files, files.__getitem__)
+
+    def test_corpus_handle_targets_have_exact_declarations(self):
+        source = ('[unit]\nid = "sec:corpus:one"\ndocument = "paper-pilot"\n'
+                  'composition = "corpus-slot"\nlanguage = "en"\n'
+                  '[unit.documentary-targets]\n"nrm:good" = "nrm:good"\n'
+                  '"nrm:wise" = "nrm:wise"\n[[unit.blocks]]\nkind = "paragraph"\n'
+                  'runs = [{kind = "invisible-handle", key = "nrm:good"}, '
+                  '{kind = "invisible-handle", key = "nrm:wise"}]\n')
+        files = {'units/corpus/one.toml': source}
+        self.assertEqual(native_target_requests(files, files.__getitem__), {
+            'nrm:good': ('units/corpus/one.toml', 'sec:corpus:one', 'nrm:good'),
+            'nrm:wise': ('units/corpus/one.toml', 'sec:corpus:one', 'nrm:wise')})
+        for changed in (source.replace('"nrm:wise" = "nrm:wise"\n', ''),
+                        source.replace('key = "nrm:wise"', 'key = "nrm:good"')):
+            with self.assertRaisesRegex(ValueError, 'native target selectors differ'):
+                native_target_requests({'units/corpus/one.toml': changed},
+                                       {'units/corpus/one.toml': changed}.__getitem__)
 
     def test_virtue_ledger_inventory_refusals(self):
         position = ('documents/paper/parts/coda.tex', 8)

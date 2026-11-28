@@ -53,7 +53,8 @@ def input_paths(repo, captured=None):
     sources = read_text(repo/'documents/paper-build/sources.tsv').splitlines()
     native = native_target_requests(
         (path.relative_to(repo).as_posix()
-         for path in (repo/'units/statements').glob('*.toml')),
+         for root in ('statements', 'corpus')
+         for path in (repo/'units'/root).glob('*.toml')),
         lambda file: read_text(repo/file))
     results = result_header_requests(
         (path.relative_to(repo).as_posix()
@@ -69,13 +70,24 @@ def native_target_requests(files, read_text):
     targets = {}
     for file in sorted(files):
         unit = tomllib.loads(read_text(file))['unit']
-        if 'econ' not in unit:
+        selectors = []
+        if 'econ' in unit:
+            selectors.append(unit['econ']['target'])
+        if unit.get('composition') == 'corpus-slot':
+            for block in unit['blocks']:
+                if block['kind'] == 'paragraph':
+                    selectors.extend(run['key'] for run in block['runs']
+                                     if run['kind'] == 'invisible-handle')
+        declarations = unit.get('documentary-targets', {})
+        if not selectors:
             continue
-        selector = unit['econ']['target']
-        key = unit.get('documentary-targets', {}).get(selector)
-        require(key is not None, 'M063: native target selector absent: '+selector)
-        require(key not in targets, 'M063: native target has two unit owners: '+key)
-        targets[key] = (file, unit['id'], selector)
+        require(set(selectors) == set(declarations) and len(selectors) == len(set(selectors)),
+                'M063: native target selectors differ: '+file)
+        for selector in selectors:
+            key = declarations[selector]
+            require(KEY.fullmatch(key), 'M063: malformed native target key: '+key)
+            require(key not in targets, 'M063: native target has two unit owners: '+key)
+            targets[key] = (file, unit['id'], selector)
     return targets
 
 
@@ -337,7 +349,8 @@ def assembly_json(repo):
     targets = []
     all_econ = native_target_requests(
         (path.relative_to(repo).as_posix()
-         for path in (repo/'units/statements').glob('*.toml')),
+         for root in ('statements', 'corpus')
+         for path in (repo/'units'/root).glob('*.toml')),
         lambda file: captured.read(repo/file))
     for key, (file, unit_id, selector) in all_econ.items():
         require(rows.get(key, {}).get('source_status') == 'paper' and
@@ -345,7 +358,7 @@ def assembly_json(repo):
                 'M063: native target binding differs: '+key)
         source_lines = captured.read(repo/file).splitlines()
         sites = [number for number, line in enumerate(source_lines, 1)
-                 if re.fullmatch(re.escape(selector)+r'\s*=\s*"'+re.escape(key)+r'"', line)]
+                 if re.fullmatch(r'"?'+re.escape(selector)+r'"?\s*=\s*"'+re.escape(key)+r'"', line)]
         require(len(sites) == 1, 'M063: native target site differs: '+key)
         targets.append({'key': key, 'unit': unit_id, 'site': _site(file, sites[0])})
     targets.sort(key=lambda row: row['key'])

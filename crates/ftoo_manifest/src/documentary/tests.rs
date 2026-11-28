@@ -28,6 +28,7 @@ fn checked_result_header_is_one_documentary_mint_and_absent_from_strict_scope() 
                 declaration: site.child("documentary-targets").child("header"),
                 placement: site.child("blocks").child("target"),
             }),
+            handle_mints: Vec::new(),
             blocks: vec![corpus::SlotBlock::Result {
                 kind: corpus::ResultKind::Insight,
                 target: "header".into(),

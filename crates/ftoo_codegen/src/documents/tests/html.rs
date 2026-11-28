@@ -264,6 +264,7 @@ fn support_required_corpus_paragraph_recovery_uses_plan_position() {
             composition: "corpus-slot".into(),
             language: "en".into(),
             paper_mint: None,
+            handle_mints: Vec::new(),
             blocks: vec![SlotBlock::Paragraph {
                 runs: vec![SlotRun::Text("Original sentence.".into())],
             }],
@@ -1748,6 +1749,51 @@ fn support_required_html_auxiliary_handles_keep_both_plain_spans() {
     ] {
         assert_ne!(changed, rendered);
         assert!(html_recovery::check(&plan, &fonts, &[], &labels, &changed).is_err());
+    }
+}
+
+#[test]
+fn support_required_html_invisible_handle_keeps_one_empty_anchor() {
+    let support = support();
+    let mut plan = prose_plan("Words.");
+    let key = "nrm:good";
+    let evidence = ftoo_manifest::PaperEvidenceSite {
+        file: "documents/paper-build/paper-tags.tsv".into(),
+        line: 1,
+    };
+    plan.blocks[1].runs = vec![
+        plan::Inline::PaperTag {
+            value: ftoo_manifest::PaperTagValue {
+                key: key.into(),
+                spelling: key.into(),
+                target: "sem:normative:present-good".into(),
+                target_kind: "node".into(),
+                lookup_site: evidence.clone(),
+                alias_site: None,
+                declaration_sites: vec![evidence],
+            },
+            mint: Some(key.into()),
+            source_command: Some("\\handle".into()),
+            star: true,
+            site: input::site("invisible-handle.toml"),
+        },
+        plan::Inline::Text("Words.".into()),
+    ];
+    let fonts = super::super::html::load_fonts(&plan, &support).unwrap();
+    let rendered = super::super::html::render(&plan, &support, &[key], None).unwrap();
+    let anchor = plan::invisible_handle_anchor(key);
+    assert!(rendered.contains(&format!("<p><a id=\"{anchor}\"></a>Words.</p>")));
+    html_recovery::check(&plan, &fonts, &[], &[key], &rendered).unwrap();
+    for changed in [
+        rendered.replacen(&anchor, "paper-mint-other", 1),
+        rendered.replacen(&format!("<a id=\"{anchor}\"></a>"), "", 1),
+        rendered.replacen(
+            &format!("<a id=\"{anchor}\"></a>"),
+            &format!("<a id=\"{anchor}\"></a><a id=\"{anchor}\"></a>"),
+            1,
+        ),
+    ] {
+        assert!(html_recovery::check(&plan, &fonts, &[], &[key], &changed).is_err());
     }
 }
 

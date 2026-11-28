@@ -487,13 +487,18 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
             }
             if block.paragraph {
                 for run in &block.runs {
-                    if let Inline::PaperTag { value, .. } = run {
+                    if let Inline::PaperTag {
+                        value, mint, star, ..
+                    } = run
+                    {
                         let start = output.len();
                         inline(&mut output, std::slice::from_ref(run));
-                        paper_spans.push((
-                            start..start + text(&value.spelling).len(),
-                            value.key.clone(),
-                        ));
+                        if mint.is_none() || !star {
+                            paper_spans.push((
+                                start..start + text(&value.spelling).len(),
+                                value.key.clone(),
+                            ));
+                        }
                     } else {
                         inline(&mut output, std::slice::from_ref(run));
                     }
@@ -908,6 +913,24 @@ pub(super) fn check_reader(
                 }
                 continue;
             }
+            if plan.blocks.iter().any(|block| {
+                block.runs.iter().any(|run| {
+                    matches!(run, Inline::PaperTag { mint: Some(key), star: true, .. }
+                        if super::plan::invisible_handle_anchor(key) == fragment)
+                })
+            }) {
+                if reader.matches(&format!("id=\"{fragment}\"")).count() != 1 {
+                    return Err(role_failure(
+                        plan,
+                        false,
+                        start..end,
+                        AssemblyFault::InvalidPublicAnchor {
+                            fragment: fragment.into(),
+                        },
+                    ));
+                }
+                continue;
+            }
             let Some(handle) = super::plan::inverse_fragment(fragment) else {
                 return Err(role_failure(
                     plan,
@@ -1142,6 +1165,20 @@ pub(super) fn inline(output: &mut String, runs: &[Inline]) {
             Inline::Text(value) => output.push_str(&text(value)),
             Inline::Tag { handle, label, .. } => {
                 write!(output, "{}<!-- label {label} -->", text(handle)).expect("string write");
+            }
+            Inline::PaperTag {
+                value,
+                mint: Some(selector),
+                star: true,
+                ..
+            } => {
+                write!(
+                    output,
+                    "<a id=\"{}\"></a><!-- handle {selector} {} -->",
+                    super::plan::invisible_handle_anchor(&value.key),
+                    value.key
+                )
+                .expect("string write");
             }
             Inline::PaperTag { value, mint, .. } => {
                 if let Some(selector) = mint {

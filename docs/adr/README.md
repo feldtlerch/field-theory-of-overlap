@@ -65,3 +65,4 @@ Documents in this repository mint labels of the form `kind:area:slug` — a kind
 |060|Paper reference tags in corpus paragraphs|accepted; qualifies 048's located-tag boundary and 055's admitted kinds as qualified by 058; amends M042 and M055 for checked corpus paper tags|
 |061|Native conversion and complete final reading|accepted; qualifies conversion retention, final review, protected renewal and the data-only content round|
 |062|Heading-only corpus slots|accepted; extends M055's bounded corpus composition with a checked heading-only form; native conversion and final reading remain governed by 061|
+|066|Invisible paper handles in corpus paragraphs|accepted; qualifies 055's paragraph form and 060's handle exclusion; amends M055 for checked leading starred mints and empty line-end comment joins|

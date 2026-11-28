@@ -482,6 +482,15 @@ fn inline(runs: &[Inline], prepared: &[MathRun], block: usize) -> Vec<Node> {
         nodes.push(match run {
             Inline::Text(text) => Node::Text(text.clone()),
             Inline::Tag { handle, .. } => Node::Text(handle.clone()),
+            Inline::PaperTag {
+                value,
+                mint: Some(_),
+                star: true,
+                ..
+            } => {
+                let anchor = super::plan::invisible_handle_anchor(&value.key);
+                element("a", &[("id", &anchor)], vec![])
+            }
             Inline::PaperTag { value, .. } => Node::Text(value.spelling.clone()),
             Inline::Citation { identity, .. } => Node::Text(identity.handle.clone()),
             Inline::Mention { text, .. } => element("code", &[], vec![Node::Text(text.clone())]),

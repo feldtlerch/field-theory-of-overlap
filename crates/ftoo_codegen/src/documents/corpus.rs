@@ -95,6 +95,9 @@ fn paper_runs(output: &mut String, runs: &[ftoo_manifest::corpus::SlotRun]) {
                 write!(output, "{command}{}{{{key}}}", if *star { "*" } else { "" })
                     .expect("string write");
             }
+            ftoo_manifest::corpus::SlotRun::InvisibleHandle { key } => {
+                write!(output, "\\handle*{{{key}}}").expect("string write");
+            }
             ftoo_manifest::corpus::SlotRun::Style { kind, children } => {
                 let command = match kind {
                     ftoo_manifest::corpus::SlotStyle::Strong => "textbf",

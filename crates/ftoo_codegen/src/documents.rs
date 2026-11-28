@@ -508,7 +508,7 @@ pub(crate) fn prepare_context(
     };
     if let Some(lookup) = &paper_lookup {
         lookup
-            .validate_econ(&corpus)
+            .validate_econ(&corpus, &corpus_slots)
             .map_err(DocumentError::PaperLookup)?;
         lookup
             .validate_results(&corpus_slots)

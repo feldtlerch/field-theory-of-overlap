@@ -7,7 +7,17 @@ use ftoo_manifest::{
     AssemblySite, AssemblyStage, CheckedSkeletons, DocumentTarget, MathUseSite, RenderTarget,
     RuleId, SourceOrigin, UnitSite, WeldedUnits,
 };
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
+
+pub(super) fn invisible_handle_anchor(key: &str) -> String {
+    use std::fmt::Write as _;
+    let mut anchor = String::from("paper-mint-");
+    for byte in Sha256::digest(key.as_bytes()) {
+        write!(anchor, "{byte:02x}").expect("string write");
+    }
+    anchor
+}
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum StyleKind {
     Emphasis,
@@ -386,7 +396,21 @@ fn recover_markdown<'a>(
     let mut at = 0;
     while at < body.len() {
         let tail = &body[at..];
-        if tail.starts_with("<!-- label ")
+        if let Some(anchor_tail) = tail.strip_prefix("<a id=\"") {
+            let (anchor, rest) = anchor_tail.split_once("\"></a><!-- handle ")?;
+            let (declaration, _) = rest.split_once(" -->")?;
+            let (selector, key) = declaration.split_once(' ')?;
+            if !handles.contains(&key) || invisible_handle_anchor(key) != anchor {
+                return None;
+            }
+            flush_text(&mut output, &mut text);
+            output.push(Recovered::Tag {
+                handle: key.into(),
+                label: key.into(),
+                token: Some(selector.into()),
+            });
+            at += tail.len() - rest.len() + declaration.len() + 4;
+        } else if tail.starts_with("<!-- label ")
             || tail.starts_with("<!-- cite ")
             || tail.starts_with("<!-- handle ")
         {
@@ -4311,6 +4335,21 @@ fn slot_inline(
                     site: run_site,
                 });
             }
+            ftoo_manifest::corpus::SlotRun::InvisibleHandle { key } => {
+                let mut run_site = site.child("runs").child(&index.to_string());
+                run_site.occurrence = Some(index);
+                let mut value = checked_handle_binding(key, &run_site, |key| {
+                    paper_lookup.and_then(|lookup| lookup.resolve(key))
+                })?;
+                value.target.clone_from(key);
+                output.push(Inline::PaperTag {
+                    value,
+                    mint: Some(key.clone()),
+                    source_command: Some("\\handle".into()),
+                    star: true,
+                    site: run_site,
+                });
+            }
         }
     }
     Ok(output)
@@ -5479,9 +5518,11 @@ fn canonical_run(run: &Inline) -> String {
     match run {
         Inline::Text(text) => text.clone(),
         Inline::Tag { handle, .. } => format!("@tag{{{handle}}}"),
-        Inline::PaperTag { value, mint, .. } => mint.as_ref().map_or_else(
+        Inline::PaperTag {
+            value, mint, star, ..
+        } => mint.as_ref().map_or_else(
             || format!("@tag{{{}}}", value.key),
-            |selector| format!("@handle{{{selector}}}"),
+            |selector| format!("@handle{}{{{selector}}}", if *star { "*" } else { "" }),
         ),
         Inline::See { label, .. } => format!("@see{{{label}}}"),
         Inline::Virtue { word, .. } => format!("@virtue{{{word}}}"),
@@ -5635,16 +5676,18 @@ fn recovered_records(
                             Inline::PaperTag {
                                 value,
                                 mint: Some(selector),
+                                star,
                                 ..
-                            } if value.spelling == *handle => Some(selector.as_str()),
+                            } if value.spelling == *handle => Some((selector.as_str(), *star)),
                             _ => None,
                         })
                     });
-                if let Some(selector) = selector {
+                if let Some((selector, star)) = selector {
                     if target == DocumentTarget::Markdown && token.as_deref() != Some(selector) {
                         body.push_str("@invalid-handle");
                     } else {
-                        write!(body, "@handle{{{selector}}}").expect("string write");
+                        write!(body, "@handle{}{{{selector}}}", if star { "*" } else { "" })
+                            .expect("string write");
                     }
                 } else {
                     write!(body, "@tag{{{handle}}}").expect("string write");
