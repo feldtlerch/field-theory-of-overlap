@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:8a7eab86fd18fd4f5bc022f6d61825f47202b2ee0e53c3528a2ea67aa17420ac"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The heart of the dynamics is one flow:" }]

@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:d1064c21a49b6a7d2670015e26d121dd84d7dde30ae908149d300caa26495b60"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "This protects dignity. The infant, the demented elder, the silent animal, the inarticulate carer — none can be placed on a natural ladder of more-person and less-person; the dimensions refuse the score. The paper shows the refusal at home as well as across the kingdoms: the strangler vine, the brokering fungus, the dialect-holding whale, the language-reared ape — four lives, none dominating another — and, within one species, the faithful inarticulate carer against the brilliant manipulator, with akrasia as the visible proof that self-awareness and the power to hold are different axes. And a sparse profile is not an empty life: a being may be richly held in the edges of others. Dignity rides being held, not only holding." }]

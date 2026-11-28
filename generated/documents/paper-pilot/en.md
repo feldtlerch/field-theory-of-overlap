@@ -11,6 +11,10 @@ One may assume naively that the fact is the light and the principle its elaborat
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+Each result carries one grade, fixing what it rests on.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 This is the operational form of epi:fact, and its honest scope is the instrument named in it: *one snapshot*. A time series reads persistence; the fluctuation record reads maintenance &#40;J:tremble&#41;; a probe reads the restoring force. What survives every enrichment of the instrument is the converter principle’s residue &#40;epi:conv&#41;: the price, spent into no record.
 
 Not yet converted: intervening material is omitted from this excerpt.
@@ -24,9 +28,17 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+Both factors are read against posted objects, not supplied by whoever computes the tally.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 *Insight 2.13 (Coherence pools, independence weighs)* · f:pool cont-anch <a id="result-f-pool"></a>
 
 Coherence pools the value; independence supplies the weight.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+The frenemy takes his quantifier from the grid: real capacity, standing lean zero, event leans wildly nonzero act by act, netting out — a sequence of felt events, each nonzero and anchor&#45;free, summing to a standing zero that was never any single act’s truth.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -40,11 +52,37 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+The formalism is dyadic exactly where it should be — in the forcing term — and third&#45;party reach is real exactly where the field already carries it: in the parameters. Every register of every other person is reachable by argument, incentive, and love — as parameters — and forced by no one: no agent has a forcing term on any heart but their own.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+Three theories fit the geometry upstream, and no argument selects among them. The alignment cannot be a cosine of persistent objects, decay linearly, and live in a noiseless world at once: any two of these exclude the third. At the poles the cosine of persistent covectors is stationary in every metric, so a linear lapse of alignment is unwritable there; an isotropic fade of caring decays the coupling and leaves the lean untouched; only a diffusing caring *direction* yields the linear law, and only in the mean. The choice among the three consistent theories is empirical in principle and open in fact; this document **chooses**, and posts the price.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+The epistemic and ontic basins enter a single node.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 src:nd is the seam the second half works and the wall the last section names.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+The closure can be retired from everything stationary. On the stochastic branch the sphere is not a metaphor but a computable world, and the fixed&#45;point structure above is that world’s own, not the closure’s.
+
 Which fixes the scope of the additive flow, and it is stated here rather than assumed: the additive mean equation is an interior first&#45;moment closure. Near criticality, where fluctuations are not negligible, it is not used as an exact trajectory law; stationary existence and response claims are taken from the exact self&#45;consistency map instead. The first moment it approximates is exact and closure&#45;free below &#40;dyn:moment&#41;; the stationary structure is the map’s &#40;dyn:stat&#41;, with the boundaries it moves posted at dyn:resp.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+The strongest rival to the rate reading is not a rival ontology but a rival plumbing: maintenance drawn from a *reservoir* — goodwill as capital, invested now and drawn down in neglect. The framework does not refute the reservoir; it **bounds** it, twice, with instruments this section already owns.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+One may assume naively that the occupied kernel is virtue’s hiding place; the trichotomy forbids the assumption from the other side.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+A falsifier earns its name before the data arrive: each instrument below is posted with the component its failure kills, in advance, so that no failure can be re&#45;narrated as scope.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -52,9 +90,15 @@ The preferred experimental order — held&#45;edge circulation &#40;dyn:loop&#41
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+A funded Sybil farm, a clannish clique, and a sealed commons are one object: bought co&#45;movement internally indistinguishable from independent witnessing. The gap is detection, not description. And the fabrication is single&#45;authored — staging the witness and staging the co&#45;movement it reports are one act, so a forger cannot stage the stake while leaving the witnessing independently honest. The one combination an attacker would most want is the one the constraint forbids.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 **Definition 11.1 (The known modest&#45;good corner)** · nrm:modest nec <a id="result-nrm-modest"></a>
 
 The known modest&#45;good corner is the local, presently legible beneficiary&#45;good region in which another’s gain is read by that beneficiary’s own measure and enlargement requires neither speculative surplus nor distant witnessing.
+
+“Modest” names the epistemic and relational scope of the corner, not a threshold on the magnitude of the benefit. Nothing here is a cutoff: a large gain read by its beneficiary’s own measure, needing no discovery and no witness, is in the corner, and a small one bought with unread surplus is not.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -62,7 +106,19 @@ Good and wise are both welfare states differing in time&#45;index, not a state&#
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+*Insight 12.3 (Only funding type is necessary)* · nrm:funding nec <a id="result-nrm-funding"></a>
+
+The only necessary content is the type of the funding fact. The public line is anchored; the tipping point is anchored twice.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 One witness can be faithful by being equi&#45;interested; a crowd can be faithful by spanning colours. The first is pr:woven; the second is the ensemble mechanism already latent in pr:report. A crowd is not yet an anchor: it must be independent twice, not copied and not one colour.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+Science is the clean institutional corner: independent replication is colour&#45;span with the world as anchor. A reproducible result is one on which opposed prior commitments converge after re&#45;querying the same state. Reproducibility anchors the fact, not the worth of the research; the is&#47;ought wall is the same type&#45;check in institutional form.
+
+A fact is what survives the colour sweep. A verdict is the colour sweep. Thus cross&#45;colour agreement can make the world agree on what happened, and still cannot make the world agree what the actor is.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -76,6 +132,24 @@ Aggregation is the projection onto the *kernel* of the signal: the global verdic
 Not yet converted: intervening material is omitted from this excerpt.
 
 This is not pr:agg repeated. pr:agg is epistemic: the global scalar is non&#45;identified because reader&#45;independent de&#45;colouring requires the anchor. pr:detach is ontic: stripping reader&#45;colour from a verdict strips the verdict itself. The two nulls agree in consequence, not in mechanism.
+
+Above the fabrication line a Sybil mints marks of either sign for free, so the count carries no information. There is no throne to refuse: certificate and blacklist are category errors, not prohibited acts. The flywheel is unharmed — *seen* enlargement still pays through the record and the reader’s own stake — only the *sum into a person* is empty.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+Tying your fate to the subject before you act makes the row follow the column.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+The telos is a positivity lemma — one line, nearly definitional — and its non&#45;trivial content is the converse geometry:
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+The configuration entails everything except independence: closeness is about the node’s edges, independence about *who authored the node*. So the woven node admits a counterfeit.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+Four lives, four incomparable points, placed by the gates.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -92,6 +166,10 @@ Trust, record, and warm affect each serve virtue *and* its camouflage, so a fine
 Not yet converted: intervening material is omitted from this excerpt.
 
 The claim is softer than the spectral prohibition dyn:rot: its discriminator — whether the misreport is *self*&#45;believed — is by epi:fact unreadable at the instant, so the framework offers this as a research program with a built&#45;in observability limit and rests its falsifiable standing on the spectral claim.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+The straddle is not an anomaly; it is one consistent sentence, said with a type.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -126,7 +204,65 @@ To love is to hold another’s fate as partly your own; to be wise is to widen t
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+*Insight A.5 (Anchors extensive, readers intensive)* · recov:ext feas <a id="result-recov-ext"></a>
+
+Independent anchors are extensive for truth; readers are intensive once the cap binds.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+*Remark A.10 (Necessity scope)* · recov:scope <a id="result-recov-scope"></a>
+
+The non&#45;identification is necessary inside the additive frame&#45;offset model; the model itself is feasible.
+
+*Insight A.11 (Victim routes to contested anchor)* · recov:victim feas <a id="result-recov-victim"></a>
+
+Silence routes to the contested anchor: absent external access, the victim’s report is another internally framed observation, not a portable certificate.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+*Remark A.14 (Falsifier requires external auditor)* · recov:auditor <a id="result-recov-auditor"></a>
+
+Testing the ceiling requires independently varying readers and anchors. Therefore the test requires an external auditor.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+*Remark A.17 (Contrast, certificate, leaderboard guard)* · recov:contrast <a id="result-recov-contrast"></a>
+
+A contrast is two&#45;place. A certificate is one&#45;place. Comparative recovery does not revive the portable verdict.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+*Insight A.19 (Anchor precision is occupied&#45;kernel)* · recov:hold feas <a id="result-recov-hold"></a>
+
+Anchor precision is held by maintenance, not merely observed.
+
+*Insight A.20 (A verdict is held, not had)* · recov:held feas <a id="result-recov-held"></a>
+
+A verdict is held, not had.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+Every cross&#45;dimensional identity the document refuses, with the mismatch that kills it.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+Same&#45;dimension conflations the document refuses by a finer reading, caught not by dimension but by reduction or mechanism.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 The one joint no antecedent touches is J:occ: economics has no result that the still center is *occupied*. The nearest, warm&#45;glow giving (<a href="#bibliography-andreoni-1990">Andreoni 1990</a>), is a consumed state, not a held rate — the empty preimage is itself the finding.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+A form that does not reduce to its corner is wrong on the restricted domain — the reduction&#45;strut catching commission.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+The struts catch *commission*. Each checks whether *what is present* is right.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+Pushed to its limit, the audit’s prongs are structurally dual to the framework’s own.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -138,11 +274,19 @@ The trilemma’s prices, posted &#40;mod:branch&#41;: every site that survives o
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+Posted identity claims: one object under two names is declared, glossed, and audited by readers, never silently forked.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 Derivation is a DAG; evidence is not. The two basins meet once, at the flow &#40;gen:basins&#41;, and their contact is WARRANT rather than entailment: every back&#45;edge is posted here, and an edge this register does not carry is an edge the document does not lean on.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
 A dimension checker cannot catch a functional form: two shapes with one dimension are one type and two theories. Every load&#45;bearing shape choice is therefore posted here, with its site and its priced alternative — the register the baseline’s own repair proved necessary, since a semantic type error can pass every exponent check &#40;op:vmoral&#41;.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+A named debt is not a flaw; an unnamed one is. The status of every debt the document posts, in one place: discharged, scheduled, scoped, or open.
 
 Not yet converted: later material is omitted from this excerpt.
 

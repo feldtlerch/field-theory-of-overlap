@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:1142116b3ee4efb9eaf4f79b22870c603648dd5a82fa61f915906e0ab4a91d29"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "And it stands on three refusals — the paper’s, not paraphrases:" }]

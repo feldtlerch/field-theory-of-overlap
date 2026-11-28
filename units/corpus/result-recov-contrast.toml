@@ -1,0 +1,17 @@
+schema = 1
+
+[unit]
+id = "result:recov:contrast"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[unit.documentary-targets]
+header = "recov:contrast"
+
+[[unit.blocks]]
+kind = "result"
+result-kind = "remark"
+target = "header"
+key = "recov:contrast"
+children = [{ kind = "paragraph", runs = [{ kind = "text", decoded = "A contrast is two-place. A certificate is one-place. Comparative recovery does not revive the portable verdict." }] }]

@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:3e62bb745cfe9128b53ee84ec560116f932e30fe790bd7decd1e3164586be219"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "style", style = "strong", children = [{ kind = "text", decoded = "What to build." }] }, { kind = "space", space = "en-space" }, { kind = "text", decoded = "So: record acts, never persons. Price what an act actually moved in other lives — both directions, help and harm. Note which way ties lean, but never charge anyone for a lean. Publish the measuring rod the log itself reads by, so the log’s own slant sits on the record where every other slant sits. Believe facts when independent, differently-slanted witnesses converge on them. Watch the trusted most, because trust is where betrayal pays best. Ask; never compel. And build no total score — the total that would travel across communities is the one number the whole construction proves empty." }]

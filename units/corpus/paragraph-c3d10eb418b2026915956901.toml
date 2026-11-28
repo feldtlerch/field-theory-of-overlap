@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:c3d10eb418b202691595690177aa7ee17a975e33f9528b718b1a62ac32481409"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "That matters because closeness can become a cartel. If I weight my friends’ welfare higher simply because they are close, I may excuse harm to outsiders — the warm in-group and the cruel cartel are one inequality in two settings, the harm " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "entailed" }] }, { kind = "text", decoded = " by any closeness-keyed weighting, not added as a separate vice. Care may guide where I invest myself. It may never make another person’s harm count for less." }]

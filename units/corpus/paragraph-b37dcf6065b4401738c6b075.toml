@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:b37dcf6065b4401738c6b0757bc45c7feacdf261e6d9cbc7a543b30f51009b8e"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The surveillance machine is this same artifact with the safeguards removed: stake added, compulsion added, and the null verdict sold as truth." }]

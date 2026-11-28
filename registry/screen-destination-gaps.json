@@ -9,7 +9,7 @@
       "position": 0
     },
     {
-      "after-unit": "sec:explainer:edge",
+      "after-unit": "sec:corpus:3d127255a74b5def490a41a9f1bb9ab0fad2422b2e411972422ed445d0da3864::paragraph:0",
       "before-unit": "sec:explainer:plain::paragraph:5",
       "document": "explainer-pilot",
       "language": "en",
@@ -17,44 +17,124 @@
       "position": 6
     },
     {
-      "after-unit": "sec:say:direction",
-      "before-unit": "sec:explainer:edge::paragraph:1",
-      "document": "explainer-pilot",
-      "language": "en",
-      "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 8
-    },
-    {
-      "after-unit": "eq:explainer:overlap-flow",
-      "before-unit": "sec:say:direction",
+      "after-unit": "sec:corpus:3e62bb745cfe9128b53ee84ec560116f932e30fe790bd7decd1e3164586be219::paragraph:0",
+      "before-unit": "sec:corpus:f8dbbda152ed6df98dba80237054d76db6802d8ac31113377c8f27ab326512c6::paragraph:0",
       "document": "explainer-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
       "position": 9
     },
     {
-      "after-unit": "sec:explainer:accountability",
-      "before-unit": "eq:explainer:overlap-flow",
+      "after-unit": "sec:corpus:6801be34d94014711ff960b8e4e79c155cafbd0d5a0178a6512cb68e696a778d::paragraph:0",
+      "before-unit": "sec:corpus:3e62bb745cfe9128b53ee84ec560116f932e30fe790bd7decd1e3164586be219::paragraph:0",
       "document": "explainer-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
       "position": 10
     },
     {
-      "after-unit": "sec:say:enemy-to-none",
-      "before-unit": "sec:explainer:accountability::paragraph:2",
+      "after-unit": "sec:explainer:edge",
+      "before-unit": "sec:corpus:6801be34d94014711ff960b8e4e79c155cafbd0d5a0178a6512cb68e696a778d::paragraph:0",
+      "document": "explainer-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 11
+    },
+    {
+      "after-unit": "sec:corpus:808c89283b28f05402f6e2c5070021c9c2a2069a6a7cb0b519c3fc483d1eeeb3::paragraph:0",
+      "before-unit": "sec:explainer:edge::paragraph:1",
       "document": "explainer-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
       "position": 13
     },
     {
-      "after-unit": "sec:explainer:falsifier",
-      "before-unit": "sec:say:enemy-to-none",
+      "after-unit": "sec:corpus:d432b639ab2edd8cd9435b6b19c2479d2fac478050775af0b971625600f4f6cc::paragraph:0",
+      "before-unit": "sec:corpus:808c89283b28f05402f6e2c5070021c9c2a2069a6a7cb0b519c3fc483d1eeeb3::paragraph:0",
       "document": "explainer-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
       "position": 14
+    },
+    {
+      "after-unit": "sec:corpus:8496a0f6fb52c29c4c4dcc183768edf0ea1b64cbb44f4af5c2e6e12154065abd::paragraph:0",
+      "before-unit": "sec:say:direction",
+      "document": "explainer-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 19
+    },
+    {
+      "after-unit": "sec:corpus:9dd35905179700015737ac881d95a6935c16df0143f736cac13af096a3cfae2c::paragraph:0",
+      "before-unit": "sec:corpus:8496a0f6fb52c29c4c4dcc183768edf0ea1b64cbb44f4af5c2e6e12154065abd::paragraph:0",
+      "document": "explainer-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 20
+    },
+    {
+      "after-unit": "sec:corpus:369d10cf18e43c260ab975f856b67ce2c70f220c63dd181c927eb9141d9a711a::paragraph:0",
+      "before-unit": "sec:corpus:48d73ae4e6a7a55c6f3ed07ce895d0f3609134039e37f4c530f708490a17fbd4::paragraph:0",
+      "document": "explainer-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 22
+    },
+    {
+      "after-unit": "sec:corpus:66e9a333b1cb0a063627721ae4e0517a2963d2e9f748dab507300ac843be8507::paragraph:0",
+      "before-unit": "sec:corpus:369d10cf18e43c260ab975f856b67ce2c70f220c63dd181c927eb9141d9a711a::paragraph:0",
+      "document": "explainer-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 23
+    },
+    {
+      "after-unit": "sec:corpus:935ed2d8bb5634323c6b4d49cdaa5a987e9030903d4bd24fe76bf593822f9b8f::paragraph:0",
+      "before-unit": "sec:corpus:334625febf447c86feca7b23b14daac28b1cedd057b284ff61d277d8ee6cf8b9::paragraph:0",
+      "document": "explainer-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 28
+    },
+    {
+      "after-unit": "sec:corpus:0ed7d51c0403b52192167aa869f181a87971c8ac911012a7a340c56889b5ccdf::paragraph:0",
+      "before-unit": "sec:corpus:935ed2d8bb5634323c6b4d49cdaa5a987e9030903d4bd24fe76bf593822f9b8f::paragraph:0",
+      "document": "explainer-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 29
+    },
+    {
+      "after-unit": "sec:corpus:bc42830ca6e38ec193586acac66421295cde68ce781b4ab850125fe250e3b1bc::paragraph:0",
+      "before-unit": "sec:corpus:c3d10eb418b202691595690177aa7ee17a975e33f9528b718b1a62ac32481409::paragraph:0",
+      "document": "explainer-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 31
+    },
+    {
+      "after-unit": "sec:explainer:accountability",
+      "before-unit": "sec:corpus:bc42830ca6e38ec193586acac66421295cde68ce781b4ab850125fe250e3b1bc::paragraph:0",
+      "document": "explainer-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 32
+    },
+    {
+      "after-unit": "sec:corpus:8def5490d6adbe861986d016022c6b4e9aadc2bc4c3c87d67e86ec77566699df::paragraph:0",
+      "before-unit": "sec:explainer:accountability::paragraph:2",
+      "document": "explainer-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 35
+    },
+    {
+      "after-unit": "sec:explainer:falsifier",
+      "before-unit": "sec:corpus:f09778e737bc3be354d2c31a514d9c624bba172b617d9ec24de84c3bd07ac05f::paragraph:0",
+      "document": "explainer-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 38
     },
     {
       "after-unit": "sec:explainer:verdicts-lives",
@@ -62,31 +142,55 @@
       "document": "explainer-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 17
+      "position": 41
     },
     {
-      "after-unit": "sec:explainer:log",
+      "after-unit": "sec:corpus:2a264d0e81e568c1107a0c7d1ebbd8327927a308d24fa8f004e1449eda8d2334::paragraph:0",
       "before-unit": "sec:explainer:verdicts-lives::paragraph:1",
       "document": "explainer-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 19
+      "position": 43
     },
     {
-      "after-unit": "sec:explainer:two-feet",
+      "after-unit": "sec:corpus:d1064c21a49b6a7d2670015e26d121dd84d7dde30ae908149d300caa26495b60::paragraph:0",
+      "before-unit": "sec:corpus:794b16a09766042afc73d04a6c4e7dd5b7a14497c72e3fe182c459637527a2bc::paragraph:0",
+      "document": "explainer-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 45
+    },
+    {
+      "after-unit": "sec:explainer:log",
+      "before-unit": "sec:corpus:d1064c21a49b6a7d2670015e26d121dd84d7dde30ae908149d300caa26495b60::paragraph:0",
+      "document": "explainer-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 46
+    },
+    {
+      "after-unit": "sec:corpus:1142116b3ee4efb9eaf4f79b22870c603648dd5a82fa61f915906e0ab4a91d29::paragraph:0",
       "before-unit": "sec:explainer:log::paragraph:1",
       "document": "explainer-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 21
+      "position": 48
     },
     {
-      "after-unit": "sec:coda:record-limit",
-      "before-unit": "sec:explainer:eight-words",
+      "after-unit": "sec:corpus:188a1e2d7eb2e8efa89d78b3df12090f1be3d073b5ce81daac14e74380efa5be::paragraph:0",
+      "before-unit": "sec:corpus:1142116b3ee4efb9eaf4f79b22870c603648dd5a82fa61f915906e0ab4a91d29::paragraph:0",
       "document": "explainer-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 25
+      "position": 49
+    },
+    {
+      "after-unit": "sec:explainer:two-feet",
+      "before-unit": "sec:corpus:b37dcf6065b4401738c6b0757bc45c7feacdf261e6d9cbc7a543b30f51009b8e::paragraph:0",
+      "document": "explainer-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 52
     },
     {
       "after-unit": null,
@@ -94,7 +198,7 @@
       "document": "explainer-pilot",
       "language": "en",
       "message": "Not yet converted: later material is omitted from this excerpt.",
-      "position": 26
+      "position": 59
     },
     {
       "after-unit": "sec:reading:shadow",
@@ -105,7 +209,7 @@
       "position": 0
     },
     {
-      "after-unit": "sec:corpus:2f7d20b9ca7833bab8dfe8c68aa1bcfa08bc02ff695f9d4c4db91a53b666bd49::paragraph:0",
+      "after-unit": "sec:corpus:c04144515892475c87c487006baf0db5e6b3084a4ee5c2a191961e45b029f5db::paragraph:0",
       "before-unit": "sec:reading:shadow",
       "document": "paper-pilot",
       "language": "en",
@@ -113,12 +217,20 @@
       "position": 1
     },
     {
+      "after-unit": "sec:corpus:2f7d20b9ca7833bab8dfe8c68aa1bcfa08bc02ff695f9d4c4db91a53b666bd49::paragraph:0",
+      "before-unit": "sec:corpus:c04144515892475c87c487006baf0db5e6b3084a4ee5c2a191961e45b029f5db::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 2
+    },
+    {
       "after-unit": "sec:corpus:ccadaf2cc3dc17d84c32c7584c51d8ff6647fec15731f8859dbfcf384492f40a::paragraph:0",
       "before-unit": "sec:corpus:2f7d20b9ca7833bab8dfe8c68aa1bcfa08bc02ff695f9d4c4db91a53b666bd49::paragraph:0",
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 2
+      "position": 3
     },
     {
       "after-unit": "sec:say:direction",
@@ -126,23 +238,39 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 3
+      "position": 4
     },
     {
-      "after-unit": "result:f:pool",
+      "after-unit": "sec:corpus:19d2c353dd55a9c09d23f64fe041b61ba569dd28bba3420e5812714f15e82d5a::paragraph:0",
       "before-unit": "sec:say:direction",
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 4
+      "position": 5
     },
     {
-      "after-unit": "sec:say:harm-enlargement",
+      "after-unit": "result:f:pool",
+      "before-unit": "sec:corpus:19d2c353dd55a9c09d23f64fe041b61ba569dd28bba3420e5812714f15e82d5a::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 6
+    },
+    {
+      "after-unit": "sec:corpus:85649d76c93f474eda42913fa1520661a839480050e2fe144e3df1d35d9607fd::paragraph:0",
       "before-unit": "result:f:pool",
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 5
+      "position": 7
+    },
+    {
+      "after-unit": "sec:say:harm-enlargement",
+      "before-unit": "sec:corpus:85649d76c93f474eda42913fa1520661a839480050e2fe144e3df1d35d9607fd::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 8
     },
     {
       "after-unit": "sec:say:wonder-beauty",
@@ -150,63 +278,135 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 6
-    },
-    {
-      "after-unit": "sec:corpus:796f14ed1ec545ea0fec6f924f28b1c96bdd41c9df9904f0c73c98cbd6548195::paragraph:0",
-      "before-unit": "sec:say:wonder-beauty",
-      "document": "paper-pilot",
-      "language": "en",
-      "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 7
-    },
-    {
-      "after-unit": "sec:corpus:370498fbff99834750708dbeb52221583a4099a08d664998be4d1e65c2b71b2b::paragraph:0",
-      "before-unit": "sec:corpus:796f14ed1ec545ea0fec6f924f28b1c96bdd41c9df9904f0c73c98cbd6548195::paragraph:0",
-      "document": "paper-pilot",
-      "language": "en",
-      "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 8
-    },
-    {
-      "after-unit": "sec:corpus:3182318e7c5155f8c401ffc30bf20253a4676aaabb9b5433a1dee127cb03c50b::paragraph:0",
-      "before-unit": "sec:corpus:370498fbff99834750708dbeb52221583a4099a08d664998be4d1e65c2b71b2b::paragraph:0",
-      "document": "paper-pilot",
-      "language": "en",
-      "message": "Not yet converted: intervening material is omitted from this excerpt.",
       "position": 9
     },
     {
-      "after-unit": "result:nrm:modest",
-      "before-unit": "sec:corpus:3182318e7c5155f8c401ffc30bf20253a4676aaabb9b5433a1dee127cb03c50b::paragraph:0",
+      "after-unit": "sec:corpus:9b22c7c3130050393a61ef5f6adad59f569c1e5bfa516641ea9c45539ef58be1::paragraph:0",
+      "before-unit": "sec:say:wonder-beauty",
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
       "position": 10
     },
     {
-      "after-unit": "sec:corpus:e48542db5f1c61330a35173e05806128525317e6ce8ffd18ef5f94ba6aedacbd::paragraph:0",
-      "before-unit": "result:nrm:modest",
+      "after-unit": "sec:corpus:2d487e295ab1aeead56018476f467559d4aa7dcb459976bec2c9dd3ad12fd26e::paragraph:0",
+      "before-unit": "sec:corpus:9b22c7c3130050393a61ef5f6adad59f569c1e5bfa516641ea9c45539ef58be1::paragraph:0",
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
       "position": 11
     },
     {
-      "after-unit": "sec:corpus:478f7b53a8f410e87e1f90318b778a8895c72290e1b0ae162db48261cfd38af6::paragraph:0",
-      "before-unit": "sec:corpus:e48542db5f1c61330a35173e05806128525317e6ce8ffd18ef5f94ba6aedacbd::paragraph:0",
+      "after-unit": "sec:corpus:1fa53c75281e0db767104e2b5a7e3861c27680c45f84b84e08189b6822f71b3e::paragraph:0",
+      "before-unit": "sec:corpus:2d487e295ab1aeead56018476f467559d4aa7dcb459976bec2c9dd3ad12fd26e::paragraph:0",
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
       "position": 12
     },
     {
-      "after-unit": "sec:say:enemy-to-none",
-      "before-unit": "sec:corpus:478f7b53a8f410e87e1f90318b778a8895c72290e1b0ae162db48261cfd38af6::paragraph:0",
+      "after-unit": "sec:corpus:796f14ed1ec545ea0fec6f924f28b1c96bdd41c9df9904f0c73c98cbd6548195::paragraph:0",
+      "before-unit": "sec:corpus:1fa53c75281e0db767104e2b5a7e3861c27680c45f84b84e08189b6822f71b3e::paragraph:0",
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
       "position": 13
+    },
+    {
+      "after-unit": "sec:corpus:e0a19014dbed30aff53736f45b318af6967be96d520caa5705e8a13224d8638c::paragraph:0",
+      "before-unit": "sec:corpus:796f14ed1ec545ea0fec6f924f28b1c96bdd41c9df9904f0c73c98cbd6548195::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 14
+    },
+    {
+      "after-unit": "sec:corpus:89ef78a7c24e1e0a83a03a805f38149586f13c7e07c9164c30ddec4c7bb34fed::paragraph:0",
+      "before-unit": "sec:corpus:370498fbff99834750708dbeb52221583a4099a08d664998be4d1e65c2b71b2b::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 16
+    },
+    {
+      "after-unit": "sec:corpus:fbe331aea2cc122bfa628427e0a635954e7c0c746eaf4998b16b9de8cea66725::paragraph:0",
+      "before-unit": "sec:corpus:89ef78a7c24e1e0a83a03a805f38149586f13c7e07c9164c30ddec4c7bb34fed::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 17
+    },
+    {
+      "after-unit": "sec:corpus:4f0ad44fc4499efe28aef6d8e771a583180930468a6f96759d934658198de85a::paragraph:0",
+      "before-unit": "sec:corpus:fbe331aea2cc122bfa628427e0a635954e7c0c746eaf4998b16b9de8cea66725::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 18
+    },
+    {
+      "after-unit": "sec:corpus:3182318e7c5155f8c401ffc30bf20253a4676aaabb9b5433a1dee127cb03c50b::paragraph:0",
+      "before-unit": "sec:corpus:4f0ad44fc4499efe28aef6d8e771a583180930468a6f96759d934658198de85a::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 19
+    },
+    {
+      "after-unit": "sec:corpus:4a37a6d8aa9d19a6e2a31eaf150f7d3884609430ceeefa33a083de6b6dd0d926::paragraph:0",
+      "before-unit": "sec:corpus:3182318e7c5155f8c401ffc30bf20253a4676aaabb9b5433a1dee127cb03c50b::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 20
+    },
+    {
+      "after-unit": "result:nrm:modest",
+      "before-unit": "sec:corpus:4a37a6d8aa9d19a6e2a31eaf150f7d3884609430ceeefa33a083de6b6dd0d926::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 21
+    },
+    {
+      "after-unit": "sec:corpus:e48542db5f1c61330a35173e05806128525317e6ce8ffd18ef5f94ba6aedacbd::paragraph:0",
+      "before-unit": "sec:corpus:7faea6a4af0595c600c0879cfcca4a37b51f0b766b62a775e8a0d370227f57f1::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 23
+    },
+    {
+      "after-unit": "result:nrm:funding",
+      "before-unit": "sec:corpus:e48542db5f1c61330a35173e05806128525317e6ce8ffd18ef5f94ba6aedacbd::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 24
+    },
+    {
+      "after-unit": "sec:corpus:478f7b53a8f410e87e1f90318b778a8895c72290e1b0ae162db48261cfd38af6::paragraph:0",
+      "before-unit": "result:nrm:funding",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 25
+    },
+    {
+      "after-unit": "sec:corpus:9d0f227f8870fb8aeccfdf6886fe16df10b1a60c1a2dcff55b4614487c9bc076::paragraph:0",
+      "before-unit": "sec:corpus:478f7b53a8f410e87e1f90318b778a8895c72290e1b0ae162db48261cfd38af6::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 26
+    },
+    {
+      "after-unit": "sec:say:enemy-to-none",
+      "before-unit": "sec:corpus:65be354c9f3a384ec389189815d822527b965f891d40f7abf443a06e6c3aa658::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 28
     },
     {
       "after-unit": "sec:corpus:a7f8035a8087a18e66add3a1d6b09cbc2d90ae6484310747a839e1ddb58aa0b2::paragraph:0",
@@ -214,7 +414,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 14
+      "position": 29
     },
     {
       "after-unit": "sec:corpus:a8219d682b98d1675980ef717c8b7a1be2bb95470417e78568ca882123262a12::paragraph:0",
@@ -222,15 +422,47 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 15
+      "position": 30
     },
     {
-      "after-unit": "sec:corpus:0b37f6d51bb0a248c356dbec6e053ab728b9a5e4826545f090a3afccccfe233b::paragraph:0",
-      "before-unit": "sec:corpus:a8219d682b98d1675980ef717c8b7a1be2bb95470417e78568ca882123262a12::paragraph:0",
+      "after-unit": "sec:corpus:1086845ced6d4e17e36cad32257104c0b54f767a6e96d3be0e7358ceea5fa225::paragraph:0",
+      "before-unit": "sec:corpus:1a5756652ef94fe35cb4036c7b7d8053325c9fc650bf50a62e4e2e5d41d80911::paragraph:0",
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 16
+      "position": 32
+    },
+    {
+      "after-unit": "sec:corpus:683c8feef7d5b39656777fc25a7e382c0df79376e784fc37b1eed8a7d18db7ef::paragraph:0",
+      "before-unit": "sec:corpus:1086845ced6d4e17e36cad32257104c0b54f767a6e96d3be0e7358ceea5fa225::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 33
+    },
+    {
+      "after-unit": "sec:corpus:43cada34fdd2e70a02d6f5898e3d98218502f790ea7e3a2775490a8c55b22ce4::paragraph:0",
+      "before-unit": "sec:corpus:683c8feef7d5b39656777fc25a7e382c0df79376e784fc37b1eed8a7d18db7ef::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 34
+    },
+    {
+      "after-unit": "sec:corpus:5e1403bd25c394d471f393d341c81f18533adcd4c4ce03a2f81a6128f73abcf3::paragraph:0",
+      "before-unit": "sec:corpus:43cada34fdd2e70a02d6f5898e3d98218502f790ea7e3a2775490a8c55b22ce4::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 35
+    },
+    {
+      "after-unit": "sec:corpus:0b37f6d51bb0a248c356dbec6e053ab728b9a5e4826545f090a3afccccfe233b::paragraph:0",
+      "before-unit": "sec:corpus:5e1403bd25c394d471f393d341c81f18533adcd4c4ce03a2f81a6128f73abcf3::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 36
     },
     {
       "after-unit": "sec:corpus:ba5d4f2c2548b57880b3a20aca1a292630d976d98088bda79ad655f933f64ad0::paragraph:0",
@@ -238,7 +470,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 17
+      "position": 37
     },
     {
       "after-unit": "sec:corpus:eea4dddbe8aed24797df61b6a847991fc35c9378d1d9ecb7d33e6a49a19c1045::paragraph:0",
@@ -246,7 +478,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 18
+      "position": 38
     },
     {
       "after-unit": "sec:corpus:c62d695d1f446fd1d0305744e78bdcba00566550f586401bfb1881dd1fbee443::paragraph:0",
@@ -254,15 +486,23 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 19
+      "position": 39
     },
     {
-      "after-unit": "sec:boundary:ratio-rate",
+      "after-unit": "sec:corpus:350b6f499f76b74ea938d33d02a6ec4f15aa9abefd4da38d03ef3b29ea2232a2::paragraph:0",
       "before-unit": "sec:corpus:c62d695d1f446fd1d0305744e78bdcba00566550f586401bfb1881dd1fbee443::paragraph:0",
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 20
+      "position": 40
+    },
+    {
+      "after-unit": "sec:boundary:ratio-rate",
+      "before-unit": "sec:corpus:350b6f499f76b74ea938d33d02a6ec4f15aa9abefd4da38d03ef3b29ea2232a2::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 41
     },
     {
       "after-unit": "sec:coda:audit-bottoms",
@@ -270,7 +510,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 21
+      "position": 42
     },
     {
       "after-unit": "sec:coda:flourishing-pole",
@@ -278,7 +518,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 22
+      "position": 43
     },
     {
       "after-unit": "sec:coda:eight-words",
@@ -286,7 +526,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 23
+      "position": 44
     },
     {
       "after-unit": "sec:coda:whole-field",
@@ -294,23 +534,103 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 24
+      "position": 45
     },
     {
-      "after-unit": "sec:log:andreoni-joint",
+      "after-unit": "result:recov:ext",
       "before-unit": "sec:coda:record-limit",
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 26
+      "position": 47
     },
     {
-      "after-unit": "sec:corpus:187ab77d588649ec2c10ec5afc4837d36e3a05d5ff2b5d678eedb3c18d569bc3::paragraph:0",
+      "after-unit": "result:recov:scope",
+      "before-unit": "result:recov:ext",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 48
+    },
+    {
+      "after-unit": "result:recov:auditor",
+      "before-unit": "result:recov:victim",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 50
+    },
+    {
+      "after-unit": "result:recov:contrast",
+      "before-unit": "result:recov:auditor",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 51
+    },
+    {
+      "after-unit": "result:recov:hold",
+      "before-unit": "result:recov:contrast",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 52
+    },
+    {
+      "after-unit": "sec:corpus:4c02b509e243d843df684cce3e9532aeb4a5cd7eb8745ec0a0a5b0c44077c81d::paragraph:0",
+      "before-unit": "result:recov:held",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 54
+    },
+    {
+      "after-unit": "sec:corpus:ab44863d50a73da1af9b95e182f31ffe7634be57609edf59323b0b6f18ecb394::paragraph:0",
+      "before-unit": "sec:corpus:4c02b509e243d843df684cce3e9532aeb4a5cd7eb8745ec0a0a5b0c44077c81d::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 55
+    },
+    {
+      "after-unit": "sec:log:andreoni-joint",
+      "before-unit": "sec:corpus:ab44863d50a73da1af9b95e182f31ffe7634be57609edf59323b0b6f18ecb394::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 56
+    },
+    {
+      "after-unit": "sec:corpus:b27235d8289bed56d9238af7a089b4dd44612c780b508ee99848ccd00114a833::paragraph:0",
       "before-unit": "sec:log:andreoni-joint",
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 27
+      "position": 57
+    },
+    {
+      "after-unit": "sec:corpus:9deb6f3bbd6f4b832bab543f523f48fba25f98aedcc76f8d1178bd0547992839::paragraph:0",
+      "before-unit": "sec:corpus:b27235d8289bed56d9238af7a089b4dd44612c780b508ee99848ccd00114a833::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 58
+    },
+    {
+      "after-unit": "sec:corpus:6b7a2d7c2a868cbb633359f9c154e4cf37717f44473a23cddfc2a45def49a223::paragraph:0",
+      "before-unit": "sec:corpus:9deb6f3bbd6f4b832bab543f523f48fba25f98aedcc76f8d1178bd0547992839::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 59
+    },
+    {
+      "after-unit": "sec:corpus:187ab77d588649ec2c10ec5afc4837d36e3a05d5ff2b5d678eedb3c18d569bc3::paragraph:0",
+      "before-unit": "sec:corpus:6b7a2d7c2a868cbb633359f9c154e4cf37717f44473a23cddfc2a45def49a223::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 60
     },
     {
       "after-unit": "sec:corpus:4d7630720de32d5fc52dd420a5b3ccd7b4ef9a628803ea29c8033337b0561d6d::paragraph:0",
@@ -318,15 +638,23 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 28
+      "position": 61
     },
     {
-      "after-unit": "sec:corpus:cb05cbec638f03c3a48929c0e31bae7e8987517271e230a3c168e93edccb82bb::paragraph:0",
+      "after-unit": "sec:corpus:197e8e933d3b6b019d64348055f64d05742fbff8311b2ef127b0cf8e312e7637::paragraph:0",
       "before-unit": "sec:corpus:4d7630720de32d5fc52dd420a5b3ccd7b4ef9a628803ea29c8033337b0561d6d::paragraph:0",
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 29
+      "position": 62
+    },
+    {
+      "after-unit": "sec:corpus:cb05cbec638f03c3a48929c0e31bae7e8987517271e230a3c168e93edccb82bb::paragraph:0",
+      "before-unit": "sec:corpus:197e8e933d3b6b019d64348055f64d05742fbff8311b2ef127b0cf8e312e7637::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 63
     },
     {
       "after-unit": "sec:corpus:fdb9e3579ed039f07f7fd7985d0975e3158ba73720214541b54a40e7291bec5d::paragraph:0",
@@ -334,15 +662,23 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 30
+      "position": 64
     },
     {
-      "after-unit": null,
+      "after-unit": "sec:corpus:565d159b36f121edeb76f77c8bf5862f6c8103b9322c9bb9c9f7e316c0977832::paragraph:0",
       "before-unit": "sec:corpus:fdb9e3579ed039f07f7fd7985d0975e3158ba73720214541b54a40e7291bec5d::paragraph:0",
       "document": "paper-pilot",
       "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 65
+    },
+    {
+      "after-unit": null,
+      "before-unit": "sec:corpus:565d159b36f121edeb76f77c8bf5862f6c8103b9322c9bb9c9f7e316c0977832::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
       "message": "Not yet converted: later material is omitted from this excerpt.",
-      "position": 31
+      "position": 66
     }
   ],
   "entries": [

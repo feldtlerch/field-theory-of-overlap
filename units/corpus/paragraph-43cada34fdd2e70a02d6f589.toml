@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:43cada34fdd2e70a02d6f5898e3d98218502f790ea7e3a2775490a8c55b22ce4"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The configuration entails everything except independence: closeness is about the node’s edges, independence about " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "who authored the node" }] }, { kind = "text", decoded = ". So the woven node admits a counterfeit." }]

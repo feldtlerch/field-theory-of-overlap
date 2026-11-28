@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:683c8feef7d5b39656777fc25a7e382c0df79376e784fc37b1eed8a7d18db7ef"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The telos is a positivity lemma — one line, nearly definitional — and its non-trivial content is the converse geometry:" }]

@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:6801be34d94014711ff960b8e4e79c155cafbd0d5a0178a6512cb68e696a778d"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The table below collects the confusions this document exists to prevent. Each block becomes a section of what follows, where the same idea reappears wearing its formal name and its tag." }]

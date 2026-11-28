@@ -1,0 +1,17 @@
+schema = 1
+
+[unit]
+id = "result:recov:scope"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[unit.documentary-targets]
+header = "recov:scope"
+
+[[unit.blocks]]
+kind = "result"
+result-kind = "remark"
+target = "header"
+key = "recov:scope"
+children = [{ kind = "paragraph", runs = [{ kind = "text", decoded = "The non-identification is necessary inside the additive frame-offset model; the model itself is feasible." }] }]

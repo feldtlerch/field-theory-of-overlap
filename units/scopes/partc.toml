@@ -9,5 +9,12 @@ unit = "result:nrm:modest"
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "sec:corpus:7faea6a4af0595c600c0879cfcca4a37b51f0b766b62a775e8a0d370227f57f1"
+role = "corpus-slot"
+[[scope.occurrences]]
 unit = "sec:corpus:e48542db5f1c61330a35173e05806128525317e6ce8ffd18ef5f94ba6aedacbd"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "result:nrm:funding"
 role = "corpus-slot"

@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:7faea6a4af0595c600c0879cfcca4a37b51f0b766b62a775e8a0d370227f57f1"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "“Modest” names the epistemic and relational scope of the corner, not a threshold on the magnitude of the benefit. Nothing here is a cutoff: a large gain read by its beneficiary’s own measure, needing no discovery and no witness, is in the corner, and a small one bought with unread surplus is not." }]

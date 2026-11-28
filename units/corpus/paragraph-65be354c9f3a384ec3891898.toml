@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:65be354c9f3a384ec389189815d822527b965f891d40f7abf443a06e6c3aa658"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "A fact is what survives the colour sweep. A verdict is the colour sweep. Thus cross-colour agreement can make the world agree on what happened, and still cannot make the world agree what the actor is." }]

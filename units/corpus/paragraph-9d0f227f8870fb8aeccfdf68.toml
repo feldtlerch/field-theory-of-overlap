@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:9d0f227f8870fb8aeccfdf6886fe16df10b1a60c1a2dcff55b4614487c9bc076"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "Science is the clean institutional corner: independent replication is colour-span with the world as anchor. A reproducible result is one on which opposed prior commitments converge after re-querying the same state. Reproducibility anchors the fact, not the worth of the research; the is/ought wall is the same type-check in institutional form." }]

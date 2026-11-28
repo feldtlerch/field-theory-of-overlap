@@ -1,0 +1,18 @@
+schema = 1
+
+[unit]
+id = "result:recov:hold"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[unit.documentary-targets]
+header = "recov:hold"
+
+[[unit.blocks]]
+kind = "result"
+result-kind = "insight"
+target = "header"
+key = "recov:hold"
+grade = "feas"
+children = [{ kind = "paragraph", runs = [{ kind = "text", decoded = "Anchor precision is held by maintenance, not merely observed." }] }]

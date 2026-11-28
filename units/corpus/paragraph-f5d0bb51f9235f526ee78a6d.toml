@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:f5d0bb51f9235f526ee78a6dbbdad7071dd71a2e9f1e1c0465cb7ca02774e545"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "Two features of this equation are the theory being honest with itself, and both are worth pausing on. First, the equation is overdetermined: a lean that is a pure direction, a fading that is linear, and a noiseless world — any two of these exclude the third. So the paper " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "chooses" }] }, { kind = "text", decoded = ", out loud: keep the direction, keep the linear fading, surrender noiselessness. Ties tremble; the flow above is the average of that trembling — an average, never a trajectory — and least trustworthy exactly where it matters most: at the thresholds, where fluctuations are largest, and near full alignment, where the simple additive form of the will overstates what any turning of care can supply. The two roads not taken are priced in a ledger, so no one inherits the choice without seeing its bill." }]

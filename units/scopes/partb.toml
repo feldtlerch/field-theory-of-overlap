@@ -5,13 +5,35 @@ document = "paper-pilot"
 source = "documents/paper/parts/partB.tex"
 
 [[scope.occurrences]]
+unit = "sec:corpus:2d487e295ab1aeead56018476f467559d4aa7dcb459976bec2c9dd3ad12fd26e"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:1fa53c75281e0db767104e2b5a7e3861c27680c45f84b84e08189b6822f71b3e"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:796f14ed1ec545ea0fec6f924f28b1c96bdd41c9df9904f0c73c98cbd6548195"
 role = "corpus-slot"
 
 [[scope.occurrences]]
-unit = "sec:corpus:3182318e7c5155f8c401ffc30bf20253a4676aaabb9b5433a1dee127cb03c50b"
+unit = "sec:corpus:e0a19014dbed30aff53736f45b318af6967be96d520caa5705e8a13224d8638c"
 role = "corpus-slot"
 
 [[scope.occurrences]]
 unit = "sec:corpus:370498fbff99834750708dbeb52221583a4099a08d664998be4d1e65c2b71b2b"
+role = "corpus-slot"
+[[scope.occurrences]]
+unit = "sec:corpus:89ef78a7c24e1e0a83a03a805f38149586f13c7e07c9164c30ddec4c7bb34fed"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:fbe331aea2cc122bfa628427e0a635954e7c0c746eaf4998b16b9de8cea66725"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:4f0ad44fc4499efe28aef6d8e771a583180930468a6f96759d934658198de85a"
+role = "corpus-slot"
+[[scope.occurrences]]
+unit = "sec:corpus:3182318e7c5155f8c401ffc30bf20253a4676aaabb9b5433a1dee127cb03c50b"
 role = "corpus-slot"

@@ -1,0 +1,18 @@
+schema = 1
+
+[unit]
+id = "result:nrm:funding"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[unit.documentary-targets]
+header = "nrm:funding"
+
+[[unit.blocks]]
+kind = "result"
+result-kind = "insight"
+target = "header"
+key = "nrm:funding"
+grade = "nec"
+children = [{ kind = "paragraph", runs = [{ kind = "text", decoded = "The only necessary content is the type of the funding fact. The public line is anchored; the tipping point is anchored twice." }] }]

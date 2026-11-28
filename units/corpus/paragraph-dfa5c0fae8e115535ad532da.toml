@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:dfa5c0fae8e115535ad532dab1e53a376172bd3d1b4e9b823b0d11b3db0ed83f"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "And the final humility is the paper’s own last line:" }]

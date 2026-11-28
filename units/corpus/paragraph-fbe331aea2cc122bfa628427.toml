@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:fbe331aea2cc122bfa628427e0a635954e7c0c746eaf4998b16b9de8cea66725"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "One may assume naively that the occupied kernel is virtue’s hiding place; the trichotomy forbids the assumption from the other side." }]

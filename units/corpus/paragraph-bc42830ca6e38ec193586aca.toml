@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:bc42830ca6e38ec193586acac66421295cde68ce781b4ab850125fe250e3b1bc"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The consoling half is a hard bound: the corrupted readout and the honest one agree everywhere " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "except" }] }, { kind = "text", decoded = " the L. In the bright square there is nothing to hide, so nothing gets falsified. The bleak thought — " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "you can never know whether you are good" }] }, { kind = "text", decoded = " — over-reaches. What is true is that you cannot " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "score" }] }, { kind = "text", decoded = " how good you are, because there was never a number; it does not follow that something is being hidden from you. Honest love is uncertain of its fine grain, not deceived about its cell." }]

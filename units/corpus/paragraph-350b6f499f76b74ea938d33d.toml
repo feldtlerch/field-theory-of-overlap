@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:350b6f499f76b74ea938d33d02a6ec4f15aa9abefd4da38d03ef3b29ea2232a2"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The straddle is not an anomaly; it is one consistent sentence, said with a type." }]

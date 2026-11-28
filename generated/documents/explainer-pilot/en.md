@@ -21,20 +21,84 @@ Every tie invites two different questions. *Which way does it lean?* — when th
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+One cell deserves its footnote: sacrifice, the bottom&#45;left corner. Draining your life to help someone who is genuinely part of your life — a child, a friend held close — is not finally a drain; the help comes home, and the act belongs to the bright square after all. Draining yourself for a stranger is generous, admirable, and the theory will insist on calling it exactly what it is: good, and not wise. Both halves of that sentence matter, and neither cancels the other.
+
+Sometimes a martyr is called for — but that already means we’ve left the ideal, where helping and thriving no longer pull apart. When the sacrifice truly reaches someone, the framework calls it good; when it’s for a stranger, it cannot also call it wise — and it means both words at once, honoring the act without recommending it as a way to live.
+
+**Witnesses.** Nobody sees an event from nowhere. Every account of what happened comes from someone who stands somewhere — nearer the doer or nearer the done&#45;to — and the account carries that slant along with the fact. You cannot fix slant with volume. A hundred retellings of one account are still one account; a hundred witnesses who all share one slant give you no way to tell the fact from the slant. What pins a fact down is difference: independent witnesses whose slants oppose. When the doer’s friend and the done&#45;to’s friend say the same thing — each from their own seeing, not from one retold story — that thing is probably what happened. That is also all the scientific method is, in this vocabulary: make a claim cheap to check, let people of every slant check it, and keep what survives. Events open to that checking can be settled globally, for everyone. Judgments of persons, we will see, cannot be settled so — and the difference between those two sentences is most of this theory. The same logic picks out a trustworthy judge — and it is not the judge with no attachments. A judge tied to no one is unbiased and useless: no one has any reason to believe them. The trustworthy judge is tied to all sides evenly — fair by balance, not by absence.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+**What to build.** So: record acts, never persons. Price what an act actually moved in other lives — both directions, help and harm. Note which way ties lean, but never charge anyone for a lean. Publish the measuring rod the log itself reads by, so the log’s own slant sits on the record where every other slant sits. Believe facts when independent, differently&#45;slanted witnesses converge on them. Watch the trusted most, because trust is where betrayal pays best. Ask; never compel. And build no total score — the total that would travel across communities is the one number the whole construction proves empty.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+The table below collects the confusions this document exists to prevent. Each block becomes a section of what follows, where the same idea reappears wearing its formal name and its tag.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 ## The Edge
 
 The whole theory starts with a simple thought:
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+One edge, and the paper reads it four ways, each with its own unit.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+Second, **capacity**: how much *could* move through this edge — the width of the channel, act or no act. Only the genuine stranger has zero capacity; capacity is what makes you answerable at all.
+
+Third, the **charge**: how much an actual act *did* move, measured on the public rod. Gate on capacity; charge on realization; never swap them — and never charge on the lean, which either party can dissolve simply by re&#45;weighing what they care about.
+
+Fourth, the **felt total**: what the event cost or paid *you, by your own caring*. This is the quiet marvel among the four: it needs no shared measuring rod at all. What an act cost its victim is a fact prior to any community’s units — two communities can disagree about an event’s size and about its lean and still agree what it cost the one it landed on. *And must — once the sufferer’s own weighing is in hand*: the total is built on no shared rod, but it is read through the holder’s own, so what the communities share is the invariant, not free access to it. How the felt total decomposes into lean&#45;times&#45;size is anchored, negotiable, community&#45;relative; that it happened, and its sign — helped or hurt — is not.
+
+The paper works all four readings through one tiny worked world — two neighbours, two goods, bread and song — where a friend’s unambiguously good day &#40;more bread, more song&#41; lands as a loss on the neighbour whose own singing it drowns out: standing lean mildly positive, event lean negative, felt total negative, capacity untouched. Every confusion the four readings prevent appears in that toy at hand&#45;calculable scale.
+
 <p align="center"><em>Direction tells which way two fates lean, never how much fate there is to lean.</em></p>
 <p align="right"><a href="../paper-pilot/en.md#sec-cwhich--way">sec:which&#45;way</a></p>
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+The paper grounds all of this in one epistemic principle, stated as a posit and then made to earn its keep:
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+Any exchange rate between unlike things — a weighting, a currency, a metric — shows itself exactly at its transactions, and nowhere else. Watch what someone actually trades and you can recover the rates they traded at; a rate never spent into any transaction is not hidden knowledge waiting for a better instrument — there is nothing on record to read, by the nature of the case.
+
+This is why the paper keeps doing unit checks — the physicist’s habit of refusing to add metres to degrees. A welfare state is not a rate. A direction is not a magnitude. A crowd is not independence. A life is not a score. And one fact organizes the rest:
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+A *state* is how things stand — a balance, a temperature, a photograph. A *rate* is how hard something is being pushed — and no single instant shows it. The fact is the shadow the converter principle casts on the poorest possible instrument, the single passive snapshot; richer instruments read more, and the principle says exactly how much more. A time series reads persistence; a fluctuation record reads maintenance — the trembling of the held glass; a probe reads the restoring push. Each rung of that ladder removes from the dark precisely what is spent into it, and nothing that is not. The ladder never reaches the unspent converter. That is the theory’s map of ignorance: not a lament that we cannot know, but an exact accounting of which darkness is an instrument problem and which is a fact about the world.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+The will is also *signed*. Its ledger contains an anti&#45;will: effort spent to keep a gap open because the gap pays — the toll&#45;keeper funding the wall between two communities his brokerage lives on. Do not confuse that with decay. Decay is friction, nobody’s budget; the anti&#45;will is a budget, somebody’s spend. A tie that merely lapsed and a tie that is being actively held apart look alike from outside, and they are different diseases.
+
+The heart of the dynamics is one flow:
+
 $$
 \underbrace{\dot{σ}}_{\text{change in overlap}}\hspace{0.2778em}=\hspace{0.2778em}\underbrace{{ω}_{\mathrm{net}}}_{\text{will, signed}}\hspace{0.2778em}-\hspace{0.2778em}\underbrace{γσ}_{\text{decay}}\hspace{0.2778em}+\hspace{0.2778em}\underbrace{\text{reward-fed growth}}_{\text{surplus}×\text{witness density}}.
 $$
+
+Two features of this equation are the theory being honest with itself, and both are worth pausing on. First, the equation is overdetermined: a lean that is a pure direction, a fading that is linear, and a noiseless world — any two of these exclude the third. So the paper *chooses*, out loud: keep the direction, keep the linear fading, surrender noiselessness. Ties tremble; the flow above is the average of that trembling — an average, never a trajectory — and least trustworthy exactly where it matters most: at the thresholds, where fluctuations are largest, and near full alignment, where the simple additive form of the will overstates what any turning of care can supply. The two roads not taken are priced in a ledger, so no one inherits the choice without seeing its bill.
+
+Second, the decay constant is not a posted number. On the chosen branch, fading is *derived from wobbling*: the same restlessness that makes a held tie tremble makes a neglected tie fade, and one constant governs both. Measure how held ties tremble and you have predicted how abandoned ties die — one fewer exchange rate for a value theory to hide in, and one new way to catch the theory lying.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+This gives the theory one of its deepest claims:
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+The extended self is one of the most beautiful ideas here. You do not expand yourself by announcing that everyone matters. You expand yourself by actually holding edges — making another’s good come home to you as partly your own. And the other must be folded in *by their own measure*, not yours: forcing your values over their life is annexation, the cartel run inside care — the parent who “gives everything” to a child while deciding, unilaterally, what the child is to want. The paper notes, dryly, that annexation is also the path of least resistance in the arithmetic: folding the other by your own weighting needs no currency conversion, while honoring their measure requires the harder work of exchange — the cartel of love is cheaper in the units as well as the heart.
+
+That matters because closeness can become a cartel. If I weight my friends’ welfare higher simply because they are close, I may excuse harm to outsiders — the warm in&#45;group and the cruel cartel are one inequality in two settings, the harm *entailed* by any closeness&#45;keyed weighting, not added as a separate vice. Care may guide where I invest myself. It may never make another person’s harm count for less.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+The consoling half is a hard bound: the corrupted readout and the honest one agree everywhere *except* the L. In the bright square there is nothing to hide, so nothing gets falsified. The bleak thought — *you can never know whether you are good* — over&#45;reaches. What is true is that you cannot *score* how good you are, because there was never a number; it does not follow that something is being hidden from you. Honest love is uncertain of its fine grain, not deceived about its cell.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -46,8 +110,12 @@ This gives three different zeros, sorted by their quantifiers:
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+The same logic picks the trustworthy judge — and it is not the detached one. Detachment is unbiased and worthless: colour&#45;zero by absence, credible to no one. The ideal judge is **equi&#45;interested**: close to all parties, enemy to none, colour&#45;zero by *balance* of attachments. Impartiality is not the view from nowhere; it is the view from everywhere — an ideal built edge by edge, and in a divided network the seat may stand empty: no candidate reaches everyone, and that vacancy is exactly what standing institutions exist to fill.
+
 <p align="center"><em>Close to all, enemy to none.</em></p>
 <p align="right"><a href="../paper-pilot/en.md#sec-cenemy--to--none">sec:enemy&#45;to&#45;none</a></p>
+
+But this ideal can be forged — here is the funded fake again, in its most dangerous costume. A funded actor can build a beloved, apparently neutral authority over a concealed dependence. What the forgery steals is not credibility but *de&#45;colourability*: the genuine judge is faithful to all; the forged one shows the same zero over a hidden slant no reader can subtract, because it is concealed. The saint and the paid saint share one surface; only anchors, independence, and time separate them — in arrears.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -65,9 +133,31 @@ Now the hard claim, stated with its own care:
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+Hold this against the previous section, because the asymmetry is the whole point, and the paper proves it twice, from two sides. The epistemic side: a reader&#45;independent de&#45;colouring would need exactly the external anchor no internal computation supplies, so the global scalar is unidentifiable. The ontic side: a fact has a world behind it — strip away every witness’s slant and a remainder is left standing, which is why opposed labs can converge, and why cross&#45;colour agreement can make the whole world agree on *what happened*. A verdict has no world behind it; it is proportional to the reader’s own stake, so stripping the slant strips the verdict — the perfectly detached reader’s verdict is not unknown but exactly zero. The same machinery that settles facts globally proves the person&#45;score empty: what the colour sweep leaves of an event is the event; what it leaves of a judgment is nothing. Science and the null verdict are one result read from its two sides. The act can be logged. The person cannot be certified. And note the register: this is not a prohibition anyone is being scolded about; the certificate is a category error, an empty component — there is no throne here to refuse, because the throne was never load&#45;bearing.
+
+The same logic applies to lives. A life has coordinates — entanglement, witnessability, maintenance, direction, narration, institution&#45;building, restraint — carrying incommensurable dimensions. No natural norm crosses them: like taking one Euclidean length over temperature, velocity, love, and dollars. You can invent conversion rates, but then you must admit what you did — you posted a value theory. Demanding “show me your conversion constants” *is* the refutation of every merit&#45;rank, eugenic score, and social&#45;credit number. Even triage, the hardest case, obeys the type&#45;check: when triage compares two patients, the chooser’s own units cancel out of the comparison — what remains is a posted rate *between the others*, someone’s choice, never a discovered height of persons.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+This protects dignity. The infant, the demented elder, the silent animal, the inarticulate carer — none can be placed on a natural ladder of more&#45;person and less&#45;person; the dimensions refuse the score. The paper shows the refusal at home as well as across the kingdoms: the strangler vine, the brokering fungus, the dialect&#45;holding whale, the language&#45;reared ape — four lives, none dominating another — and, within one species, the faithful inarticulate carer against the brilliant manipulator, with akrasia as the visible proof that self&#45;awareness and the power to hold are different axes. And a sparse profile is not an empty life: a being may be richly held in the edges of others. Dignity rides being held, not only holding.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 ## The Signed Externality Log
 
 What, then, can we build? One artifact: a **signed externality log**. Record acts, both valences — harm and help. Price their charge — what actually moved in other lives, read on a rod the log itself publishes: the log’s own measuring axis is posted per entry, criticizable, its lean on the record where every other lean is. Gate on capacity. Log alignment only as context, never as the basis of a charge. Anchor belief in independence and colour&#45;span. Build no global verdict — none crosses the anchor wall.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+And it stands on three refusals — the paper’s, not paraphrases:
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+Two honest costs are named rather than hidden. The cut is always a wound: every cost&#45;anchor that excludes the costless bot excludes the genuine poor by the same coin. And justice is built reach: good deeds self&#45;witness; harm needs standing institutions that hold paths open for the severed — more, that *manufacture* the equi&#45;interested witness no victim can be expected to be, giving the role the balance disinterest lacks and the motivation pay&#45;and&#45;duty supply.
+
+And the log runs on four wills it cannot build: someone must fill it; someone must look from outside; the keepers must refuse to become what the log would make them — the broker over every edge, the highest&#45;rent capture available, refused in an act of restraint only the keepers fully understand, the one silence in the paper that is a refusal rather than an absence; and someone must seed the frame before any reward for doing so exists. A ledger is a body; these are its pulse.
+
+The surveillance machine is this same artifact with the safeguards removed: stake added, compulsion added, and the null verdict sold as truth.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -79,7 +169,9 @@ The paper also names the one wall its whole genealogy keeps hitting: economics i
 
 This is not despair. It is discipline. Do not flatten direction into magnitude, capacity into realization, persons into scores, witnesses into crowds, facts into verdicts or verdicts into facts, love into preference, goodness into usefulness, or wisdom into self&#45;sacrifice. Hold the distinctions, and the paper’s eight welded words line up where they were earned: <a href="../paper-pilot/en.md#virtue-wonder"><strong><em>wonder</em></strong></a> reaches toward unknown surplus; <a href="../paper-pilot/en.md#virtue-beauty"><strong><em>beauty</em></strong></a> is wonder found; <a href="../paper-pilot/en.md#virtue-goodness"><strong><em>goodness</em></strong></a> enlarges real overlap; <a href="../paper-pilot/en.md#virtue-kindness"><strong><em>kindness</em></strong></a> is goodness at the modest scale; <a href="../paper-pilot/en.md#virtue-love"><strong><em>love</em></strong></a> draws the self along held edges; <a href="../paper-pilot/en.md#virtue-wisdom"><strong><em>wisdom</em></strong></a> guards the boundary from exploitation and erasure; <a href="../paper-pilot/en.md#virtue-truth"><strong><em>truth</em></strong></a> is anchored legibility against capture; <a href="../paper-pilot/en.md#virtue-health"><strong><em>health</em></strong></a> is the self&#45;floor self&#45;deception must not cross.
 
-Not yet converted: intervening material is omitted from this excerpt.
+To love is to hold another’s fate as partly your own. To be wise is to widen that holding without destroying the holder. To build justice is to create the witnesses no victim can be expected to supply alone.
+
+And the final humility is the paper’s own last line:
 
 <p align="center"><em>The record can watch the hand’s tremor turning. It cannot see what the righting is paid in.</em></p>
 <p align="right"><a href="../paper-pilot/en.md#sec-crecord--limit">sec:record&#45;limit</a></p>

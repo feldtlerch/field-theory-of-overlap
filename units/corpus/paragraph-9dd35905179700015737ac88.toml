@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:9dd35905179700015737ac881d95a6935c16df0143f736cac13af096a3cfae2c"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "Any exchange rate between unlike things — a weighting, a currency, a metric — shows itself exactly at its transactions, and nowhere else. Watch what someone actually trades and you can recover the rates they traded at; a rate never spent into any transaction is not hidden knowledge waiting for a better instrument — there is nothing on record to read, by the nature of the case." }]

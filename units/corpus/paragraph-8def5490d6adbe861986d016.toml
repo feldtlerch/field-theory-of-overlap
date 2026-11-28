@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:8def5490d6adbe861986d016022c6b4e9aadc2bc4c3c87d67e86ec77566699df"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The same logic picks the trustworthy judge — and it is not the detached one. Detachment is unbiased and worthless: colour-zero by absence, credible to no one. The ideal judge is " }, { kind = "style", style = "strong", children = [{ kind = "text", decoded = "equi-interested" }] }, { kind = "text", decoded = ": close to all parties, enemy to none, colour-zero by " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "balance" }] }, { kind = "text", decoded = " of attachments. Impartiality is not the view from nowhere; it is the view from everywhere — an ideal built edge by edge, and in a divided network the seat may stand empty: no candidate reaches everyone, and that vacancy is exactly what standing institutions exist to fill." }]

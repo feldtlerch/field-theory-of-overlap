@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:85649d76c93f474eda42913fa1520661a839480050e2fe144e3df1d35d9607fd"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The frenemy takes his quantifier from the grid: real capacity, standing lean zero, event leans wildly nonzero act by act, netting out — a sequence of felt events, each nonzero and anchor-free, summing to a standing zero that was never any single act’s truth." }]

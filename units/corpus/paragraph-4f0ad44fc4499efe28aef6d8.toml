@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:4f0ad44fc4499efe28aef6d8e771a583180930468a6f96759d934658198de85a"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "A falsifier earns its name before the data arrive: each instrument below is posted with the component its failure kills, in advance, so that no failure can be re-narrated as scope." }]

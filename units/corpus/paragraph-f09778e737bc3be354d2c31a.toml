@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:f09778e737bc3be354d2c31a514d9c624bba172b617d9ec24de84c3bd07ac05f"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "But this ideal can be forged — here is the funded fake again, in its most dangerous costume. A funded actor can build a beloved, apparently neutral authority over a concealed dependence. What the forgery steals is not credibility but " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "de-colourability" }] }, { kind = "text", decoded = ": the genuine judge is faithful to all; the forged one shows the same zero over a hidden slant no reader can subtract, because it is concealed. The saint and the paid saint share one surface; only anchors, independence, and time separate them — in arrears." }]

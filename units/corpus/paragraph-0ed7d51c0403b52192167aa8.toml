@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:0ed7d51c0403b52192167aa869f181a87971c8ac911012a7a340c56889b5ccdf"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The extended self is one of the most beautiful ideas here. You do not expand yourself by announcing that everyone matters. You expand yourself by actually holding edges — making another’s good come home to you as partly your own. And the other must be folded in " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "by their own measure" }] }, { kind = "text", decoded = ", not yours: forcing your values over their life is annexation, the cartel run inside care — the parent who “gives everything” to a child while deciding, unilaterally, what the child is to want. The paper notes, dryly, that annexation is also the path of least resistance in the arithmetic: folding the other by your own weighting needs no currency conversion, while honoring their measure requires the harder work of exchange — the cartel of love is cheaper in the units as well as the heart." }]

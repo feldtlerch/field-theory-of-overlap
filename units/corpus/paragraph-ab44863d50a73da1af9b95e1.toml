@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:ab44863d50a73da1af9b95e182f31ffe7634be57609edf59323b0b6f18ecb394"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "Same-dimension conflations the document refuses by a finer reading, caught not by dimension but by reduction or mechanism." }]

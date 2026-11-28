@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:794b16a09766042afc73d04a6c4e7dd5b7a14497c72e3fe182c459637527a2bc"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The same logic applies to lives. A life has coordinates — entanglement, witnessability, maintenance, direction, narration, institution-building, restraint — carrying incommensurable dimensions. No natural norm crosses them: like taking one Euclidean length over temperature, velocity, love, and dollars. You can invent conversion rates, but then you must admit what you did — you posted a value theory. Demanding “show me your conversion constants” " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "is" }] }, { kind = "text", decoded = " the refutation of every merit-rank, eugenic score, and social-credit number. Even triage, the hardest case, obeys the type-check: when triage compares two patients, the chooser’s own units cancel out of the comparison — what remains is a posted rate " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "between the others" }] }, { kind = "text", decoded = ", someone’s choice, never a discovered height of persons." }]

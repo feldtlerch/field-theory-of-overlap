@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:48d73ae4e6a7a55c6f3ed07ce895d0f3609134039e37f4c530f708490a17fbd4"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "This is why the paper keeps doing unit checks — the physicist’s habit of refusing to add metres to degrees. A welfare state is not a rate. A direction is not a magnitude. A crowd is not independence. A life is not a score. And one fact organizes the rest:" }]

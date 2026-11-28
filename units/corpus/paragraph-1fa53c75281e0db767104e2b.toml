@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:1fa53c75281e0db767104e2b5a7e3861c27680c45f84b84e08189b6822f71b3e"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The epistemic and ontic basins enter a single node." }]

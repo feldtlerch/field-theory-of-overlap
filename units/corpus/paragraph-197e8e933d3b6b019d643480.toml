@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:197e8e933d3b6b019d64348055f64d05742fbff8311b2ef127b0cf8e312e7637"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "Posted identity claims: one object under two names is declared, glossed, and audited by readers, never silently forked." }]

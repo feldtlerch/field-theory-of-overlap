@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:1086845ced6d4e17e36cad32257104c0b54f767a6e96d3be0e7358ceea5fa225"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "Tying your fate to the subject before you act makes the row follow the column." }]

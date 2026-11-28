@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:89ef78a7c24e1e0a83a03a805f38149586f13c7e07c9164c30ddec4c7bb34fed"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The strongest rival to the rate reading is not a rival ontology but a rival plumbing: maintenance drawn from a " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "reservoir" }] }, { kind = "text", decoded = " — goodwill as capital, invested now and drawn down in neglect. The framework does not refute the reservoir; it " }, { kind = "style", style = "strong", children = [{ kind = "text", decoded = "bounds" }] }, { kind = "text", decoded = " it, twice, with instruments this section already owns." }]

@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:565d159b36f121edeb76f77c8bf5862f6c8103b9322c9bb9c9f7e316c0977832"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "A named debt is not a flaw; an unnamed one is. The status of every debt the document posts, in one place: discharged, scheduled, scoped, or open." }]

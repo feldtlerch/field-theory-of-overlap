@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:3d127255a74b5def490a41a9f1bb9ab0fad2422b2e411972422ed445d0da3864"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "One cell deserves its footnote: sacrifice, the bottom-left corner. Draining your life to help someone who is genuinely part of your life — a child, a friend held close — is not finally a drain; the help comes home, and the act belongs to the bright square after all. Draining yourself for a stranger is generous, admirable, and the theory will insist on calling it exactly what it is: good, and not wise. Both halves of that sentence matter, and neither cancels the other." }]

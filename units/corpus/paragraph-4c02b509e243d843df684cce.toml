@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:4c02b509e243d843df684cce3e9532aeb4a5cd7eb8745ec0a0a5b0c44077c81d"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "Every cross-dimensional identity the document refuses, with the mismatch that kills it." }]

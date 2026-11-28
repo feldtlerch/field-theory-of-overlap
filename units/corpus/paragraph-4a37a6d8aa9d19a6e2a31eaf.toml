@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:4a37a6d8aa9d19a6e2a31eaf150f7d3884609430ceeefa33a083de6b6dd0d926"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "A funded Sybil farm, a clannish clique, and a sealed commons are one object: bought co-movement internally indistinguishable from independent witnessing. The gap is detection, not description. And the fabrication is single-authored — staging the witness and staging the co-movement it reports are one act, so a forger cannot stage the stake while leaving the witnessing independently honest. The one combination an attacker would most want is the one the constraint forbids." }]

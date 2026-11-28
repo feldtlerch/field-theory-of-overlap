@@ -1,0 +1,17 @@
+schema = 1
+
+[unit]
+id = "result:recov:auditor"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[unit.documentary-targets]
+header = "recov:auditor"
+
+[[unit.blocks]]
+kind = "result"
+result-kind = "remark"
+target = "header"
+key = "recov:auditor"
+children = [{ kind = "paragraph", runs = [{ kind = "text", decoded = "Testing the ceiling requires independently varying readers and anchors. Therefore the test requires an external auditor." }] }]

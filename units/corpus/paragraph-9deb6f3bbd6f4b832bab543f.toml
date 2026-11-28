@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:9deb6f3bbd6f4b832bab543f523f48fba25f98aedcc76f8d1178bd0547992839"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The struts catch " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "commission" }] }, { kind = "text", decoded = ". Each checks whether " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "what is present" }] }, { kind = "text", decoded = " is right." }]

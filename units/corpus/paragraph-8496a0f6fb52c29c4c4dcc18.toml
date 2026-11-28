@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:8496a0f6fb52c29c4c4dcc183768edf0ea1b64cbb44f4af5c2e6e12154065abd"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The paper grounds all of this in one epistemic principle, stated as a posit and then made to earn its keep:" }]

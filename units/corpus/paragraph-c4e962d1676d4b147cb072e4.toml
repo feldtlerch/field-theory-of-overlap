@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:c4e962d1676d4b147cb072e46e9e43cfad7d451a2ef9ed48b2e142adf569f19c"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "Third, the " }, { kind = "style", style = "strong", children = [{ kind = "text", decoded = "charge" }] }, { kind = "text", decoded = ": how much an actual act " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "did" }] }, { kind = "text", decoded = " move, measured on the public rod. Gate on capacity; charge on realization; never swap them — and never charge on the lean, which either party can dissolve simply by re-weighing what they care about." }]

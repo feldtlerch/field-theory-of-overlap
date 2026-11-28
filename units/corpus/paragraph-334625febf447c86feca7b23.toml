@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:334625febf447c86feca7b23b14daac28b1cedd057b284ff61d277d8ee6cf8b9"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "Second, the decay constant is not a posted number. On the chosen branch, fading is " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "derived from wobbling" }] }, { kind = "text", decoded = ": the same restlessness that makes a held tie tremble makes a neglected tie fade, and one constant governs both. Measure how held ties tremble and you have predicted how abandoned ties die — one fewer exchange rate for a value theory to hide in, and one new way to catch the theory lying." }]

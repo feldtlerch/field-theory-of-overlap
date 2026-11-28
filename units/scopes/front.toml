@@ -7,3 +7,7 @@ source = "documents/paper/parts/front.tex"
 [[scope.occurrences]]
 unit = "sec:reading:shadow"
 role = "paragraph"
+
+[[scope.occurrences]]
+unit = "sec:corpus:c04144515892475c87c487006baf0db5e6b3084a4ee5c2a191961e45b029f5db"
+role = "corpus-slot"

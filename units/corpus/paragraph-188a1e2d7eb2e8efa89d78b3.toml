@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:188a1e2d7eb2e8efa89d78b3df12090f1be3d073b5ce81daac14e74380efa5be"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "Two honest costs are named rather than hidden. The cut is always a wound: every cost-anchor that excludes the costless bot excludes the genuine poor by the same coin. And justice is built reach: good deeds self-witness; harm needs standing institutions that hold paths open for the severed — more, that " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "manufacture" }] }, { kind = "text", decoded = " the equi-interested witness no victim can be expected to be, giving the role the balance disinterest lacks and the motivation pay-and-duty supply." }]

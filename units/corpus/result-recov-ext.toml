@@ -1,0 +1,18 @@
+schema = 1
+
+[unit]
+id = "result:recov:ext"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[unit.documentary-targets]
+header = "recov:ext"
+
+[[unit.blocks]]
+kind = "result"
+result-kind = "insight"
+target = "header"
+key = "recov:ext"
+grade = "feas"
+children = [{ kind = "paragraph", runs = [{ kind = "text", decoded = "Independent anchors are extensive for truth; readers are intensive once the cap binds." }] }]

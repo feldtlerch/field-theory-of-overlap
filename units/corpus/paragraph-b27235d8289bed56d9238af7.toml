@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:b27235d8289bed56d9238af7a089b4dd44612c780b508ee99848ccd00114a833"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "A form that does not reduce to its corner is wrong on the restricted domain — the reduction-strut catching commission." }]

@@ -1,0 +1,18 @@
+schema = 1
+
+[unit]
+id = "result:recov:held"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[unit.documentary-targets]
+header = "recov:held"
+
+[[unit.blocks]]
+kind = "result"
+result-kind = "insight"
+target = "header"
+key = "recov:held"
+grade = "feas"
+children = [{ kind = "paragraph", runs = [{ kind = "text", decoded = "A verdict is held, not had." }] }]

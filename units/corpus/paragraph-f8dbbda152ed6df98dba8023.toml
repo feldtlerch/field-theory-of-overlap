@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:f8dbbda152ed6df98dba80237054d76db6802d8ac31113377c8f27ab326512c6"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "style", style = "strong", children = [{ kind = "text", decoded = "Witnesses." }] }, { kind = "space", space = "en-space" }, { kind = "text", decoded = "Nobody sees an event from nowhere. Every account of what happened comes from someone who stands somewhere — nearer the doer or nearer the done-to — and the account carries that slant along with the fact. You cannot fix slant with volume. A hundred retellings of one account are still one account; a hundred witnesses who all share one slant give you no way to tell the fact from the slant. What pins a fact down is difference: independent witnesses whose slants oppose. When the doer’s friend and the done-to’s friend say the same thing — each from their own seeing, not from one retold story — that thing is probably what happened. That is also all the scientific method is, in this vocabulary: make a claim cheap to check, let people of every slant check it, and keep what survives. Events open to that checking can be settled globally, for everyone. Judgments of persons, we will see, cannot be settled so — and the difference between those two sentences is most of this theory. The same logic picks out a trustworthy judge — and it is not the judge with no attachments. A judge tied to no one is unbiased and useless: no one has any reason to believe them. The trustworthy judge is tied to all sides evenly — fair by balance, not by absence." }]

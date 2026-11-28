@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:1a5756652ef94fe35cb4036c7b7d8053325c9fc650bf50a62e4e2e5d41d80911"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "Above the fabrication line a Sybil mints marks of either sign for free, so the count carries no information. There is no throne to refuse: certificate and blacklist are category errors, not prohibited acts. The flywheel is unharmed — " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "seen" }] }, { kind = "text", decoded = " enlargement still pays through the record and the reader’s own stake — only the " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "sum into a person" }] }, { kind = "text", decoded = " is empty." }]

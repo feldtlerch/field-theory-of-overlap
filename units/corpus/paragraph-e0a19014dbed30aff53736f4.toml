@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:e0a19014dbed30aff53736f45b318af6967be96d520caa5705e8a13224d8638c"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The closure can be retired from everything stationary. On the stochastic branch the sphere is not a metaphor but a computable world, and the fixed-point structure above is that world’s own, not the closure’s." }]

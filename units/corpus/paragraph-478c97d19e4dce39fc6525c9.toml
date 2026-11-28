@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:478c97d19e4dce39fc6525c940a7676d1448723bff458abd65177e97bb558b58"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "And the log runs on four wills it cannot build: someone must fill it; someone must look from outside; the keepers must refuse to become what the log would make them — the broker over every edge, the highest-rent capture available, refused in an act of restraint only the keepers fully understand, the one silence in the paper that is a refusal rather than an absence; and someone must seed the frame before any reward for doing so exists. A ledger is a body; these are its pulse." }]

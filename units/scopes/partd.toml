@@ -4,18 +4,44 @@ schema = 1
 document = "paper-pilot"
 source = "documents/paper/parts/partD.tex"
 
-[[scope.occurrences]]
-unit = "sec:say:enemy-to-none"
-role = "refrain"
-
-[[scope.occurrences]]
-unit = "sec:corpus:a8219d682b98d1675980ef717c8b7a1be2bb95470417e78568ca882123262a12"
-role = "corpus-slot"
 
 [[scope.occurrences]]
 unit = "sec:corpus:478f7b53a8f410e87e1f90318b778a8895c72290e1b0ae162db48261cfd38af6"
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "sec:corpus:9d0f227f8870fb8aeccfdf6886fe16df10b1a60c1a2dcff55b4614487c9bc076"
+role = "corpus-slot"
+
+
+[[scope.occurrences]]
+unit = "sec:corpus:65be354c9f3a384ec389189815d822527b965f891d40f7abf443a06e6c3aa658"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:say:enemy-to-none"
+role = "refrain"
+
+[[scope.occurrences]]
 unit = "sec:corpus:a7f8035a8087a18e66add3a1d6b09cbc2d90ae6484310747a839e1ddb58aa0b2"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:a8219d682b98d1675980ef717c8b7a1be2bb95470417e78568ca882123262a12"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:1a5756652ef94fe35cb4036c7b7d8053325c9fc650bf50a62e4e2e5d41d80911"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:1086845ced6d4e17e36cad32257104c0b54f767a6e96d3be0e7358ceea5fa225"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:683c8feef7d5b39656777fc25a7e382c0df79376e784fc37b1eed8a7d18db7ef"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:43cada34fdd2e70a02d6f5898e3d98218502f790ea7e3a2775490a8c55b22ce4"
 role = "corpus-slot"

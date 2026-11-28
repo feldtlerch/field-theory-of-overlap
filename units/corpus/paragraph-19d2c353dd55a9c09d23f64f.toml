@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:19d2c353dd55a9c09d23f64fe041b61ba569dd28bba3420e5812714f15e82d5a"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "Both factors are read against posted objects, not supplied by whoever computes the tally." }]

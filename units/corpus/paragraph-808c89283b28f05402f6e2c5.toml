@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:808c89283b28f05402f6e2c5070021c9c2a2069a6a7cb0b519c3fc483d1eeeb3"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "One edge, and the paper reads it four ways, each with its own unit." }]

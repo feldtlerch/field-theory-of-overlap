@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:d432b639ab2edd8cd9435b6b19c2479d2fac478050775af0b971625600f4f6cc"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "Second, " }, { kind = "style", style = "strong", children = [{ kind = "text", decoded = "capacity" }] }, { kind = "text", decoded = ": how much " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "could" }] }, { kind = "text", decoded = " move through this edge — the width of the channel, act or no act. Only the genuine stranger has zero capacity; capacity is what makes you answerable at all." }]

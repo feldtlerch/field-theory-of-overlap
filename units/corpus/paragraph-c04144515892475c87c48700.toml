@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:c04144515892475c87c487006baf0db5e6b3084a4ee5c2a191961e45b029f5db"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "Each result carries one grade, fixing what it rests on." }]

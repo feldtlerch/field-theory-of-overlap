@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:39fab9b938b08d283418e3cb89e8264d90f3936749b9f121759775a635c5794e"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "The paper works all four readings through one tiny worked world — two neighbours, two goods, bread and song — where a friend’s unambiguously good day (more bread, more song) lands as a loss on the neighbour whose own singing it drowns out: standing lean mildly positive, event lean negative, felt total negative, capacity untouched. Every confusion the four readings prevent appears in that toy at hand-calculable scale." }]

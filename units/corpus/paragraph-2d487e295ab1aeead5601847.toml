@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:2d487e295ab1aeead56018476f467559d4aa7dcb459976bec2c9dd3ad12fd26e"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "Three theories fit the geometry upstream, and no argument selects among them. The alignment cannot be a cosine of persistent objects, decay linearly, and live in a noiseless world at once: any two of these exclude the third. At the poles the cosine of persistent covectors is stationary in every metric, so a linear lapse of alignment is unwritable there; an isotropic fade of caring decays the coupling and leaves the lean untouched; only a diffusing caring " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "direction" }] }, { kind = "text", decoded = " yields the linear law, and only in the mean. The choice among the three consistent theories is empirical in principle and open in fact; this document " }, { kind = "style", style = "strong", children = [{ kind = "text", decoded = "chooses" }] }, { kind = "text", decoded = ", and posts the price." }]

@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:6b7a2d7c2a868cbb633359f9c154e4cf37717f44473a23cddfc2a45def49a223"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "Pushed to its limit, the audit’s prongs are structurally dual to the framework’s own." }]

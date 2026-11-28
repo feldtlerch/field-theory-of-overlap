@@ -1,22 +1,22 @@
 {
   "schema": 2,
   "source": "documents/paper/explainer/explainer.tex",
-  "source_sha256": "d3116268ac033bbf18f65130bffc1d8200dd1c9fd2f59d85097b993c3efc9607",
+  "source_sha256": "5f65a4d8e8b52e20370a708a0a98614ea3cf79c8f8b5e7d686b98791d6833a15",
   "source_list_digest": "e3fa37f59b91c9d640737b309e7dcbd72e532fd29d998f6841b0ef117ea111fd",
-  "import_context_digest": "cdf4be53fa63a744b539f70be00741335cbe50f034b22b404f1da4eef94ae5fa",
+  "import_context_digest": "7589886c9fa55b3905b7f84b6dbb4e1a66de10fa43ee09a55418ab61e2cc78f6",
   "source_digests": {
-    "documents/paper/explainer/explainer.tex": "d3116268ac033bbf18f65130bffc1d8200dd1c9fd2f59d85097b993c3efc9607",
-    "documents/paper/parts/front.tex": "4e82d07b59e628ae9c0bcee3ab9a55bf9c74886b96ec8177cfe0ede02cfc81f1",
-    "documents/paper/parts/partA.tex": "3d25b2f3c314b510b52f63ec49c834ad74ce2756c5664e781e451cbd9ac88657",
-    "documents/paper/parts/partB.tex": "ac6b6abf67e50277187781ab96243eacdd47af71ac6abb38a51067dd31917877",
-    "documents/paper/parts/gateways.tex": "c28de3ac8f6bf05960ec6e7fae9ea97d23038df454ec0b2313875068f3a9cfcf",
-    "documents/paper/parts/partC.tex": "d23196f973d0c60a8a4b9091cc3abdbf24eb620b9793616c3ef63771c9f8ff6c",
-    "documents/paper/parts/partD.tex": "bb84eb8d174de78da48efce6581508a3979cf6ffcf31e23e70eaa7140082b8d9",
-    "documents/paper/parts/partE.tex": "a1891161f9ed7bf097f1337b02ca086c964ad001817cedd1febadf6b9589aec2",
-    "documents/paper/parts/partF.tex": "8491d3b9f3b78fc3c4f181aa6e3c50dd177862ff79ff06470d1f27bb809eb209",
+    "documents/paper/explainer/explainer.tex": "5f65a4d8e8b52e20370a708a0a98614ea3cf79c8f8b5e7d686b98791d6833a15",
+    "documents/paper/parts/front.tex": "080e38505edf33395af559dd9767a6b663acf993e087593c941ef3f6caf572d4",
+    "documents/paper/parts/partA.tex": "06b9206d86a44a2dc0053153d14cdffb20bdcb40035d5e6ec178b799e2ba6b0c",
+    "documents/paper/parts/partB.tex": "b7cdd360b735fb5e1c68ee59f634216271256dcf6a5d0535b9451f3d90f8390e",
+    "documents/paper/parts/gateways.tex": "fa402f8a3e044d24bae1fbb138a4eb917457c8e02fb0d1bf56e79b4e6fa51487",
+    "documents/paper/parts/partC.tex": "5c6ccfccfc174198a0743540ea8c6e7849bda6587cc2cbe5430c453fcced94ea",
+    "documents/paper/parts/partD.tex": "fe5a4fa2810ca83aca9a61afdf372e06ca9251374b794836fe31896b7ea2d954",
+    "documents/paper/parts/partE.tex": "afaaf7a5354dcdd273c167adc27cc82d248950cb77a5e7a41af01ba77a70d903",
+    "documents/paper/parts/partF.tex": "5bf82ef4264d80cc896e90150eb018408f55fdb2fe397dd92588557905fe07c5",
     "documents/paper/parts/partG.tex": "0caf098c70b94ce085a17b2eb941082465ade7ac963a282daabe72913e4a0cc6",
     "documents/paper/parts/coda.tex": "4524ff3a3f962ed8be42243f66f13a664806017aea639acebd22ffcc92704f6a",
-    "documents/paper/parts/appendices.tex": "57a9b81f6dc8e09e8762b3895138e2b384499bd6734d3ecc5050f428f6b8e444"
+    "documents/paper/parts/appendices.tex": "c22b0bff6d3b5f52b26cc594efacaf1cff64a2be409ce4936c1c871fdd7fcc26"
   },
   "files": {
     "documents/paper/explainer/explainer.tex": {
@@ -26,7 +26,7 @@
           "refused": 1
         },
         "existing-native-inclusion": {
-          "decoded": 11,
+          "decoded": 44,
           "refused": 0
         },
         "heading": {
@@ -38,7 +38,7 @@
           "refused": 2
         },
         "paragraph": {
-          "decoded": 38,
+          "decoded": 5,
           "refused": 43
         },
         "refusal": {
@@ -86,7 +86,7 @@
           "refused": 1
         },
         "existing-native-inclusion": {
-          "decoded": 1,
+          "decoded": 2,
           "refused": 0
         },
         "heading": {
@@ -94,7 +94,7 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 5,
+          "decoded": 4,
           "refused": 12
         },
         "refusal": {
@@ -139,7 +139,7 @@
           "refused": 9
         },
         "existing-native-inclusion": {
-          "decoded": 6,
+          "decoded": 9,
           "refused": 0
         },
         "heading": {
@@ -147,7 +147,7 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 7,
+          "decoded": 4,
           "refused": 27
         },
         "refusal": {
@@ -199,7 +199,7 @@
           "refused": 7
         },
         "existing-native-inclusion": {
-          "decoded": 3,
+          "decoded": 9,
           "refused": 0
         },
         "heading": {
@@ -207,7 +207,7 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 9,
+          "decoded": 3,
           "refused": 26
         },
         "statement-box": {
@@ -250,12 +250,16 @@
           "decoded": 0,
           "refused": 2
         },
+        "existing-native-inclusion": {
+          "decoded": 1,
+          "refused": 0
+        },
         "heading": {
           "decoded": 7,
           "refused": 0
         },
         "paragraph": {
-          "decoded": 4,
+          "decoded": 3,
           "refused": 12
         },
         "theorem-container": {
@@ -285,7 +289,7 @@
           "refused": 4
         },
         "existing-native-inclusion": {
-          "decoded": 2,
+          "decoded": 4,
           "refused": 0
         },
         "heading": {
@@ -293,7 +297,7 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 2,
+          "decoded": 1,
           "refused": 19
         },
         "statement-box": {
@@ -305,7 +309,7 @@
           "refused": 4
         },
         "theorem-container": {
-          "decoded": 1,
+          "decoded": 0,
           "refused": 6
         }
       },
@@ -336,7 +340,7 @@
           "refused": 5
         },
         "existing-native-inclusion": {
-          "decoded": 4,
+          "decoded": 10,
           "refused": 0
         },
         "heading": {
@@ -344,7 +348,7 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 6,
+          "decoded": 0,
           "refused": 15
         },
         "theorem-container": {
@@ -371,7 +375,7 @@
           "refused": 1
         },
         "existing-native-inclusion": {
-          "decoded": 1,
+          "decoded": 2,
           "refused": 0
         },
         "heading": {
@@ -379,7 +383,7 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 1,
+          "decoded": 0,
           "refused": 12
         },
         "statement-box": {
@@ -424,7 +428,7 @@
           "refused": 1
         },
         "existing-native-inclusion": {
-          "decoded": 4,
+          "decoded": 5,
           "refused": 0
         },
         "heading": {
@@ -432,7 +436,7 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 3,
+          "decoded": 2,
           "refused": 19
         },
         "statement-box": {
@@ -539,7 +543,7 @@
           "refused": 2
         },
         "existing-native-inclusion": {
-          "decoded": 5,
+          "decoded": 19,
           "refused": 0
         },
         "heading": {
@@ -547,7 +551,7 @@
           "refused": 2
         },
         "paragraph": {
-          "decoded": 12,
+          "decoded": 5,
           "refused": 40
         },
         "refusal": {
@@ -563,7 +567,7 @@
           "refused": 18
         },
         "theorem-container": {
-          "decoded": 7,
+          "decoded": 0,
           "refused": 14
         }
       },
@@ -599,352 +603,30 @@
     {
       "blocks": [
         {
-          "first": 89,
-          "kind": "paragraph",
-          "last": 95
-        },
-        {
-          "first": 96,
-          "kind": "paragraph",
-          "last": 100
-        },
-        {
-          "first": 101,
-          "kind": "paragraph",
-          "last": 118
-        },
-        {
-          "first": 119,
-          "kind": "paragraph",
-          "last": 130
-        },
-        {
-          "first": 131,
-          "kind": "paragraph",
-          "last": 138
-        }
-      ],
-      "first": 89,
-      "last": 138,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:140 StatementBox Unresolved",
-      "unit": "sec:corpus:e21f917e170042a90b701658d16803317f1b6a0b982c96ef659aa914bfbbed7a"
-    },
-    {
-      "blocks": [
-        {
-          "first": 145,
-          "kind": "paragraph",
-          "last": 147
-        }
-      ],
-      "first": 145,
-      "last": 147,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:149 Refusal Unresolved",
-      "unit": "sec:corpus:6801be34d94014711ff960b8e4e79c155cafbd0d5a0178a6512cb68e696a778d"
-    },
-    {
-      "blocks": [
-        {
-          "first": 224,
-          "kind": "paragraph",
-          "last": 224
-        }
-      ],
-      "first": 224,
-      "last": 224,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:226 Paragraph Unresolved",
-      "unit": "sec:corpus:808c89283b28f05402f6e2c5070021c9c2a2069a6a7cb0b519c3fc483d1eeeb3"
-    },
-    {
-      "blocks": [
-        {
-          "first": 232,
-          "kind": "paragraph",
-          "last": 235
-        },
-        {
-          "first": 236,
-          "kind": "paragraph",
-          "last": 240
-        },
-        {
-          "first": 241,
-          "kind": "paragraph",
-          "last": 251
-        },
-        {
-          "first": 252,
-          "kind": "paragraph",
-          "last": 256
-        }
-      ],
-      "first": 232,
-      "last": 256,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:258 ExistingNativeInclusion Decoded",
-      "unit": "sec:corpus:768df4780ec712e8137e5b0e7c2de036eb9b487ad9e2f428bcba9e2e63da01e9"
-    },
-    {
-      "blocks": [
-        {
-          "first": 282,
-          "kind": "paragraph",
-          "last": 283
-        }
-      ],
-      "first": 282,
-      "last": 283,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:285 StatementBox Unresolved",
-      "unit": "sec:corpus:8496a0f6fb52c29c4c4dcc183768edf0ea1b64cbb44f4af5c2e6e12154065abd"
-    },
-    {
-      "blocks": [
-        {
-          "first": 289,
-          "kind": "paragraph",
-          "last": 294
-        },
-        {
-          "first": 295,
-          "kind": "paragraph",
-          "last": 297
-        }
-      ],
-      "first": 289,
-      "last": 297,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:299 StatementBox Unresolved",
-      "unit": "sec:corpus:8cef16e0950b870d89825a4a912906b3c13697b163056d1babdab1f5e1f62d69"
-    },
-    {
-      "blocks": [
-        {
-          "first": 303,
-          "kind": "paragraph",
-          "last": 312
-        }
-      ],
-      "first": 303,
-      "last": 312,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:314 Paragraph Unresolved",
-      "unit": "sec:corpus:369d10cf18e43c260ab975f856b67ce2c70f220c63dd181c927eb9141d9a711a"
-    },
-    {
-      "blocks": [
-        {
-          "first": 340,
-          "kind": "paragraph",
-          "last": 346
-        },
-        {
-          "first": 347,
-          "kind": "paragraph",
-          "last": 347
-        }
-      ],
-      "first": 340,
-      "last": 347,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:349 ExistingNativeInclusion Decoded",
-      "unit": "sec:corpus:168fb595535817df484980355983c5afad03291a28f15ec21ca81ee905edbc1a"
-    },
-    {
-      "blocks": [
-        {
-          "first": 351,
-          "kind": "paragraph",
-          "last": 361
-        },
-        {
-          "first": 362,
-          "kind": "paragraph",
-          "last": 366
-        }
-      ],
-      "first": 351,
-      "last": 366,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:368 Paragraph Unresolved",
-      "unit": "sec:corpus:e21fdb306f4b7189b62b57043a32da95ea91c5dd198fa21003f814e953bbbc20"
-    },
-    {
-      "blocks": [
-        {
-          "first": 374,
-          "kind": "paragraph",
-          "last": 374
-        }
-      ],
-      "first": 374,
-      "last": 374,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:376 StatementBox Unresolved",
-      "unit": "sec:corpus:935ed2d8bb5634323c6b4d49cdaa5a987e9030903d4bd24fe76bf593822f9b8f"
-    },
-    {
-      "blocks": [
-        {
-          "first": 439,
-          "kind": "paragraph",
-          "last": 449
-        },
-        {
-          "first": 450,
-          "kind": "paragraph",
-          "last": 454
-        }
-      ],
-      "first": 439,
-      "last": 454,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:456 Paragraph Unresolved",
-      "unit": "sec:corpus:e8d0f084e732bd97c2bd810595d4344741b8ba23e5e817161ee666cbb89662a9"
-    },
-    {
-      "blocks": [
-        {
-          "first": 492,
-          "kind": "paragraph",
-          "last": 497
-        }
-      ],
-      "first": 492,
-      "last": 497,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:499 Paragraph Unresolved",
-      "unit": "sec:corpus:bc42830ca6e38ec193586acac66421295cde68ce781b4ab850125fe250e3b1bc"
-    },
-    {
-      "blocks": [
-        {
-          "first": 599,
-          "kind": "paragraph",
-          "last": 605
-        }
-      ],
-      "first": 599,
-      "last": 605,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:607 ExistingNativeInclusion Decoded",
-      "unit": "sec:corpus:8def5490d6adbe861986d016022c6b4e9aadc2bc4c3c87d67e86ec77566699df"
-    },
-    {
-      "blocks": [
-        {
-          "first": 609,
-          "kind": "paragraph",
-          "last": 615
-        }
-      ],
-      "first": 609,
-      "last": 615,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:617 Paragraph Unresolved",
-      "unit": "sec:corpus:f09778e737bc3be354d2c31a514d9c624bba172b617d9ec24de84c3bd07ac05f"
-    },
-    {
-      "blocks": [
-        {
-          "first": 667,
-          "kind": "paragraph",
-          "last": 682
-        },
-        {
-          "first": 683,
-          "kind": "paragraph",
-          "last": 692
-        }
-      ],
-      "first": 667,
-      "last": 692,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:694 Paragraph Unresolved",
-      "unit": "sec:corpus:e28d94313707cea8dd057984e557ee071e97cc43edcf71cb0e5882bd4159ce0a"
-    },
-    {
-      "blocks": [
-        {
-          "first": 701,
-          "kind": "paragraph",
-          "last": 709
-        }
-      ],
-      "first": 701,
-      "last": 709,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:711 Paragraph Unresolved",
-      "unit": "sec:corpus:d1064c21a49b6a7d2670015e26d121dd84d7dde30ae908149d300caa26495b60"
-    },
-    {
-      "blocks": [
-        {
-          "first": 737,
-          "kind": "paragraph",
-          "last": 737
-        }
-      ],
-      "first": 737,
-      "last": 737,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:739 List Unresolved",
-      "unit": "sec:corpus:1142116b3ee4efb9eaf4f79b22870c603648dd5a82fa61f915906e0ab4a91d29"
-    },
-    {
-      "blocks": [
-        {
-          "first": 749,
-          "kind": "paragraph",
-          "last": 755
-        },
-        {
-          "first": 756,
-          "kind": "paragraph",
-          "last": 762
-        },
-        {
-          "first": 763,
-          "kind": "paragraph",
-          "last": 764
-        }
-      ],
-      "first": 749,
-      "last": 764,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:766 Paragraph Unresolved",
-      "unit": "sec:corpus:29dbc0b3eb1bb93ce4818a5edacb3c86a50a56ea58a0bd49eeaa0dd16609f527"
-    },
-    {
-      "blocks": [
-        {
-          "first": 778,
+          "first": 608,
           "kind": "heading",
-          "last": 780
+          "last": 610
         },
         {
-          "first": 781,
+          "first": 611,
           "kind": "paragraph",
-          "last": 783
+          "last": 613
         },
         {
-          "first": 784,
+          "first": 614,
           "kind": "paragraph",
-          "last": 797
+          "last": 627
         },
         {
-          "first": 798,
+          "first": 628,
           "kind": "paragraph",
-          "last": 809
+          "last": 639
         }
       ],
-      "first": 778,
-      "last": 809,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:810 Paragraph Unresolved",
+      "first": 608,
+      "last": 639,
+      "stopping_condition": "documents/paper/explainer/explainer.tex:640 Paragraph Unresolved",
       "unit": "sec:explainer:typed"
-    },
-    {
-      "blocks": [
-        {
-          "first": 820,
-          "kind": "paragraph",
-          "last": 823
-        },
-        {
-          "first": 824,
-          "kind": "paragraph",
-          "last": 824
-        }
-      ],
-      "first": 820,
-      "last": 824,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:826 ExistingNativeInclusion Decoded",
-      "unit": "sec:corpus:8d2cac823fef5fb072691b05d45fb4308d9c30b7fdc93f50eff33a2ac932c88e"
     }
   ]
 }

@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:5e9b9010e39a0c3bf8b9a182ae54992953e82cefd57abcb8a47497b9d98a817b"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "Sometimes a martyr is called for — but that already means we’ve left the ideal, where helping and thriving no longer pull apart. When the sacrifice truly reaches someone, the framework calls it good; when it’s for a stranger, it cannot also call it wise — and it means both words at once, honoring the act without recommending it as a way to live." }]
