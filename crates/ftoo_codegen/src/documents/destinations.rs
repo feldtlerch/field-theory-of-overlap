@@ -80,7 +80,7 @@ pub(super) fn valid_fragment(fragment: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
-fn title_fragment(title: &str) -> Option<String> {
+pub(super) fn title_fragment(title: &str) -> Option<String> {
     let mut fragment = String::new();
     let mut separator = false;
     for scalar in title.chars() {

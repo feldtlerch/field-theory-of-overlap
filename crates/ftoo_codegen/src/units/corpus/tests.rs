@@ -206,6 +206,7 @@ fn duplicate_and_missing_composition_declarations_are_not_native_inclusions() {
         .lines()
         .filter(|line| line.starts_with("% generated: "))
         .count();
+    assert!(marker_count > 1);
     assert_eq!(
         report["refusal_kinds"]["unowned generated marker"][0],
         marker_count

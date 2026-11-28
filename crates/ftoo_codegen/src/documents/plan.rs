@@ -1544,6 +1544,10 @@ fn excerpt_refrain(source: &str) -> Option<(String, Vec<String>, String, String,
 #[allow(clippy::too_many_lines)] // The excerpt's ordered blocks and their source ranges form one recovery pass.
 fn check_excerpt_emission(plan: &DocumentPlan, source: &str) -> Result<(), DocumentError> {
     let sections = end_matter(plan);
+    let references_heading = format!(
+        "\n\n{} References\n\n",
+        "#".repeat(end_matter_heading_depth(plan))
+    );
     let entries = sections
         .iter()
         .find_map(|section| match section {
@@ -1553,7 +1557,7 @@ fn check_excerpt_emission(plan: &DocumentPlan, source: &str) -> Result<(), Docum
         .unwrap_or(&[]);
     let base_source;
     let source = if entries.is_empty() {
-        if source.contains("\n\n## References\n\n") {
+        if source.contains(&references_heading) {
             return Err(emission_failure(
                 plan,
                 DocumentTarget::Markdown,
@@ -1567,8 +1571,7 @@ fn check_excerpt_emission(plan: &DocumentPlan, source: &str) -> Result<(), Docum
         }
         source
     } else {
-        let marker = "\n\n## References\n\n";
-        let Some((prefix, section)) = source.split_once(marker) else {
+        let Some((prefix, section)) = source.split_once(&references_heading) else {
             return Err(emission_failure(
                 plan,
                 DocumentTarget::Markdown,
@@ -1821,7 +1824,12 @@ fn check_excerpt_emission(plan: &DocumentPlan, source: &str) -> Result<(), Docum
                     range.clone(),
                 ));
             }
-        } else if chunk == "## References to unavailable content" {
+        } else if chunk
+            == format!(
+                "{} References to unavailable content",
+                "#".repeat(end_matter_heading_depth(plan))
+            )
+        {
             actual.push(EmissionRecord {
                 kind: EmissionKind::IndexHeading,
                 unit: String::new(),
@@ -2711,6 +2719,18 @@ pub(super) fn end_matter(plan: &DocumentPlan) -> Vec<EndMatter<'_>> {
         })
         .collect()
 }
+pub(super) fn end_matter_heading_depth(plan: &DocumentPlan) -> usize {
+    if plan
+        .blocks
+        .iter()
+        .skip(1)
+        .any(|block| block.depth == Some(1))
+    {
+        1
+    } else {
+        2
+    }
+}
 pub(super) fn refrain_index(blocks: &[Block], index: usize) -> Option<usize> {
     (index > 0
         && blocks[index].depth.is_none()
@@ -2762,6 +2782,21 @@ pub(super) fn check_public_anchors(plan: &DocumentPlan) -> Result<(), DocumentEr
         "references".to_owned(),
         "references-to-unavailable-content".to_owned(),
     ]);
+    for block in plan
+        .blocks
+        .iter()
+        .skip(1)
+        .filter(|block| block.depth.is_some())
+    {
+        let fragment = heading_fragment(plan, block)?;
+        if !seen.insert(fragment.clone()) {
+            return Err(screen_failure(
+                plan,
+                &block.site,
+                AssemblyFault::DuplicatePublicAnchor { fragment },
+            ));
+        }
+    }
     for refrain in &screen.refrains {
         if refrain.quotation.is_some() {
             continue;
@@ -2964,6 +2999,45 @@ pub(super) fn public_fragment(
             site,
             AssemblyFault::UnsupportedPublicHandle {
                 handle: handle.into(),
+                character,
+                offset,
+            },
+        )
+    })
+}
+pub(super) fn heading_fragment(
+    plan: &DocumentPlan,
+    block: &Block,
+) -> Result<String, DocumentError> {
+    if block.depth != Some(1) || !block.unit.starts_with("sec:corpus:") {
+        return public_fragment(plan, &block.site, &block.unit);
+    }
+    let [Inline::Text(title)] = block.runs.as_slice() else {
+        return Err(screen_failure(
+            plan,
+            &block.site,
+            AssemblyFault::EmissionMismatch {
+                missing: vec![],
+                unexpected: vec![],
+                changed: vec![],
+            },
+        ));
+    };
+    super::destinations::title_fragment(title).ok_or_else(|| {
+        let (offset, character) = title
+            .char_indices()
+            .find(|(_, scalar)| {
+                !scalar.is_ascii_alphanumeric()
+                    && !scalar.is_whitespace()
+                    && !scalar.is_ascii_punctuation()
+                    && *scalar != '’'
+            })
+            .unwrap_or((0, '\0'));
+        screen_failure(
+            plan,
+            &block.site,
+            AssemblyFault::UnsupportedPublicHandle {
+                handle: title.clone(),
                 character,
                 offset,
             },
@@ -4037,7 +4111,10 @@ impl DocumentPlan {
                     language: self.language.clone(),
                     target,
                     occurrence: None,
-                    value: "## References to unavailable content".into(),
+                    value: format!(
+                        "{} References to unavailable content",
+                        "#".repeat(end_matter_heading_depth(self))
+                    ),
                     site: self.blocks[0].site.clone(),
                 });
                 for entry in entries {

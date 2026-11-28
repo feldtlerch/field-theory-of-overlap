@@ -550,7 +550,12 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
         for section in super::plan::end_matter(plan) {
             match section {
                 super::plan::EndMatter::Unavailable(entries) => {
-                    output.push_str("## References to unavailable content\n\n");
+                    writeln!(
+                        output,
+                        "{} References to unavailable content\n",
+                        "#".repeat(super::plan::end_matter_heading_depth(plan))
+                    )
+                    .expect("string write");
                     for entry in entries {
                         if entry.locator.is_empty() {
                             writeln!(
@@ -575,7 +580,12 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
                     }
                 }
                 super::plan::EndMatter::References(entries) => {
-                    output.push_str("## References\n\n");
+                    writeln!(
+                        output,
+                        "{} References\n",
+                        "#".repeat(super::plan::end_matter_heading_depth(plan))
+                    )
+                    .expect("string write");
                     for entry in entries {
                         writeln!(
                             output,

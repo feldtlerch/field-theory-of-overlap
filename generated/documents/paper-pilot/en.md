@@ -772,7 +772,7 @@ A named debt is not a flaw; an unnamed one is. The status of every debt the docu
 
 Not yet converted: later material is omitted from this excerpt.
 
-## References to unavailable content
+# References to unavailable content
 
 <a id="method-self-limit"></a>appendix G — The method’s self&#45;limit. Not yet available in this rendering.
 
@@ -792,7 +792,7 @@ Not yet converted: later material is omitted from this excerpt.
 
 <a id="virtue-health"></a>health. Not yet available in this rendering.
 
-## References
+# References
 
 <a id="bibliography-sen-1999"></a>Sen, Amartya, 1999. Development as Freedom. Oxford: Oxford University Press.
 

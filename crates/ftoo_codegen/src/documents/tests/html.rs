@@ -226,6 +226,32 @@ fn prose_plan(text: &str) -> plan::DocumentPlan {
 }
 
 #[test]
+fn part_heading_uses_title_address_and_sets_end_matter_level() {
+    let mut plan = prose_plan("Words.");
+    let part = &mut plan.blocks[1];
+    part.unit = format!("sec:corpus:{}", "a".repeat(64));
+    part.depth = Some(1);
+    part.paragraph = false;
+    part.runs = vec![plan::Inline::Text("The heart".into())];
+    assert_eq!(plan::end_matter_heading_depth(&plan), 1);
+    assert_eq!(
+        plan::heading_fragment(&plan, &plan.blocks[1]).unwrap(),
+        "the-heart"
+    );
+    plan::check_public_anchors(&plan).unwrap();
+
+    plan.blocks[1].runs = vec![plan::Inline::Text("References".into())];
+    let error = plan::check_public_anchors(&plan).unwrap_err();
+    assert!(format!("{error:?}").contains("DuplicatePublicAnchor"));
+
+    plan.blocks[1].unit = "sec:labelled-part".into();
+    assert_eq!(
+        plan::heading_fragment(&plan, &plan.blocks[1]).unwrap(),
+        plan::public_fragment(&plan, &plan.blocks[1].site, "sec:labelled-part").unwrap()
+    );
+}
+
+#[test]
 fn support_required_corpus_paragraph_recovery_uses_plan_position() {
     use ftoo_manifest::corpus::{SlotBlock, SlotDraft, SlotRun, admit_slot};
 

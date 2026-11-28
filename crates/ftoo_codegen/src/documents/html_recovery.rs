@@ -1017,7 +1017,7 @@ fn check_main(
             continue;
         }
         if let Some(depth) = block.depth {
-            let fragment = super::plan::public_fragment(plan, &block.site, &block.unit)?;
+            let fragment = super::plan::heading_fragment(plan, block)?;
             let heading = element(
                 plan,
                 known,
@@ -1301,7 +1301,7 @@ fn check_main(
                     plan,
                     known,
                     heading,
-                    "h2",
+                    &format!("h{}", super::plan::end_matter_heading_depth(plan)),
                     &[("id", "references-to-unavailable-content")],
                     "HTML unavailable-content heading anchor",
                 )?;
@@ -1348,7 +1348,7 @@ fn check_main(
                     plan,
                     known,
                     heading,
-                    "h2",
+                    &format!("h{}", super::plan::end_matter_heading_depth(plan)),
                     &[("id", "references")],
                     "HTML bibliography heading anchor",
                 )?;
@@ -1827,7 +1827,7 @@ fn slot_html_start(
         let depth = block
             .depth
             .ok_or_else(|| mismatch(plan, "HTML corpus heading depth"))?;
-        let fragment = super::plan::public_fragment(plan, &block.site, slot.id())?;
+        let fragment = super::plan::heading_fragment(plan, block)?;
         main.iter().position(|node| matches!(node,
             Node::Element { name, attributes, .. } if name == &format!("h{depth}") && attributes == &[("id".into(), fragment.clone())]
         )).ok_or_else(|| mismatch(plan, "HTML corpus heading"))

@@ -941,7 +941,7 @@ pub(super) fn model(
         }
         if let Some(depth) = block.depth {
             debug_assert_eq!(expected_nodes, 1);
-            let fragment = super::plan::public_fragment(plan, &block.site, &block.unit)?;
+            let fragment = super::plan::heading_fragment(plan, block)?;
             main.push(element(
                 &format!("h{depth}"),
                 &[("id", &fragment)],
@@ -1083,7 +1083,7 @@ pub(super) fn model(
         match section {
             super::plan::ScreenEndMatter::Unavailable(entries) => {
                 main.push(element(
-                    "h2",
+                    &format!("h{}", super::plan::end_matter_heading_depth(plan)),
                     &[("id", "references-to-unavailable-content")],
                     vec![Node::Text("References to unavailable content".into())],
                 ));
@@ -1104,7 +1104,7 @@ pub(super) fn model(
             }
             super::plan::ScreenEndMatter::References(entries) => {
                 main.push(element(
-                    "h2",
+                    &format!("h{}", super::plan::end_matter_heading_depth(plan)),
                     &[("id", "references")],
                     vec![Node::Text("References".into())],
                 ));
