@@ -66,7 +66,7 @@ A paragraph is a lexical prose run outside boxes, notes, refrains, lists, tables
 | citation | 4 | 0 | 4 | not yet | Citation is not a corpus-slot run. |
 | other command | 2 | 1 | 3 | not yet | The closed importer refuses unclassified commands. |
 | structural artefact | 2 | 1 | 3 | not yet | A counted run may be structural text rather than a prose paragraph. |
-| code mention | 2 | 0 | 2 | not yet | Opaque code is not a corpus-slot run. |
+| code mention | 2 | 0 | 2 | not yet | Bounded `\texttt` code words use a checked mention run; other opaque code remains refused under `rec:adr:063-inline-prose-forms`. |
 | other style | 1 | 1 | 2 | not yet | The slot admits emph and textbf styles only. |
 | title typography | 1 | 1 | 2 | not yet | The slot has no title-typography run. |
 | escaped punctuation | 0 | 0 | 0 | yes | The importer decodes these escaped source characters. |
@@ -107,7 +107,7 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 | existing-native-inclusion | 270 | 0 |
 | heading | 0 | 2 |
 | list | 0 | 1 |
-| paragraph | 28 | 224 |
+| paragraph | 29 | 223 |
 | refusal | 0 | 12 |
 | statement-box | 0 | 20 |
 | table | 0 | 33 |
@@ -158,7 +158,6 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 | `unsupported command \\hfill` | 1 |
 | `unsupported command \\papervirtue` | 1 |
 | `unsupported command \\setcounter` | 1 |
-| `unsupported command \\texttt` | 1 |
 | `unsupported command \\verb` | 1 |
 | `unsupported command \\virtue` | 1 |
 | `unsupported environment epist` | 1 |
@@ -210,8 +209,8 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 | `documents/paper/main.tex` | `06bf235acb58b61df74058a8411e6b64a84d2bed` |
 | `documents/paper-build/sources.tsv` | `03eb4406b96f3f730b7b4113b9306983b2e88ad3` |
 | `generated/documents/inclusions.tsv` | `5580b4ab567969194d7d8e5ba84d0ace7dc6b8df` |
-| `tools/paper/native_coverage_capabilities.tsv` | `c9a17ac30601e1535efd1d93d6dc88f566142421` |
-| `tools/paper/native_coverage_slot_census.json` | `591efde8bdc4a44324372b7d8db48c34cdc9b327` |
+| `tools/paper/native_coverage_capabilities.tsv` | `0907becf8808f537850b83c3146b5376b688283d` |
+| `tools/paper/native_coverage_slot_census.json` | `a6ae349e100d5ab9cfde80d29dd99d1221e2c889` |
 | `generated/documents/explainer-pilot/block-itemize-b4d784ce464ef8b82ba2.tex` | `de98889424dd652d0d4680aaf0e4c1bac16587ae` |
 | `generated/documents/explainer-pilot/eq-explainer-overlap-flow.tex` | `b85e6aad8526aac08e02ea0bcf591bedf9fc060e` |
 | `generated/documents/explainer-pilot/sec-coda-record-limit.tex` | `a65badd079a35732942e07e0142456f85c0b96f3` |

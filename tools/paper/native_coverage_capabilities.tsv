@@ -31,7 +31,7 @@ tag index section	none	The paper index remains a derived back-matter view.
 tag or handle references	subset	Checked paper tag runs, visible handles and leading invisible corpus handles cover selected targets; `dec:documents:paper-tagged-paragraphs`, `rec:adr:048-reference-forms`, `dec:documents:invisible-corpus-handles`.
 paragraph form: TeX quotes/dashes	yes	The importer decodes these source spellings into text.
 paragraph form: citation	not yet	Citation is not a corpus-slot run.
-paragraph form: code mention	not yet	Opaque code is not a corpus-slot run.
+paragraph form: code mention	not yet	Bounded `\texttt` code words use a checked mention run; other opaque code remains refused under `rec:adr:063-inline-prose-forms`.
 paragraph form: display adjacency	not yet	The slot does not compose an adjacent display.
 paragraph form: emphasis	yes	The slot carries emph style runs.
 paragraph form: en-space	yes	The slot carries the named en-space intent.

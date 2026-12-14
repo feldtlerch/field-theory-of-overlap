@@ -19,6 +19,7 @@ pub(super) enum Production {
     ParagraphHook,
     Event,
     Style,
+    Mention,
     Tag,
     Handle,
     Reference,
@@ -69,6 +70,7 @@ pub(super) const COMMANDS: &[(&str, Production)] = &[
     ("\\textbf", Production::Style),
     ("\\textit", Production::Style),
     ("\\textsc", Production::Style),
+    ("\\texttt", Production::Mention),
     ("\\ftag", Production::Tag),
     ("\\ptag", Production::Tag),
     ("\\handle", Production::Handle),
@@ -387,6 +389,7 @@ fn inline_with_locations(
         if !matches!(
             kind,
             Production::Style
+                | Production::Mention
                 | Production::Tag
                 | Production::Handle
                 | Production::Reference
@@ -465,6 +468,28 @@ fn inline_with_locations(
                 Run::Style {
                     style: command[1..].into(),
                     runs: children,
+                }
+            }
+            Production::Mention => {
+                if argument.is_empty()
+                    || !argument
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+                {
+                    return Err((
+                        base + argument_start + 1,
+                        base + next - 1,
+                        "unsupported mention body".into(),
+                    ));
+                }
+                pieces.push(LocatedPiece {
+                    start: base + cursor,
+                    end: base + next,
+                    semantic: argument.into(),
+                    control: Some("mention"),
+                });
+                Run::Mention {
+                    text: argument.into(),
                 }
             }
             Production::Tag => {

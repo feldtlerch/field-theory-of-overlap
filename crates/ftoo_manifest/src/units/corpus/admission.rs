@@ -18,6 +18,7 @@ pub enum SlotRun {
     InvisibleHandle {
         key: String,
     },
+    Mention(String),
     PaperTag {
         command: String,
         star: bool,
@@ -202,6 +203,19 @@ fn valid_runs(runs: &[SlotRun], inside_style: bool) -> bool {
                 adjacent_text.push_str(text);
                 visible = true;
             }
+            SlotRun::Mention(text) => {
+                if merges_tex_text(&adjacent_text)
+                    || inside_style
+                    || text.is_empty()
+                    || !text
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+                {
+                    return false;
+                }
+                adjacent_text.clear();
+                visible = true;
+            }
             SlotRun::Style { children, .. } => {
                 if merges_tex_text(&adjacent_text) || inside_style || !valid_runs(children, true) {
                     return false;
@@ -239,7 +253,7 @@ fn has_paper_tag(runs: &[SlotRun]) -> bool {
     runs.iter().any(|run| match run {
         SlotRun::PaperTag { .. } | SlotRun::InvisibleHandle { .. } => true,
         SlotRun::Style { children, .. } => has_paper_tag(children),
-        SlotRun::Text(_) | SlotRun::EnSpace => false,
+        SlotRun::Text(_) | SlotRun::Mention(_) | SlotRun::EnSpace => false,
     })
 }
 
@@ -512,6 +526,7 @@ fn imported_runs(runs: &[Run], final_paragraph: bool) -> Option<Vec<SlotRun>> {
             } => Some(SlotRun::InvisibleHandle {
                 key: selector.clone(),
             }),
+            Run::Mention { text } => Some(SlotRun::Mention(text.clone())),
             _ => None,
         })
         .collect()

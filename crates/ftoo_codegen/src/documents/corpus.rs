@@ -146,6 +146,9 @@ fn paper_runs(output: &mut String, runs: &[ftoo_manifest::corpus::SlotRun]) {
         match run {
             ftoo_manifest::corpus::SlotRun::Text(value) => output.push_str(&paper_text(value)),
             ftoo_manifest::corpus::SlotRun::EnSpace => output.push_str("\\enspace "),
+            ftoo_manifest::corpus::SlotRun::Mention(value) => {
+                write!(output, "\\texttt{{{value}}}").expect("string write");
+            }
             ftoo_manifest::corpus::SlotRun::PaperTag { command, star, key } => {
                 write!(output, "{command}{}{{{key}}}", if *star { "*" } else { "" })
                     .expect("string write");

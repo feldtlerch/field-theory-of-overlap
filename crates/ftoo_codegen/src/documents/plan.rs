@@ -1257,7 +1257,7 @@ fn slot_recovered_text(runs: &[Recovered]) -> Option<String> {
     let mut text = String::new();
     for run in runs {
         match run {
-            Recovered::Text(value) => text.push_str(value),
+            Recovered::Text(value) | Recovered::Mention(value) => text.push_str(value),
             Recovered::Tag { handle, .. } => text.push_str(handle),
             Recovered::Styled { children, .. } => text.push_str(&slot_recovered_text(children)?),
             Recovered::Virtue { word, .. } => text.push_str(word),
@@ -1807,6 +1807,9 @@ fn check_excerpt_emission(plan: &DocumentPlan, source: &str) -> Result<(), Docum
                                         Inline::PaperTag { site, .. },
                                         Recovered::Tag { label, .. },
                                     ) => (EmissionKind::Tag, label, site),
+                                    (Inline::Mention { site, .. }, Recovered::Mention(value)) => {
+                                        (EmissionKind::Mention, value, site)
+                                    }
                                     (
                                         Inline::Math {
                                             key,
@@ -3098,6 +3101,7 @@ pub(super) fn check_excerpt_shape(
                     !block.runs.is_empty()
                         && block.runs.iter().all(|run| match run {
                             Inline::Text(_)
+                            | Inline::Mention { .. }
                             | Inline::PaperTag { .. }
                             | Inline::BibliographyCitation { .. }
                             | Inline::See { .. }
@@ -4484,6 +4488,14 @@ fn slot_inline(
                 } else {
                     output.push(Inline::Text(value.clone()));
                 }
+            }
+            ftoo_manifest::corpus::SlotRun::Mention(text) => {
+                let mut run_site = site.child("runs").child(&index.to_string());
+                run_site.occurrence = Some(index);
+                output.push(Inline::Mention {
+                    text: text.clone(),
+                    site: run_site,
+                });
             }
             ftoo_manifest::corpus::SlotRun::EnSpace => {
                 if let Some(Inline::Text(previous)) = output.last_mut() {

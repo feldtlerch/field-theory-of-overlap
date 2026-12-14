@@ -3,7 +3,7 @@
   "source": "documents/paper/explainer/explainer.tex",
   "source_sha256": "e386f97503c8e88f2dbbe84d38ce88aaa6d376bc023a5edbbd4eee0a27c375dd",
   "source_list_digest": "e3fa37f59b91c9d640737b309e7dcbd72e532fd29d998f6841b0ef117ea111fd",
-  "import_context_digest": "93178dc1dcfc56449af119d747a7bd6ac4f7c179ac6561d4e79a373f4a8e87de",
+  "import_context_digest": "47465ced5872b79988d4ce207a09ef391d392a30221ccb052b800649f5e95ec8",
   "source_digests": {
     "documents/paper/explainer/explainer.tex": "e386f97503c8e88f2dbbe84d38ce88aaa6d376bc023a5edbbd4eee0a27c375dd",
     "documents/paper/parts/front.tex": "cd1ab44b4253c67b57f095c36837711444251fc895cade0492b8dca63d8cdf76",
@@ -506,8 +506,8 @@
           "refused": 2
         },
         "paragraph": {
-          "decoded": 5,
-          "refused": 39
+          "decoded": 6,
+          "refused": 38
         },
         "refusal": {
           "decoded": 0,
@@ -539,7 +539,6 @@
         "unsupported command \\auditnote": 3,
         "unsupported command \\registername": 1,
         "unsupported command \\texorpdfstring": 2,
-        "unsupported command \\texttt": 1,
         "unsupported command \\verb": 1,
         "unsupported environment align": 1,
         "unsupported environment center": 1,

@@ -1815,11 +1815,14 @@ fn slot_node_text(node: &Node) -> Option<String> {
                 && attributes[0].1 == format!("../paper-pilot/en.html#virtue-{word}"))
             .then(|| word.clone())
         }
-        Node::Element { name, children, .. }
-            if matches!(
-                name.as_str(),
-                "strong" | "em" | "p" | "h1" | "h2" | "h3" | "li"
-            ) =>
+        Node::Element {
+            name,
+            attributes,
+            children,
+        } if matches!(
+            name.as_str(),
+            "strong" | "em" | "p" | "h1" | "h2" | "h3" | "li"
+        ) || (name == "code" && attributes.is_empty()) =>
         {
             let mut text = String::new();
             for child in children {

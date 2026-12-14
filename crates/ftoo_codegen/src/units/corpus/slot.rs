@@ -68,6 +68,10 @@ fn run(node: &Node, text: &str) -> Result<SlotRun, Box<UnitDiagnostic>> {
             let fields = toml::fixed(node, &["kind", "decoded"])?;
             Ok(SlotRun::Text(string(fields[1])?))
         }
+        "mention" => {
+            let fields = toml::fixed(node, &["kind", "text"])?;
+            Ok(SlotRun::Mention(string(fields[1])?))
+        }
         "space" => {
             let fields = toml::fixed(node, &["kind", "space"])?;
             let value = string(fields[1])?;
@@ -112,7 +116,14 @@ fn run(node: &Node, text: &str) -> Result<SlotRun, Box<UnitDiagnostic>> {
         _ => Err(token(
             discriminator.site.clone(),
             kind,
-            &["text", "space", "style", "paper-tag", "invisible-handle"],
+            &[
+                "text",
+                "mention",
+                "space",
+                "style",
+                "paper-tag",
+                "invisible-handle",
+            ],
         )),
     }
 }

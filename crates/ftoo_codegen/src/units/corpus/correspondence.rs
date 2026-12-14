@@ -725,7 +725,7 @@ fn native_text(node: &toml::Node, text: &str, buffer: &mut String) -> Result<(),
 fn append_native_runs(runs: &[SlotRun], out: &mut String) {
     for run in runs {
         match run {
-            SlotRun::Text(text) => out.push_str(text),
+            SlotRun::Text(text) | SlotRun::Mention(text) => out.push_str(text),
             SlotRun::EnSpace => out.push(' '),
             SlotRun::PaperTag { key, .. } => out.push_str(key),
             SlotRun::InvisibleHandle { .. } => {}

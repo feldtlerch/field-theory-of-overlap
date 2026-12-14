@@ -386,5 +386,16 @@ class CorpusSlotPreparation(unittest.TestCase):
                                repository, set(), [])
 
 
+    def test_corpus_code_mention_uses_the_checked_paragraph_body(self):
+        unit = 'sec:corpus:' + 'a' * 64
+        body = b'A \\texttt{nec} subsection.\n\\par\n'
+        self.assertEqual(corpus_slot_bodies(body, unit, 'fragment.tex',
+                                            'documents/paper/parts/appendices.tex', pathlib.Path('.'), set(), [])[0],
+                         [b'A \\texttt{nec} subsection.'])
+        with self.assertRaisesRegex(ValueError, 'Corpus slot paragraph differs'):
+            corpus_slot_bodies(body.replace(b'\\texttt', b'\\unknown'), unit, 'fragment.tex',
+                               'documents/paper/parts/appendices.tex', pathlib.Path('.'), set(), [])
+
+
 if __name__ == '__main__':
     unittest.main()

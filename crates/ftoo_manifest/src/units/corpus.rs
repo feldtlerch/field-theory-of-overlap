@@ -51,6 +51,9 @@ pub enum Run {
         decoded: String,
         spacing_intent: String,
     },
+    Mention {
+        text: String,
+    },
     Style {
         style: String,
         runs: Vec<Run>,

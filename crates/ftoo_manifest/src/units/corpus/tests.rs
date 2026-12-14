@@ -159,6 +159,20 @@ fn invisible_handle_mints_join_only_empty_line_ends_and_keep_order() {
         admit_slot(make(vec!["P:sig"]), owner, |_, _, _| false),
         Err(SlotFault::SourceMint)
     );
+    let mut mention_before_handle = make(vec!["P:sig"]);
+    mention_before_handle.blocks = vec![SlotBlock::Paragraph {
+        runs: vec![
+            SlotRun::Mention("x".into()),
+            SlotRun::InvisibleHandle {
+                key: "P:sig".into(),
+            },
+            SlotRun::Text("The body follows.".into()),
+        ],
+    }];
+    assert_eq!(
+        admit_slot(mention_before_handle, owner, |_, _, _| false),
+        Err(SlotFault::UnsupportedRun { index: 0 })
+    );
     for changed in [
         source.replace("%\nThe body", "% note\nThe body"),
         source.replace("}%\nThe body", "} %\nThe body"),
@@ -984,6 +998,29 @@ fn paragraph_hooks_join_following_lines_and_prefix_commands_do_not_split() {
     let citation = draft("The first line\n\\parencite{a:key} continues here.\n");
     assert_eq!(citation.blocks.len(), 1);
     assert_eq!(citation.refusals.len(), 0);
+}
+
+#[test]
+fn simple_texttt_mention_is_located_and_other_bodies_refuse() {
+    let source = "A \\texttt{nec} subsection.\n";
+    let result = draft(source);
+    assert_eq!(result.refusals.len(), 0);
+    let BlockFields::Paragraph { runs, .. } = &result.blocks[0].fields else {
+        panic!("paragraph fields")
+    };
+    assert!(
+        matches!(runs.as_slice(), [Run::Text { .. }, Run::Mention { text }, Run::Text { .. }] if text == "nec")
+    );
+    assert_eq!(result.accounting[0].end_byte, source.len());
+    for body in ["", "two words", "\\alpha", "a{b}"] {
+        let result = draft(&format!("A \\texttt{{{body}}} subsection.\n"));
+        assert!(
+            result
+                .refusals
+                .iter()
+                .any(|fault| fault.reason == "unsupported mention body")
+        );
+    }
 }
 
 #[test]
