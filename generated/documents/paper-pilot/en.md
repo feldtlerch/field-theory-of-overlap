@@ -761,6 +761,10 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+Two scoping facts belong with the row for the typed layer, because they say what that row means. A DEFINITION deposits nothing: naming a metric&#45;dependent object is free, the spend deferred into the name and cashed at every later assertion, so a definition environment audits at the ceiling while the asserting prose after it pays. And a subsection grade grades the subsection’s OWN running prose: a result environment audits at its own grain and its spends are consumed there, so a <code>nec</code> subsection may contain results graded lower without the grade avalanching upward.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 ### The branch&#45;breakage ledger
 
 The trilemma’s prices, posted &#40;mod:branch&#41;: every site that survives only under some branches, so that nobody chooses a branch without reading its price.

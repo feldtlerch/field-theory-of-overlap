@@ -1075,8 +1075,10 @@ fn support_required_html_published_excerpt_content_and_faces() {
     let paper = std::str::from_utf8(artifact("generated/documents/paper-pilot/en.html")).unwrap();
     let explainer =
         std::str::from_utf8(artifact("generated/documents/explainer-pilot/en.html")).unwrap();
-    assert_eq!(paper.matches("@font-face").count(), 4);
+    assert_eq!(paper.matches("@font-face").count(), 5);
     assert_eq!(explainer.matches("@font-face").count(), 4);
+    assert!(paper.contains("code{font-family:'Inconsolata'"));
+    assert!(!explainer.contains("code{font-family:'Inconsolata'"));
     assert!(explainer.contains("<div class=\"equation\" tabindex=\"0\"><math "));
     assert!(paper.contains("by raising <math xmlns=\"http://www.w3.org/1998/Math/MathML\""));
     assert!(paper.contains("the fact is the shadow the principle casts"));

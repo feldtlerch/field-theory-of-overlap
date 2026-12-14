@@ -968,6 +968,11 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:corpus:210ef1d63cf98b9715561c8843e596a8c3097c3b1240eff158eef587a9fe668c::paragraph:0 document paper-pilot language en -->
+Two scoping facts belong with the row for the typed layer, because they say what that row means. A DEFINITION deposits nothing: naming a metric&#45;dependent object is free, the spend deferred into the name and cashed at every later assertion, so a definition environment audits at the ceiling while the asserting prose after it pays. And a subsection grade grades the subsection’s OWN running prose: a result environment audits at its own grain and its spends are consumed there, so a <code>nec</code> subsection may contain results graded lower without the grade avalanching upward.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit subsec:ledger:branches document paper-pilot language en -->
 ### The branch&#45;breakage ledger
 

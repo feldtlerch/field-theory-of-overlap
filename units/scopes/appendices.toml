@@ -121,6 +121,10 @@ unit = "subsec:ledger:verify"
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "sec:corpus:210ef1d63cf98b9715561c8843e596a8c3097c3b1240eff158eef587a9fe668c"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "subsec:ledger:branches"
 role = "corpus-slot"
 

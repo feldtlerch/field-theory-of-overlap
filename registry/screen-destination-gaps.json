@@ -1481,7 +1481,7 @@
       "position": 204
     },
     {
-      "after-unit": "subsec:ledger:branches",
+      "after-unit": "sec:corpus:210ef1d63cf98b9715561c8843e596a8c3097c3b1240eff158eef587a9fe668c::paragraph:0",
       "before-unit": "subsec:ledger:verify",
       "document": "paper-pilot",
       "language": "en",
@@ -1489,12 +1489,20 @@
       "position": 205
     },
     {
+      "after-unit": "subsec:ledger:branches",
+      "before-unit": "sec:corpus:210ef1d63cf98b9715561c8843e596a8c3097c3b1240eff158eef587a9fe668c::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 206
+    },
+    {
       "after-unit": "subsec:ledger:equiv",
       "before-unit": "sec:corpus:4d7630720de32d5fc52dd420a5b3ccd7b4ef9a628803ea29c8033337b0561d6d::paragraph:0",
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 207
+      "position": 208
     },
     {
       "after-unit": "subsec:ledger:evidence",
@@ -1502,7 +1510,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 209
+      "position": 210
     },
     {
       "after-unit": "subsec:ledger:shapes",
@@ -1510,7 +1518,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 211
+      "position": 212
     },
     {
       "after-unit": "subsec:ledger:debts",
@@ -1518,7 +1526,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 213
+      "position": 214
     },
     {
       "after-unit": null,
@@ -1526,7 +1534,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: later material is omitted from this excerpt.",
-      "position": 215
+      "position": 216
     }
   ],
   "entries": [
