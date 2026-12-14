@@ -178,6 +178,10 @@ unit = "sec:corpus:1142116b3ee4efb9eaf4f79b22870c603648dd5a82fa61f915906e0ab4a91
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "block:itemize:b4d784ce464ef8b82ba2"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:188a1e2d7eb2e8efa89d78b3df12090f1be3d073b5ce81daac14e74380efa5be"
 role = "corpus-slot"
 
@@ -220,3 +224,4 @@ role = "corpus-slot"
 [[scope.occurrences]]
 unit = "sec:coda:record-limit"
 role = "quotation"
+

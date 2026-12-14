@@ -1137,7 +1137,7 @@ fn render_artifacts_with_slots(
                         let mut index = 0;
                         while index < plan.blocks.len() {
                             let block = &plan.blocks[index];
-                            let owner = corpus::physical_owner(&block.unit, slots);
+                            let owner = corpus::physical_owner(&block.unit, &plan.document, slots);
                             let (source, unit, advance) = if let Some(slot) = slots.get(owner) {
                                 (
                                     corpus::fragment(

@@ -1155,6 +1155,17 @@ pub(super) fn check_emission(
             actual_records.extend(pending_actual);
             continue;
         }
+        if block.plain.is_some() {
+            let value = framed.and_then(|body| recover_plain_latex(body, block));
+            let mut record = records[0].clone();
+            record.value = value.unwrap_or_else(|| framed.unwrap_or(body).into());
+            if record != records[0] {
+                first_range.get_or_insert(start..end);
+            }
+            actual_records.push(record);
+            actual_records.extend(pending_actual);
+            continue;
+        }
         if let Some(display) = block.displays.get(&target) {
             let actual = framed
                 .and_then(|body| recover_display_block(body, block, display, &records, target));
@@ -1267,7 +1278,9 @@ pub(super) fn slot_markdown_text(
         .blocks
         .iter()
         .position(|block| {
-            block.unit == slot.id() || block.unit == format!("{}::paragraph:0", slot.id())
+            block.unit == slot.id()
+                || block.unit == format!("{}::paragraph:0", slot.id())
+                || matches!(slot.blocks().first(), Some(ftoo_manifest::corpus::SlotBlock::Refrain { unit, .. }) if block.unit == *unit)
         })
         .ok_or_else(|| {
             emission_failure(
@@ -1331,6 +1344,22 @@ pub(super) fn slot_markdown_text(
                 )
             })?;
             words.push(text);
+            continue;
+        }
+        if block.plain.is_some() {
+            let text = excerpt_plain(body, block).ok_or_else(|| {
+                emission_failure(
+                    plan,
+                    DocumentTarget::Markdown,
+                    0..source.len(),
+                    AssemblyFault::EmissionMismatch {
+                        missing: plan.records(DocumentTarget::Markdown),
+                        unexpected: vec![],
+                        changed: vec![],
+                    },
+                )
+            })?;
+            words.push(text.1);
             continue;
         }
         let body = if let Some(depth) = block.depth {
@@ -1455,6 +1484,47 @@ fn excerpt_result(source: &str, result: &ResultPlan) -> Option<String> {
     Some(recovered.join(" "))
 }
 
+fn excerpt_plain(source: &str, block: &Block) -> Option<(String, String)> {
+    match block.plain.as_ref()? {
+        PlainBlock::Refrain { .. } => {
+            let (actual, _, handle, label, role) = excerpt_refrain(source)?;
+            if !handle.is_empty()
+                || label != block.unit
+                || (role == RefrainRole::Quoted) != block.quotation
+                || actual != block.runs.iter().map(canonical_run).collect::<String>()
+            {
+                return None;
+            }
+            let canonical = block.runs.iter().map(canonical_run).collect();
+            Some((canonical, actual))
+        }
+        PlainBlock::Itemize { items } => {
+            let lines: Vec<_> = source.lines().collect();
+            if lines.len() != items.len() {
+                return None;
+            }
+            let mut words = Vec::new();
+            for (line, item) in lines.into_iter().zip(items) {
+                let actual = recover_markdown(line.strip_prefix("- ")?, std::iter::empty())?;
+                let expected: Vec<_> = item
+                    .iter()
+                    .filter_map(|run| expected_run(run, DocumentTarget::Markdown, false))
+                    .collect();
+                if actual != expected {
+                    return None;
+                }
+                words.push(slot_recovered_text(&actual)?);
+            }
+            let canonical = items
+                .iter()
+                .map(|item| item.iter().map(canonical_run).collect::<String>())
+                .collect::<Vec<_>>()
+                .join(" ");
+            Some((canonical, words.join(" ")))
+        }
+    }
+}
+
 fn recover_result_latex(source: &str, result: &ResultPlan) -> Option<String> {
     let mut begin = format!("\\begin{{{}}}[\\hdr{{{}}}]", result.kind.name(), result.key);
     if let Some(grade) = result.grade {
@@ -1532,6 +1602,18 @@ fn excerpt_unit(source: &str) -> Option<(&str, &str, &str, &str)> {
 }
 fn excerpt_refrain(source: &str) -> Option<(String, Vec<String>, String, String, RefrainRole)> {
     let mut rest = source.strip_prefix("<p align=\"center\">")?;
+    if let Some(after) = rest.strip_prefix("<a href=\"") {
+        let (href, after) = after.split_once("\"><em>")?;
+        let (prose, after) = after.split_once("</em></a></p>\n<p align=\"right\"><!-- cite ")?;
+        let label = after.strip_suffix(" --></p>")?;
+        return Some((
+            excerpt_text(prose)?,
+            vec![href.into()],
+            String::new(),
+            label.into(),
+            RefrainRole::Quoted,
+        ));
+    }
     let mut anchors = Vec::new();
     while let Some(after) = rest.strip_prefix("<a id=\"") {
         let (fragment, tail) = after.split_once("\"></a>")?;
@@ -1545,7 +1627,11 @@ fn excerpt_refrain(source: &str) -> Option<(String, Vec<String>, String, String,
         return Some((
             excerpt_text(prose)?,
             anchors,
-            excerpt_text(handle)?,
+            if handle.is_empty() {
+                String::new()
+            } else {
+                excerpt_text(handle)?
+            },
             label.into(),
             RefrainRole::Owned,
         ));
@@ -1680,6 +1766,8 @@ fn check_excerpt_emission(plan: &DocumentPlan, source: &str) -> Result<(), Docum
                     .and_then(|econ| excerpt_econ(body, block, econ));
                 let text = if let Some(result) = &block.result {
                     excerpt_result(body, result)
+                } else if block.plain.is_some() {
+                    excerpt_plain(body, block).map(|(canonical, _)| canonical)
                 } else if let Some(depth) = block.depth {
                     body.strip_prefix(&format!("{} ", "#".repeat(depth)))
                         .and_then(excerpt_text)
@@ -1787,6 +1875,8 @@ fn check_excerpt_emission(plan: &DocumentPlan, source: &str) -> Result<(), Docum
                                 });
                             }
                         }
+                    } else if matches!(block.plain, Some(PlainBlock::Itemize { .. })) {
+                        // The list has no public destination.
                     } else if let Some((_, destinations, handle, label, role)) =
                         excerpt_refrain(body)
                     {
@@ -1796,10 +1886,26 @@ fn check_excerpt_emission(plan: &DocumentPlan, source: &str) -> Result<(), Docum
                         .clone();
                         for destination in destinations {
                             let kind = if role == RefrainRole::Quoted {
-                                let (owner, language, fragment, _) = parse_public_href(
-                                    &destination,
-                                )
-                                .unwrap_or(("", "", "", String::new()));
+                                let planned = screen.refrains
+                                    [refrain_index(&plan.blocks, index).expect("refrain")]
+                                .quotation
+                                .as_ref();
+                                let (owner, language, fragment) = if let Some(planned) = planned
+                                    && planned.href == destination
+                                    && handle.is_empty()
+                                {
+                                    (
+                                        planned.owner_document.as_str(),
+                                        planned.language.as_str(),
+                                        planned.fragment.as_str(),
+                                    )
+                                } else {
+                                    let (owner, language, fragment, _) = parse_public_href(
+                                        &destination,
+                                    )
+                                    .unwrap_or(("", "", "", String::new()));
+                                    (owner, language, fragment)
+                                };
                                 EmissionKind::QuotationLink {
                                     owner_document: owner.into(),
                                     language: language.into(),
@@ -1823,19 +1929,21 @@ fn check_excerpt_emission(plan: &DocumentPlan, source: &str) -> Result<(), Docum
                                 site: site.clone(),
                             });
                         }
-                        actual.push(EmissionRecord {
-                            kind: EmissionKind::RefrainHandle {
-                                role,
-                                handle: handle.clone(),
-                                bound_label: label,
-                            },
-                            unit: unit.into(),
-                            language: language.into(),
-                            target: DocumentTarget::Markdown,
-                            occurrence: refrain_index(&plan.blocks, index),
-                            value: handle,
-                            site,
-                        });
+                        if !handle.is_empty() {
+                            actual.push(EmissionRecord {
+                                kind: EmissionKind::RefrainHandle {
+                                    role,
+                                    handle: handle.clone(),
+                                    bound_label: label,
+                                },
+                                unit: unit.into(),
+                                language: language.into(),
+                                target: DocumentTarget::Markdown,
+                                occurrence: refrain_index(&plan.blocks, index),
+                                value: handle,
+                                site,
+                            });
+                        }
                     }
                     body_index += 1;
                 }
@@ -2030,8 +2138,14 @@ pub(super) struct Block {
     pub equation: bool,
     pub econ: Option<EconPlan>,
     pub result: Option<ResultPlan>,
+    pub plain: Option<PlainBlock>,
     pub site: UnitSite,
     pub runs: Vec<Inline>,
+}
+#[derive(Clone)]
+pub(super) enum PlainBlock {
+    Refrain { quoted: bool },
+    Itemize { items: Vec<Vec<Inline>> },
 }
 #[derive(Clone, Debug)]
 pub(super) struct EconPlan {
@@ -2408,6 +2522,7 @@ impl Coverage {
             equation: false,
             econ: None,
             result: None,
+            plain: None,
             site: self.site.clone(),
             runs: self.runs.clone(),
         }
@@ -2756,22 +2871,19 @@ pub(super) fn end_matter_heading_depth(plan: &DocumentPlan) -> usize {
     }
 }
 pub(super) fn refrain_index(blocks: &[Block], index: usize) -> Option<usize> {
-    (index > 0
-        && blocks[index].depth.is_none()
-        && !blocks[index].paragraph
-        && !blocks[index].equation
-        && blocks[index].result.is_none())
-    .then(|| {
+    (index > 0 && is_refrain(&blocks[index])).then(|| {
         blocks[1..index]
             .iter()
-            .filter(|block| {
-                block.depth.is_none()
-                    && !block.paragraph
-                    && !block.equation
-                    && block.result.is_none()
-            })
+            .filter(|block| is_refrain(block))
             .count()
     })
+}
+fn is_refrain(block: &Block) -> bool {
+    block.depth.is_none()
+        && !block.paragraph
+        && !block.equation
+        && block.result.is_none()
+        && !matches!(block.plain, Some(PlainBlock::Itemize { .. }))
 }
 #[derive(Clone, Debug)]
 pub(super) struct ScreenGap {
@@ -2950,6 +3062,30 @@ pub(super) fn check_excerpt_shape(
                     && result.children.iter().all(|child| {
                         !child.is_empty() && child.iter().all(|run| matches!(run, Inline::Text(_)))
                     });
+            }
+            if let Some(plain) = &block.plain {
+                if !corpus_child {
+                    return false;
+                }
+                let runs_ok = |runs: &[Inline]| {
+                    !runs.is_empty()
+                        && runs.iter().all(|run| match run {
+                            Inline::Text(_) => true,
+                            Inline::Styled { kind, children, .. } => {
+                                matches!(kind, StyleKind::Strong | StyleKind::Emphasis)
+                                    && children
+                                        .iter()
+                                        .all(|child| matches!(child, Inline::Text(_)))
+                            }
+                            _ => false,
+                        })
+                };
+                return match plain {
+                    PlainBlock::Refrain { .. } => runs_ok(&block.runs),
+                    PlainBlock::Itemize { items } => {
+                        !items.is_empty() && items.iter().all(|item| runs_ok(item))
+                    }
+                };
             }
             if block.depth.is_some() {
                 return corpus_child && matches!(block.runs.as_slice(), [Inline::Text(_)]);
@@ -3154,6 +3290,18 @@ fn public_href(
     }
     Ok(href)
 }
+pub(super) fn plain_refrain_href(owner: &str, language: &str, fragment: &str) -> Option<String> {
+    let suffix = fragment.strip_prefix("refrain-")?;
+    let valid = !suffix.is_empty()
+        && suffix.contains('-')
+        && !suffix.starts_with('-')
+        && !suffix.ends_with('-')
+        && suffix
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+    (valid && parse_public_href(&markdown_document_href(owner, language, "a")).is_some())
+        .then(|| markdown_document_href(owner, language, fragment))
+}
 fn valid_see_href(owner: &str, language: &str, fragment: &str) -> bool {
     parse_public_href(&markdown_document_href(owner, language, "a")).is_some()
         && super::destinations::valid_fragment(fragment)
@@ -3169,7 +3317,14 @@ pub(super) fn html_gaps(plan: &DocumentPlan) -> BTreeMap<usize, ScreenGap> {
         .enumerate()
         .skip(1)
         .filter(|(_, block)| {
-            !if block.equation {
+            !if let Some(plain) = &block.plain {
+                match plain {
+                    PlainBlock::Refrain { .. } => super::html::realizable(&block.runs, false),
+                    PlainBlock::Itemize { items } => items
+                        .iter()
+                        .all(|item| super::html::realizable(item, false)),
+                }
+            } else if block.equation {
                 super::html::realizable_equation(block)
             } else {
                 super::html::realizable(&block.runs, block.paragraph)
@@ -3619,7 +3774,12 @@ pub(super) fn plan_screens_with_slots(
                     },
                 ));
             }
-            if block.depth.is_some() || block.quotation || block.paragraph || block.equation {
+            if block.depth.is_some()
+                || block.quotation
+                || block.paragraph
+                || block.equation
+                || matches!(block.plain, Some(PlainBlock::Itemize { .. }))
+            {
                 continue;
             }
             let site = if slots.is_empty() {
@@ -3627,19 +3787,29 @@ pub(super) fn plan_screens_with_slots(
             } else {
                 &block.site
             };
-            let target = ftoo_manifest::AddressTarget::Documentary(block.unit.clone());
-            let handle = book.reader_identity(target).map_err(|fault| {
-                screen_failure(
-                    plan,
-                    site,
-                    AssemblyFault::ReaderIdentity {
-                        target: fault.target,
-                        reason: fault.reason,
-                        candidates: fault.candidates,
-                    },
-                )
-            })?;
-            let fragment = public_fragment(plan, site, &handle)?;
+            let plain_refrain = matches!(block.plain, Some(PlainBlock::Refrain { quoted: false }));
+            let (handle, fragment) = if plain_refrain {
+                let slug = block
+                    .unit
+                    .strip_prefix("sec:refrain:")
+                    .expect("checked refrain id");
+                (String::new(), format!("refrain-{slug}"))
+            } else {
+                let target = ftoo_manifest::AddressTarget::Documentary(block.unit.clone());
+                let handle = book.reader_identity(target).map_err(|fault| {
+                    screen_failure(
+                        plan,
+                        site,
+                        AssemblyFault::ReaderIdentity {
+                            target: fault.target,
+                            reason: fault.reason,
+                            candidates: fault.candidates,
+                        },
+                    )
+                })?;
+                let fragment = public_fragment(plan, site, &handle)?;
+                (handle, fragment)
+            };
             if !anchors.insert((
                 plan.document.clone(),
                 plan.language.clone(),
@@ -3651,15 +3821,18 @@ pub(super) fn plan_screens_with_slots(
                     AssemblyFault::DuplicatePublicAnchor { fragment },
                 ));
             }
-            let binding_site = book
-                .common_descriptors()
-                .find(|descriptor| descriptor.handle() == handle.as_str())
-                .and_then(|descriptor| match descriptor.origin() {
-                    ftoo_manifest::CommonOrigin::Documentary { admitted_at, .. } => {
-                        Some(admitted_at.clone())
-                    }
-                    ftoo_manifest::CommonOrigin::Theory(_) => None,
-                });
+            let binding_site = (!plain_refrain)
+                .then(|| {
+                    book.common_descriptors()
+                        .find(|descriptor| descriptor.handle() == handle.as_str())
+                        .and_then(|descriptor| match descriptor.origin() {
+                            ftoo_manifest::CommonOrigin::Documentary { admitted_at, .. } => {
+                                Some(admitted_at.clone())
+                            }
+                            ftoo_manifest::CommonOrigin::Theory(_) => None,
+                        })
+                })
+                .flatten();
             let refrain = ScreenRefrain {
                 handle,
                 bound_label: block.unit.clone(),
@@ -3726,7 +3899,7 @@ pub(super) fn plan_screens_with_slots(
                 let fragment = |block: &Block| {
                     super::input::fragment_path(
                         &plan.document,
-                        super::corpus::physical_owner(&block.unit, slots),
+                        super::corpus::physical_owner(&block.unit, &plan.document, slots),
                     )
                 };
                 let first = inclusions
@@ -3759,7 +3932,11 @@ pub(super) fn plan_screens_with_slots(
         }
         let mut refrains = Vec::new();
         for (index, block) in plan.blocks.iter().enumerate().skip(1) {
-            if block.depth.is_some() || block.paragraph || block.equation || block.result.is_some()
+            if block.depth.is_some()
+                || block.paragraph
+                || block.equation
+                || block.result.is_some()
+                || matches!(block.plain, Some(PlainBlock::Itemize { .. }))
             {
                 continue;
             }
@@ -3820,13 +3997,26 @@ pub(super) fn plan_screens_with_slots(
             if block.quotation {
                 let reader_path =
                     format!("generated/documents/{source_document}/{}.md", plan.language);
-                let href = public_href(
-                    plan,
-                    site,
-                    source_document,
-                    &plan.language,
-                    &refrain.fragment,
-                )?;
+                let href = if refrain.handle.is_empty() {
+                    plain_refrain_href(source_document, &plan.language, &refrain.fragment)
+                        .ok_or_else(|| {
+                            screen_failure(
+                                plan,
+                                site,
+                                AssemblyFault::InvalidQuotationHref {
+                                    href: refrain.fragment.clone(),
+                                },
+                            )
+                        })?
+                } else {
+                    public_href(
+                        plan,
+                        site,
+                        source_document,
+                        &plan.language,
+                        &refrain.fragment,
+                    )?
+                };
                 refrain.quotation = Some(ScreenQuotation {
                     owner_document: source_document.into(),
                     language: plan.language.clone(),
@@ -3914,6 +4104,12 @@ impl DocumentPlan {
                 value: {
                     if let Some(result) = &block.result {
                         result.record_value(target)
+                    } else if let Some(PlainBlock::Itemize { items }) = &block.plain {
+                        items
+                            .iter()
+                            .map(|item| item.iter().map(canonical_run).collect::<String>())
+                            .collect::<Vec<_>>()
+                            .join(" ")
                     } else {
                         // Only prose text shares apostrophe spellings; handles and mentions stay literal.
                         block
@@ -4089,23 +4285,25 @@ impl DocumentPlan {
                             site: refrain.site.clone(),
                         });
                     }
-                    records.push(EmissionRecord {
-                        kind: EmissionKind::RefrainHandle {
-                            role: if refrain.quotation.is_some() {
-                                RefrainRole::Quoted
-                            } else {
-                                RefrainRole::Owned
+                    if !refrain.handle.is_empty() {
+                        records.push(EmissionRecord {
+                            kind: EmissionKind::RefrainHandle {
+                                role: if refrain.quotation.is_some() {
+                                    RefrainRole::Quoted
+                                } else {
+                                    RefrainRole::Owned
+                                },
+                                handle: refrain.handle.clone(),
+                                bound_label: refrain.bound_label.clone(),
                             },
-                            handle: refrain.handle.clone(),
-                            bound_label: refrain.bound_label.clone(),
-                        },
-                        unit: block.unit.clone(),
-                        language: self.language.clone(),
-                        target,
-                        occurrence: Some(refrain_index),
-                        value: refrain.handle.clone(),
-                        site: refrain.site.clone(),
-                    });
+                            unit: block.unit.clone(),
+                            language: self.language.clone(),
+                            target,
+                            occurrence: Some(refrain_index),
+                            value: refrain.handle.clone(),
+                            site: refrain.site.clone(),
+                        });
+                    }
                 }
                 let gap = &screen.gaps[index];
                 if !gap.message.is_empty() {
@@ -4379,6 +4577,58 @@ fn slot_blocks(
             .child("blocks")
             .child(&child_index.to_string());
         let (unit, depth, paragraph, runs) = match child {
+            ftoo_manifest::corpus::SlotBlock::Refrain { quoted, unit } => {
+                let native = corpus
+                    .units()
+                    .iter()
+                    .find(|entry| entry.label().as_str() == unit)
+                    .expect("checked native refrain");
+                let text = native.texts()[language].text();
+                blocks.push(Block {
+                    pending_names: BTreeMap::new(),
+                    displays: BTreeMap::new(),
+                    unit: unit.clone(),
+                    depth: None,
+                    quotation: *quoted,
+                    paragraph: false,
+                    equation: false,
+                    econ: None,
+                    result: None,
+                    plain: Some(PlainBlock::Refrain { quoted: *quoted }),
+                    site: site.clone(),
+                    runs: vec![Inline::Text(text.into())],
+                });
+                continue;
+            }
+            ftoo_manifest::corpus::SlotBlock::Itemize { items } => {
+                blocks.push(Block {
+                    pending_names: BTreeMap::new(),
+                    displays: BTreeMap::new(),
+                    unit: slot.id().into(),
+                    depth: None,
+                    quotation: false,
+                    paragraph: false,
+                    equation: false,
+                    econ: None,
+                    result: None,
+                    plain: Some(PlainBlock::Itemize {
+                        items: items
+                            .iter()
+                            .enumerate()
+                            .map(|(index, runs)| {
+                                slot_inline(
+                                    runs,
+                                    &site.child("items").child(&index.to_string()),
+                                    paper_lookup,
+                                )
+                            })
+                            .collect::<Result<Vec<_>, _>>()?,
+                    }),
+                    site,
+                    runs: Vec::new(),
+                });
+                continue;
+            }
             ftoo_manifest::corpus::SlotBlock::Result {
                 kind,
                 key,
@@ -4430,6 +4680,7 @@ fn slot_blocks(
                             .collect::<Result<Vec<_>, _>>()?,
                         fragment,
                     }),
+                    plain: None,
                     site,
                     runs: Vec::new(),
                 });
@@ -4487,6 +4738,7 @@ fn slot_blocks(
             equation: false,
             econ: None,
             result: None,
+            plain: None,
             site,
             runs,
         };
@@ -4657,6 +4909,7 @@ pub(super) fn build_with_slots(
                     equation: position.equation(),
                     econ,
                     result: None,
+                    plain: None,
                     site: if position.paragraph() || position.equation() {
                         unit.texts()[language].site().clone()
                     } else {
@@ -5455,6 +5708,44 @@ fn normalize(runs: &mut [Inline]) {
     }
 }
 
+fn recover_plain_latex(body: &str, block: &Block) -> Option<String> {
+    match block.plain.as_ref()? {
+        PlainBlock::Refrain { quoted } => {
+            let prefix = if *quoted {
+                "\\paperrefrain{}{"
+            } else {
+                "\\refrain{}{"
+            };
+            let actual = recover_prose_latex(body.strip_prefix(prefix)?.strip_suffix('}')?)?;
+            (actual == expected_runs(block, DocumentTarget::Latex))
+                .then(|| slot_recovered_text(&actual))
+                .flatten()
+        }
+        PlainBlock::Itemize { items } => {
+            let body = body
+                .strip_prefix("\\begin{itemize}[leftmargin=*]\n")?
+                .strip_suffix("\n\\end{itemize}")?;
+            let lines: Vec<_> = body.lines().collect();
+            if lines.len() != items.len() {
+                return None;
+            }
+            let mut parts = Vec::new();
+            for (line, item) in lines.into_iter().zip(items) {
+                let actual = recover_prose_latex(line.strip_prefix("\\item ")?)?;
+                let expected: Vec<_> = item
+                    .iter()
+                    .filter_map(|run| expected_run(run, DocumentTarget::Latex, false))
+                    .collect();
+                if actual != expected {
+                    return None;
+                }
+                parts.push(slot_recovered_text(&actual)?);
+            }
+            Some(parts.join(" "))
+        }
+    }
+}
+
 fn recover_block(body: &str, block: &Block, target: DocumentTarget) -> Option<Vec<Recovered>> {
     if block.equation {
         let (markdown, latex) = block.equation_pair()?;
@@ -6072,6 +6363,7 @@ pub(super) fn display_plans(
                 equation: false,
                 econ: None,
                 result: None,
+                plain: None,
                 site: region.site(&region.source().site),
                 runs,
                 displays: BTreeMap::new(),
@@ -6833,6 +7125,7 @@ pub(super) fn fixture_citation_plan(welded: &WeldedUnits<'_, '_, '_, '_, '_, '_>
         equation: false,
         econ: None,
         result: None,
+        plain: None,
         site: super::input::site("fixture.toml"),
         pending_names: BTreeMap::new(),
         displays: BTreeMap::new(),

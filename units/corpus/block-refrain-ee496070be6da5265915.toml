@@ -1,0 +1,12 @@
+schema = 1
+
+[unit]
+id = "block:refrain:ee496070be6da5265915"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "refrain"
+quoted = false
+unit = "sec:refrain:fading-friend"

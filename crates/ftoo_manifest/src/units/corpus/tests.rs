@@ -2,6 +2,88 @@ use super::containers::validate_result_parts;
 use super::import::{COMMANDS, Production, production};
 use super::*;
 
+#[test]
+fn plain_block_admission_refuses_wrong_context_and_children() {
+    let refrain = SlotDraft {
+        schema: 1,
+        id: "block:refrain:fixture".into(),
+        document: "paper-pilot".into(),
+        composition: "corpus-slot".into(),
+        language: "en".into(),
+        paper_mint: None,
+        handle_mints: Vec::new(),
+        blocks: vec![SlotBlock::Refrain {
+            quoted: false,
+            unit: "sec:refrain:plain-fixture".into(),
+        }],
+    };
+    let admitted = |draft| admit_slot(draft, "units/corpus/fixture.toml", |_, _, _| true);
+    assert!(admitted(refrain.clone()).is_ok());
+    assert_eq!(
+        admit_slot(refrain.clone(), "units/corpus/fixture.toml", |_, _, _| {
+            false
+        }),
+        Err(SlotFault::ChildOwner)
+    );
+    let mut wrong_quote = refrain.clone();
+    wrong_quote.blocks = vec![SlotBlock::Refrain {
+        quoted: true,
+        unit: "sec:refrain:plain-fixture".into(),
+    }];
+    assert_eq!(
+        admitted(wrong_quote),
+        Err(SlotFault::ChildOrder { index: 0 })
+    );
+    let mut wrong_document = refrain.clone();
+    wrong_document.document = "explainer-pilot".into();
+    assert_eq!(
+        admitted(wrong_document),
+        Err(SlotFault::ChildOrder { index: 0 })
+    );
+    let mut mixed = refrain;
+    mixed.blocks.push(SlotBlock::Paragraph {
+        runs: vec![SlotRun::Text("extra body".into())],
+    });
+    assert!(admitted(mixed).is_err());
+    let mut list = SlotDraft {
+        schema: 1,
+        id: "block:itemize:fixture".into(),
+        document: "explainer-pilot".into(),
+        composition: "corpus-slot".into(),
+        language: "en".into(),
+        paper_mint: None,
+        handle_mints: Vec::new(),
+        blocks: vec![SlotBlock::Itemize {
+            items: vec![vec![SlotRun::Text("plain item".into())]],
+        }],
+    };
+    assert!(admitted(list.clone()).is_ok());
+    list.document = "paper-pilot".into();
+    assert_eq!(admitted(list), Err(SlotFault::ChildOrder { index: 0 }));
+    let mut empty = SlotDraft {
+        schema: 1,
+        id: "block:itemize:empty".into(),
+        document: "explainer-pilot".into(),
+        composition: "corpus-slot".into(),
+        language: "en".into(),
+        paper_mint: None,
+        handle_mints: Vec::new(),
+        blocks: vec![SlotBlock::Itemize { items: vec![] }],
+    };
+    assert_eq!(
+        admitted(empty.clone()),
+        Err(SlotFault::ChildOrder { index: 0 })
+    );
+    empty.blocks = vec![SlotBlock::Itemize {
+        items: vec![vec![SlotRun::PaperTag {
+            command: "\\ftag".into(),
+            key: "x:tag".into(),
+            star: false,
+        }]],
+    }];
+    assert_eq!(admitted(empty), Err(SlotFault::UnsupportedRun { index: 0 }));
+}
+
 fn draft(text: &str) -> SourceDraft {
     import_source(
         "documents/paper/parts/front.tex",

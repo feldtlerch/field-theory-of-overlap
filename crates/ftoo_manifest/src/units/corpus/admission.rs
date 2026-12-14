@@ -32,6 +32,13 @@ pub enum SlotRun {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SlotBlock {
+    Refrain {
+        quoted: bool,
+        unit: String,
+    },
+    Itemize {
+        items: Vec<Vec<SlotRun>>,
+    },
     Heading {
         level: String,
         star: bool,
@@ -255,6 +262,10 @@ pub fn admit_slot(
         return Err(SlotFault::Schema);
     }
     let result_slot = matches!(draft.blocks.as_slice(), [SlotBlock::Result { .. }]);
+    let unaddressed = matches!(
+        draft.blocks.as_slice(),
+        [SlotBlock::Refrain { .. } | SlotBlock::Itemize { .. }]
+    );
     let headed = matches!(draft.blocks.first(), Some(SlotBlock::Heading { .. }));
     let heading_only = matches!(draft.blocks.as_slice(), [SlotBlock::Heading { .. }]);
     let paragraph_id = draft.id.strip_prefix("sec:corpus:").is_some_and(|suffix| {
@@ -267,6 +278,8 @@ pub fn admit_slot(
         draft.id.starts_with("result:")
             && crate::units::label_name(&draft.id)
             && draft.document == "paper-pilot"
+    } else if unaddressed {
+        draft.id.starts_with("block:") && crate::units::label_name(&draft.id)
     } else if headed {
         matches!(draft.document.as_str(), "paper-pilot" | "explainer-pilot")
             && (draft.document == "paper-pilot" || draft.id.starts_with("sec:"))
@@ -343,6 +356,40 @@ pub fn admit_slot(
         })
     {
         return Err(SlotFault::SourceMint);
+    }
+    if let [SlotBlock::Refrain { quoted, unit }] = draft.blocks.as_slice() {
+        if !unit.strip_prefix("sec:refrain:").is_some_and(|slug| {
+            slug.contains('-')
+                && !slug.starts_with('-')
+                && !slug.ends_with('-')
+                && slug
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        }) || *quoted != (draft.document == "explainer-pilot")
+        {
+            return Err(SlotFault::ChildOrder { index: 0 });
+        }
+        if !has_child(unit, "paper-pilot", &draft.language) {
+            return Err(SlotFault::ChildOwner);
+        }
+        return Ok(CheckedSlot {
+            draft,
+            source: source.into(),
+        });
+    }
+    if let [SlotBlock::Itemize { items }] = draft.blocks.as_slice() {
+        if draft.document != "explainer-pilot" || items.is_empty() {
+            return Err(SlotFault::ChildOrder { index: 0 });
+        }
+        for (index, runs) in items.iter().enumerate() {
+            if !valid_runs(runs, false) || has_paper_tag(runs) {
+                return Err(SlotFault::UnsupportedRun { index });
+            }
+        }
+        return Ok(CheckedSlot {
+            draft,
+            source: source.into(),
+        });
     }
     if draft.blocks.is_empty()
         || (!heading_only

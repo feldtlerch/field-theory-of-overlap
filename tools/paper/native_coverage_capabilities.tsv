@@ -11,8 +11,8 @@ formal notes	none	No native formal-note block is admitted.
 granting notes	none	No native granting block is admitted.
 headings	subset	Plain-titled heading-only corpus slots and unnumbered explainer section headings; `dec:documents:native-heading-forms`, `dec:documents:bounded-corpus-slot`.
 inline mathematics	subset	Compared inherited symbols and observed HTML expressions cover selected contexts; `dec:notation:compared-inherited-native-support`, `rec:adr:042-html-mathematics`.
-list items	none	No native list-item block is admitted.
-lists	none	No native list block is admitted.
+list items	subset	Checked plain itemize blocks have a native route; M055.
+lists	subset	Checked plain itemize blocks have a native route; M055.
 paragraphs	subset	Tagged paragraph units and bounded corpus slots; `dec:documents:paper-tagged-paragraphs`, `dec:documents:bounded-corpus-slot`, `dec:documents:source-bounded-paragraph-slots`.
 refrains or quoted refrains	subset	Selected plain refrain units have a native route; M055.
 result box: corollary	none	No native corollary box is admitted.

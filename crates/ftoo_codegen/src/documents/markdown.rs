@@ -160,7 +160,9 @@ fn check_runs(
                         MarkdownStyleReason::UnsupportedKind,
                     ));
                 }
-                if context != "ordinary prose" {
+                if context != "ordinary prose"
+                    && !(context == "list item" && *kind == StyleKind::Strong)
+                {
                     return Err(style_failure(
                         plan,
                         unit,
@@ -349,6 +351,11 @@ pub(super) fn check_math_admission(plan: &DocumentPlan) -> Result<(), DocumentEr
             }
         };
         check_runs(plan, Some(&block.unit), &block.runs, context, admitted)?;
+        if let Some(super::plan::PlainBlock::Itemize { items }) = &block.plain {
+            for item in items {
+                check_runs(plan, Some(&block.unit), item, "list item", true)?;
+            }
+        }
         if let Some(body) = block.displays.get(&DocumentTarget::Markdown) {
             for (region_index, region) in body.regions.iter().enumerate() {
                 let (context, admitted) = match &body.layout {
@@ -447,6 +454,47 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
                 for child in &result.children {
                     inline(&mut output, child);
                     output.push_str("\n\n");
+                }
+                continue;
+            }
+            if let Some(plain) = &block.plain {
+                match plain {
+                    super::plan::PlainBlock::Refrain { .. } => {
+                        let refrain =
+                            &screen.refrains[super::plan::refrain_index(&plan.blocks, index)
+                                .expect("checked refrain")];
+                        if let Some(quotation) = &refrain.quotation {
+                            write!(
+                                output,
+                                "<p align=\"center\"><a href=\"{}\"><em>",
+                                quotation.href
+                            )
+                            .expect("string write");
+                        } else {
+                            write!(
+                                output,
+                                "<p align=\"center\"><a id=\"{}\"></a><em>",
+                                refrain.fragment
+                            )
+                            .expect("string write");
+                        }
+                        inline(&mut output, &block.runs);
+                        output.push_str(if refrain.quotation.is_some() {
+                            "</em></a></p>\n<p align=\"right\"><!-- cite "
+                        } else {
+                            "</em></p>\n<p align=\"right\"><!-- label "
+                        });
+                        output.push_str(&refrain.bound_label);
+                        output.push_str(" --></p>\n\n");
+                    }
+                    super::plan::PlainBlock::Itemize { items } => {
+                        for item in items {
+                            output.push_str("- ");
+                            inline(&mut output, item);
+                            output.push('\n');
+                        }
+                        output.push('\n');
+                    }
                 }
                 continue;
             }
@@ -931,6 +979,26 @@ pub(super) fn check_reader(
                 }
                 continue;
             }
+            if plan.screen.as_ref().is_some_and(|screen| {
+                screen.refrains.iter().any(|refrain| {
+                    refrain.handle.is_empty()
+                        && refrain.quotation.is_none()
+                        && refrain.fragment == fragment
+                })
+            }) {
+                if reader.matches(&format!("id=\"{fragment}\"")).count() != 1 {
+                    return Err(role_failure(
+                        plan,
+                        false,
+                        start..end,
+                        AssemblyFault::InvalidPublicAnchor {
+                            fragment: fragment.into(),
+                        },
+                    ));
+                }
+                refrain_index += 1;
+                continue;
+            }
             let Some(handle) = super::plan::inverse_fragment(fragment) else {
                 return Err(role_failure(
                     plan,
@@ -1063,6 +1131,48 @@ fn check_quotation_links(
                     },
                 ));
             }
+            continue;
+        }
+        if let Some((refrain, quotation)) = quotations.get(quotation_index)
+            && refrain.handle.is_empty()
+        {
+            let Some(after) = reader[end..].strip_prefix("\"><em>") else {
+                return Err(role_failure(
+                    plan,
+                    false,
+                    start..end,
+                    AssemblyFault::InvalidQuotationHref { href: href.into() },
+                ));
+            };
+            let Some((printed, _)) = after.split_once("</em></a>") else {
+                return Err(role_failure(
+                    plan,
+                    false,
+                    start..end,
+                    AssemblyFault::InvalidQuotationHref { href: href.into() },
+                ));
+            };
+            let expected = plan
+                .blocks
+                .iter()
+                .find(|block| block.unit == refrain.bound_label && block.quotation)
+                .map(|block| {
+                    let mut value = String::new();
+                    inline(&mut value, &block.runs);
+                    value
+                });
+            if href != quotation.href || expected.as_deref() != Some(printed) {
+                return Err(role_failure(
+                    plan,
+                    false,
+                    start..end,
+                    AssemblyFault::QuotationDestinationMismatch {
+                        href: href.into(),
+                        expected: quotation.href.clone(),
+                    },
+                ));
+            }
+            quotation_index += 1;
             continue;
         }
         let Some((_, _, fragment, decoded_handle)) = super::plan::parse_public_href(href) else {

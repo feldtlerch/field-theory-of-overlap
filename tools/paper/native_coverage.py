@@ -344,7 +344,7 @@ def inventory(source, root, inclusions):
                 things[(origin, "formal notes")] += 1
             elif command in {"refrain", "paperrefrain"}:
                 things[(origin, "refrains or quoted refrains")] += 1
-            elif command in {"item", "ritem", "bitem", "titem"}:
+            elif command in {"item", "ritem", "bitem", "titem", "witem"}:
                 things[(origin, "list items")] += 1
             elif command == "PaperNativeEquation":
                 things[(origin, "displayed equations")] += 1

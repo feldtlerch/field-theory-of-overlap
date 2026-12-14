@@ -1,0 +1,12 @@
+schema = 1
+
+[unit]
+id = "block:refrain:1670d0b4dfb19c07ba6b"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "refrain"
+quoted = false
+unit = "sec:refrain:health-floor"

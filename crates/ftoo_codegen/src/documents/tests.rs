@@ -1141,6 +1141,7 @@ fn quotation_use_requires_an_existing_unit_owned_by_another_document()
                     equation: position.equation(),
                     econ: None,
                     result: None,
+                    plain: None,
                     site: position.site().clone(),
                     runs: vec![plan::Inline::Text(unit.texts()[language].text().into())],
                 };
@@ -1300,6 +1301,7 @@ fn typography_apostrophe_contexts() {
         equation: false,
         econ: None,
         result: None,
+        plain: None,
         site: site.clone(),
         runs: vec![plan::Inline::Text(text.into())],
     };
@@ -1421,6 +1423,7 @@ fn fragment_macro_follows_planned_quotation() {
         equation: false,
         econ: None,
         result: None,
+        plain: None,
         site: input::site("units/statements/fixture.toml"),
         runs: vec![plan::Inline::Text("Refrain.".into())],
     };
@@ -2423,6 +2426,7 @@ fn independent_recovery_checks_both_targets_and_missing_blocks() {
             equation: false,
             econ: None,
             result: None,
+            plain: None,
             site: site.clone(),
             runs: vec![
                 Inline::Text("Coefficient ".into()),
@@ -3782,6 +3786,7 @@ fn screen_excerpt_equation_recovery_rejects_attachment_swap() {
             equation: false,
             econ: None,
             result: None,
+            plain: None,
             site: site.clone(),
             runs: vec![plan::Inline::Text("A reading".into())],
         },
@@ -4099,6 +4104,20 @@ fn styled_tag_keeps_its_checked_identity_through_both_writers() {
 fn markdown_styles_refuse_unobserved_context_edges_and_math_adjacency() {
     let graph = ftoo_manifest::seed().unwrap();
     let book = reader_fixture_book(&graph);
+    let mut list = fixture_plan_from_text(&book, "See @emphasis{one}.");
+    let item = std::mem::take(&mut list.blocks[0].runs);
+    list.blocks[0].plain = Some(plan::PlainBlock::Itemize { items: vec![item] });
+    let error = markdown::check_math_admission(&list).unwrap_err();
+    let DocumentError::Assembly(errors) = error else {
+        panic!("list style diagnostic")
+    };
+    assert!(matches!(
+        errors.diagnostics()[0].fault,
+        AssemblyFault::UnsupportedMarkdownStyle {
+            reason: diagnostics::MarkdownStyleReason::UnobservedContext,
+            ..
+        }
+    ));
     for kind in ["emphasis", "strong"] {
         let mut plan = fixture_plan_from_text(&book, &format!("See @{kind}{{one}}."));
         let plan::Inline::Styled { site, .. } = &plan.blocks[0].runs[1] else {
@@ -4348,6 +4367,7 @@ fn markdown_style_screen_paragraph_is_observed() {
         equation: false,
         econ: None,
         result: None,
+        plain: None,
         site: site.clone(),
         runs: vec![plan::Inline::Text("Screen".into())],
     };

@@ -22,15 +22,15 @@ Each member is an occurrence of its class. Inline forms and objects may be neste
 | tables | 0 / 32 | 0 / 3 | 0 / 35 | subset | A native display table exists outside the body inclusions; M055. |
 | result box: econ | 1 / 34 | 0 / 0 | 1 / 34 | subset | The coda box's text and one parenthetical citation form; `dec:documents:native-econ`. |
 | result box: theorem | 0 / 30 | 0 / 0 | 0 / 30 | none | No native theorem box is admitted. |
-| refrains or quoted refrains | 5 / 17 | 3 / 12 | 8 / 29 | subset | Selected plain refrain units have a native route; M055. |
 | result box: statement | 0 / 12 | 0 / 8 | 0 / 20 | none | No native statement box is admitted. |
-| list items | 0 / 11 | 0 / 6 | 0 / 17 | none | No native list-item block is admitted. |
+| refrains or quoted refrains | 8 / 17 | 3 / 12 | 11 / 29 | subset | Selected plain refrain units have a native route; M055. |
+| list items | 0 / 15 | 3 / 6 | 3 / 21 | subset | Checked plain itemize blocks have a native route; M055. |
 | result box: proposition | 0 / 17 | 0 / 0 | 0 / 17 | none | No native proposition box is admitted. |
 | formal notes | 0 / 0 | 0 / 12 | 0 / 12 | none | No native formal-note block is admitted. |
 | result box: corollary | 0 / 10 | 0 / 0 | 0 / 10 | none | No native corollary box is admitted. |
 | result box: remark | 3 / 10 | 0 / 0 | 3 / 10 | subset | A checked result-form slot carries a registered remark header, its actual optional grade and admitted gap, and one plain paragraph child; `dec:documents:checked-result-containers`. |
-| lists | 0 / 4 | 0 / 2 | 0 / 6 | none | No native list block is admitted. |
 | headings | 144 / 149 | 14 / 14 | 158 / 163 | subset | Plain-titled heading-only corpus slots and unnumbered explainer section headings; `dec:documents:native-heading-forms`, `dec:documents:bounded-corpus-slot`. |
+| lists | 0 / 4 | 1 / 2 | 1 / 6 | subset | Checked plain itemize blocks have a native route; M055. |
 | result box: insight | 6 / 9 | 0 / 0 | 6 / 9 | subset | A checked result-form slot carries a registered insight header, its actual optional grade and admitted gap, and one plain paragraph child; `dec:documents:checked-result-containers`. |
 | result box: lemma | 0 / 3 | 0 / 0 | 0 / 3 | none | No native lemma box is admitted. |
 | result box: postulate | 0 / 3 | 0 / 0 | 0 / 3 | none | No native postulate box is admitted. |
@@ -104,10 +104,10 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 | display | 0 | 23 |
 | economics-box | 0 | 33 |
 | epistemology-box | 0 | 1 |
-| existing-native-inclusion | 266 | 0 |
+| existing-native-inclusion | 270 | 0 |
 | heading | 0 | 2 |
-| list | 0 | 2 |
-| paragraph | 28 | 227 |
+| list | 0 | 1 |
+| paragraph | 28 | 224 |
 | refusal | 0 | 12 |
 | statement-box | 0 | 20 |
 | table | 0 | 33 |
@@ -125,11 +125,11 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 | `unsupported environment proposition` | 17 |
 | `unsupported command \\gloss` | 16 |
 | `unsupported command \\formalfoot` | 12 |
-| `unsupported command \\refrain` | 12 |
 | `unsupported command \\zcref` | 10 |
 | `unsupported environment corollary` | 10 |
 | `unsupported command \\appblock` | 9 |
 | `unsupported command \\paperrefrain` | 9 |
+| `unsupported command \\refrain` | 9 |
 | `unsupported environment center` | 6 |
 | `unsupported command \\gradeword` | 5 |
 | `unsupported command \\see` | 4 |
@@ -146,7 +146,6 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 | `unsupported command \\registername` | 2 |
 | `unsupported command \\texorpdfstring` | 2 |
 | `unsupported environment abstract` | 2 |
-| `unsupported environment itemize` | 2 |
 | `unsupported environment xltabular` | 2 |
 | `unsupported command \\GenerateBranchLedger` | 1 |
 | `unsupported command \\GenerateConcordanceE` | 1 |
@@ -163,6 +162,7 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 | `unsupported command \\verb` | 1 |
 | `unsupported command \\virtue` | 1 |
 | `unsupported environment epist` | 1 |
+| `unsupported environment itemize` | 1 |
 
 | Explainer admissible interval | Stopping condition |
 |---|---|
@@ -171,9 +171,9 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 
 | Document | Native words / all | Word share |
 |---|---:|---:|
-| paper | 3038 / 28919 | 10.51% |
-| explainer | 4456 / 8601 | 51.81% |
-| all | 7494 / 37520 | 19.97% |
+| paper | 3128 / 28919 | 10.82% |
+| explainer | 4528 / 8601 | 52.65% |
+| all | 7656 / 37520 | 20.41% |
 
 ## Per-file detail
 
@@ -183,19 +183,19 @@ Word tokens count literal headings, captions, table cells and prose; they exclud
 |---|---|---:|---:|---|
 | paper | [`documents/paper/parts/front.tex`](../../documents/paper/parts/front.tex) | 92 / 2163 | 4.25% | `3e3a429c9269d6bb8924e4afa62a5cedb5b28ced` |
 | paper | [`documents/paper/parts/partA.tex`](../../documents/paper/parts/partA.tex) | 337 / 3944 | 8.54% | `9c87642d955266adbf93f5b36fab63313abcc88c` |
-| paper | [`documents/paper/parts/partB.tex`](../../documents/paper/parts/partB.tex) | 492 / 6180 | 7.96% | `f56320a7a9910a868f22e853763ebeab949fbdba` |
+| paper | [`documents/paper/parts/partB.tex`](../../documents/paper/parts/partB.tex) | 513 / 6180 | 8.30% | `12523affe54636edb1ea2ce55cc8a76f4581b7ba` |
 | paper | [`documents/paper/parts/gateways.tex`](../../documents/paper/parts/gateways.tex) | 100 / 863 | 11.59% | `9e00a649bf2d80e369640528b73945228358bb26` |
 | paper | [`documents/paper/parts/partC.tex`](../../documents/paper/parts/partC.tex) | 209 / 2569 | 8.14% | `1b46459be25a5bd36706217b8e61bd07061c5b21` |
 | paper | [`documents/paper/parts/partD.tex`](../../documents/paper/parts/partD.tex) | 389 / 2690 | 14.46% | `39ca70a16f9ab25729291df022fc389ed1d7e8d9` |
-| paper | [`documents/paper/parts/partE.tex`](../../documents/paper/parts/partE.tex) | 146 / 1103 | 13.24% | `c90cce50fe4fb7c9338404dd1e25e781a0265205` |
-| paper | [`documents/paper/parts/partF.tex`](../../documents/paper/parts/partF.tex) | 266 / 2570 | 10.35% | `0eed162cf87a5776f7ebb0495a102d83e5675716` |
+| paper | [`documents/paper/parts/partE.tex`](../../documents/paper/parts/partE.tex) | 204 / 1103 | 18.50% | `bd63e4ed41d2a1084a73ed4bf2421e7479b607ac` |
+| paper | [`documents/paper/parts/partF.tex`](../../documents/paper/parts/partF.tex) | 277 / 2570 | 10.78% | `79e8c80f37e5b5b26441d0df4b9e801e70b21700` |
 | paper | [`documents/paper/parts/partG.tex`](../../documents/paper/parts/partG.tex) | 18 / 1369 | 1.31% | `72bbaa9f33a702d0fd97ff602f9020d628767935` |
 | paper | [`documents/paper/parts/coda.tex`](../../documents/paper/parts/coda.tex) | 483 / 992 | 48.69% | `354821196b15c34abe8ef96d86fccccb8fd80b3a` |
 | paper | [`documents/paper/parts/appendices.tex`](../../documents/paper/parts/appendices.tex) | 506 / 4476 | 11.30% | `a158dd18532766ff5a21d9c98fcfbf84b638ed84` |
-| paper | Total | 3038 / 28919 | 10.51% | — |
-| explainer | [`documents/paper/explainer/explainer.tex`](../../documents/paper/explainer/explainer.tex) | 4456 / 8601 | 51.81% | `ab97d42d22a96414cbfdbb52e7da176b5b8452b4` |
-| explainer | Total | 4456 / 8601 | 51.81% | — |
-| all | Total | 7494 / 37520 | 19.97% | — |
+| paper | Total | 3128 / 28919 | 10.82% | — |
+| explainer | [`documents/paper/explainer/explainer.tex`](../../documents/paper/explainer/explainer.tex) | 4528 / 8601 | 52.65% | `029d616fd8223330844c60d6ea79d53ffa4a74ce` |
+| explainer | Total | 4528 / 8601 | 52.65% | — |
+| all | Total | 7656 / 37520 | 20.41% | — |
 
 ## Limits and regeneration
 
@@ -209,9 +209,10 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 |---|---|
 | `documents/paper/main.tex` | `06bf235acb58b61df74058a8411e6b64a84d2bed` |
 | `documents/paper-build/sources.tsv` | `03eb4406b96f3f730b7b4113b9306983b2e88ad3` |
-| `generated/documents/inclusions.tsv` | `85e9328f4579d8a6f70eb5ec4164d24983c9ac02` |
-| `tools/paper/native_coverage_capabilities.tsv` | `fbd49e734da530dd545b89c59c37700c983c2709` |
-| `tools/paper/native_coverage_slot_census.json` | `752ab4e1d21ee801a869a1c6ecfe1b4352274ad8` |
+| `generated/documents/inclusions.tsv` | `5580b4ab567969194d7d8e5ba84d0ace7dc6b8df` |
+| `tools/paper/native_coverage_capabilities.tsv` | `c9a17ac30601e1535efd1d93d6dc88f566142421` |
+| `tools/paper/native_coverage_slot_census.json` | `591efde8bdc4a44324372b7d8db48c34cdc9b327` |
+| `generated/documents/explainer-pilot/block-itemize-b4d784ce464ef8b82ba2.tex` | `de98889424dd652d0d4680aaf0e4c1bac16587ae` |
 | `generated/documents/explainer-pilot/eq-explainer-overlap-flow.tex` | `b85e6aad8526aac08e02ea0bcf591bedf9fc060e` |
 | `generated/documents/explainer-pilot/sec-coda-record-limit.tex` | `a65badd079a35732942e07e0142456f85c0b96f3` |
 | `generated/documents/explainer-pilot/sec-corpus-0ed7d51c0403b52192167aa869f181a87971c8ac911012a7a340c56889b5ccdf.tex` | `6019d1e05e9c7d2ea23503cf60077d4e3b8638c3` |
@@ -274,6 +275,9 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 | `generated/documents/paper-pilot/app-portraits.tex` | `5b773de7a881ae69a56bfc78f842f5f16fd8b477` |
 | `generated/documents/paper-pilot/app-recovery.tex` | `59b4f51f7670dedee7b4b10f8d32a28a6fb6d728` |
 | `generated/documents/paper-pilot/app-self-limit.tex` | `ae7608e37eac3dbc600a680f43345f22253eb179` |
+| `generated/documents/paper-pilot/block-refrain-1670d0b4dfb19c07ba6b.tex` | `d3763ccf7e855ae14a7c0d996a5b0f770817d168` |
+| `generated/documents/paper-pilot/block-refrain-84307bfc0249c53348c5.tex` | `077281de90f3f1e5452ee4ae6e6108ba86e8b5a2` |
+| `generated/documents/paper-pilot/block-refrain-ee496070be6da5265915.tex` | `569795e575ebbb2cbecb3da25d132310e8ba0944` |
 | `generated/documents/paper-pilot/result-f-pool.tex` | `290034c96b157208dfa6158f57d93361f1ca0559` |
 | `generated/documents/paper-pilot/result-nrm-funding.tex` | `0534beef25980b81d4be62c455cf86fcb29797f3` |
 | `generated/documents/paper-pilot/result-nrm-modest.tex` | `b2756594af9c6992fcca7e7b5d101740133af3b4` |

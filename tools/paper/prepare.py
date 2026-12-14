@@ -141,6 +141,68 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
             require(label is None and re.fullmatch(r'sec:corpus:[0-9a-f]{64}', unit),
                     'M055: Corpus heading identity differs: '+fragment)
         return [], set()
+    if unit.startswith('block:'):
+        owners = [tomllib.loads(read(path))['unit']
+                  for path in (repository/'units/corpus').glob('*.toml')
+                  if tomllib.loads(read(path))['unit']['id'] == unit]
+        require(len(owners) == 1 and len(owners[0]['blocks']) == 1,
+                'M055: Plain block owner differs: '+fragment)
+        owner = owners[0]
+        block = owner['blocks'][0]
+        def tex_runs(runs, prose=False):
+            output = ''
+            for run in runs:
+                if run['kind'] == 'text' and set(run) == {'kind', 'decoded'}:
+                    escapes = {'\\': r'\textbackslash{}', '{': r'\{', '}': r'\}',
+                               '%': r'\%', '#': r'\#', '$': r'\$', '&': r'\&',
+                               '_': r'\_', '^': r'\textasciicircum{}',
+                               '~': r'\textasciitilde{}', '’': "'"}
+                    value = ''.join(escapes.get(char, char) for char in run['decoded'])
+                    if not prose:
+                        value = value.replace('—', '---').replace('“', '``').replace('”', "''")
+                    output += value
+                elif run['kind'] == 'space' and set(run) == {'kind', 'space'}:
+                    require(run['space'] == 'en-space',
+                            'M055: Plain block spacing differs: '+fragment)
+                    output += '\\enspace '
+                elif run['kind'] == 'style' and set(run) == {'kind', 'style', 'children'}:
+                    require(run['style'] in ('strong', 'emphasis'),
+                            'M055: Plain block style differs: '+fragment)
+                    command = 'textbf' if run['style'] == 'strong' else 'emph'
+                    output += '\\'+command+'{'+tex_runs(run['children'], prose)+'}'
+                else:
+                    raise ValueError('M055: Plain block run differs: '+fragment)
+            return output
+        if block['kind'] == 'refrain':
+            require(set(block) == {'kind', 'quoted', 'unit'}
+                    and not block['quoted'] and owner['document'] == 'paper-pilot',
+                    'M055: Plain refrain owner differs: '+fragment)
+            native_id = block['unit']
+            natives = [tomllib.loads(read(path))['unit']
+                       for path in (repository/'units/statements').glob('*.toml')
+                       if tomllib.loads(read(path))['unit']['id'] == native_id]
+            require(len(natives) == 1 and native_id.startswith('sec:refrain:')
+                    and natives[0]['document'] == 'paper-pilot'
+                    and set(natives[0]['texts']) == {'en'}
+                    and set(natives[0]['math']) == set(),
+                    'M055: Plain refrain native unit differs: '+fragment)
+            native_body = tex_runs([{'kind': 'text', 'decoded': natives[0]['texts']['en']}], True)
+            expected = ('\\refrain{}{'+native_body+'}\n').encode()
+            require(data == expected, 'M055: Plain refrain body differs: '+fragment)
+            return [b' '.join(native_body.encode().split())], {native_id}
+        require(block['kind'] == 'itemize' and set(block) == {'kind', 'items'}
+                and owner['document'] == 'explainer-pilot' and block['items'],
+                'M055: Plain list owner differs: '+fragment)
+        expected = '\\begin{itemize}[leftmargin=*]\n'
+        bodies = []
+        for item in block['items']:
+            require(set(item) == {'runs'}, 'M055: Plain list item differs: '+fragment)
+            body = tex_runs(item['runs'])
+            expected += '\\item '+body+'\n'
+            bodies.append(b' '.join(body.encode().split()))
+        expected += '\\end{itemize}\n'
+        require(data == expected.encode(), 'M055: Plain list body differs: '+fragment)
+        return bodies, set()
     require(data.endswith(b'\\par\n') and b'\r' not in data and b'\0' not in data,
             'M055: Corpus slot body differs: '+fragment)
     parts = data[:-len(b'\\par\n')].rstrip(b'\n').split(b'\n\n')

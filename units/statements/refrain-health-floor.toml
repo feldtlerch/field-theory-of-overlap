@@ -1,0 +1,9 @@
+schema = 1
+
+[unit]
+id = "sec:refrain:health-floor"
+document = "paper-pilot"
+math = {}
+
+[unit.texts]
+en = "Health is the floor the self does not cross against itself."

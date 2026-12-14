@@ -439,6 +439,7 @@ pub(super) fn support_required_overfull_boxes_refuse_complete_frames_and_restore
             equation: false,
             econ: None,
             result: None,
+            plain: None,
             site: input::site("units/box.toml"),
             runs: vec![plan::Inline::Text("BOUNDARY".into())],
         }],
@@ -600,6 +601,7 @@ fn exact_sweep_explanation_is_refused_in_a_reader_pending_paragraph() {
         equation: false,
         econ: None,
         result: None,
+        plain: None,
         site: site.clone(),
         runs: vec![plan::Inline::Math {
             definition_site: site.clone(),

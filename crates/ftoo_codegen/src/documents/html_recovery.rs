@@ -1060,6 +1060,54 @@ fn check_main(
             at += 1;
             continue;
         }
+        if let Some(plain) = &block.plain {
+            match plain {
+                super::plan::PlainBlock::Refrain { .. } => {
+                    let refrain = &screen.refrains[super::plan::refrain_index(&plan.blocks, index)
+                        .ok_or_else(|| mismatch(plan, "HTML refrain position"))?];
+                    let attrs = if refrain.quotation.is_some() {
+                        vec![("class", "refrain")]
+                    } else {
+                        vec![("class", "refrain"), ("id", refrain.fragment.as_str())]
+                    };
+                    let content = element(plan, known, body, "p", &attrs, "HTML refrain")?;
+                    if let Some(quotation) = &refrain.quotation {
+                        let href = super::html::destination(super::html::Destination::Quotation(
+                            quotation,
+                        ));
+                        let link = content
+                            .first()
+                            .ok_or_else(|| mismatch(plan, "HTML quotation link"))?;
+                        let inside = element(
+                            plan,
+                            known,
+                            link,
+                            "a",
+                            &[("href", &href)],
+                            "HTML quotation link",
+                        )?;
+                        if content.len() != 1 {
+                            return Err(mismatch(plan, "HTML quotation body"));
+                        }
+                        runs(plan, known, &block.runs, inside, false, index, prepared)?;
+                    } else {
+                        runs(plan, known, &block.runs, content, false, index, prepared)?;
+                    }
+                }
+                super::plan::PlainBlock::Itemize { items } => {
+                    let children = element(plan, known, body, "ul", &[], "HTML itemize")?;
+                    if children.len() != items.len() {
+                        return Err(mismatch(plan, "HTML itemize count"));
+                    }
+                    for (item, node) in items.iter().zip(children) {
+                        let content = element(plan, known, node, "li", &[], "HTML itemize item")?;
+                        runs(plan, known, item, content, false, index, prepared)?;
+                    }
+                }
+            }
+            at += 1;
+            continue;
+        }
         if let Some(result) = &block.result {
             let section = element(
                 plan,
@@ -1720,6 +1768,22 @@ fn slot_node_text(node: &Node) -> Option<String> {
             name,
             attributes,
             children,
+        } if name == "a"
+            && attributes.len() == 1
+            && attributes[0].0 == "href"
+            && attributes[0]
+                .1
+                .starts_with("../paper-pilot/en.html#refrain-") =>
+        {
+            let [Node::Text(value)] = children.as_slice() else {
+                return None;
+            };
+            Some(value.clone())
+        }
+        Node::Element {
+            name,
+            attributes,
+            children,
         } if name == "a" && attributes.len() == 1 && attributes[0].0 == "href" => {
             let [
                 Node::Element {
@@ -1752,7 +1816,10 @@ fn slot_node_text(node: &Node) -> Option<String> {
             .then(|| word.clone())
         }
         Node::Element { name, children, .. }
-            if matches!(name.as_str(), "strong" | "em" | "p" | "h1" | "h2" | "h3") =>
+            if matches!(
+                name.as_str(),
+                "strong" | "em" | "p" | "h1" | "h2" | "h3" | "li"
+            ) =>
         {
             let mut text = String::new();
             for child in children {
@@ -1764,6 +1831,7 @@ fn slot_node_text(node: &Node) -> Option<String> {
     }
 }
 
+#[allow(clippy::too_many_lines)] // The result and plain block recoveries share the located document parse.
 pub(super) fn slot_html_text(
     plan: &DocumentPlan,
     slot: &ftoo_manifest::corpus::CheckedSlot,
@@ -1841,6 +1909,29 @@ pub(super) fn slot_html_text(
         }
         return Ok(parts.join(" "));
     }
+    if matches!(
+        slot.blocks(),
+        [ftoo_manifest::corpus::SlotBlock::Refrain { .. }
+            | ftoo_manifest::corpus::SlotBlock::Itemize { .. }]
+    ) {
+        let start = slot_html_start(plan, slot, main)?;
+        let node = main
+            .get(start)
+            .ok_or_else(|| mismatch(plan, "HTML corpus plain block"))?;
+        return match node {
+            Node::Element { name, children, .. } if name == "ul" => {
+                let mut words = Vec::new();
+                for child in children {
+                    words.push(
+                        slot_node_text(child)
+                            .ok_or_else(|| mismatch(plan, "HTML corpus list item"))?,
+                    );
+                }
+                Ok(words.join(" "))
+            }
+            _ => slot_node_text(node).ok_or_else(|| mismatch(plan, "HTML corpus refrain")),
+        };
+    }
     let start = slot_html_start(plan, slot, main)?;
     let mut parts = Vec::new();
     for node in main
@@ -1874,13 +1965,35 @@ fn slot_html_start(
             Node::Element { name, attributes, .. } if name == &format!("h{depth}") && attributes == &[("id".into(), fragment.clone())]
         )).ok_or_else(|| mismatch(plan, "HTML corpus heading"))
     } else {
-        let Some(ftoo_manifest::corpus::SlotBlock::Paragraph { .. }) = slot.blocks().first() else {
+        let plain_block = matches!(
+            slot.blocks().first(),
+            Some(
+                ftoo_manifest::corpus::SlotBlock::Refrain { .. }
+                    | ftoo_manifest::corpus::SlotBlock::Itemize { .. }
+            )
+        );
+        if !plain_block
+            && !matches!(
+                slot.blocks().first(),
+                Some(ftoo_manifest::corpus::SlotBlock::Paragraph { .. })
+            )
+        {
             return Err(mismatch(plan, "HTML corpus first paragraph"));
-        };
+        }
         let first = plan
             .blocks
             .iter()
-            .position(|block| block.unit == format!("{}::paragraph:0", slot.id()))
+            .position(|block| {
+                block.unit
+                    == if plain_block {
+                        match &slot.blocks()[0] {
+                            ftoo_manifest::corpus::SlotBlock::Refrain { unit, .. } => unit.clone(),
+                            _ => slot.id().to_owned(),
+                        }
+                    } else {
+                        format!("{}::paragraph:0", slot.id())
+                    }
+            })
             .ok_or_else(|| mismatch(plan, "HTML corpus paragraph position"))?;
         let screen = plan
             .screen
@@ -1899,11 +2012,21 @@ fn slot_html_start(
         let Some(Node::Element { name, .. }) = main.get(at) else {
             return Err(mismatch(plan, "HTML corpus paragraph position"));
         };
-        if name != "p" {
+        let expected_element = if matches!(
+            slot.blocks().first(),
+            Some(ftoo_manifest::corpus::SlotBlock::Itemize { .. })
+        ) {
+            "ul"
+        } else {
+            "p"
+        };
+        if name != expected_element {
             return Err(mismatch(plan, "HTML corpus paragraph position"));
         }
         let expected = flat(&plan.blocks[first].runs);
-        if slot_node_text(&main[at]).as_deref() != Some(expected.as_str()) {
+        if expected_element == "p"
+            && slot_node_text(&main[at]).as_deref() != Some(expected.as_str())
+        {
             return Err(mismatch(plan, "HTML corpus paragraph position"));
         }
         Ok(at)

@@ -46,6 +46,7 @@ fn fixture(citation: bool, depth: Option<usize>, suffix: &str) -> plan::Document
             equation: false,
             econ: None,
             result: None,
+            plain: None,
             site: site(),
             runs: vec![
                 insertion(citation),

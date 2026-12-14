@@ -232,7 +232,10 @@ Not yet converted: intervening material is omitted from this excerpt.
 <!-- unit sec:corpus:1142116b3ee4efb9eaf4f79b22870c603648dd5a82fa61f915906e0ab4a91d29::paragraph:0 document explainer-pilot language en -->
 And it stands on three refusals — the paper’s, not paraphrases:
 
-Not yet converted: intervening material is omitted from this excerpt.
+<!-- unit block:itemize:b4d784ce464ef8b82ba2 document explainer-pilot language en -->
+- **No stake**: the log itself must hold no stake in any outcome — which is exactly what makes it de&#45;colourable by everyone.
+- **Watch the trusted most**: trust withdraws surveillance, and a predator’s best runway is a trusted position; equal watching under&#45;watches where arbitrage pays.
+- **Ask, never compel**: compulsion manufactures records correlated with the compeller — worthless — and stakes the log. Facts about an act may be compelled and cross&#45;examined; a standing edge may not.
 
 <!-- unit sec:corpus:188a1e2d7eb2e8efa89d78b3df12090f1be3d073b5ce81daac14e74380efa5be::paragraph:0 document explainer-pilot language en -->
 Two honest costs are named rather than hidden. The cut is always a wound: every cost&#45;anchor that excludes the costless bot excludes the genuine poor by the same coin. And justice is built reach: good deeds self&#45;witness; harm needs standing institutions that hold paths open for the severed — more, that *manufacture* the equi&#45;interested witness no victim can be expected to be, giving the role the balance disinterest lacks and the motivation pay&#45;and&#45;duty supply.

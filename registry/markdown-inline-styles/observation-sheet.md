@@ -35,7 +35,7 @@ The mention writer entity-escapes every ASCII punctuation character except comma
 | S20 | First table header row `<th><span>register</span></th><th><span>tags</span></th><th><span>gloss</span></th>`; `style` removed | Unfaithful regular weight; default header weight remains | Refused |
 | S21 | `<p>The anchor-<em>scarce</em> corner.</p>` | Faithful hyphen before emphasis | Emphasis in prose |
 | S22 | `<p>The <em>self</em>-believed report.</p>` | Faithful hyphen after emphasis | Emphasis in prose |
-| S23 | `<ul><li><strong>Ambivalence</strong>: real stake, but the components cancel.</li></ul>` | Faithful strong in list item | Refused while list structure is outside this style admission |
+| S23 | `<ul><li><strong>Ambivalence</strong>: real stake, but the components cancel.</li></ul>` | Faithful strong in list item | Admitted for checked plain itemize items; emphasis in a list item still needs its own observation |
 | S24 | Second table header row `<th><strong>the plain rule</strong></th><th><strong>why it matters</strong></th>` | Faithful strong in table header | Refused while table structure is outside this style admission |
 | S25 | No received structure; display case not viewed | Unobserved | Refused pending display admission |
 | S26 | No received structure; display case not viewed | Unobserved | Refused pending display admission |

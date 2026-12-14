@@ -106,6 +106,19 @@ class InclusionTests(unittest.TestCase):
             _coverage, things = native_coverage.inventory(source, root, {source: {}})
             self.assertEqual(things[("authored", "displayed equations")], 1)
 
+    def test_serieslist_will_items_are_list_items(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = "sample.tex"
+            (root / source).write_text(
+                "\\begin{serieslist}\n\\witem{W:one}{One} First.\n"
+                "\\witem{W:two}{Two} Second.\n\\end{serieslist}\n",
+                encoding="utf-8",
+            )
+            _coverage, things = native_coverage.inventory(source, root, {source: {}})
+            self.assertEqual(things[("authored", "lists")], 1)
+            self.assertEqual(things[("authored", "list items")], 2)
+
     def test_stale_importer_measurement_refuses(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)

@@ -244,6 +244,11 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<p align="center"><a id="refrain-fading-friend"></a><em>A fading friend stays a friend almost to the end; what goes last is the memory of which way you leaned.</em></p>
+<p align="right"></p>
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 ### Release: neglect as protocol
 
 Not yet converted: intervening material is omitted from this excerpt.
@@ -483,6 +488,9 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<p align="center"><a id="refrain-sign-read-at-home"></a><em>A sign read at home — in your own units, by your own weighting — of whether the other’s good comes home at all; that much is felt. Where the line falls for everyone at once is anchored; where the gift tips is anchored twice; and what no crowd can ever supply is the one access that would settle it.</em></p>
+<p align="right"></p>
+
 ### The dignity landing
 
 Not yet converted: intervening material is omitted from this excerpt.
@@ -562,6 +570,11 @@ Not yet converted: intervening material is omitted from this excerpt.
 Not yet converted: intervening material is omitted from this excerpt.
 
 ### The darknesses, ranked
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<p align="center"><a id="refrain-health-floor"></a><em>Health is the floor the self does not cross against itself.</em></p>
+<p align="right"></p>
 
 Not yet converted: intervening material is omitted from this excerpt.
 

@@ -1,0 +1,12 @@
+schema = 1
+
+[unit]
+id = "block:refrain:84307bfc0249c53348c5"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "refrain"
+quoted = false
+unit = "sec:refrain:sign-read-at-home"

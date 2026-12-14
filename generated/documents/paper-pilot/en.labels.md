@@ -311,6 +311,12 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:refrain:fading-friend document paper-pilot language en -->
+<p align="center"><a id="refrain-fading-friend"></a><em>A fading friend stays a friend almost to the end; what goes last is the memory of which way you leaned.</em></p>
+<p align="right"><!-- label sec:refrain:fading-friend --></p>
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit subsec:osc:release document paper-pilot language en -->
 ### Release: neglect as protocol
 
@@ -617,6 +623,10 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:refrain:sign-read-at-home document paper-pilot language en -->
+<p align="center"><a id="refrain-sign-read-at-home"></a><em>A sign read at home — in your own units, by your own weighting — of whether the other’s good comes home at all; that much is felt. Where the line falls for everyone at once is anchored; where the gift tips is anchored twice; and what no crowd can ever supply is the one access that would settle it.</em></p>
+<p align="right"><!-- label sec:refrain:sign-read-at-home --></p>
+
 <!-- unit subsec:prof:dignity document paper-pilot language en -->
 ### The dignity landing
 
@@ -719,6 +729,12 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 <!-- unit subsec:bd:darknesses document paper-pilot language en -->
 ### The darknesses, ranked
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:refrain:health-floor document paper-pilot language en -->
+<p align="center"><a id="refrain-health-floor"></a><em>Health is the floor the self does not cross against itself.</em></p>
+<p align="right"><!-- label sec:refrain:health-floor --></p>
 
 Not yet converted: intervening material is omitted from this excerpt.
 

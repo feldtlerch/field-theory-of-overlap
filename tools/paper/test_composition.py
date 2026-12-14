@@ -147,6 +147,10 @@ class Composition(unittest.TestCase):
             files.update(rows)
             files.update(source for source, _, _, _ in FRAGMENTS)
             files.update(fragment for _, _, fragment, _ in FRAGMENTS)
+            files.update(f"units/corpus/{unit.replace(':', '-')}.toml"
+                         for _, unit, _, _ in FRAGMENTS if unit.startswith('block:'))
+            files.update(str(path.relative_to(repository))
+                         for path in (repository/'units/statements').glob('refrain-*.toml'))
             for file in files:
                 target = root/file
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -357,6 +361,29 @@ class CorpusSlotPreparation(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Corpus handle order differs'):
                     corpus_slot_bodies(changed, unit, 'fragment.tex',
                         'documents/paper/parts/partA.tex', root, set(), [], rows)
+
+
+    def test_plain_block_preparation_refuses_changed_body(self):
+        repository = pathlib.Path(__file__).resolve().parents[2]
+        paper_unit = 'block:refrain:1670d0b4dfb19c07ba6b'
+        paper_fragment = 'generated/documents/paper-pilot/block-refrain-1670d0b4dfb19c07ba6b.tex'
+        paper = (repository/paper_fragment).read_bytes()
+        self.assertEqual(len(corpus_slot_bodies(paper, paper_unit, paper_fragment,
+                                                'documents/paper/parts/partE.tex', repository,
+                                                set(), [])[0]), 1)
+        with self.assertRaisesRegex(ValueError, 'Plain refrain body differs'):
+            corpus_slot_bodies(paper.replace(b'Health', b'Illness', 1), paper_unit, paper_fragment,
+                               'documents/paper/parts/partE.tex', repository, set(), [])
+        list_unit = 'block:itemize:b4d784ce464ef8b82ba2'
+        list_fragment = 'generated/documents/explainer-pilot/block-itemize-b4d784ce464ef8b82ba2.tex'
+        itemize = (repository/list_fragment).read_bytes()
+        self.assertEqual(len(corpus_slot_bodies(itemize, list_unit, list_fragment,
+                                                'documents/paper/explainer/explainer.tex',
+                                                repository, set(), [])[0]), 3)
+        with self.assertRaisesRegex(ValueError, 'Plain list body differs'):
+            corpus_slot_bodies(itemize.replace(b'\\textbf', b'\\emph', 1), list_unit,
+                               list_fragment, 'documents/paper/explainer/explainer.tex',
+                               repository, set(), [])
 
 
 if __name__ == '__main__':

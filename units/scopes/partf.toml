@@ -87,3 +87,7 @@ role = "corpus-slot"
 [[scope.occurrences]]
 unit = "subsec:bd:darknesses"
 role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "block:refrain:1670d0b4dfb19c07ba6b"
+role = "corpus-slot"

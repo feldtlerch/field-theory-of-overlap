@@ -49,6 +49,7 @@ children = [
   { kind = "corpus-slot", unit = "sec:corpus:d1064c21a49b6a7d2670015e26d121dd84d7dde30ae908149d300caa26495b60" },
   { kind = "corpus-slot", unit = "sec:explainer:log" },
   { kind = "corpus-slot", unit = "sec:corpus:1142116b3ee4efb9eaf4f79b22870c603648dd5a82fa61f915906e0ab4a91d29" },
+  { kind = "corpus-slot", unit = "block:itemize:b4d784ce464ef8b82ba2" },
   { kind = "corpus-slot", unit = "sec:corpus:188a1e2d7eb2e8efa89d78b3df12090f1be3d073b5ce81daac14e74380efa5be" },
   { kind = "corpus-slot", unit = "sec:corpus:478c97d19e4dce39fc6525c940a7676d1448723bff458abd65177e97bb558b58" },
   { kind = "corpus-slot", unit = "sec:corpus:b37dcf6065b4401738c6b0757bc45c7feacdf261e6d9cbc7a543b30f51009b8e" },

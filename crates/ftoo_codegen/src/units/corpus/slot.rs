@@ -123,6 +123,26 @@ fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
     let discriminator = field(node, "kind")?;
     let kind = string(discriminator)?;
     match kind.as_str() {
+        "refrain" => {
+            let fields = toml::fixed(node, &["kind", "quoted", "unit"])?;
+            Ok(SlotBlock::Refrain {
+                quoted: boolean(fields[1], text)?,
+                unit: string(fields[2])?,
+            })
+        }
+        "itemize" => {
+            let fields = toml::fixed(node, &["kind", "items"])?;
+            let items = toml::typed(fields[1], ShapeKind::Array)?
+                .elements
+                .iter()
+                .map(|item| {
+                    toml::typed(item, ShapeKind::Table)?;
+                    let fields = toml::fixed(item, &["runs"])?;
+                    runs(fields[0], text)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(SlotBlock::Itemize { items })
+        }
         "heading" => {
             let fields = toml::fixed(node, &["kind", "level", "star", "title", "label"])?;
             let level = string(fields[1])?;
@@ -217,7 +237,14 @@ fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
         _ => Err(token(
             discriminator.site.clone(),
             kind,
-            &["heading", "paragraph", "use", "result"],
+            &[
+                "heading",
+                "paragraph",
+                "use",
+                "result",
+                "refrain",
+                "itemize",
+            ],
         )),
     }
 }

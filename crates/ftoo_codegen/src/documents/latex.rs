@@ -128,6 +128,29 @@ pub(super) fn render(plan: &DocumentPlan) -> String {
             writeln!(output, "\\end{{{}}}\n", result.kind.name()).expect("string write");
             continue;
         }
+        if let Some(plain) = &block.plain {
+            match plain {
+                super::plan::PlainBlock::Refrain { quoted } => {
+                    output.push_str(if *quoted {
+                        "\\paperrefrain{}{"
+                    } else {
+                        "\\refrain{}{"
+                    });
+                    prose_inline(&mut output, &block.runs);
+                    output.push_str("}\n\n");
+                }
+                super::plan::PlainBlock::Itemize { items } => {
+                    output.push_str("\\begin{itemize}[leftmargin=*]\n");
+                    for item in items {
+                        output.push_str("\\item ");
+                        prose_inline(&mut output, item);
+                        output.push('\n');
+                    }
+                    output.push_str("\\end{itemize}\n\n");
+                }
+            }
+            continue;
+        }
         if block.equation {
             let (_, source) = block.equation_pair().expect("checked equation body");
             writeln!(output, "\\[\n{source}.\n\\]\n").expect("string write");

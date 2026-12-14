@@ -163,7 +163,12 @@ pub(super) fn composition_with_slots(
             return Err(mismatch(&site(slot.source()), id, "physical occurrence"));
         }
         for child in slot.blocks() {
-            if let ftoo_manifest::corpus::SlotBlock::Use { unit, .. } = child
+            let child_unit = match child {
+                ftoo_manifest::corpus::SlotBlock::Use { unit, .. }
+                | ftoo_manifest::corpus::SlotBlock::Refrain { unit, .. } => Some(unit),
+                _ => None,
+            };
+            if let Some(unit) = child_unit
                 && inclusions.iter().any(|row| row.unit == *unit)
             {
                 return Err(mismatch(

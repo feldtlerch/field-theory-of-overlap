@@ -866,6 +866,7 @@ pub(super) fn screen_block_node_count(block: &Block, withheld: bool) -> usize {
     if withheld
         || block.depth.is_some()
         || block.result.is_some()
+        || block.plain.is_some()
         || block.econ.is_some()
         || block.paragraph
         || block.equation
@@ -998,6 +999,33 @@ pub(super) fn model(
                 &[("class", "result"), ("id", &result.fragment)],
                 contents,
             ));
+            continue;
+        }
+        if let Some(plain) = &block.plain {
+            debug_assert_eq!(expected_nodes, 1);
+            match plain {
+                super::plan::PlainBlock::Refrain { .. } => {
+                    let refrain = &screen.refrains
+                        [super::plan::refrain_index(&plan.blocks, index).expect("checked refrain")];
+                    let mut children = inline(&block.runs, prepared, index);
+                    let attrs = if let Some(quotation) = &refrain.quotation {
+                        let href = destination(Destination::Quotation(quotation));
+                        children = vec![element("a", &[("href", &href)], children)];
+                        vec![("class", "refrain")]
+                    } else {
+                        vec![("class", "refrain"), ("id", refrain.fragment.as_str())]
+                    };
+                    main.push(element("p", &attrs, children));
+                }
+                super::plan::PlainBlock::Itemize { items } => main.push(element(
+                    "ul",
+                    &[],
+                    items
+                        .iter()
+                        .map(|item| element("li", &[], inline(item, prepared, index)))
+                        .collect(),
+                )),
+            }
             continue;
         }
         if let Some(econ) = &block.econ {
