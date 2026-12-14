@@ -2918,6 +2918,7 @@ pub(super) fn check_public_anchors(plan: &DocumentPlan) -> Result<(), DocumentEr
         return Ok(());
     };
     let mut seen = BTreeSet::from([
+        "content".to_owned(),
         "references".to_owned(),
         "references-to-unavailable-content".to_owned(),
     ]);

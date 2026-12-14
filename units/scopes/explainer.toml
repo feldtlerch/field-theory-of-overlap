@@ -224,4 +224,3 @@ role = "corpus-slot"
 [[scope.occurrences]]
 unit = "sec:coda:record-limit"
 role = "quotation"
-

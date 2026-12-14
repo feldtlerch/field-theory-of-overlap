@@ -245,6 +245,10 @@ fn part_heading_uses_title_address_and_sets_end_matter_level() {
     let error = plan::check_public_anchors(&plan).unwrap_err();
     assert!(format!("{error:?}").contains("DuplicatePublicAnchor"));
 
+    plan.blocks[1].runs = vec![plan::Inline::Text("Content".into())];
+    let error = plan::check_public_anchors(&plan).unwrap_err();
+    assert!(format!("{error:?}").contains("DuplicatePublicAnchor"));
+
     plan.blocks[1].unit = "sec:labelled-part".into();
     assert_eq!(
         plan::heading_fragment(&plan, &plan.blocks[1]).unwrap(),

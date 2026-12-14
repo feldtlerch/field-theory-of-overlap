@@ -1361,7 +1361,10 @@ mod tests {
             source.replace_range(begin..end, marker);
         }
         inputs.insert(source_path.into(), source.into_bytes());
-        assert!(result_numbers(&inputs, &slots).unwrap()["result:recov:ext"].starts_with("A."));
+        assert_eq!(
+            result_numbers(&inputs, &slots).unwrap()["result:recov:ext"],
+            "A.5"
+        );
 
         let mut changed = inputs;
         let source = String::from_utf8(changed[source_path].clone()).unwrap();
