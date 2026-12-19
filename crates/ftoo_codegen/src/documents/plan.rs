@@ -3523,6 +3523,7 @@ fn resolve_see(
 ) -> Result<(SeeLinks, SeeIndexes), DocumentError> {
     use super::destinations::{self, Reference, Target};
     let mut by_language: BTreeMap<String, Vec<(Reference, UnitSite, usize)>> = BTreeMap::new();
+    let mut heading_only = BTreeSet::new();
     for (plan_index, plan) in plans.iter().enumerate() {
         if !selected[&plan.document].contains(&ftoo_manifest::DocumentOutput::Markdown) {
             for block in &plan.blocks {
@@ -3548,7 +3549,16 @@ fn resolve_see(
             let mut runs = Vec::new();
             flatten_runs(&block.runs, &mut runs);
             for run in runs {
-                if let Inline::See { label, site, .. } = run {
+                if let Inline::See {
+                    label,
+                    site,
+                    source_command,
+                    ..
+                } = run
+                {
+                    if source_command.as_deref() != Some(r"\zcref") {
+                        heading_only.insert(label.clone());
+                    }
                     if label.starts_with("v:") {
                         return Err(screen_failure(
                             plan,
@@ -3671,6 +3681,14 @@ fn resolve_see(
                         fault(&reference.target, reason)
                     })?
             };
+            if matches!(target.address, destinations::Address::Result)
+                && heading_only.contains(&reference.target)
+            {
+                return Err(fault(
+                    &reference.target,
+                    "result reference requires zcref".into(),
+                ));
+            }
             let fragment = destinations::fragment(&target)
                 .map_err(|error| fault(&reference.target, format!("{error:?}")))?;
             target.available =

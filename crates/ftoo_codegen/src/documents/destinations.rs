@@ -10,6 +10,7 @@ pub(super) enum Reading {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum Address {
     Heading { override_fragment: Option<String> },
+    Result,
     Virtue,
 }
 
@@ -659,11 +660,17 @@ fn result_number(
 /// Count result events in captured paper order, including unconverted kinds before a slot.
 /// # Errors
 /// Refuses a changed counter declaration, unsupported counter event, missing or repeated slot.
+type ResultInventory = (
+    BTreeMap<String, String>,
+    BTreeMap<String, (String, String, String)>,
+);
+
 #[allow(clippy::too_many_lines)] // The source-order traversal keeps section resets and result steps together.
-pub(super) fn result_numbers(
+fn result_inventory(
     inputs: &BTreeMap<String, Vec<u8>>,
     slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
-) -> Result<BTreeMap<String, String>, DestinationError> {
+    complete: bool,
+) -> Result<ResultInventory, DestinationError> {
     use ftoo_manifest::corpus::{BlockFields, BlockKind, ResultHeader, SlotBlock, import_source};
     let selected: BTreeMap<_, _> = slots
         .iter()
@@ -672,8 +679,8 @@ pub(super) fn result_numbers(
             _ => None,
         })
         .collect();
-    if selected.is_empty() {
-        return Ok(BTreeMap::new());
+    if !complete && selected.is_empty() {
+        return Ok((BTreeMap::new(), BTreeMap::new()));
     }
     let path = "documents/paper/macros_overlap.tex";
     let macros = inputs
@@ -688,6 +695,7 @@ pub(super) fn result_numbers(
     let mut ordinal = 0_u32;
     let mut appendix = false;
     let mut found = BTreeMap::new();
+    let mut references = BTreeMap::new();
     let known = [
         "theorem",
         "proposition",
@@ -791,13 +799,19 @@ pub(super) fn result_numbers(
                             block.site.start_line
                         ))
                     })?;
-                    if found
-                        .insert(
-                            unit.clone(),
-                            result_number(section, ordinal, appendix, file)?,
-                        )
+                    let number = result_number(section, ordinal, appendix, file)?;
+                    let key = selected[unit.as_str()];
+                    let kind = match slots[unit].blocks() {
+                        [SlotBlock::Result { kind, .. }] => kind.name(),
+                        _ => unreachable!(),
+                    };
+                    if references
+                        .insert(key.into(), (kind.into(), number.clone(), file.into()))
                         .is_some()
                     {
+                        return Err(DestinationError::DuplicateTarget(key.into()));
+                    }
+                    if found.insert(unit.clone(), number).is_some() {
                         return Err(DestinationError::DuplicateTarget(unit.clone()));
                     }
                 }
@@ -808,7 +822,7 @@ pub(super) fn result_numbers(
                             block.site.start_line
                         ))
                     })?;
-                    beginning
+                    let kind = beginning
                         .strip_prefix("\\begin{")
                         .and_then(|rest| rest.split_once('}'))
                         .map(|(name, _)| name)
@@ -831,19 +845,34 @@ pub(super) fn result_numbers(
                             block.site.start_line
                         ))
                     })?;
-                    if let BlockFields::Result {
-                        header: ResultHeader::Registered { key, .. },
-                        ..
-                    } = &block.fields
-                    {
+                    let registered = match &block.fields {
+                        BlockFields::Result {
+                            header: ResultHeader::Registered { key, .. },
+                            ..
+                        } => Some(key.clone()),
+                        _ => beginning
+                            .strip_prefix(&format!("\\begin{{{kind}}}[\\hdr{{"))
+                            .and_then(|rest| rest.split_once("}]"))
+                            .map(|(key, _)| key.to_owned())
+                            .filter(|key| {
+                                !key.is_empty()
+                                    && key.bytes().all(|byte| {
+                                        byte.is_ascii_alphanumeric()
+                                            || matches!(byte, b':' | b'-' | b'_')
+                                    })
+                            }),
+                    };
+                    if let Some(key) = registered {
+                        let number = result_number(section, ordinal, appendix, file)?;
+                        if references
+                            .insert(key.clone(), (kind.into(), number.clone(), file.into()))
+                            .is_some()
+                        {
+                            return Err(DestinationError::DuplicateTarget(key.clone()));
+                        }
                         for (id, selected_key) in &selected {
-                            if key == selected_key
-                                && found
-                                    .insert(
-                                        (*id).into(),
-                                        result_number(section, ordinal, appendix, file)?,
-                                    )
-                                    .is_some()
+                            if &key == selected_key
+                                && found.insert((*id).into(), number.clone()).is_some()
                             {
                                 return Err(DestinationError::DuplicateTarget((*id).into()));
                             }
@@ -852,19 +881,103 @@ pub(super) fn result_numbers(
                 }
                 _ => {}
             }
-            if found.len() == selected.len() {
-                return Ok(found);
+            if !complete && found.len() == selected.len() {
+                return Ok((found, references));
             }
         }
     }
-    Err(DestinationError::MissingHeading(
-        selected
-            .keys()
-            .find(|id| !found.contains_key(**id))
-            .copied()
-            .unwrap_or("result")
-            .into(),
-    ))
+    if let Some(id) = selected.keys().find(|id| !found.contains_key(**id)) {
+        return Err(DestinationError::MissingHeading((*id).into()));
+    }
+    Ok((found, references))
+}
+
+pub(super) fn result_numbers(
+    inputs: &BTreeMap<String, Vec<u8>>,
+    slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
+) -> Result<BTreeMap<String, String>, DestinationError> {
+    result_inventory(inputs, slots, false).map(|(numbers, _)| numbers)
+}
+
+fn result_prefix(kind: &str, main: &str) -> Result<&'static str, DestinationError> {
+    let (prefix, declaration) = match kind {
+        "theorem" => (
+            "Thm.",
+            r"\zcLanguageSetup{english}{ type=theorem,     Name-sg={Thm.},   name-sg={Thm.},   Name-pl={Thms.},   name-pl={Thms.} }",
+        ),
+        "proposition" => (
+            "Prop.",
+            r"\zcLanguageSetup{english}{ type=proposition, Name-sg={Prop.},  name-sg={Prop.},  Name-pl={Props.},  name-pl={Props.} }",
+        ),
+        "lemma" => (
+            "Lem.",
+            r"\zcLanguageSetup{english}{ type=lemma,       Name-sg={Lem.},   name-sg={Lem.},   Name-pl={Lems.},   name-pl={Lems.} }",
+        ),
+        "corollary" => (
+            "Cor.",
+            r"\zcLanguageSetup{english}{ type=corollary,   Name-sg={Cor.},   name-sg={Cor.},   Name-pl={Cors.},   name-pl={Cors.} }",
+        ),
+        "definition" => (
+            "Def.",
+            r"\zcLanguageSetup{english}{ type=definition,  Name-sg={Def.},   name-sg={Def.},   Name-pl={Defs.},   name-pl={Defs.} }",
+        ),
+        "remark" => (
+            "Rem.",
+            r"\zcLanguageSetup{english}{ type=remark,      Name-sg={Rem.},   name-sg={Rem.},   Name-pl={Rems.},   name-pl={Rems.} }",
+        ),
+        "postulate" => (
+            "Post.",
+            r"\zcLanguageSetup{english}{ type=postulate,   Name-sg={Post.},  name-sg={Post.},  Name-pl={Posts.},  name-pl={Posts.} }",
+        ),
+        _ => {
+            return Err(DestinationError::UnsupportedOutline(format!(
+                "result reference kind {kind}"
+            )));
+        }
+    };
+    if main
+        .lines()
+        .filter(|line| line.trim() == declaration)
+        .count()
+        != 1
+    {
+        return Err(DestinationError::UnsupportedOutline(format!(
+            "result reference declaration {kind} at documents/paper/main.tex"
+        )));
+    }
+    Ok(prefix)
+}
+
+fn result_target(
+    label: &str,
+    file: &str,
+    inputs: &BTreeMap<String, Vec<u8>>,
+    slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
+) -> Result<Target, DestinationError> {
+    let (_, references) = result_inventory(inputs, slots, true)?;
+    let (kind, number, actual_file) = references
+        .get(label)
+        .ok_or_else(|| DestinationError::MissingHeading(label.into()))?;
+    if actual_file != file {
+        return Err(DestinationError::UnsupportedOutline(format!(
+            "{label} in {actual_file}, declared in {file}"
+        )));
+    }
+    let main = inputs
+        .get("documents/paper/main.tex")
+        .ok_or_else(|| DestinationError::MissingSource("documents/paper/main.tex".into()))?;
+    let main = std::str::from_utf8(main)
+        .map_err(|_| DestinationError::UnsupportedOutline("documents/paper/main.tex".into()))?;
+    let prefix = result_prefix(kind, main)?;
+    let locator = format!("{prefix} {number}");
+    Ok(Target {
+        document: Reading::Paper,
+        label: label.into(),
+        decoded_title: format!("{} {number}", kind[..1].to_ascii_uppercase() + &kind[1..]),
+        address: Address::Result,
+        available: false,
+        locator,
+    })
 }
 
 /// Count the inherited economics events in paper order, including a converted marker.
@@ -1064,9 +1177,17 @@ pub(super) fn target_from_inputs_with_slots(
     for (path, source) in sources {
         scan_source(&mut outline, path, source, slots)?;
     }
-    let (target, actual_file) = outline
-        .found
-        .ok_or_else(|| DestinationError::MissingHeading(label.into()))?;
+    let Some((target, actual_file)) = outline.found else {
+        let declaration = format!("\\hdr{{{label}}}");
+        if !inputs.get(file).is_some_and(|source| {
+            source
+                .windows(declaration.len())
+                .any(|bytes| bytes == declaration.as_bytes())
+        }) {
+            return Err(DestinationError::MissingHeading(label.into()));
+        }
+        return result_target(label, file, inputs, slots);
+    };
     if &actual_file != file {
         return Err(DestinationError::UnsupportedOutline(format!(
             "{label} in {actual_file}, declared in {file}"
@@ -1080,6 +1201,7 @@ pub(super) fn fragment(target: &Target) -> Result<String, DestinationError> {
         Address::Heading { override_fragment } => override_fragment
             .clone()
             .or_else(|| title_fragment(&target.decoded_title)),
+        Address::Result => result_fragment(&target.label),
         Address::Virtue => Some(format!("virtue-{}", target.decoded_title)),
     }
     .ok_or_else(|| DestinationError::InvalidFragment(target.label.clone()))?;
@@ -1332,6 +1454,86 @@ mod tests {
             result_numbers(&changed, &slots),
             Err(DestinationError::UnsupportedOutline(_))
         ));
+    }
+
+    #[test]
+    fn registered_result_reference_uses_source_order_and_configured_kind() {
+        use ftoo_manifest::corpus::admit_slot;
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut inputs = real_outline_inputs();
+        let support = "documents/paper/macros_overlap.tex";
+        inputs.insert(support.into(), std::fs::read(root.join(support)).unwrap());
+        let mut slots = BTreeMap::new();
+        for fixture in ["result-pool.toml", "result-modest.toml"] {
+            let file = format!("units/fixtures/{fixture}");
+            let draft = crate::parse_slot(&crate::UnitSource {
+                file: file.clone(),
+                bytes: std::fs::read(root.join(&file)).unwrap(),
+            })
+            .unwrap();
+            let checked = admit_slot(draft, &file, |_, _, _| false).unwrap();
+            slots.insert(checked.id().into(), checked);
+        }
+        let file = "documents/paper/parts/partB.tex";
+        let mints = BTreeMap::from([(
+            "maint:ident".into(),
+            ftoo_manifest::MintOrigin {
+                kind: ftoo_manifest::MintKind::PaperTex,
+                site: ftoo_manifest::LabelSite::PaperMintFile { file: file.into() },
+            },
+        )]);
+        let original =
+            target_from_inputs_with_slots("maint:ident", &mints, &inputs, &slots).unwrap();
+        assert_eq!(original.locator, "Prop. 7.6");
+        assert_eq!(fragment(&original).unwrap(), "result-maint-ident");
+        let mut changed = inputs.clone();
+        replace_input(
+            &mut changed,
+            file,
+            "\\begin{proposition}[\\hdr{maint:ident}]",
+            "\\begin{proposition}[\\hdr{maint:other}]",
+        );
+        assert!(matches!(
+            target_from_inputs_with_slots("maint:ident", &mints, &changed, &slots),
+            Err(DestinationError::MissingHeading(_))
+        ));
+        let main = "documents/paper/main.tex";
+        replace_input(
+            &mut inputs,
+            main,
+            "Name-sg={Prop.}",
+            "Name-sg={Proposition}",
+        );
+        assert!(matches!(
+            target_from_inputs_with_slots("maint:ident", &mints, &inputs, &slots),
+            Err(DestinationError::UnsupportedOutline(_))
+        ));
+    }
+
+    #[test]
+    fn registered_result_kind_names_are_checked_against_the_paper_setup() {
+        let inputs = real_outline_inputs();
+        let main = std::str::from_utf8(&inputs["documents/paper/main.tex"]).unwrap();
+        for (kind, prefix) in [
+            ("theorem", "Thm."),
+            ("proposition", "Prop."),
+            ("lemma", "Lem."),
+            ("corollary", "Cor."),
+            ("definition", "Def."),
+            ("remark", "Rem."),
+            ("postulate", "Post."),
+        ] {
+            assert_eq!(result_prefix(kind, main).unwrap(), prefix);
+            let changed = main.replacen(
+                &format!("type={kind},"),
+                &format!("type=changed-{kind},"),
+                1,
+            );
+            assert!(matches!(
+                result_prefix(kind, &changed),
+                Err(DestinationError::UnsupportedOutline(_))
+            ));
+        }
     }
 
     #[test]

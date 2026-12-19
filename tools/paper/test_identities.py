@@ -629,6 +629,8 @@ class ScreenReferenceChecks(unittest.TestCase):
         screen = '<a href="../paper-pilot/en.md#the-three-tenses">→ §22.1</a><!-- see subsec:coda:tenses -->'
         with tempfile.TemporaryDirectory() as directory:
             repo = pathlib.Path(directory)
+            (repo/'documents/paper').mkdir(parents=True)
+            write(repo/'documents/paper/main.tex', '')
             for owner in ('paper-pilot', 'explainer-pilot'):
                 file = repo/'generated/documents'/owner/'en.labels.md'
                 file.parent.mkdir(parents=True)
@@ -654,6 +656,8 @@ class ScreenReferenceChecks(unittest.TestCase):
         explainer = '<a href="../paper-pilot/en.md#method-self-limit">→ appendix G</a><!-- see app:self-limit -->'
         with tempfile.TemporaryDirectory() as directory:
             repo = pathlib.Path(directory)
+            (repo/'documents/paper').mkdir(parents=True)
+            write(repo/'documents/paper/main.tex', '')
             for owner, screen in [('paper-pilot', paper), ('explainer-pilot', explainer)]:
                 file = repo/'generated/documents'/owner/'en.labels.md'
                 file.parent.mkdir(parents=True)

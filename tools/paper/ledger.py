@@ -155,7 +155,8 @@ def check_destination(document, key, anchor, auxiliary_page, destination_page):
 
 def screen_references(screen, paper_auxiliary):
     component = r'(?:0|[1-9][0-9]*)'
-    locator = rf'(?:appendix [A-Z]|§{component}(?:\.{component})?)'
+    result_kind = r'(?:Thm\.|Prop\.|Lem\.|Cor\.|Def\.|Rem\.|Post\.)'
+    locator = rf'(?:appendix [A-Z]|§{component}(?:\.{component})?|{result_kind} {component}\.{component})'
     see = list(re.finditer(rf'<a href="[^"]+">(→ )?({locator})</a><!-- (see|zcref) ([A-Za-z][A-Za-z0-9_:-]*) -->', screen))
     require(len(see)==screen.count('<!-- see ')+screen.count('<!-- zcref '),
             'M055: malformed generated reference')
@@ -166,10 +167,16 @@ def screen_references(screen, paper_auxiliary):
         target = paper_auxiliary.get(label)
         require(target is not None and target['default'] and target['page'] and target['anchor'],
                 'M055: paper reference target absent: '+label)
-        expected_type = 'appendix' if locator.startswith('appendix ') else 'section'
+        result_names = {'Thm.': 'theorem', 'Prop.': 'proposition', 'Lem.': 'lemma',
+                        'Cor.': 'corollary', 'Def.': 'definition', 'Rem.': 'remark',
+                        'Post.': 'postulate'}
+        prefix = locator.split(' ', 1)[0]
+        expected_type = result_names.get(prefix, 'appendix' if locator.startswith('appendix ') else 'section')
+        require(expected_type in ('section', 'appendix') or command == 'zcref',
+                'M055: reference command and printed form differ: '+label)
         require(target.get('zc@type') == expected_type,
                 'M055: screen/PDF reference kind differs: '+label)
-        expected = ('appendix ' if locator.startswith('appendix ') else '§') + target['default']
+        expected = (prefix + ' ' if expected_type != 'section' else '§') + target['default']
         require(locator == expected,
                 'M055: screen/PDF reference number differs: '+label)
         checked.append((label,target))
@@ -177,9 +184,19 @@ def screen_references(screen, paper_auxiliary):
 
 
 def check_screen_references(repo, paper_auxiliary, paper_pdf):
+    main = read(repo/'documents/paper/main.tex')
+    result_names = {'theorem': 'Thm.', 'proposition': 'Prop.', 'lemma': 'Lem.',
+                    'corollary': 'Cor.', 'definition': 'Def.', 'remark': 'Rem.',
+                    'postulate': 'Post.'}
     for owner in ('paper-pilot', 'explainer-pilot'):
         screen = read(repo/'generated/documents'/owner/'en.labels.md')
         for label,target in screen_references(screen,paper_auxiliary):
+            kind = target.get('zc@type')
+            if kind in result_names:
+                prefix = result_names[kind]
+                declaration = re.compile(r'(?m)^\\zcLanguageSetup\{english\}\{\s*type='+kind+r',\s*Name-sg=\{'+re.escape(prefix)+r'\},\s*name-sg=\{'+re.escape(prefix)+r'\},')
+                require(len(declaration.findall(main)) == 1,
+                        'M055: result reference kind declaration differs: '+label)
             check_destination('main',label,target['anchor'],int(target['page']),paper_pdf.destination(target['anchor']))
 
 

@@ -36,7 +36,21 @@ def selftest():
         'sec:front': {'default': '0', 'page': '1', 'anchor': 'section.0', 'zc@type': 'section'},
         'subsec:part-e': {'default': '17.0', 'page': '80', 'anchor': 'subsection.17.0', 'zc@type': 'section'},
         'subsec:coda:tenses': {'default': '22.1', 'page': '104', 'anchor': 'subsection.22.1', 'zc@type': 'section'},
+        'maint:ident': {'default': '7.6', 'page': '39', 'anchor': 'theorem.7.6', 'zc@type': 'proposition'},
     }
+    result = '<a href="../paper-pilot/en.md#result-maint-ident">Prop. 7.6</a><!-- zcref maint:ident -->'
+    assert len(screen_references(result, auxiliary)) == 1
+    for changed, reason in [
+        (result.replace('Prop. 7.6', 'Prop. 7.7'), 'number differs'),
+        (result.replace('maint:ident', 'maint:missing'), 'target absent'),
+        (result.replace('zcref', 'see'), 'command and printed form differ'),
+    ]:
+        try:
+            screen_references(changed, auxiliary)
+        except ValueError as error:
+            assert reason in str(error), (reason, error)
+        else:
+            raise AssertionError(reason)
     screen = '<a href="../paper-pilot/en.md#method-self-limit">→ appendix G</a><!-- see app:self-limit -->'
     assert len(screen_references(screen, auxiliary)) == 1
     bare = '<a href="../paper-pilot/en.md#method-self-limit">appendix G</a><!-- zcref app:self-limit -->'

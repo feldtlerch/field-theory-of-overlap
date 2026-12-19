@@ -758,6 +758,7 @@ pub(super) fn erase_annotations(source: &str) -> Result<String, usize> {
             "<!-- handle ",
             "<!-- cite ",
             "<!-- see ",
+            "<!-- zcref ",
             "<!-- virtue ",
             "<!-- bibcite ",
             "<!-- bibentry ",
@@ -1116,27 +1117,17 @@ fn check_quotation_links(
             continue;
         }
         if let Some(after) = reader[end..].strip_prefix("\">")
-            && let Some((locator, annotation)) = after.split_once("</a><!-- zcref ")
-            && let Some((label, _)) = annotation.split_once(" -->")
+            && let Some((locator, _)) = after.split_once("</a>")
         {
             let known = plan.blocks.iter().any(|block| {
                 let mut runs = Vec::new();
                 super::plan::flatten_runs(&block.runs, &mut runs);
-                runs.iter().any(|run| matches!(run, Inline::See { label: key, source_command: Some(command), locator: number, owner, language, fragment, .. }
-                    if command == "\\zcref" && key == label && locator == number && href == super::plan::markdown_document_href(owner, language, fragment)))
+                runs.iter().any(|run| matches!(run, Inline::See { source_command: Some(command), locator: number, owner, language, fragment, .. }
+                    if command == "\\zcref" && locator == number && href == super::plan::markdown_document_href(owner, language, fragment)))
             });
-            if !known {
-                return Err(role_failure(
-                    plan,
-                    false,
-                    start..end,
-                    AssemblyFault::ReferenceDestination {
-                        label: label.into(),
-                        reason: "reader reference link differs from checked destination".into(),
-                    },
-                ));
+            if known {
+                continue;
             }
-            continue;
         }
         if let Some(after) = reader[end..].strip_prefix("\"><strong><em>") {
             let Some((word, _)) = after.split_once("</em></strong></a>") else {

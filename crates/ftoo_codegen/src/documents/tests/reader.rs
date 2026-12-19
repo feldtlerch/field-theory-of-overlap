@@ -2375,6 +2375,11 @@ fn excerpt_roles_recover_gaps_and_refuse_an_encoded_label_anchor() {
 
 #[test]
 fn markdown_roles_erase_annotations_and_refuse_decoded_reader_labels() {
+    let result_link = "<a href=\"../paper-pilot/en.md#result-maint-ident\">Prop. 7.6</a><!-- zcref maint:ident -->";
+    assert_eq!(
+        super::super::markdown::erase_annotations(result_link),
+        Ok("<a href=\"../paper-pilot/en.md#result-maint-ident\">Prop. 7.6</a>".into())
+    );
     let graph = ftoo_manifest::seed().unwrap();
     let book = ftoo_manifest::addressing(&graph).unwrap();
     let base = plan(&book);
