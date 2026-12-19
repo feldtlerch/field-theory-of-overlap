@@ -355,6 +355,9 @@ Not yet converted: intervening material is omitted from this excerpt.
 <!-- unit sec:corpus:3182318e7c5155f8c401ffc30bf20253a4676aaabb9b5433a1dee127cb03c50b::paragraph:0 document paper-pilot language en -->
 The preferred experimental order — held&#45;edge circulation &#40;dyn:loop<!-- label sem:claim:held-edge-loop-current -->&#41;, release pitch &#40;dyn:pitch<!-- label sem:dynamics:release-pitch -->&#41;, then ring&#45;wave observation &#40;dyn:rot<!-- label sem:dynamics:travelling-phase-wave -->&#41; — is a cost&#45;and&#45;access ordering, not a theorem. It applies only under the stated instrumentation and cost assumptions; the three tests remain logically independent, and any one of them can be run first by a reader whose instrument makes it cheapest.
 
+<!-- unit sec:corpus:69ddd185eb426c5029ab91d1116a0d72d395918e69c68f1703a93b3ffc8eb87b::paragraph:0 document paper-pilot language en -->
+The commitments are one&#45;sided where the framework’s epistemology says they must be: every deep warrant in this document is falsification&#45;bright and verification&#45;dark &#40;<a href="../paper-pilot/en.md#the-three-tenses">→ §22.1</a><!-- see subsec:coda:tenses -->&#41;.
+
 Not yet converted: intervening material is omitted from this excerpt.
 
 <!-- unit sec:anchor document paper-pilot language en -->
@@ -1014,6 +1017,8 @@ A named debt is not a flaw; an unnamed one is. The status of every debt the docu
 Not yet converted: later material is omitted from this excerpt.
 
 # References to unavailable content
+
+<a id="the-three-tenses"></a>§22.1 — The three tenses. Not yet available in this rendering.
 
 <a id="method-self-limit"></a>appendix G — The method’s self&#45;limit. Not yet available in this rendering.
 

@@ -3,12 +3,12 @@
   "source": "documents/paper/explainer/explainer.tex",
   "source_sha256": "e386f97503c8e88f2dbbe84d38ce88aaa6d376bc023a5edbbd4eee0a27c375dd",
   "source_list_digest": "e3fa37f59b91c9d640737b309e7dcbd72e532fd29d998f6841b0ef117ea111fd",
-  "import_context_digest": "7cd958b017ad520a9b13e8afd332565125c5b375e62d1249cf1b8a53f77ddc1a",
+  "import_context_digest": "20f14e4a213d64af38ab3cf1a953f41f8606c84faa773e23ca5417acd65f9267",
   "source_digests": {
     "documents/paper/explainer/explainer.tex": "e386f97503c8e88f2dbbe84d38ce88aaa6d376bc023a5edbbd4eee0a27c375dd",
     "documents/paper/parts/front.tex": "cd1ab44b4253c67b57f095c36837711444251fc895cade0492b8dca63d8cdf76",
     "documents/paper/parts/partA.tex": "ddf910ff8777bf882cf3d6ec737a64bc80d10aa9128c21715caf04906a5ee08f",
-    "documents/paper/parts/partB.tex": "e869d407ef82762addddbf5b98376601c9271e63982f35c27e91b7a25596a168",
+    "documents/paper/parts/partB.tex": "ec5f21e29989f83c3eef112c6c4177913e553fe8400f574473533bd7f80a279a",
     "documents/paper/parts/gateways.tex": "b54eb5186315a66daea312e78873fa78e94d1de260484839691d4ee7e9d076f9",
     "documents/paper/parts/partC.tex": "4f28927e674bd0a8b6c1c31cb771b002b504ef7a51cfa6b3ad5735a810c497f9",
     "documents/paper/parts/partD.tex": "0bf3908e3373a62454a367fc5566d4069ed674f718380041900a589e39f938c2",
@@ -183,11 +183,11 @@
           "refused": 7
         },
         "existing-native-inclusion": {
-          "decoded": 37,
+          "decoded": 38,
           "refused": 0
         },
         "paragraph": {
-          "decoded": 7,
+          "decoded": 6,
           "refused": 21
         },
         "statement-box": {

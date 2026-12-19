@@ -151,3 +151,7 @@ role = "corpus-slot"
 [[scope.occurrences]]
 unit = "block:refrain:ee496070be6da5265915"
 role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:69ddd185eb426c5029ab91d1116a0d72d395918e69c68f1703a93b3ffc8eb87b"
+role = "corpus-slot"

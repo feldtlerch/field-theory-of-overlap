@@ -279,6 +279,8 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 The preferred experimental order — held&#45;edge circulation &#40;dyn:loop&#41;, release pitch &#40;dyn:pitch&#41;, then ring&#45;wave observation &#40;dyn:rot&#41; — is a cost&#45;and&#45;access ordering, not a theorem. It applies only under the stated instrumentation and cost assumptions; the three tests remain logically independent, and any one of them can be run first by a reader whose instrument makes it cheapest.
 
+The commitments are one&#45;sided where the framework’s epistemology says they must be: every deep warrant in this document is falsification&#45;bright and verification&#45;dark &#40;<a href="../paper-pilot/en.md#the-three-tenses">→ §22.1</a>&#41;.
+
 Not yet converted: intervening material is omitted from this excerpt.
 
 ## Independence and the Sybil wall
@@ -796,6 +798,8 @@ A named debt is not a flaw; an unnamed one is. The status of every debt the docu
 Not yet converted: later material is omitted from this excerpt.
 
 # References to unavailable content
+
+<a id="the-three-tenses"></a>§22.1 — The three tenses. Not yet available in this rendering.
 
 <a id="method-self-limit"></a>appendix G — The method’s self&#45;limit. Not yet available in this rendering.
 

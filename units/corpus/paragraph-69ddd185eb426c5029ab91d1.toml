@@ -1,0 +1,15 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:69ddd185eb426c5029ab91d1116a0d72d395918e69c68f1703a93b3ffc8eb87b"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "The commitments are one-sided where the framework’s epistemology says they must be: every deep warrant in this document is falsification-bright and verification-dark (" },
+  { kind = "reference", command = "\\see", key = "subsec:coda:tenses" },
+  { kind = "text", decoded = ")." },
+]
