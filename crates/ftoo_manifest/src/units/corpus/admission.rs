@@ -24,6 +24,10 @@ pub enum SlotRun {
         star: bool,
         key: String,
     },
+    Reference {
+        command: String,
+        key: String,
+    },
     Style {
         kind: SlotStyle,
         children: Vec<Self>,
@@ -244,6 +248,20 @@ fn valid_runs(runs: &[SlotRun], inside_style: bool) -> bool {
                 adjacent_text.clear();
                 visible = true;
             }
+            SlotRun::Reference { command, key } => {
+                if merges_tex_text(&adjacent_text)
+                    || inside_style
+                    || !matches!(command.as_str(), "\\see" | "\\zcref")
+                    || key.is_empty()
+                    || !key.bytes().all(|byte| {
+                        byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'-' | b'_')
+                    })
+                {
+                    return false;
+                }
+                adjacent_text.clear();
+                visible = true;
+            }
         }
     }
     !merges_tex_text(&adjacent_text)
@@ -253,7 +271,9 @@ fn has_paper_tag(runs: &[SlotRun]) -> bool {
     runs.iter().any(|run| match run {
         SlotRun::PaperTag { .. } | SlotRun::InvisibleHandle { .. } => true,
         SlotRun::Style { children, .. } => has_paper_tag(children),
-        SlotRun::Text(_) | SlotRun::Mention(_) | SlotRun::EnSpace => false,
+        SlotRun::Text(_) | SlotRun::Mention(_) | SlotRun::EnSpace | SlotRun::Reference { .. } => {
+            false
+        }
     })
 }
 
@@ -527,6 +547,14 @@ fn imported_runs(runs: &[Run], final_paragraph: bool) -> Option<Vec<SlotRun>> {
                 key: selector.clone(),
             }),
             Run::Mention { text } => Some(SlotRun::Mention(text.clone())),
+            Run::Reference {
+                command,
+                star: false,
+                key,
+            } if matches!(command.as_str(), "\\see" | "\\zcref") => Some(SlotRun::Reference {
+                command: command.clone(),
+                key: key.clone(),
+            }),
             _ => None,
         })
         .collect()

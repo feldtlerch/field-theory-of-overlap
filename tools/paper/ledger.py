@@ -156,14 +156,19 @@ def check_destination(document, key, anchor, auxiliary_page, destination_page):
 def screen_references(screen, paper_auxiliary):
     component = r'(?:0|[1-9][0-9]*)'
     locator = rf'(?:appendix [A-Z]|§{component}(?:\.{component})?)'
-    see = list(re.finditer(rf'<a href="[^"]+">→ ({locator})</a><!-- see ([A-Za-z][A-Za-z0-9_:-]*) -->', screen))
-    require(len(see)==screen.count('<!-- see '), 'M055: malformed generated see reference')
+    see = list(re.finditer(rf'<a href="[^"]+">(→ )?({locator})</a><!-- (see|zcref) ([A-Za-z][A-Za-z0-9_:-]*) -->', screen))
+    require(len(see)==screen.count('<!-- see ')+screen.count('<!-- zcref '),
+            'M055: malformed generated reference')
     checked=[]
     for match in see:
-        locator,label = match.groups()
+        arrow,locator,command,label = match.groups()
+        require(bool(arrow) == (command == 'see'), 'M055: reference command and printed form differ: '+label)
         target = paper_auxiliary.get(label)
         require(target is not None and target['default'] and target['page'] and target['anchor'],
                 'M055: paper reference target absent: '+label)
+        expected_type = 'appendix' if locator.startswith('appendix ') else 'section'
+        require(target.get('zc@type') == expected_type,
+                'M055: screen/PDF reference kind differs: '+label)
         expected = ('appendix ' if locator.startswith('appendix ') else '§') + target['default']
         require(locator == expected,
                 'M055: screen/PDF reference number differs: '+label)

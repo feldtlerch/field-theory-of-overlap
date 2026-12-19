@@ -147,8 +147,8 @@ class Composition(unittest.TestCase):
             files.update(rows)
             files.update(source for source, _, _, _ in FRAGMENTS)
             files.update(fragment for _, _, fragment, _ in FRAGMENTS)
-            files.update(f"units/corpus/{unit.replace(':', '-')}.toml"
-                         for _, unit, _, _ in FRAGMENTS if unit.startswith('block:'))
+            files.update(str(path.relative_to(repository))
+                         for path in (repository/'units/corpus').glob('*.toml'))
             files.update(str(path.relative_to(repository))
                          for path in (repository/'units/statements').glob('refrain-*.toml'))
             for file in files:
@@ -337,6 +337,17 @@ class CorpusSlotPreparation(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Corpus slot prose opening differs'):
                 corpus_slot_bodies(prefix + body, unit, 'fragment.tex',
                                    'documents/paper/parts/partA.tex', pathlib.Path('.'), set(), [])
+
+    def test_corpus_reference_commands_keep_the_closed_preparation_form(self):
+        unit = 'sec:corpus:' + 'a' * 64
+        body = b'See \\see{subsec:one} and \\zcref{app:two}.\n\\par\n'
+        args = (unit, 'fragment.tex', 'documents/paper/parts/partA.tex',
+                pathlib.Path('.'), set(), [])
+        self.assertEqual(corpus_slot_bodies(body, *args)[0],
+                         [b'See \\see{subsec:one} and \\zcref{app:two}.'])
+        for command in (b'\\papertitlecref', b'\\cref'):
+            with self.assertRaisesRegex(ValueError, 'Corpus slot paragraph differs'):
+                corpus_slot_bodies(body.replace(b'\\zcref', command), *args)
 
     def test_invisible_corpus_handles_keep_order_and_owner(self):
         unit = 'sec:corpus:' + 'a' * 64

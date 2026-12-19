@@ -413,11 +413,18 @@ fn flat(runs: &[Inline]) -> String {
             } => {}
             Inline::PaperTag { value, .. } => result.push_str(&value.spelling),
             Inline::Citation { identity, .. } => result.push_str(&identity.handle),
+            Inline::See {
+                locator,
+                source_command,
+                ..
+            } => {
+                if source_command.as_deref() != Some(r"\zcref") {
+                    result.push_str("→ ");
+                }
+                result.push_str(locator);
+            }
             Inline::Styled { children, .. } => result.push_str(&flat(children)),
-            Inline::Math { .. }
-            | Inline::BibliographyCitation { .. }
-            | Inline::See { .. }
-            | Inline::Virtue { .. } => {
+            Inline::Math { .. } | Inline::BibliographyCitation { .. } | Inline::Virtue { .. } => {
                 unreachable!("unrealizable heading refused before recovery")
             }
         }
@@ -718,6 +725,40 @@ fn runs(
                 if linked.len() != 1 || bold.len() != 1 {
                     return Err(mismatch(plan, "HTML virtue nesting"));
                 }
+                at += 1;
+            }
+            Inline::See {
+                label: _,
+                source_command: Some(command),
+                locator,
+                owner,
+                language,
+                fragment,
+                ..
+            } => {
+                flush(&mut pending, &mut paper, &mut at)?;
+                let node = actual
+                    .get(at)
+                    .ok_or_else(|| mismatch(plan, "HTML reference position"))?;
+                let href = super::html::destination(super::html::Destination::Virtue {
+                    owner,
+                    language,
+                    fragment,
+                });
+                let children = element(
+                    plan,
+                    known,
+                    node,
+                    "a",
+                    &[("href", &href)],
+                    "HTML reference link",
+                )?;
+                let visible = if command == "\\see" {
+                    format!("→ {locator}")
+                } else {
+                    locator.clone()
+                };
+                text(plan, known, children, &visible, "HTML reference text")?;
                 at += 1;
             }
             Inline::See { .. } => unreachable!("unrealizable block withheld before recovery"),
@@ -1771,6 +1812,22 @@ fn slot_node_text(node: &Node) -> Option<String> {
         } if name == "a"
             && attributes.len() == 1
             && attributes[0].0 == "href"
+            && attributes[0].1.starts_with("../")
+            && attributes[0].1.contains(".html#")
+            && matches!(children.as_slice(), [Node::Text(_)]) =>
+        {
+            let [Node::Text(value)] = children.as_slice() else {
+                unreachable!()
+            };
+            Some(value.clone())
+        }
+        Node::Element {
+            name,
+            attributes,
+            children,
+        } if name == "a"
+            && attributes.len() == 1
+            && attributes[0].0 == "href"
             && attributes[0]
                 .1
                 .starts_with("../paper-pilot/en.html#refrain-") =>
@@ -2078,7 +2135,7 @@ mod slot_text_tests {
     }
 
     #[test]
-    fn only_virtue_shaped_links_contribute_slot_text() {
+    fn checked_reference_and_virtue_links_contribute_slot_text() {
         let word = Node::Text("wonder".into());
         let virtue = Node::Element {
             name: "a".into(),
@@ -2092,6 +2149,15 @@ mod slot_text_tests {
             children: vec![element("strong", vec![element("em", vec![word.clone()])])],
         };
         assert_eq!(slot_node_text(&wrong_target), None);
+        let reference = Node::Element {
+            name: "a".into(),
+            attributes: vec![(
+                "href".into(),
+                "../paper-pilot/en.html#the-three-tenses".into(),
+            )],
+            children: vec![Node::Text("§22.1".into())],
+        };
+        assert_eq!(slot_node_text(&reference), Some("§22.1".into()));
         let other = Node::Element {
             name: "a".into(),
             attributes: vec![("href".into(), "#other".into())],

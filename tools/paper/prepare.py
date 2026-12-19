@@ -257,7 +257,7 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                 require(key not in auxiliary_keys, 'M055: Duplicate auxiliary handle: '+key)
                 auxiliary_keys.add(key)
             prose = body[len(prefix):]
-            require(prose and not re.search(rb'\\(?!textbf\b|emph\b|enspace\b|ftag\b|texttt\b)[A-Za-z]+', prose)
+            require(prose and not re.search(rb'\\(?!textbf\b|emph\b|enspace\b|ftag\b|texttt\b|see\b|zcref\b)[A-Za-z]+', prose)
                     and b'\\label{' not in body and b'% generated:' not in body,
                     'M055: Corpus slot paragraph differs: '+fragment)
             paragraphs += 1

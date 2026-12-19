@@ -1448,8 +1448,17 @@ fn paragraph_fragment_line(block: &plan::Block) -> Result<String, DocumentError>
                 )
                 .expect("string write");
             }
-            plan::Inline::See { label, .. } => {
-                write!(body, "\\see{{{label}}}").expect("string write");
+            plan::Inline::See {
+                label,
+                source_command,
+                ..
+            } => {
+                write!(
+                    body,
+                    "{}{{{label}}}",
+                    source_command.as_deref().unwrap_or("\\see")
+                )
+                .expect("string write");
             }
             plan::Inline::Virtue {
                 word, companion, ..

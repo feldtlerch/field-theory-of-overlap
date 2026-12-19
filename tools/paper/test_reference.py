@@ -32,13 +32,33 @@ def selftest():
     else:
         raise AssertionError('missing auxiliary PDF destination')
     auxiliary = {
-        'app:self-limit': {'default': 'G', 'page': '106', 'anchor': 'appendix.G'},
-        'sec:front': {'default': '0', 'page': '1', 'anchor': 'section.0'},
-        'subsec:part-e': {'default': '17.0', 'page': '80', 'anchor': 'subsection.17.0'},
-        'subsec:coda:tenses': {'default': '22.1', 'page': '104', 'anchor': 'subsection.22.1'},
+        'app:self-limit': {'default': 'G', 'page': '106', 'anchor': 'appendix.G', 'zc@type': 'appendix'},
+        'sec:front': {'default': '0', 'page': '1', 'anchor': 'section.0', 'zc@type': 'section'},
+        'subsec:part-e': {'default': '17.0', 'page': '80', 'anchor': 'subsection.17.0', 'zc@type': 'section'},
+        'subsec:coda:tenses': {'default': '22.1', 'page': '104', 'anchor': 'subsection.22.1', 'zc@type': 'section'},
     }
     screen = '<a href="../paper-pilot/en.md#method-self-limit">→ appendix G</a><!-- see app:self-limit -->'
     assert len(screen_references(screen, auxiliary)) == 1
+    bare = '<a href="../paper-pilot/en.md#method-self-limit">appendix G</a><!-- zcref app:self-limit -->'
+    assert len(screen_references(bare, auxiliary)) == 1
+    wrong_kind = {**auxiliary, 'app:self-limit': {**auxiliary['app:self-limit'], 'zc@type': 'section'}}
+    try:
+        screen_references(bare, wrong_kind)
+    except ValueError as error:
+        assert 'reference kind differs' in str(error), error
+    else:
+        raise AssertionError('reference kind differs')
+    for changed, reason in [
+        (bare.replace('appendix G', 'appendix H'), 'number differs'),
+        (bare.replace('zcref', 'see'), 'command and printed form differ'),
+        (bare.replace('app:self-limit', 'app:missing'), 'target absent'),
+    ]:
+        try:
+            screen_references(changed, auxiliary)
+        except ValueError as error:
+            assert reason in str(error), (reason, error)
+        else:
+            raise AssertionError(reason)
     for label, number in [('sec:front', '0'), ('subsec:part-e', '17.0'),
                           ('subsec:coda:tenses', '22.1')]:
         regular = f'<a href="../paper-pilot/en.md#target">→ §{number}</a><!-- see {label} -->'

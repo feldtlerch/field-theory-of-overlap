@@ -246,8 +246,17 @@ fn emit_inline(output: &mut String, runs: &[Inline], prose: bool) {
                 )
                 .expect("string write");
             }
-            Inline::See { label, .. } => {
-                write!(output, "\\see{{{label}}}").expect("string write");
+            Inline::See {
+                label,
+                source_command,
+                ..
+            } => {
+                write!(
+                    output,
+                    "{}{{{label}}}",
+                    source_command.as_deref().unwrap_or("\\see")
+                )
+                .expect("string write");
             }
             Inline::Virtue {
                 word, companion, ..

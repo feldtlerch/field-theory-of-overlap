@@ -76,6 +76,8 @@ pub(super) const COMMANDS: &[(&str, Production)] = &[
     ("\\handle", Production::Handle),
     ("\\ref", Production::Reference),
     ("\\cref", Production::Reference),
+    ("\\see", Production::Reference),
+    ("\\zcref", Production::Reference),
     ("\\ptg", Production::Reference),
     ("\\parencite", Production::Citation),
     ("\\textcite", Production::Citation),

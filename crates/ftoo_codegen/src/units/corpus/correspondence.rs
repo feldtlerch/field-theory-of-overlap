@@ -717,6 +717,10 @@ fn native_text(node: &toml::Node, text: &str, buffer: &mut String) -> Result<(),
                 native_text(child, text, buffer)?;
             }
         }
+        "reference" => {
+            field(node, "command")?;
+            field(node, "key")?;
+        }
         _ => return Err("unsupported native run".into()),
     }
     Ok(())
@@ -728,7 +732,7 @@ fn append_native_runs(runs: &[SlotRun], out: &mut String) {
             SlotRun::Text(text) | SlotRun::Mention(text) => out.push_str(text),
             SlotRun::EnSpace => out.push(' '),
             SlotRun::PaperTag { key, .. } => out.push_str(key),
-            SlotRun::InvisibleHandle { .. } => {}
+            SlotRun::InvisibleHandle { .. } | SlotRun::Reference { .. } => {}
             SlotRun::Style { children, .. } => append_native_runs(children, out),
         }
     }

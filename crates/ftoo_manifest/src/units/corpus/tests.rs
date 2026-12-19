@@ -95,6 +95,78 @@ fn draft(text: &str) -> SourceDraft {
 }
 
 #[test]
+fn corpus_reference_runs_keep_command_key_and_order() {
+    let source = "\\subsection{References}\n\\label{subsec:references}\n\\secgrade{nec}%\nSee \\see{subsec:still:deontic} and \\zcref{app:self-limit}.\n\n";
+    let imported = draft(source);
+    let paragraph = imported
+        .blocks
+        .iter()
+        .find(|block| block.kind == BlockKind::Paragraph)
+        .unwrap();
+    assert_eq!(paragraph.status, BlockStatus::Decoded);
+    let make = |command: &str| SlotDraft {
+        schema: 1,
+        id: format!("sec:corpus:{}", "a".repeat(64)),
+        document: "paper-pilot".into(),
+        composition: "corpus-slot".into(),
+        language: "en".into(),
+        paper_mint: None,
+        handle_mints: Vec::new(),
+        blocks: vec![SlotBlock::Paragraph {
+            runs: vec![
+                SlotRun::Text("See ".into()),
+                SlotRun::Reference {
+                    command: "\\see".into(),
+                    key: "subsec:still:deontic".into(),
+                },
+                SlotRun::Text(" and ".into()),
+                SlotRun::Reference {
+                    command: command.into(),
+                    key: "app:self-limit".into(),
+                },
+                SlotRun::Text(".".into()),
+            ],
+        }],
+    };
+    let owner = "units/corpus/reference.toml";
+    let checked = admit_slot(make("\\zcref"), owner, |_, _, _| false).unwrap();
+    assert_eq!(
+        check_transfer(
+            &checked,
+            &imported,
+            "documents/paper/parts/front.tex",
+            source.as_bytes(),
+            4,
+            5
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        admit_slot(make("\\cref"), owner, |_, _, _| false),
+        Err(SlotFault::UnsupportedRun { index: 0 })
+    );
+    let changed = source.replace("\\zcref{app:self-limit}", "\\zcref{app:other}");
+    let imported_changed = draft(&changed);
+    assert_ne!(
+        check_transfer(
+            &checked,
+            &imported_changed,
+            "documents/paper/parts/front.tex",
+            changed.as_bytes(),
+            4,
+            5
+        ),
+        Ok(())
+    );
+    assert!(
+        draft("See \\papertitlecref{sec:generators}.\n\n")
+            .refusals
+            .iter()
+            .any(|row| row.code == "unsupported command \\papertitlecref")
+    );
+}
+
+#[test]
 fn invisible_handle_mints_join_only_empty_line_ends_and_keep_order() {
     let path = "documents/paper/parts/front.tex";
     let owner = "units/corpus/handles.toml";

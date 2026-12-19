@@ -607,7 +607,7 @@ class ScreenReferenceChecks(unittest.TestCase):
                 return self.page if anchor == 'subsection.22.1' else None
 
         pdf = PaperPdf()
-        target = {'default': '22.1', 'page': '12', 'anchor': 'subsection.22.1'}
+        target = {'default': '22.1', 'page': '12', 'anchor': 'subsection.22.1', 'zc@type': 'section'}
         screen = '<a href="../paper-pilot/en.md#the-three-tenses">→ §22.1</a><!-- see subsec:coda:tenses -->'
         with tempfile.TemporaryDirectory() as directory:
             repo = pathlib.Path(directory)
@@ -631,7 +631,7 @@ class ScreenReferenceChecks(unittest.TestCase):
             def destination(self, anchor):
                 return {'paper.12': 12}[anchor]
 
-        target = {'default': 'G', 'page': '12', 'anchor': 'paper.12'}
+        target = {'default': 'G', 'page': '12', 'anchor': 'paper.12', 'zc@type': 'appendix'}
         paper = '<a href="../paper-pilot/en.md#method-self-limit">→ appendix G</a><!-- see app:self-limit -->'
         explainer = '<a href="../paper-pilot/en.md#method-self-limit">→ appendix G</a><!-- see app:self-limit -->'
         with tempfile.TemporaryDirectory() as directory:

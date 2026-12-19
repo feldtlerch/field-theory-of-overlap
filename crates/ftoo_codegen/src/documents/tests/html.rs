@@ -468,6 +468,44 @@ fn support_required_html_virtue_link_recovers_its_destination_style_and_word() {
     }
 }
 
+#[test]
+fn support_required_corpus_reference_links_recover_text_and_destination() {
+    let support = support();
+    for (command, visible) in [("\\see", "→ appendix G"), ("\\zcref", "appendix G")] {
+        let mut plan = prose_plan("Words.");
+        plan.blocks[1].runs = vec![
+            plan::Inline::Text("See ".into()),
+            plan::Inline::See {
+                label: "app:self-limit".into(),
+                source_command: Some(command.into()),
+                locator: "appendix G".into(),
+                owner: "paper-pilot".into(),
+                language: "en".into(),
+                fragment: "method-self-limit".into(),
+                site: input::site("reference-html.toml"),
+            },
+            plan::Inline::Text(".".into()),
+        ];
+        let fonts = super::super::html::load_fonts(&plan, &support).unwrap();
+        let rendered = super::super::html::render(&plan, &support, &[], None).unwrap();
+        html_recovery::check(&plan, &fonts, &[], &[], &rendered).unwrap();
+        let link = format!("<a href=\"../paper-pilot/en.html#method-self-limit\">{visible}</a>");
+        assert!(rendered.contains(&link));
+        for (changed, reason) in [
+            (
+                link.replace("#method-self-limit", "#another"),
+                "HTML reference",
+            ),
+            (link.replace(visible, "changed"), "HTML reference"),
+            (String::new(), "HTML inline text or identity"),
+        ] {
+            let mutation = rendered.replacen(&link, &changed, 1);
+            let fault = html_recovery::check(&plan, &fonts, &[], &[], &mutation).unwrap_err();
+            assert!(format!("{fault:?}").contains(reason), "{fault:?}");
+        }
+    }
+}
+
 fn math(site: UnitSite) -> plan::Inline {
     plan::Inline::Math {
         definition_site: site.clone(),
@@ -1760,6 +1798,26 @@ fn support_required_html_auxiliary_handles_keep_both_plain_spans() {
     ] {
         assert_ne!(changed, rendered);
         assert!(html_recovery::check(&plan, &fonts, &[], &labels, &changed).is_err());
+    }
+}
+
+#[test]
+fn support_required_html_rejects_unplanned_links_in_plain_blocks() {
+    let support = support();
+    let plan = prose_plan("Words.");
+    let fonts = super::super::html::load_fonts(&plan, &support).unwrap();
+    let rendered = super::super::html::render(&plan, &support, &[], None).unwrap();
+    html_recovery::check(&plan, &fonts, &[], &[], &rendered).unwrap();
+    for changed in [
+        rendered.replacen("<p>Words.</p>", "<p><a href=\"#other\">Words.</a></p>", 1),
+        rendered.replacen(
+            "<h1 id=\"content\">A reading</h1>",
+            "<h1 id=\"content\"><a href=\"#other\">A reading</a></h1>",
+            1,
+        ),
+    ] {
+        assert_ne!(changed, rendered);
+        assert!(html_recovery::check(&plan, &fonts, &[], &[], &changed).is_err());
     }
 }
 

@@ -156,6 +156,9 @@ fn paper_runs(output: &mut String, runs: &[ftoo_manifest::corpus::SlotRun]) {
             ftoo_manifest::corpus::SlotRun::InvisibleHandle { key } => {
                 write!(output, "\\handle*{{{key}}}").expect("string write");
             }
+            ftoo_manifest::corpus::SlotRun::Reference { command, key } => {
+                write!(output, "{command}{{{key}}}").expect("string write");
+            }
             ftoo_manifest::corpus::SlotRun::Style { kind, children } => {
                 let command = match kind {
                     ftoo_manifest::corpus::SlotStyle::Strong => "textbf",

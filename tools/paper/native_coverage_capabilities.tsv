@@ -3,7 +3,7 @@ abstracts	none	No native abstract body is admitted.
 bibliography citations	subset	Verified parenthetical citations in native paragraphs and the economics box; `dec:documents:paper-tagged-paragraphs`, `dec:documents:native-econ`.
 bibliography section	none	The paper back matter is inherited; screen entries alone do not provide all three renderings.
 contents	none	The TeX contents remains inherited.
-cross-references	subset	Checked see references and visible handles cover selected targets; `rec:adr:048-reference-forms`.
+cross-references	subset	Checked see and corpus heading references and visible handles cover selected targets; `rec:adr:048-reference-forms`, `dec:documents:corpus-reference-runs`.
 displayed equations	subset	The explainer's admitted equation unit covers one display form; M055 and `dec:documents:markdown-display-spacing`.
 figures	none	No native figure block is admitted.
 footnotes	none	No native footnote block is admitted.
@@ -46,7 +46,7 @@ paragraph form: math: one symbol	not yet	The slot has no mathematics run.
 paragraph form: note/refrain adjacency	not yet	The slot does not compose an adjacent note or refrain.
 paragraph form: note/refrain wrapper	not yet	The slot has no note or refrain child.
 paragraph form: other command	not yet	The closed importer refuses unclassified commands.
-paragraph form: other reference	not yet	The slot has no cross-reference run.
+paragraph form: other reference	not yet	Checked corpus reference runs cover existing heading locators for `\see` and `\zcref`; other target kinds await printed-reference evidence under `dec:documents:corpus-reference-runs`.
 paragraph form: other spacing	not yet	The slot admits only named en-space intent.
 paragraph form: other style	not yet	The slot admits emph and textbf styles only.
 paragraph form: paper tag	yes	Checked corpus paper tag runs preserve command, key, print mode and screen spelling under ADR 060 and M055. The form count is an upper bound because this census does not inspect style nesting; admission refuses a styled \ftag.

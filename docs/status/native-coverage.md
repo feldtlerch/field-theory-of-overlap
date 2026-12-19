@@ -16,7 +16,7 @@ Each member is an occurrence of its class. Inline forms and objects may be neste
 | tag or handle references | 37 / 651 | 0 / 138 | 37 / 789 | subset | Checked paper tag runs, visible handles and leading invisible corpus handles cover selected targets; `dec:documents:paper-tagged-paragraphs`, `rec:adr:048-reference-forms`, `dec:documents:invisible-corpus-handles`. |
 | paragraphs | 53 / 238 | 51 / 76 | 104 / 314 | subset | Tagged paragraph units and bounded corpus slots; `dec:documents:paper-tagged-paragraphs`, `dec:documents:bounded-corpus-slot`, `dec:documents:source-bounded-paragraph-slots`. |
 | displayed equations | 0 / 141 | 1 / 1 | 1 / 142 | subset | The explainer's admitted equation unit covers one display form; M055 and `dec:documents:markdown-display-spacing`. |
-| cross-references | 1 / 117 | 0 / 13 | 1 / 130 | subset | Checked see references and visible handles cover selected targets; `rec:adr:048-reference-forms`. |
+| cross-references | 1 / 117 | 0 / 13 | 1 / 130 | subset | Checked see and corpus heading references and visible handles cover selected targets; `rec:adr:048-reference-forms`, `dec:documents:corpus-reference-runs`. |
 | bibliography citations | 2 / 74 | 0 / 0 | 2 / 74 | subset | Verified parenthetical citations in native paragraphs and the economics box; `dec:documents:paper-tagged-paragraphs`, `dec:documents:native-econ`. |
 | result box: definition | 1 / 42 | 0 / 0 | 1 / 42 | subset | A checked result-form slot carries a registered definition header, its actual optional grade and admitted gap, and one plain paragraph child; `dec:documents:checked-result-containers`. |
 | tables | 0 / 32 | 0 / 3 | 0 / 35 | subset | A native display table exists outside the body inclusions; M055. |
@@ -56,7 +56,7 @@ A paragraph is a lexical prose run outside boxes, notes, refrains, lists, tables
 | emphasis | 68 | 35 | 103 | yes | The slot carries emph style runs. |
 | math: compound | 89 | 1 | 90 | not yet | The slot has no mathematics run. |
 | strong | 23 | 19 | 42 | yes | The slot carries textbf style runs. |
-| other reference | 37 | 3 | 40 | not yet | The slot has no cross-reference run. |
+| other reference | 37 | 3 | 40 | not yet | Checked corpus reference runs cover existing heading locators for `\see` and `\zcref`; other target kinds await printed-reference evidence under `dec:documents:corpus-reference-runs`. |
 | prose macro | 21 | 19 | 40 | not yet | The slot has no prose-expanding macro run. |
 | display adjacency | 39 | 0 | 39 | not yet | The slot does not compose an adjacent display. |
 | tag/handle | 18 | 1 | 19 | not yet | Companion tags, tag lists and other handle forms remain outside the checked paper tag run. |
@@ -108,16 +108,16 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 | existing-native-inclusion | 271 | 0 |
 | heading | 0 | 2 |
 | list | 0 | 1 |
-| paragraph | 28 | 223 |
+| paragraph | 39 | 212 |
 | refusal | 0 | 12 |
 | statement-box | 0 | 20 |
 | table | 0 | 33 |
-| theorem-container | 1 | 113 |
+| theorem-container | 2 | 112 |
 
 | First refusal kind | Outer blocks |
 |---|---:|
-| `unresolved mathematics` | 122 |
-| `unsupported result child` | 47 |
+| `unresolved mathematics` | 125 |
+| `unsupported result child` | 46 |
 | `unsupported environment econ` | 33 |
 | `unsupported environment table` | 33 |
 | `unsupported environment theorem` | 30 |
@@ -126,14 +126,12 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 | `unsupported environment proposition` | 17 |
 | `unsupported command \\gloss` | 16 |
 | `unsupported command \\formalfoot` | 12 |
-| `unsupported command \\zcref` | 10 |
 | `unsupported environment corollary` | 10 |
 | `unsupported command \\appblock` | 9 |
 | `unsupported command \\paperrefrain` | 9 |
 | `unsupported command \\refrain` | 9 |
 | `unsupported environment center` | 6 |
 | `unsupported command \\gradeword` | 5 |
-| `unsupported command \\see` | 4 |
 | `unsupported environment align` | 4 |
 | `unsupported environment serieslist` | 4 |
 | `unsupported command \\addcontentsline` | 3 |
@@ -166,6 +164,8 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 
 | Explainer admissible interval | Stopping condition |
 |---|---|
+| 327–332 | `documents/paper/explainer/explainer.tex:334 Paragraph Unresolved` |
+| 370–371 | `documents/paper/explainer/explainer.tex:373 Paragraph Unresolved` |
 
 ## Coverage by reader words
 
@@ -210,8 +210,8 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 | `documents/paper/main.tex` | `06bf235acb58b61df74058a8411e6b64a84d2bed` |
 | `documents/paper-build/sources.tsv` | `03eb4406b96f3f730b7b4113b9306983b2e88ad3` |
 | `generated/documents/inclusions.tsv` | `71d1d96ac970b0ab813b499c2729984283a64a29` |
-| `tools/paper/native_coverage_capabilities.tsv` | `d15791c4857f9876e412e3438e64f29f83f028ad` |
-| `tools/paper/native_coverage_slot_census.json` | `0ddba46b2cc715256da48c2cfc1ac28d74882bc9` |
+| `tools/paper/native_coverage_capabilities.tsv` | `9eedf41f6ab320dc11a9245614a1993794d6b341` |
+| `tools/paper/native_coverage_slot_census.json` | `ed5e4a3184f17825c0e15276e0eae02f9828629a` |
 | `generated/documents/explainer-pilot/block-itemize-b4d784ce464ef8b82ba2.tex` | `de98889424dd652d0d4680aaf0e4c1bac16587ae` |
 | `generated/documents/explainer-pilot/eq-explainer-overlap-flow.tex` | `b85e6aad8526aac08e02ea0bcf591bedf9fc060e` |
 | `generated/documents/explainer-pilot/sec-coda-record-limit.tex` | `a65badd079a35732942e07e0142456f85c0b96f3` |

@@ -1105,6 +1105,29 @@ fn check_quotation_links(
             }
             continue;
         }
+        if let Some(after) = reader[end..].strip_prefix("\">")
+            && let Some((locator, annotation)) = after.split_once("</a><!-- zcref ")
+            && let Some((label, _)) = annotation.split_once(" -->")
+        {
+            let known = plan.blocks.iter().any(|block| {
+                let mut runs = Vec::new();
+                super::plan::flatten_runs(&block.runs, &mut runs);
+                runs.iter().any(|run| matches!(run, Inline::See { label: key, source_command: Some(command), locator: number, owner, language, fragment, .. }
+                    if command == "\\zcref" && key == label && locator == number && href == super::plan::markdown_document_href(owner, language, fragment)))
+            });
+            if !known {
+                return Err(role_failure(
+                    plan,
+                    false,
+                    start..end,
+                    AssemblyFault::ReferenceDestination {
+                        label: label.into(),
+                        reason: "reader reference link differs from checked destination".into(),
+                    },
+                ));
+            }
+            continue;
+        }
         if let Some(after) = reader[end..].strip_prefix("\"><strong><em>") {
             let Some((word, _)) = after.split_once("</em></strong></a>") else {
                 return Err(role_failure(
@@ -1311,6 +1334,7 @@ pub(super) fn inline(output: &mut String, runs: &[Inline]) {
             }
             Inline::See {
                 label,
+                source_command,
                 locator,
                 owner,
                 language,
@@ -1318,11 +1342,19 @@ pub(super) fn inline(output: &mut String, runs: &[Inline]) {
                 ..
             } => {
                 let href = super::plan::markdown_document_href(owner, language, fragment);
-                write!(
-                    output,
-                    "<a href=\"{href}\">→ {locator}</a><!-- see {label} -->"
-                )
-                .expect("string write");
+                if source_command.as_deref() == Some("\\zcref") {
+                    write!(
+                        output,
+                        "<a href=\"{href}\">{locator}</a><!-- zcref {label} -->"
+                    )
+                    .expect("string write");
+                } else {
+                    write!(
+                        output,
+                        "<a href=\"{href}\">→ {locator}</a><!-- see {label} -->"
+                    )
+                    .expect("string write");
+                }
             }
             Inline::Virtue {
                 word,

@@ -476,6 +476,7 @@ pub(super) fn destination(value: Destination<'_>) -> String {
     }
 }
 
+#[allow(clippy::too_many_lines)] // Each checked inline kind retains its own emitted node shape.
 fn inline(runs: &[Inline], prepared: &[MathRun], block: usize) -> Vec<Node> {
     let mut nodes = Vec::new();
     for (run_index, run) in runs.iter().enumerate() {
@@ -550,6 +551,27 @@ fn inline(runs: &[Inline], prepared: &[MathRun], block: usize) -> Vec<Node> {
                     children,
                 )
             }
+            Inline::See {
+                label: _,
+                source_command: Some(command),
+                locator,
+                owner,
+                language,
+                fragment,
+                ..
+            } => {
+                let href = destination(Destination::Virtue {
+                    owner,
+                    language,
+                    fragment,
+                });
+                let visible = if command == "\\see" {
+                    format!("→ {locator}")
+                } else {
+                    locator.clone()
+                };
+                element("a", &[("href", &href)], vec![Node::Text(visible)])
+            }
             Inline::See { .. } => unreachable!("unrealizable block withheld before emission"),
             Inline::Virtue {
                 word,
@@ -599,11 +621,15 @@ pub(super) fn unrealizable_kinds(runs: &[Inline], math_allowed: bool) -> BTreeSe
             } if !math_allowed || !admitted_math(markdown, latex) => {
                 kinds.insert("mathematics");
             }
-            Inline::See { .. } => {
+            Inline::See {
+                source_command: None,
+                ..
+            } => {
                 // HTML needs a checked reference link emitter and recovery for its destination.
                 kinds.insert("see-reference");
             }
-            Inline::BibliographyCitation { .. }
+            Inline::See { .. }
+            | Inline::BibliographyCitation { .. }
             | Inline::Math { .. }
             | Inline::Text(_)
             | Inline::Tag { .. }

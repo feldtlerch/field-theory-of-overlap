@@ -22,6 +22,7 @@ fn with_reference(document: &str, file: &str, label: &str) -> DocumentPlan {
             site: site.clone(),
             runs: vec![Inline::See {
                 label: label.into(),
+                source_command: None,
                 locator: String::new(),
                 owner: String::new(),
                 language: String::new(),
@@ -39,6 +40,53 @@ fn appendix_outline_inputs() -> BTreeMap<String, Vec<u8>> {
         ("documents/paper-build/sources.tsv".into(), b"documents/paper/parts/appendices.tex\n".to_vec()),
         ("documents/paper/parts/appendices.tex".into(), b"\\begin{document}\n\\appendix\n\\section{First}\n\\label{app:first}\n\\end{document}\n".to_vec()),
     ])
+}
+
+#[test]
+fn corpus_reference_to_unchecked_target_kind_refuses_at_its_site() {
+    let mut plan = with_reference("paper-pilot", "corpus-reference.toml", "tbl:one");
+    if let Inline::See { source_command, .. } = &mut plan.blocks[0].runs[0] {
+        *source_command = Some(r"\zcref".into());
+    }
+    let selected = BTreeMap::from([(
+        "paper-pilot".into(),
+        vec![ftoo_manifest::DocumentOutput::Markdown],
+    )]);
+    let mints = BTreeMap::from([(
+        "tbl:one".into(),
+        ftoo_manifest::MintOrigin {
+            kind: ftoo_manifest::MintKind::PaperTex,
+            site: ftoo_manifest::LabelSite::PaperMintFile {
+                file: "documents/paper/parts/appendices.tex".into(),
+            },
+        },
+    )]);
+    let mut inputs = appendix_outline_inputs();
+    inputs.insert(
+        "documents/paper/parts/appendices.tex".into(),
+        b"\\begin{document}\n\\appendix\n\\section{First}\n\\label{app:first}\n\\label{tbl:one}\n\\end{document}\n".to_vec(),
+    );
+    let fault = resolve_see(
+        &[plan],
+        &selected,
+        &inputs,
+        &mints,
+        &BTreeMap::new(),
+        &BTreeSet::new(),
+        &BTreeMap::new(),
+    )
+    .unwrap_err();
+    let DocumentError::Assembly(errors) = fault else {
+        panic!("reference fault")
+    };
+    let diagnostic = &errors.diagnostics()[0];
+    assert!(
+        matches!(&diagnostic.site, AssemblySite::Source(site) if site.file == "corpus-reference.toml")
+    );
+    assert!(
+        matches!(&diagnostic.fault, AssemblyFault::ReferenceDestination { label, reason }
+        if label == "tbl:one" && reason == "target kind has no checked printed reference")
+    );
 }
 
 fn captured_outline_inputs(root: &Path) -> BTreeMap<String, Vec<u8>> {
@@ -297,6 +345,7 @@ fn see_recovery_refuses_changed_target_and_number() {
     let site = super::super::input::site("units/statements/fixture.toml");
     let run = Inline::See {
         label: "app:self-limit".into(),
+        source_command: None,
         locator: "appendix G".into(),
         owner: "paper-pilot".into(),
         language: "en".into(),
@@ -327,22 +376,51 @@ fn see_recovery_refuses_changed_target_and_number() {
         recover_tex("\\see{app:self-limit}", true, TexLine::NewLine).unwrap(),
         vec![expected_run(&run, DocumentTarget::Latex, true).unwrap()]
     );
+    let mut corpus = run.clone();
+    let Inline::See { source_command, .. } = &mut corpus else {
+        unreachable!()
+    };
+    *source_command = Some("\\zcref".into());
+    let bare = "<a href=\"../paper-pilot/en.md#method-self-limit\">appendix G</a><!-- zcref app:self-limit -->";
+    assert_eq!(
+        recover(bare),
+        expected_run(&corpus, DocumentTarget::Markdown, false).unwrap()
+    );
+    assert_ne!(
+        recover(valid),
+        expected_run(&corpus, DocumentTarget::Markdown, false).unwrap()
+    );
+    assert_eq!(
+        recover_tex("\\zcref{app:self-limit}", true, TexLine::NewLine).unwrap(),
+        vec![expected_run(&corpus, DocumentTarget::Latex, true).unwrap()]
+    );
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // The same reference is checked before and after its source moves into a slot.
 fn regular_heading_see_uses_real_master_outline_and_unit_scanner() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let declaration = crate::UnitSource {
         file: "units/documents.toml".into(),
         bytes: fs::read(root.join("units/documents.toml")).unwrap(),
     };
-    let source = fs::read_to_string(root.join("documents/paper/parts/partB.tex")).unwrap();
-    let paragraph_lines: Vec<_> = source.lines().collect();
-    let reference_line = paragraph_lines
-        .iter()
-        .position(|line| line.contains("\\see{subsec:coda:tenses}"))
-        .unwrap();
-    let text = paragraph_lines[reference_line - 2..=reference_line].join(" ");
+    let fragment = root.join("generated/documents/paper-pilot/sec-corpus-69ddd185eb426c5029ab91d1116a0d72d395918e69c68f1703a93b3ffc8eb87b.tex");
+    let text = if fragment.exists() {
+        fs::read_to_string(fragment)
+            .unwrap()
+            .lines()
+            .find(|line| line.contains("\\see{subsec:coda:tenses}"))
+            .unwrap()
+            .to_owned()
+    } else {
+        let source = fs::read_to_string(root.join("documents/paper/parts/partB.tex")).unwrap();
+        let paragraph_lines: Vec<_> = source.lines().collect();
+        let reference_line = paragraph_lines
+            .iter()
+            .position(|line| line.contains("\\see{subsec:coda:tenses}"))
+            .unwrap();
+        paragraph_lines[reference_line - 2..=reference_line].join(" ")
+    };
     assert!(text.contains("\\see{subsec:coda:tenses}"));
     let unit = crate::UnitSource {
         file: "units/statements/heading-see-fixture.toml".into(),
@@ -488,6 +566,7 @@ fn see_binding_refuses_an_empty_locator_or_destination() {
     let site = super::super::input::site("reference.toml");
     let make_run = || Inline::See {
         label: "app:self-limit".into(),
+        source_command: None,
         locator: String::new(),
         owner: String::new(),
         language: String::new(),

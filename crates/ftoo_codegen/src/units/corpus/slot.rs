@@ -113,6 +113,13 @@ fn run(node: &Node, text: &str) -> Result<SlotRun, Box<UnitDiagnostic>> {
                 key: string(fields[1])?,
             })
         }
+        "reference" => {
+            let fields = toml::fixed(node, &["kind", "command", "key"])?;
+            Ok(SlotRun::Reference {
+                command: string(fields[1])?,
+                key: string(fields[2])?,
+            })
+        }
         _ => Err(token(
             discriminator.site.clone(),
             kind,
@@ -123,6 +130,7 @@ fn run(node: &Node, text: &str) -> Result<SlotRun, Box<UnitDiagnostic>> {
                 "style",
                 "paper-tag",
                 "invisible-handle",
+                "reference",
             ],
         )),
     }

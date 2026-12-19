@@ -195,6 +195,7 @@ pub(super) enum Inline {
     },
     See {
         label: String,
+        source_command: Option<String>,
         locator: String,
         owner: String,
         language: String,
@@ -265,6 +266,7 @@ enum Recovered {
     Mention(String),
     See {
         label: Option<String>,
+        source_command: Option<String>,
         locator: Option<String>,
         href: Option<String>,
     },
@@ -491,24 +493,25 @@ fn recover_markdown<'a>(
             at += end;
         } else if let Some(after) = tail.strip_prefix("<a href=\"") {
             let (inside, after) = after.split_once("</a>")?;
-            let (href, locator) = inside.split_once("\">→ ")?;
+            let (href, visible) = inside.split_once("\">")?;
+            let (locator, source_command, comment) =
+                if let Some(locator) = visible.strip_prefix("→ ") {
+                    (locator, None, "<!-- see ")
+                } else {
+                    (visible, Some("\\zcref".into()), "<!-- zcref ")
+                };
             if locator.contains('<') || locator.contains('>') {
                 return None;
             }
-            let label = after.strip_prefix("<!-- see ")?.split_once(" -->")?.0;
+            let label = after.strip_prefix(comment)?.split_once(" -->")?.0;
             flush_text(&mut output, &mut text);
             output.push(Recovered::See {
                 label: Some(label.into()),
+                source_command,
                 locator: Some(locator.into()),
                 href: Some(href.into()),
             });
-            at += 9
-                + href.len()
-                + "\">→ ".len()
-                + locator.len()
-                + "</a><!-- see ".len()
-                + label.len()
-                + 4;
+            at += tail.find(" -->")? + 4;
         } else if tail.starts_with('*') {
             flush_text(&mut output, &mut text);
             let (kind, delimiter) = if tail.starts_with("**") {
@@ -888,7 +891,13 @@ fn recover_tex(body: &str, prose: bool, initial_line: TexLine) -> Option<Vec<Rec
             });
             at += r"\handle{".len() + end + 1;
             line = TexLine::MidLine;
-        } else if let Some(rest) = tail.strip_prefix(r"\see{") {
+        } else if tail.starts_with(r"\see{") || tail.starts_with(r"\zcref{") {
+            let (prefix, source_command) = if tail.starts_with(r"\zcref{") {
+                (r"\zcref{", Some("\\zcref".into()))
+            } else {
+                (r"\see{", None)
+            };
+            let rest = tail.strip_prefix(prefix)?;
             let end = rest.find('}')?;
             if rest[..end].contains('{') {
                 return None;
@@ -896,10 +905,11 @@ fn recover_tex(body: &str, prose: bool, initial_line: TexLine) -> Option<Vec<Rec
             flush_text(&mut output, &mut text);
             output.push(Recovered::See {
                 label: Some(rest[..end].into()),
+                source_command,
                 locator: None,
                 href: None,
             });
-            at += 5 + end + 1;
+            at += prefix.len() + end + 1;
             line = TexLine::MidLine;
         } else if let Some(tail) = tail.strip_prefix(r"\texttt{") {
             flush_text(&mut output, &mut text);
@@ -971,6 +981,7 @@ fn expected_runs_in_context(block: &Block, target: DocumentTarget, prose: bool) 
         .filter_map(|run| expected_run(run, target, prose))
         .collect()
 }
+#[allow(clippy::too_many_lines)] // Each planned inline kind has one recovery expectation.
 fn expected_run(run: &Inline, target: DocumentTarget, prose: bool) -> Option<Recovered> {
     Some(match run {
         Inline::Text(text) if text.is_empty() => return None,
@@ -1005,6 +1016,7 @@ fn expected_run(run: &Inline, target: DocumentTarget, prose: bool) -> Option<Rec
         },
         Inline::See {
             label,
+            source_command,
             locator,
             owner,
             language,
@@ -1012,6 +1024,10 @@ fn expected_run(run: &Inline, target: DocumentTarget, prose: bool) -> Option<Rec
             ..
         } => Recovered::See {
             label: Some(label.clone()),
+            source_command: source_command
+                .as_ref()
+                .filter(|command| command.as_str() == "\\zcref")
+                .cloned(),
             locator: (target == DocumentTarget::Markdown).then(|| locator.clone()),
             href: (target == DocumentTarget::Markdown)
                 .then(|| markdown_document_href(owner, language, fragment)),
@@ -1261,6 +1277,16 @@ fn slot_recovered_text(runs: &[Recovered]) -> Option<String> {
             Recovered::Tag { handle, .. } => text.push_str(handle),
             Recovered::Styled { children, .. } => text.push_str(&slot_recovered_text(children)?),
             Recovered::Virtue { word, .. } => text.push_str(word),
+            Recovered::See {
+                locator: Some(locator),
+                source_command,
+                ..
+            } => {
+                if source_command.is_none() {
+                    text.push_str("→ ");
+                }
+                text.push_str(locator);
+            }
             _ => return None,
         }
     }
@@ -3582,7 +3608,15 @@ fn resolve_see(
                 }
             } else {
                 destinations::target_from_inputs_with_slots(&reference.target, mints, inputs, slots)
-                    .map_err(|error| fault(&reference.target, format!("{error:?}")))?
+                    .map_err(|error| {
+                        let reason =
+                            if matches!(error, destinations::DestinationError::MissingHeading(_)) {
+                                "target kind has no checked printed reference".into()
+                            } else {
+                                format!("{error:?}")
+                            };
+                        fault(&reference.target, reason)
+                    })?
             };
             let fragment = destinations::fragment(&target)
                 .map_err(|error| fault(&reference.target, format!("{error:?}")))?;
@@ -4147,6 +4181,7 @@ impl DocumentPlan {
                         language,
                         fragment,
                         site,
+                        ..
                     } => {
                         records.push(EmissionRecord {
                             kind: EmissionKind::See {
@@ -4558,6 +4593,19 @@ fn slot_inline(
                     mint: Some(key.clone()),
                     source_command: Some("\\handle".into()),
                     star: true,
+                    site: run_site,
+                });
+            }
+            ftoo_manifest::corpus::SlotRun::Reference { command, key } => {
+                let mut run_site = site.child("runs").child(&index.to_string());
+                run_site.occurrence = Some(index);
+                output.push(Inline::See {
+                    label: key.clone(),
+                    source_command: Some(command.clone()),
+                    locator: String::new(),
+                    owner: String::new(),
+                    language: String::new(),
+                    fragment: String::new(),
                     site: run_site,
                 });
             }
@@ -5485,6 +5533,7 @@ fn runs(
                 .expect("admitted occurrence"),
             Inline::See {
                 label: occurrence.label().into(),
+                source_command: None,
                 locator: String::new(),
                 owner: String::new(),
                 language: String::new(),
@@ -5828,7 +5877,18 @@ fn canonical_run(run: &Inline) -> String {
             || format!("@tag{{{}}}", value.key),
             |selector| format!("@handle{}{{{selector}}}", if *star { "*" } else { "" }),
         ),
-        Inline::See { label, .. } => format!("@see{{{label}}}"),
+        Inline::See {
+            label,
+            source_command,
+            ..
+        } => format!(
+            "@{}{{{label}}}",
+            if source_command.as_deref() == Some("\\zcref") {
+                "zcref"
+            } else {
+                "see"
+            }
+        ),
         Inline::Virtue { word, .. } => format!("@virtue{{{word}}}"),
         Inline::Math { key, .. } => format!("@math{{{key}}}"),
         Inline::Citation { text, .. } => format!("`{text}`"),
@@ -6095,11 +6155,17 @@ fn recovered_records(
             }
             Recovered::See {
                 label,
+                source_command,
                 locator,
                 href,
             } => {
                 let reference = label.as_deref().unwrap_or("");
-                write!(body, "@see{{{reference}}}").expect("string write");
+                let kind = if source_command.as_deref() == Some(r"\zcref") {
+                    "zcref"
+                } else {
+                    "see"
+                };
+                write!(body, "@{kind}{{{reference}}}").expect("string write");
                 (
                     EmissionKind::See {
                         target: reference.into(),
