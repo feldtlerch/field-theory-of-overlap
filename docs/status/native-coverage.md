@@ -14,7 +14,7 @@ Each member is an occurrence of its class. Inline forms and objects may be neste
 |---|---:|---:|---:|---|---|
 | inline mathematics | 1 / 1031 | 0 / 6 | 1 / 1037 | subset | Compared inherited symbols and observed HTML expressions cover selected contexts; `dec:notation:compared-inherited-native-support`, `rec:adr:042-html-mathematics`. |
 | tag or handle references | 37 / 651 | 0 / 138 | 37 / 789 | subset | Checked paper tag runs, visible handles and leading invisible corpus handles cover selected targets; `dec:documents:paper-tagged-paragraphs`, `rec:adr:048-reference-forms`, `dec:documents:invisible-corpus-handles`. |
-| paragraphs | 54 / 238 | 51 / 76 | 105 / 314 | subset | Tagged paragraph units and bounded corpus slots; `dec:documents:paper-tagged-paragraphs`, `dec:documents:bounded-corpus-slot`, `dec:documents:source-bounded-paragraph-slots`. |
+| paragraphs | 56 / 238 | 51 / 76 | 107 / 314 | subset | Tagged paragraph units and bounded corpus slots; `dec:documents:paper-tagged-paragraphs`, `dec:documents:bounded-corpus-slot`, `dec:documents:source-bounded-paragraph-slots`. |
 | displayed equations | 0 / 141 | 1 / 1 | 1 / 142 | subset | The explainer's admitted equation unit covers one display form; M055 and `dec:documents:markdown-display-spacing`. |
 | cross-references | 2 / 117 | 0 / 13 | 2 / 130 | subset | Checked see and corpus heading references and visible handles cover selected targets; `rec:adr:048-reference-forms`, `dec:documents:corpus-reference-runs`. |
 | bibliography citations | 2 / 74 | 0 / 0 | 2 / 74 | subset | Verified parenthetical citations in native paragraphs and the economics box; `dec:documents:paper-tagged-paragraphs`, `dec:documents:native-econ`. |
@@ -89,9 +89,9 @@ A capability unlock counts an authored explainer paragraph whose only missing de
 
 | Document | Paragraph members | Native | Using only admitted forms | Authored using only admitted forms |
 |---|---:|---:|---:|---:|
-| paper | 238 | 54 | 23 | 4 |
+| paper | 238 | 56 | 23 | 4 |
 | explainer | 76 | 51 | 51 | 1 |
-| all | 314 | 105 | 74 | 5 |
+| all | 314 | 107 | 74 | 5 |
 
 Of the 1 authored explainer paragraphs using only admitted forms, 0 lie wholly within admissible intervals from the [importer's dry run](../adr/053-whole-corpus-import.md). This retained snapshot lists explainer intervals; the importer source report enumerates all 12 body files.
 
@@ -105,10 +105,10 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 | display | 0 | 23 |
 | economics-box | 0 | 33 |
 | epistemology-box | 0 | 1 |
-| existing-native-inclusion | 272 | 0 |
+| existing-native-inclusion | 274 | 0 |
 | heading | 0 | 2 |
 | list | 0 | 1 |
-| paragraph | 38 | 212 |
+| paragraph | 36 | 212 |
 | refusal | 0 | 12 |
 | statement-box | 0 | 20 |
 | table | 0 | 33 |
@@ -171,9 +171,9 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 
 | Document | Native words / all | Word share |
 |---|---:|---:|
-| paper | 3243 / 28919 | 11.21% |
+| paper | 3366 / 28919 | 11.64% |
 | explainer | 4528 / 8601 | 52.65% |
-| all | 7771 / 37520 | 20.71% |
+| all | 7894 / 37520 | 21.04% |
 
 ## Per-file detail
 
@@ -191,11 +191,11 @@ Word tokens count literal headings, captions, table cells and prose; they exclud
 | paper | [`documents/paper/parts/partF.tex`](../../documents/paper/parts/partF.tex) | 277 / 2570 | 10.78% | `79e8c80f37e5b5b26441d0df4b9e801e70b21700` |
 | paper | [`documents/paper/parts/partG.tex`](../../documents/paper/parts/partG.tex) | 18 / 1369 | 1.31% | `72bbaa9f33a702d0fd97ff602f9020d628767935` |
 | paper | [`documents/paper/parts/coda.tex`](../../documents/paper/parts/coda.tex) | 483 / 992 | 48.69% | `354821196b15c34abe8ef96d86fccccb8fd80b3a` |
-| paper | [`documents/paper/parts/appendices.tex`](../../documents/paper/parts/appendices.tex) | 599 / 4476 | 13.38% | `b02db8737e95721c59c01362dd0359a489581782` |
-| paper | Total | 3243 / 28919 | 11.21% | — |
+| paper | [`documents/paper/parts/appendices.tex`](../../documents/paper/parts/appendices.tex) | 722 / 4476 | 16.13% | `e0c75083872481656bfb73a13dc2ac261e413219` |
+| paper | Total | 3366 / 28919 | 11.64% | — |
 | explainer | [`documents/paper/explainer/explainer.tex`](../../documents/paper/explainer/explainer.tex) | 4528 / 8601 | 52.65% | `029d616fd8223330844c60d6ea79d53ffa4a74ce` |
 | explainer | Total | 4528 / 8601 | 52.65% | — |
-| all | Total | 7771 / 37520 | 20.71% | — |
+| all | Total | 7894 / 37520 | 21.04% | — |
 
 ## Limits and regeneration
 
@@ -209,9 +209,9 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 |---|---|
 | `documents/paper/main.tex` | `06bf235acb58b61df74058a8411e6b64a84d2bed` |
 | `documents/paper-build/sources.tsv` | `03eb4406b96f3f730b7b4113b9306983b2e88ad3` |
-| `generated/documents/inclusions.tsv` | `9a159384432df43a918cb5062383d9f0613383f9` |
+| `generated/documents/inclusions.tsv` | `034b2fbb8ecfeed331fc01bb1415188af9592b34` |
 | `tools/paper/native_coverage_capabilities.tsv` | `9eedf41f6ab320dc11a9245614a1993794d6b341` |
-| `tools/paper/native_coverage_slot_census.json` | `1f39c35e4c745960270f061732bc321e0a991890` |
+| `tools/paper/native_coverage_slot_census.json` | `0b148b3af1503fbcdcc50d442536d9d973f168db` |
 | `generated/documents/explainer-pilot/block-itemize-b4d784ce464ef8b82ba2.tex` | `de98889424dd652d0d4680aaf0e4c1bac16587ae` |
 | `generated/documents/explainer-pilot/eq-explainer-overlap-flow.tex` | `b85e6aad8526aac08e02ea0bcf591bedf9fc060e` |
 | `generated/documents/explainer-pilot/sec-coda-record-limit.tex` | `a65badd079a35732942e07e0142456f85c0b96f3` |
@@ -337,11 +337,13 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 | `generated/documents/paper-pilot/sec-corpus-85649d76c93f474eda42913fa1520661a839480050e2fe144e3df1d35d9607fd.tex` | `603bf2dc7297b7a04ed03e4ca8c1022054cb53a0` |
 | `generated/documents/paper-pilot/sec-corpus-859eebe9c1ec9d8c22b0c006caaff31c89e94e5ed28f981e6efec1778c0b488f.tex` | `260750cf733084d19966fcfd418807966a12f28d` |
 | `generated/documents/paper-pilot/sec-corpus-89ef78a7c24e1e0a83a03a805f38149586f13c7e07c9164c30ddec4c7bb34fed.tex` | `0839de2bfbd464230b74543ec8769caa4f5b1808` |
+| `generated/documents/paper-pilot/sec-corpus-8f08c2dc161288dca0e722c91a07121be48f85ed0d4db5ba37133d33b99bbc8c.tex` | `51b99cf88bf5e9981abe350d077da1105a2bf86d` |
 | `generated/documents/paper-pilot/sec-corpus-9b22c7c3130050393a61ef5f6adad59f569c1e5bfa516641ea9c45539ef58be1.tex` | `121531be1305180c154d773a8e99944b236c07b7` |
 | `generated/documents/paper-pilot/sec-corpus-9d0f227f8870fb8aeccfdf6886fe16df10b1a60c1a2dcff55b4614487c9bc076.tex` | `4de595da5e1612ce74b15d3e57818e511878552c` |
 | `generated/documents/paper-pilot/sec-corpus-9deb6f3bbd6f4b832bab543f523f48fba25f98aedcc76f8d1178bd0547992839.tex` | `7ad84d0f9637d0abde6bb8cd50b4e9c84563bf04` |
 | `generated/documents/paper-pilot/sec-corpus-a7f8035a8087a18e66add3a1d6b09cbc2d90ae6484310747a839e1ddb58aa0b2.tex` | `1d192f7f2bc88d281531806645c5a21aee50644e` |
 | `generated/documents/paper-pilot/sec-corpus-a8219d682b98d1675980ef717c8b7a1be2bb95470417e78568ca882123262a12.tex` | `7ea88ccacb8a131439008346f18ac7103aabd111` |
+| `generated/documents/paper-pilot/sec-corpus-aa2c5a96d7d9750683e03b332abded4fcf521a4ecf2ddb8fe5fe6844d41eb5de.tex` | `bbc8f38a4c375ed703de03764c808a697eba35a4` |
 | `generated/documents/paper-pilot/sec-corpus-ab44863d50a73da1af9b95e182f31ffe7634be57609edf59323b0b6f18ecb394.tex` | `217b6f61a99a996d5de4ec2b73a8994b021dbe33` |
 | `generated/documents/paper-pilot/sec-corpus-b27235d8289bed56d9238af7a089b4dd44612c780b508ee99848ccd00114a833.tex` | `08c0a2e0a66c7669c62dc84efe51a5f40c050a6b` |
 | `generated/documents/paper-pilot/sec-corpus-ba5d4f2c2548b57880b3a20aca1a292630d976d98088bda79ad655f933f64ad0.tex` | `80ad3d7fb410efb5981bb49f03a5d92976a0273d` |

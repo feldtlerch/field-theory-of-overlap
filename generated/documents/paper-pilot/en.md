@@ -757,9 +757,13 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 ### The rulings register
 
+A type system that must decide must show its decisions; a checker that smuggles theses is the disease it treats. Each row anchors its key, so the body cites rulings by tag. The register is empty: no ruling is posted. The register renders anyway — an empty table is a statement, and a missing one is silence.
+
 Not yet converted: intervening material is omitted from this excerpt.
 
 ### The verification contract
+
+What each mechanism certifies, and what it does not. This is an implementation boundary, not a theorem and not an interpretive result, so it carries a structural label and no semantic key: nothing in the theory turns on it, and a reader auditing the document needs it stated in one place. No silent caps — what is certified and what is not are stated in the same breath.
 
 Not yet converted: intervening material is omitted from this excerpt.
 

@@ -1474,19 +1474,19 @@
     },
     {
       "after-unit": "subsec:ledger:verify",
-      "before-unit": "subsec:ledger:rulings",
-      "document": "paper-pilot",
-      "language": "en",
-      "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 205
-    },
-    {
-      "after-unit": "sec:corpus:210ef1d63cf98b9715561c8843e596a8c3097c3b1240eff158eef587a9fe668c::paragraph:0",
-      "before-unit": "subsec:ledger:verify",
+      "before-unit": "sec:corpus:8f08c2dc161288dca0e722c91a07121be48f85ed0d4db5ba37133d33b99bbc8c::paragraph:0",
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
       "position": 206
+    },
+    {
+      "after-unit": "sec:corpus:210ef1d63cf98b9715561c8843e596a8c3097c3b1240eff158eef587a9fe668c::paragraph:0",
+      "before-unit": "sec:corpus:aa2c5a96d7d9750683e03b332abded4fcf521a4ecf2ddb8fe5fe6844d41eb5de::paragraph:0",
+      "document": "paper-pilot",
+      "language": "en",
+      "message": "Not yet converted: intervening material is omitted from this excerpt.",
+      "position": 208
     },
     {
       "after-unit": "subsec:ledger:branches",
@@ -1494,7 +1494,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 207
+      "position": 209
     },
     {
       "after-unit": "subsec:ledger:equiv",
@@ -1502,7 +1502,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 209
+      "position": 211
     },
     {
       "after-unit": "subsec:ledger:evidence",
@@ -1510,7 +1510,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 211
+      "position": 213
     },
     {
       "after-unit": "subsec:ledger:shapes",
@@ -1518,7 +1518,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 213
+      "position": 215
     },
     {
       "after-unit": "subsec:ledger:debts",
@@ -1526,7 +1526,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: intervening material is omitted from this excerpt.",
-      "position": 215
+      "position": 217
     },
     {
       "after-unit": null,
@@ -1534,7 +1534,7 @@
       "document": "paper-pilot",
       "language": "en",
       "message": "Not yet converted: later material is omitted from this excerpt.",
-      "position": 217
+      "position": 219
     }
   ],
   "entries": [

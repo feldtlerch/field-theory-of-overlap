@@ -1,0 +1,13 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:aa2c5a96d7d9750683e03b332abded4fcf521a4ecf2ddb8fe5fe6844d41eb5de"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "What each mechanism certifies, and what it does not. This is an implementation boundary, not a theorem and not an interpretive result, so it carries a structural label and no semantic key: nothing in the theory turns on it, and a reader auditing the document needs it stated in one place. No silent caps — what is certified and what is not are stated in the same breath." },
+]

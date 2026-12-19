@@ -964,10 +964,16 @@ Not yet converted: intervening material is omitted from this excerpt.
 <!-- unit subsec:ledger:rulings document paper-pilot language en -->
 ### The rulings register
 
+<!-- unit sec:corpus:8f08c2dc161288dca0e722c91a07121be48f85ed0d4db5ba37133d33b99bbc8c::paragraph:0 document paper-pilot language en -->
+A type system that must decide must show its decisions; a checker that smuggles theses is the disease it treats. Each row anchors its key, so the body cites rulings by tag. The register is empty: no ruling is posted. The register renders anyway — an empty table is a statement, and a missing one is silence.
+
 Not yet converted: intervening material is omitted from this excerpt.
 
 <!-- unit subsec:ledger:verify document paper-pilot language en -->
 ### The verification contract
+
+<!-- unit sec:corpus:aa2c5a96d7d9750683e03b332abded4fcf521a4ecf2ddb8fe5fe6844d41eb5de::paragraph:0 document paper-pilot language en -->
+What each mechanism certifies, and what it does not. This is an implementation boundary, not a theorem and not an interpretive result, so it carries a structural label and no semantic key: nothing in the theory turns on it, and a reader auditing the document needs it stated in one place. No silent caps — what is certified and what is not are stated in the same breath.
 
 Not yet converted: intervening material is omitted from this excerpt.
 

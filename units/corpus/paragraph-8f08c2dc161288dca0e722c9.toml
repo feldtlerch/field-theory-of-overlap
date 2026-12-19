@@ -1,0 +1,13 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:8f08c2dc161288dca0e722c91a07121be48f85ed0d4db5ba37133d33b99bbc8c"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "A type system that must decide must show its decisions; a checker that smuggles theses is the disease it treats. Each row anchors its key, so the body cites rulings by tag. The register is empty: no ruling is posted. The register renders anyway — an empty table is a statement, and a missing one is silence." },
+]

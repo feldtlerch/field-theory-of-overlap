@@ -3,7 +3,7 @@
   "source": "documents/paper/explainer/explainer.tex",
   "source_sha256": "e386f97503c8e88f2dbbe84d38ce88aaa6d376bc023a5edbbd4eee0a27c375dd",
   "source_list_digest": "e3fa37f59b91c9d640737b309e7dcbd72e532fd29d998f6841b0ef117ea111fd",
-  "import_context_digest": "068458436ac687b045845c212ee28dd4bf76f63c4734acd957d3f48fd6f189a0",
+  "import_context_digest": "a06b62022e478738b07bfbf84ebbf85283004b98d43e4886d731291aa13e1a85",
   "source_digests": {
     "documents/paper/explainer/explainer.tex": "e386f97503c8e88f2dbbe84d38ce88aaa6d376bc023a5edbbd4eee0a27c375dd",
     "documents/paper/parts/front.tex": "cd1ab44b4253c67b57f095c36837711444251fc895cade0492b8dca63d8cdf76",
@@ -16,7 +16,7 @@
     "documents/paper/parts/partF.tex": "b3de1f01fbe436f2aa6f0391e5095838a003df42f291dcf432c7d6ffc79bbeff",
     "documents/paper/parts/partG.tex": "173f310d18198fd934c99e380b5ae2fd58db5033055c9500ae5b82c159f93005",
     "documents/paper/parts/coda.tex": "5e8561aa55df53f4513c802bb441dee99a54b30c32fc5457d5c60f791262456a",
-    "documents/paper/parts/appendices.tex": "cc760263837a2028bb535685cf470a981fb64800e3409ef34920d51c067563dc"
+    "documents/paper/parts/appendices.tex": "3b98c8a0085b5ddec80c092fad4380d1aa9631ff9d90352c4e6cb0f508237ae5"
   },
   "files": {
     "documents/paper/explainer/explainer.tex": {
@@ -489,7 +489,7 @@
           "refused": 2
         },
         "existing-native-inclusion": {
-          "decoded": 40,
+          "decoded": 42,
           "refused": 0
         },
         "heading": {
@@ -497,7 +497,7 @@
           "refused": 2
         },
         "paragraph": {
-          "decoded": 5,
+          "decoded": 3,
           "refused": 38
         },
         "refusal": {
