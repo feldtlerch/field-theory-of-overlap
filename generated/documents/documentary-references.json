@@ -1,4 +1,56 @@
 {
   "explanation": "These references address paper declarations without theory-object bindings. Binding those objects remains open.",
-  "occurrences": []
+  "occurrences": [
+    {
+      "block_or_child": "\"units/corpus/paragraph-479d99997a6be45a4bed54abb20f.toml\" $[\"unit\"][\"blocks\"][\"0\"][\"runs\"][\"3\"] whole-file",
+      "confirmation": "dec:reader:confirmed-tags",
+      "declaring_owner": "documents/paper/parts/front.tex",
+      "document": "paper-pilot",
+      "documentary_target": "g:knock",
+      "language": "en",
+      "lookup_site": {
+        "file": "documents/paper-build/reader-tags.toml",
+        "line": 388
+      },
+      "printed_spelling": "g:knock",
+      "run_index": 3,
+      "source_key": "g:knock",
+      "theory_binding": "unbound",
+      "unit": "sec:corpus:479d99997a6be45a4bed54abb20fd7a4aa0617f8b750d6a9d3cf77579dd67a4b::paragraph:0"
+    },
+    {
+      "block_or_child": "\"units/corpus/paragraph-29cf0336325d9c3f3db09752b4ba.toml\" $[\"unit\"][\"blocks\"][\"0\"][\"runs\"][\"1\"] whole-file",
+      "confirmation": "dec:reader:confirmed-tags",
+      "declaring_owner": "documents/paper/parts/gateways.tex",
+      "document": "paper-pilot",
+      "documentary_target": "J:anchor",
+      "language": "en",
+      "lookup_site": {
+        "file": "documents/paper-build/reader-tags.toml",
+        "line": 365
+      },
+      "printed_spelling": "J:anchor",
+      "run_index": 1,
+      "source_key": "J:anchor",
+      "theory_binding": "unbound",
+      "unit": "sec:corpus:29cf0336325d9c3f3db09752b4baba6cfb9308a7bf9fc46101e505412324974f::paragraph:0"
+    },
+    {
+      "block_or_child": "\"units/corpus/paragraph-a08174520aa8f26a7a30119199eb.toml\" $[\"unit\"][\"blocks\"][\"0\"][\"runs\"][\"1\"] whole-file",
+      "confirmation": "dec:reader:confirmed-tags",
+      "declaring_owner": "documents/paper/parts/front.tex",
+      "document": "paper-pilot",
+      "documentary_target": "g:rec",
+      "language": "en",
+      "lookup_site": {
+        "file": "documents/paper-build/reader-tags.toml",
+        "line": 400
+      },
+      "printed_spelling": "g:rec",
+      "run_index": 1,
+      "source_key": "g:rec",
+      "theory_binding": "unbound",
+      "unit": "sec:corpus:a08174520aa8f26a7a30119199eb3ede4774e8662a9b843655a831bcb08700b2::paragraph:0"
+    }
+  ]
 }

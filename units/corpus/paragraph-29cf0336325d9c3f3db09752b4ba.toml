@@ -1,0 +1,15 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:29cf0336325d9c3f3db09752b4baba6cfb9308a7bf9fc46101e505412324974f"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "Both readings of the reach carry forward, and the independence qualifier each of them owes is paid at " },
+  { kind = "paper-tag", command = "\\ftag", star = false, key = "J:anchor" },
+  { kind = "text", decoded = "." }
+]

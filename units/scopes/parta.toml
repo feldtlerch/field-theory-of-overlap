@@ -4,6 +4,7 @@ schema = 1
 document = "paper-pilot"
 source = "documents/paper/parts/partA.tex"
 
+
 [[scope.occurrences]]
 unit = "sec:corpus:518eced36079b8daef6da02ecbd185a4f23618f9a530e1c8d58131c381a8d5b7"
 role = "corpus-slot"
@@ -26,6 +27,10 @@ role = "corpus-slot"
 
 [[scope.occurrences]]
 unit = "sec:corpus:ccadaf2cc3dc17d84c32c7584c51d8ff6647fec15731f8859dbfcf384492f40a"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:479d99997a6be45a4bed54abb20fd7a4aa0617f8b750d6a9d3cf77579dd67a4b"
 role = "corpus-slot"
 
 [[scope.occurrences]]
@@ -70,6 +75,10 @@ role = "corpus-slot"
 
 [[scope.occurrences]]
 unit = "result:f:pool"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:29cf0336325d9c3f3db09752b4baba6cfb9308a7bf9fc46101e505412324974f"
 role = "corpus-slot"
 
 [[scope.occurrences]]

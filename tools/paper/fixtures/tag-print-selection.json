@@ -28,15 +28,15 @@
     "key": "src:nd"
   },
   {
-    "source": "documents/paper/parts/partA.tex:53",
-    "site": "parts/partA.tex:58",
+    "source": "documents/paper/parts/partA.tex:52",
+    "site": "parts/partA.tex:57",
     "command": "ftag",
     "star": false,
     "key": "g:knock"
   },
   {
-    "source": "documents/paper/parts/partA.tex:406",
-    "site": "parts/partA.tex:422",
+    "source": "documents/paper/parts/partA.tex:403",
+    "site": "parts/partA.tex:420",
     "command": "ftag",
     "star": false,
     "key": "J:anchor"
@@ -175,43 +175,43 @@
     "key": "g:rec"
   },
   {
-    "source": "documents/paper/parts/partF.tex:45",
-    "site": "parts/partF.tex:48",
+    "source": "documents/paper/parts/partF.tex:38",
+    "site": "parts/partF.tex:41",
     "command": "ftag",
     "star": false,
     "key": "P:nonorm"
   },
   {
-    "source": "documents/paper/parts/partF.tex:59",
-    "site": "parts/partF.tex:63",
+    "source": "documents/paper/parts/partF.tex:50",
+    "site": "parts/partF.tex:55",
     "command": "ftag",
     "star": false,
     "key": "P:nonorm"
   },
   {
-    "source": "documents/paper/parts/partF.tex:59",
-    "site": "parts/partF.tex:63",
+    "source": "documents/paper/parts/partF.tex:50",
+    "site": "parts/partF.tex:55",
     "command": "ftag",
     "star": false,
     "key": "op:L"
   },
   {
-    "source": "documents/paper/parts/partF.tex:63",
-    "site": "parts/partF.tex:69",
+    "source": "documents/paper/parts/partF.tex:54",
+    "site": "parts/partF.tex:61",
     "command": "ftag",
     "star": false,
     "key": "pr:agg"
   },
   {
-    "source": "documents/paper/parts/partF.tex:120",
-    "site": "parts/partF.tex:128",
+    "source": "documents/paper/parts/partF.tex:111",
+    "site": "parts/partF.tex:120",
     "command": "ftag",
     "star": false,
     "key": "dyn:rot"
   },
   {
-    "source": "documents/paper/parts/partF.tex:120",
-    "site": "parts/partF.tex:128",
+    "source": "documents/paper/parts/partF.tex:111",
+    "site": "parts/partF.tex:120",
     "command": "ftag",
     "star": false,
     "key": "epi:fact"

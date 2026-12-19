@@ -52,7 +52,7 @@
     },
     {
       "source": "documents/paper/parts/partA.tex:52",
-      "source_line_sha256": "9b05a79b096ba0f8288a91b098f1534903093b8f5bc3d7104e3595b1221fa6b7",
+      "source_line_sha256": "27047588387fc31041ef7f3ec8eb6fda46aecd312bff9bf89aad85314d78ecbe",
       "site": "parts/partA.tex:57",
       "ordinal": 66,
       "command": "ftag",
@@ -67,9 +67,9 @@
       "target_page": 27
     },
     {
-      "source": "documents/paper/parts/partA.tex:53",
-      "source_line_sha256": "9708605cb551457c4f14d144e3c4556239cb7bd46b5579987102c4ace9d4a680",
-      "site": "parts/partA.tex:58",
+      "source": "documents/paper/parts/partA.tex:52",
+      "source_line_sha256": "27047588387fc31041ef7f3ec8eb6fda46aecd312bff9bf89aad85314d78ecbe",
+      "site": "parts/partA.tex:57",
       "ordinal": 67,
       "command": "ftag",
       "star": false,
@@ -83,9 +83,9 @@
       "target_page": 10
     },
     {
-      "source": "documents/paper/parts/partA.tex:406",
-      "source_line_sha256": "59e1cb04a208be23a9d0cbb3770b61cabbed847efcbaddfd9513892b80a0c084",
-      "site": "parts/partA.tex:422",
+      "source": "documents/paper/parts/partA.tex:403",
+      "source_line_sha256": "a73ea406071bdf07a38d6a8df74b3ec92004375ff2245ea7ef2ee6c42b848b02",
+      "site": "parts/partA.tex:420",
       "ordinal": 87,
       "command": "ftag",
       "star": false,
@@ -388,7 +388,7 @@
     },
     {
       "source": "documents/paper/parts/partF.tex:38",
-      "source_line_sha256": "40680da2d54b7875fb36710803ff9445951d9ef3dbaf5ad1f1caf33aa3bcc341",
+      "source_line_sha256": "71d21190a0b44cd48c813f753a687ef9868b9a3874a4351b2a8fd80a0d8d3c65",
       "site": "parts/partF.tex:41",
       "ordinal": 373,
       "command": "ftag",
@@ -403,9 +403,9 @@
       "target_page": 10
     },
     {
-      "source": "documents/paper/parts/partF.tex:45",
-      "source_line_sha256": "6f4eb8bd6af363675a54eb20e967a6d87af2f0f5a3c71cf078462fda462d16e3",
-      "site": "parts/partF.tex:48",
+      "source": "documents/paper/parts/partF.tex:38",
+      "source_line_sha256": "71d21190a0b44cd48c813f753a687ef9868b9a3874a4351b2a8fd80a0d8d3c65",
+      "site": "parts/partF.tex:41",
       "ordinal": 374,
       "command": "ftag",
       "star": false,
@@ -419,9 +419,9 @@
       "target_page": 68
     },
     {
-      "source": "documents/paper/parts/partF.tex:59",
+      "source": "documents/paper/parts/partF.tex:50",
       "source_line_sha256": "537ad470e41d7e90cc0b911d2df5fd35c69bbd9ecadb857358cd407246830c65",
-      "site": "parts/partF.tex:63",
+      "site": "parts/partF.tex:55",
       "ordinal": 377,
       "command": "ftag",
       "star": false,
@@ -435,9 +435,9 @@
       "target_page": 68
     },
     {
-      "source": "documents/paper/parts/partF.tex:59",
+      "source": "documents/paper/parts/partF.tex:50",
       "source_line_sha256": "537ad470e41d7e90cc0b911d2df5fd35c69bbd9ecadb857358cd407246830c65",
-      "site": "parts/partF.tex:63",
+      "site": "parts/partF.tex:55",
       "ordinal": 378,
       "command": "ftag",
       "star": false,
@@ -451,9 +451,9 @@
       "target_page": 72
     },
     {
-      "source": "documents/paper/parts/partF.tex:63",
+      "source": "documents/paper/parts/partF.tex:54",
       "source_line_sha256": "3edbbc90285b077733ab8e5ef56c0f5bc9451f5ec58b9057a167e2a1a3323475",
-      "site": "parts/partF.tex:69",
+      "site": "parts/partF.tex:61",
       "ordinal": 379,
       "command": "ftag",
       "star": false,
@@ -467,9 +467,9 @@
       "target_page": 63
     },
     {
-      "source": "documents/paper/parts/partF.tex:120",
+      "source": "documents/paper/parts/partF.tex:111",
       "source_line_sha256": "db32ee1bfc28b3385101d0188df58ed755e3b6d54d05830193e475d1dbb29575",
-      "site": "parts/partF.tex:128",
+      "site": "parts/partF.tex:120",
       "ordinal": 386,
       "command": "ftag",
       "star": false,
@@ -483,9 +483,9 @@
       "target_page": 42
     },
     {
-      "source": "documents/paper/parts/partF.tex:120",
+      "source": "documents/paper/parts/partF.tex:111",
       "source_line_sha256": "db32ee1bfc28b3385101d0188df58ed755e3b6d54d05830193e475d1dbb29575",
-      "site": "parts/partF.tex:128",
+      "site": "parts/partF.tex:120",
       "ordinal": 387,
       "command": "ftag",
       "star": false,

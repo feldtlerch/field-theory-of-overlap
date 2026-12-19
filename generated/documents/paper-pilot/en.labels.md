@@ -84,6 +84,11 @@ Recovery of a quantity from observation depends on where the quantity is spent, 
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:corpus:479d99997a6be45a4bed54abb20fd7a4aa0617f8b750d6a9d3cf77579dd67a4b::paragraph:0 document paper-pilot language en -->
+The last row is src:nd<!-- label sem:unrepresented:motive-distinction -->’s address: not a rate too still to sample but a converter spent into no transaction in any currency. This g:knock<!-- documentary g:knock --> on the spend table is the whole engine of the scope boundary.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit subsec:epi:scope document paper-pilot language en -->
 ### Scope
 
@@ -137,6 +142,9 @@ Not yet converted: intervening material is omitted from this excerpt.
 *Insight 2.13 (Coherence pools, independence weighs)* · f:pool cont-anch <a id="result-f-pool"></a>
 
 Coherence pools the value; independence supplies the weight.
+
+<!-- unit sec:corpus:29cf0336325d9c3f3db09752b4baba6cfb9308a7bf9fc46101e505412324974f::paragraph:0 document paper-pilot language en -->
+Both readings of the reach carry forward, and the independence qualifier each of them owes is paid at J:anchor<!-- documentary J:anchor -->.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -655,6 +663,9 @@ Not yet converted: intervening material is omitted from this excerpt.
 ### The L&#45;restriction
 
 Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:corpus:a08174520aa8f26a7a30119199eb3ede4774e8662a9b843655a831bcb08700b2::paragraph:0 document paper-pilot language en -->
+By g:rec<!-- documentary g:rec -->, genuine good in the orthant has nothing to falsify — no concealment pressure, only the imprecision of a dark rate. That concealment pressure arises only where there is something to hide is a *psychology* premise, and it is marked as one: the formal content is the cell&#45;classification — where the maps may part — never a within&#45;cell magnitude. Honest love is not deceived about its *cell*; it cannot certify its fine grain, but nothing is corrupting it. The active falsification is confined to the L, and — since magnitude was never a quantity P:nonorm<!-- label sem:claim:no-dimensionally-natural-norm --> — what stays uncertified in the bright orthant is not a lie but the absence of a number that never existed. The bleak reading, that you never know if you are good, is the over&#45;extension; the L&#45;restriction is the bound.
 
 <!-- unit subsec:decep:floor document paper-pilot language en -->
 ### The self&#45;nondeception floor

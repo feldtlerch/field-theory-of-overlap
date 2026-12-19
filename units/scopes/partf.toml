@@ -4,6 +4,7 @@ schema = 1
 document = "paper-pilot"
 source = "documents/paper/parts/partF.tex"
 
+
 [[scope.occurrences]]
 unit = "sec:corpus:56a3c2a8d88bf27de7cb73c472b38fd4728dc4e79cb7b611e1ad780d0a70b1c7"
 role = "corpus-slot"
@@ -18,6 +19,10 @@ role = "corpus-slot"
 
 [[scope.occurrences]]
 unit = "subsec:decep:Lrestrict"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:a08174520aa8f26a7a30119199eb3ede4774e8662a9b843655a831bcb08700b2"
 role = "corpus-slot"
 
 [[scope.occurrences]]
