@@ -1,4 +1,59 @@
 use super::*;
+use ftoo_manifest::corpus::{ResultKind, import_source};
+
+#[test]
+fn heading_marker_owners_exclude_other_slot_kinds_and_documents() {
+    let id = "sec:fixture:heading";
+    let mut heading = SlotBlock::Heading {
+        level: "section".into(),
+        star: false,
+        title: vec![],
+        label: id.into(),
+    };
+    assert_eq!(
+        counted_heading(id, "paper-pilot", &[heading.clone()], "paper-pilot"),
+        Some(id)
+    );
+    assert_eq!(
+        counted_heading(id, "explainer-pilot", &[heading.clone()], "paper-pilot"),
+        None
+    );
+    if let SlotBlock::Heading { star, .. } = &mut heading {
+        *star = true;
+    }
+    assert_eq!(
+        counted_heading(id, "paper-pilot", &[heading.clone()], "paper-pilot"),
+        None
+    );
+    for excluded in ["part", "coda", "appendix"] {
+        let changed = SlotBlock::Heading {
+            level: excluded.into(),
+            star: false,
+            title: vec![],
+            label: id.into(),
+        };
+        assert_eq!(
+            counted_heading(id, "paper-pilot", &[changed], "paper-pilot"),
+            None
+        );
+    }
+    for block in [
+        SlotBlock::Paragraph { runs: vec![] },
+        SlotBlock::Result {
+            kind: ResultKind::Remark,
+            target: String::new(),
+            key: String::new(),
+            grade: None,
+            grade_gap: false,
+            children: vec![],
+        },
+    ] {
+        assert_eq!(
+            counted_heading(id, "paper-pilot", &[block], "paper-pilot"),
+            None
+        );
+    }
+}
 
 fn output(name: &str) -> std::path::PathBuf {
     let nonce = std::time::SystemTime::now()

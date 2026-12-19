@@ -312,6 +312,7 @@ pub struct ParagraphBoundary {
 pub enum ParagraphEdge {
     Blank,
     HeadingTail,
+    NativeHeadingTail,
     Heading,
     Unproved,
 }
@@ -366,5 +367,8 @@ impl std::error::Error for ImportFault {}
 pub use admission::{
     CheckedSlot, SlotBlock, SlotDraft, SlotFault, SlotInterval, SlotIntervalBlock, SlotPaperMint,
     SlotRun, SlotStyle, admit_slot, admitted_intervals, check_transfer,
+    check_transfer_with_headings,
 };
-pub use import::{ensure_unchanged, import_source, validate_accounting};
+pub use import::{
+    ensure_unchanged, import_source, import_source_with_headings, validate_accounting,
+};

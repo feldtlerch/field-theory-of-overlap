@@ -4,6 +4,7 @@ use super::{
     ImportFault, MathDraft, ParagraphBoundary, ParagraphEdge, Refusal, ResultKind, Run, Site,
     SourceDraft, TableCell, TargetDraft,
 };
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Production {
@@ -890,7 +891,12 @@ fn previous_line(text: &str, end: usize) -> Option<(usize, &str)> {
     Some((start, &text[start..prior_end]))
 }
 
-fn paragraph_edges(text: &str, start: usize, end: usize) -> (ParagraphEdge, ParagraphEdge) {
+fn paragraph_edges(
+    text: &str,
+    start: usize,
+    end: usize,
+    heading_units: &BTreeSet<String>,
+) -> (ParagraphEdge, ParagraphEdge) {
     let line_start = text[..start].rfind('\n').map_or(0, |index| index + 1);
     let mut cursor = line_start;
     while let Some((at, line)) = previous_line(text, cursor) {
@@ -932,6 +938,14 @@ fn paragraph_edges(text: &str, start: usize, end: usize) -> (ParagraphEdge, Para
                 && start == line_start
             {
                 ParagraphEdge::HeadingTail
+            } else if !label_seen
+                && start == line_start
+                && previous_line(text, prefix_cursor).is_some_and(|(_, line)| {
+                    line.strip_prefix("% generated: ")
+                        .is_some_and(|unit| heading_units.contains(unit))
+                })
+            {
+                ParagraphEdge::NativeHeadingTail
             } else {
                 ParagraphEdge::Unproved
             }
@@ -970,16 +984,48 @@ fn native_markers_do_not_supply_paragraph_boundaries() {
     let start = after.find("Current prose.").unwrap();
     let end = start + "Current prose.\n".len();
     assert_eq!(
-        paragraph_edges(after, start, end).0,
+        paragraph_edges(after, start, end, &BTreeSet::new()).0,
         ParagraphEdge::Unproved
     );
     let before = "\nCurrent prose.\n% generated: sec:reading:later\n\nLater prose.\n";
     let start = before.find("Current prose.").unwrap();
     let end = start + "Current prose.\n".len();
     assert_eq!(
-        paragraph_edges(before, start, end).1,
+        paragraph_edges(before, start, end, &BTreeSet::new()).1,
         ParagraphEdge::Unproved
     );
+}
+
+#[cfg(test)]
+#[test]
+fn checked_heading_marker_and_grade_can_precede_a_tail() {
+    let text = "% generated: subsec:checked\n\\secgrade{nec}%\nCurrent prose.\n\n";
+    let start = text.find("Current prose.").unwrap();
+    let end = start + "Current prose.\n".len();
+    assert_eq!(
+        paragraph_edges(text, start, end, &BTreeSet::new()).0,
+        ParagraphEdge::Unproved
+    );
+    let headings = BTreeSet::from(["subsec:checked".to_owned()]);
+    assert_eq!(
+        paragraph_edges(text, start, end, &headings).0,
+        ParagraphEdge::NativeHeadingTail
+    );
+    for intervening in [
+        "\\secgrade{unknown}%",
+        "\\secgrade{nec}",
+        "\\secgrade{cont-unknown}%",
+        "\\label{subsec:other}",
+    ] {
+        let changed = format!("% generated: subsec:checked\n{intervening}\nCurrent prose.\n\n");
+        let start = changed.find("Current prose.").unwrap();
+        let end = start + "Current prose.\n".len();
+        assert_eq!(
+            paragraph_edges(&changed, start, end, &headings).0,
+            ParagraphEdge::Unproved,
+            "{intervening}"
+        );
+    }
 }
 
 fn admitted_layout(value: &str) -> bool {
@@ -1016,6 +1062,7 @@ struct Importer<'a> {
     path: &'a str,
     text: &'a str,
     markers: &'a [(String, String)],
+    heading_units: &'a BTreeSet<String>,
     draft: SourceDraft,
     advance: Option<usize>,
     pending_display: bool,
@@ -1090,7 +1137,7 @@ impl Importer<'_> {
             owner,
         });
         if paragraph {
-            let (left, right) = paragraph_edges(self.text, start, end);
+            let (left, right) = paragraph_edges(self.text, start, end, self.heading_units);
             let semantic = located_inline(self.path, self.text, start, end).map_or_else(
                 |_| String::new(),
                 |pieces| {
@@ -1597,12 +1644,29 @@ pub fn import_source(
     digest: String,
     markers: &[(String, String)],
 ) -> Result<SourceDraft, ImportFault> {
+    import_source_with_headings(path, bytes, digest, markers, &BTreeSet::new())
+}
+
+/// Decode source bytes with checked heading-unit identities available to paragraph edges.
+/// # Errors
+/// Refuses invalid UTF-8 or an invalid independent accounting partition.
+/// # Panics
+/// Panics only if a line loses an opener already found in it or a block just inserted cannot be accessed; supplied bytes cannot arrange either condition.
+#[allow(clippy::too_many_lines, clippy::single_match_else)] // One located source line has closed lexical cases.
+pub fn import_source_with_headings(
+    path: &str,
+    bytes: &[u8],
+    digest: String,
+    markers: &[(String, String)],
+    heading_units: &BTreeSet<String>,
+) -> Result<SourceDraft, ImportFault> {
     let text =
         std::str::from_utf8(bytes).map_err(|_| ImportFault::Encoding { path: path.into() })?;
     let mut importer = Importer {
         path,
         text,
         markers,
+        heading_units,
         draft: SourceDraft {
             path: path.into(),
             digest,

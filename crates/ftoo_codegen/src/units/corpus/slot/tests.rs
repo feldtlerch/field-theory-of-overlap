@@ -160,6 +160,7 @@ fn census_reaches_a_paragraph_after_an_existing_use() {
         &source,
         &bytes,
         |_, _, _| true,
+        &std::collections::BTreeSet::new(),
         |_, _, _| format!("sec:corpus:{}", "0".repeat(64)),
     );
     assert!(

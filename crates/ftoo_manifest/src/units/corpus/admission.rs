@@ -5,6 +5,7 @@ use super::{
     ResultHeader, ResultKind, ResultPartKind, Run, SourceDraft, validate_accounting,
 };
 use serde::Serialize;
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SlotStyle {
@@ -614,13 +615,21 @@ pub fn admitted_intervals(
     source: &SourceDraft,
     bytes: &[u8],
     has_child: impl Fn(&str, &str, &str) -> bool,
+    heading_units: &BTreeSet<String>,
     derive_id: impl Fn(&SourceDraft, usize, usize) -> String,
 ) -> Vec<SlotInterval> {
     if !matches!(source.document.as_str(), "paper" | "explainer") || source.language != "en" {
         return Vec::new();
     }
     let mut intervals = headed_intervals(source, bytes, &has_child);
-    let paragraphs = paragraph_intervals(source, bytes, &intervals, &has_child, &derive_id);
+    let paragraphs = paragraph_intervals(
+        source,
+        bytes,
+        &intervals,
+        &has_child,
+        heading_units,
+        &derive_id,
+    );
     intervals.extend(paragraphs);
     intervals.sort_by_key(|interval| interval.first);
     intervals
@@ -744,11 +753,13 @@ fn headed_interval_blocks(
         .collect()
 }
 
+#[allow(clippy::too_many_lines)] // The source-accounting walk keeps each refusal adjacent to its boundary.
 fn paragraph_intervals(
     source: &SourceDraft,
     bytes: &[u8],
     intervals: &[SlotInterval],
     has_child: &impl Fn(&str, &str, &str) -> bool,
+    heading_units: &BTreeSet<String>,
     derive_id: &impl Fn(&SourceDraft, usize, usize) -> String,
 ) -> Vec<SlotInterval> {
     let mut selected = Vec::new();
@@ -769,7 +780,7 @@ fn paragraph_intervals(
         };
         if !matches!(
             boundary.left,
-            ParagraphEdge::Blank | ParagraphEdge::HeadingTail
+            ParagraphEdge::Blank | ParagraphEdge::HeadingTail | ParagraphEdge::NativeHeadingTail
         ) {
             continue;
         }
@@ -814,7 +825,15 @@ fn paragraph_intervals(
                     break;
                 }
             };
-            if let Err(fault) = check_transfer(&checked, source, &source.path, bytes, first, last) {
+            if let Err(fault) = check_transfer_with_headings(
+                &checked,
+                source,
+                &source.path,
+                bytes,
+                first,
+                last,
+                heading_units,
+            ) {
                 stop = format!("{}:{} {fault}", source.path, block.site.start_line);
                 break;
             }
@@ -866,10 +885,62 @@ fn line_start(bytes: &[u8], line: usize) -> Option<usize> {
         .map(|(index, _)| index + 1)
 }
 
+fn preceding_line(text: &str, at: usize) -> Option<(usize, &str)> {
+    if at == 0 {
+        return None;
+    }
+    let end = at - usize::from(text.as_bytes().get(at - 1) == Some(&b'\n'));
+    let start = text[..end].rfind('\n').map_or(0, |index| index + 1);
+    Some((start, &text[start..end]))
+}
+
+fn checked_native_heading_prefix(
+    source: &SourceDraft,
+    bytes: &[u8],
+    block: &super::BlockDraft,
+    heading_units: &BTreeSet<String>,
+) -> bool {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return false;
+    };
+    let Some(start) = line_start(bytes, block.site.start_line) else {
+        return false;
+    };
+    let Some((at, line)) = preceding_line(text, start) else {
+        return false;
+    };
+    let (marker_at, marker) = if matches!(
+        line.trim(),
+        "\\secgrade{nec}%" | "\\secgrade{feas}%" | "\\secgrade{cont}%" | "\\secgrade{cont-anch}%"
+    ) {
+        let Some(prior) = preceding_line(text, at) else {
+            return false;
+        };
+        prior
+    } else {
+        (at, line)
+    };
+    let Some(unit) = marker.strip_prefix("% generated: ") else {
+        return false;
+    };
+    heading_units.contains(unit)
+        && source.blocks.iter().any(|previous| {
+            previous.site.start_byte == marker_at
+                && previous.status == BlockStatus::Decoded
+                && matches!(
+                    &previous.fields,
+                    BlockFields::NativeInclusion { unit: actual, role, marker: actual_marker }
+                        if previous.kind == BlockKind::ExistingNativeInclusion
+                            && actual == unit
+                            && role == "corpus-slot"
+                            && actual_marker == marker
+                )
+        })
+}
+
 /// Compare every selected draft block and accounting piece with the independently authored slot.
 /// # Errors
 /// Refuses changed child order, words, styles, spacing, mint, event or interval accounting.
-#[allow(clippy::too_many_lines)] // Result children and ordinary slot blocks share the source-accounting traversal.
 pub fn check_transfer(
     slot: &CheckedSlot,
     source: &SourceDraft,
@@ -877,6 +948,30 @@ pub fn check_transfer(
     bytes: &[u8],
     first: usize,
     last: usize,
+) -> Result<(), SlotFault> {
+    check_transfer_with_headings(
+        slot,
+        source,
+        expected_source,
+        bytes,
+        first,
+        last,
+        &BTreeSet::new(),
+    )
+}
+
+/// Check a selected source interval, including heading identities already checked by its owner.
+/// # Errors
+/// Refuses a changed source, child order, content, boundary or heading ownership.
+#[allow(clippy::too_many_lines)] // Result children and ordinary slot blocks share the source-accounting traversal.
+pub fn check_transfer_with_headings(
+    slot: &CheckedSlot,
+    source: &SourceDraft,
+    expected_source: &str,
+    bytes: &[u8],
+    first: usize,
+    last: usize,
+    heading_units: &BTreeSet<String>,
 ) -> Result<(), SlotFault> {
     validate_accounting(source, bytes).map_err(SlotFault::Source)?;
     if source.path != expected_source || first > last {
@@ -992,12 +1087,16 @@ pub fn check_transfer(
                     .ok_or(SlotFault::SourceBlock { index })?;
                 if !matches!(
                     boundary.left,
-                    ParagraphEdge::Blank | ParagraphEdge::HeadingTail
+                    ParagraphEdge::Blank
+                        | ParagraphEdge::HeadingTail
+                        | ParagraphEdge::NativeHeadingTail
                 ) || !matches!(
                     boundary.right,
                     ParagraphEdge::Blank | ParagraphEdge::Heading
                 ) || boundary.first_token.is_none()
                     || boundary.last_token.is_none()
+                    || (boundary.left == ParagraphEdge::NativeHeadingTail
+                        && !checked_native_heading_prefix(source, bytes, block, heading_units))
                 {
                     return Err(SlotFault::SourceBlock { index });
                 }
@@ -1184,6 +1283,68 @@ mod paper_tag_tests {
         assert_eq!(
             admit_slot(make_slot(nested), path, |_, _, _| false),
             Err(SlotFault::UnsupportedRun { index: 0 })
+        );
+    }
+}
+
+#[cfg(test)]
+mod native_heading_tail_tests {
+    use super::*;
+    use crate::corpus::import_source_with_headings;
+
+    #[test]
+    fn heading_marker_is_required_and_other_markers_stay_refused() {
+        let path = "documents/paper/parts/partA.tex";
+        let bytes = b"% generated: subsec:checked\n\\secgrade{nec}%\nCurrent prose.\n\n";
+        let headings = BTreeSet::from(["subsec:checked".to_owned()]);
+        let source = import_source_with_headings(
+            path,
+            bytes,
+            "digest".into(),
+            &[("subsec:checked".into(), "corpus-slot".into())],
+            &headings,
+        )
+        .unwrap();
+        let paragraph = source
+            .blocks
+            .iter()
+            .find(|block| block.kind == BlockKind::Paragraph)
+            .unwrap();
+        let BlockFields::Paragraph { runs, .. } = &paragraph.fields else {
+            panic!("paragraph is decoded")
+        };
+        let draft = SlotDraft {
+            schema: 1,
+            id: format!("sec:corpus:{}", "0".repeat(64)),
+            document: "paper-pilot".into(),
+            composition: "corpus-slot".into(),
+            language: "en".into(),
+            paper_mint: None,
+            handle_mints: Vec::new(),
+            blocks: vec![SlotBlock::Paragraph {
+                runs: imported_runs(runs, true).unwrap(),
+            }],
+        };
+        let checked = admit_slot(draft, path, |_, _, _| false).unwrap();
+        assert_eq!(
+            check_transfer_with_headings(&checked, &source, path, bytes, 3, 3, &headings),
+            Ok(())
+        );
+        assert_eq!(
+            check_transfer(&checked, &source, path, bytes, 3, 3),
+            Err(SlotFault::SourceBlock { index: 0 })
+        );
+        let wrong_role = import_source_with_headings(
+            path,
+            bytes,
+            "digest".into(),
+            &[("subsec:checked".into(), "paragraph".into())],
+            &headings,
+        )
+        .unwrap();
+        assert_eq!(
+            check_transfer_with_headings(&checked, &wrong_role, path, bytes, 3, 3, &headings),
+            Err(SlotFault::SourceBlock { index: 0 })
         );
     }
 }

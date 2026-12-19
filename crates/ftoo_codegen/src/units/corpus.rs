@@ -2,7 +2,8 @@
 
 use crate::documents::input;
 use ftoo_manifest::corpus::{
-    BlockStatus, CorpusDraft, SourceDraft, admitted_intervals, ensure_unchanged, import_source,
+    BlockStatus, CheckedSlot, CorpusDraft, SlotBlock, SourceDraft, admitted_intervals,
+    ensure_unchanged, import_source_with_headings,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -22,6 +23,39 @@ mod tests;
 
 fn digest(bytes: &[u8]) -> String {
     crate::hex(&Sha256::digest(bytes))
+}
+
+fn counted_heading<'a>(
+    id: &'a str,
+    owner: &str,
+    blocks: &[SlotBlock],
+    document: &str,
+) -> Option<&'a str> {
+    match blocks {
+        [
+            SlotBlock::Heading {
+                level,
+                star: false,
+                label,
+                ..
+            },
+        ] if matches!(level.as_str(), "section" | "subsection")
+            && label == id
+            && owner == document =>
+        {
+            Some(id)
+        }
+        _ => None,
+    }
+}
+
+fn heading_unit_ids(slots: &BTreeMap<String, CheckedSlot>, document: &str) -> BTreeSet<String> {
+    slots
+        .values()
+        .filter_map(|slot| {
+            counted_heading(slot.id(), slot.document(), slot.blocks(), document).map(str::to_owned)
+        })
+        .collect()
 }
 
 fn git_blob(path: &Path) -> Result<String, String> {
@@ -109,6 +143,7 @@ fn residue(
     corpus: &CorpusDraft,
     source_bytes: &BTreeMap<String, Vec<u8>>,
     units: &ftoo_manifest::LanguageCheckedUnits,
+    heading_units: &BTreeSet<String>,
 ) -> Result<Value, String> {
     let mut files = Vec::new();
     let mut kinds_total: BTreeMap<String, (usize, usize, usize)> = BTreeMap::new();
@@ -174,7 +209,13 @@ fn residue(
             .iter()
             .map(|piece| piece.end_byte - piece.start_byte)
             .sum();
-        let intervals = source_intervals(source, &source_bytes[&source.path], units, &blob);
+        let intervals = source_intervals(
+            source,
+            &source_bytes[&source.path],
+            units,
+            heading_units,
+            &blob,
+        );
         accounted_total += accounted;
         decoded_total += decoded;
         unresolved_total += unresolved;
@@ -204,6 +245,7 @@ fn source_intervals(
     source: &SourceDraft,
     bytes: &[u8],
     units: &ftoo_manifest::LanguageCheckedUnits,
+    heading_units: &BTreeSet<String>,
     blob: &str,
 ) -> Vec<ftoo_manifest::corpus::SlotInterval> {
     admitted_intervals(
@@ -216,6 +258,7 @@ fn source_intervals(
                     && entry.texts().contains_key(language)
             })
         },
+        heading_units,
         |source, start, end| {
             correspondence::paragraph_slot_id(&source.document, &source.path, blob, start, end)
         },
@@ -264,17 +307,33 @@ pub fn dry_run(root: &Path, output: &Path) -> Result<Value, String> {
         return Err("declared body corpus must contain twelve distinct sources".into());
     }
     let inclusions = input::import_inclusions(&root).map_err(|error| error.to_string())?;
+    let units = crate::load_unit_files(&root).map_err(|error| error.to_string())?;
+    let (slots, _) =
+        crate::documents::corpus::load(&root, &units).map_err(|error| error.to_string())?;
+    let paper_heading_units = heading_unit_ids(&slots, "paper-pilot");
+    let explainer_heading_units = heading_unit_ids(&slots, "explainer-pilot");
+    let heading_units: BTreeSet<String> = paper_heading_units
+        .union(&explainer_heading_units)
+        .cloned()
+        .collect();
     let mut sources = Vec::new();
     let mut source_bytes = BTreeMap::new();
     for path in &source_order {
+        let document = if path.starts_with("documents/paper/explainer/") {
+            "explainer-pilot"
+        } else {
+            "paper-pilot"
+        };
+        let heading_units = heading_unit_ids(&slots, document);
         let bytes = fs::read(root.join(path)).map_err(|error| format!("{path}: {error}"))?;
         let markers: Vec<_> = inclusions
             .iter()
             .filter(|row| &row.source == path)
             .map(|row| (row.unit.clone(), row.role.clone()))
             .collect();
-        let draft: SourceDraft = import_source(path, &bytes, digest(&bytes), &markers)
-            .map_err(|error| error.to_string())?;
+        let draft: SourceDraft =
+            import_source_with_headings(path, &bytes, digest(&bytes), &markers, &heading_units)
+                .map_err(|error| error.to_string())?;
         source_bytes.insert(path.clone(), bytes);
         sources.push(draft);
     }
@@ -292,8 +351,7 @@ pub fn dry_run(root: &Path, output: &Path) -> Result<Value, String> {
         sources,
         transfer_ready: false,
     };
-    let units = crate::load_unit_files(&root).map_err(|error| error.to_string())?;
-    let report = residue(&root, &corpus, &source_bytes, &units)?;
+    let report = residue(&root, &corpus, &source_bytes, &units, &heading_units)?;
     fs::create_dir(&output).map_err(|error| error.to_string())?;
     serialize(&output.join("draft.json"), &corpus)?;
     serialize(&output.join("residue.json"), &report)?;

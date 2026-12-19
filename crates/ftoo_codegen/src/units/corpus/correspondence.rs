@@ -3,7 +3,8 @@
 use crate::{documents::input, units::toml};
 use ftoo_manifest::corpus::{
     AccountOwner, BlockKind, BlockStatus, LocatedPiece, SlotBlock, SlotRun, SourceDraft,
-    check_transfer, import_source, located_inline,
+    check_transfer, check_transfer_with_headings, import_source, import_source_with_headings,
+    located_inline,
 };
 use ftoo_manifest::{ShapeKind, SourceAnchor};
 use serde::Deserialize;
@@ -784,7 +785,8 @@ fn after_blocks(
             end,
         )?;
     }
-    let child_markers = checked
+    let heading_units = super::heading_unit_ids(&slots, document);
+    let mut child_markers = checked
         .blocks()
         .iter()
         .filter_map(|block| match block {
@@ -792,20 +794,30 @@ fn after_blocks(
             _ => None,
         })
         .collect::<Vec<_>>();
-    let inherited = import_source(
+    child_markers.extend(
+        inclusions
+            .iter()
+            .filter(|row| row.source == request.source && heading_units.contains(&row.unit))
+            .map(|row| (row.unit.clone(), row.role.clone())),
+    );
+    child_markers.sort();
+    child_markers.dedup();
+    let inherited = import_source_with_headings(
         &request.source,
         parent_bytes,
         digest(parent_bytes),
         &child_markers,
+        &heading_units,
     )
     .map_err(|error| error.to_string())?;
-    check_transfer(
+    check_transfer_with_headings(
         checked,
         &inherited,
         &request.source,
         parent_bytes,
         request.first,
         request.last,
+        &heading_units,
     )
     .map_err(|error| format!("parent interval transfer refuses: {error}"))?;
     if checked.blocks().len() != request.blocks.len() {
