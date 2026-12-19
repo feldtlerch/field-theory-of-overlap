@@ -337,6 +337,10 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+And none of the correction reaches the operational route, which never leaves will&#45;space: the identification scheme returns the will itself &#40;<a href="../paper-pilot/en.md#result-maint-ident">Prop. 7.6</a>&#41;, inverting the exact map rather than the additive one, so comparing will against funded pull is a difference of two rates with no geometric factor in it anywhere. The place the moral register is actually read is the place the correction does not go.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 ### The two spends
 
 Not yet converted: intervening material is omitted from this excerpt.
@@ -812,6 +816,8 @@ Not yet converted: later material is omitted from this excerpt.
 # References to unavailable content
 
 <a id="the-three-tenses"></a>§22.1 — The three tenses. Not yet available in this rendering.
+
+<a id="result-maint-ident"></a>Prop. 7.6 — Proposition 7.6. Not yet available in this rendering.
 
 <a id="method-self-limit"></a>appendix G — The method’s self&#45;limit. Not yet available in this rendering.
 

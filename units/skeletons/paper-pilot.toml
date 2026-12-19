@@ -97,6 +97,7 @@ children = [
   { kind = "corpus-slot", unit = "result:nrm:modest" },
   { kind = "corpus-slot", unit = "sec:corpus:7faea6a4af0595c600c0879cfcca4a37b51f0b766b62a775e8a0d370227f57f1" },
   { kind = "corpus-slot", unit = "subsec:good:baseline" },
+  { kind = "corpus-slot", unit = "sec:corpus:1cf15fa4ec84e75aebf27cccaaa8fa28f125d94a990cd3fac3a0be103f3f77d3" },
   { kind = "corpus-slot", unit = "subsec:good:spends" },
   { kind = "corpus-slot", unit = "subsec:good:kernel" },
   { kind = "corpus-slot", unit = "subsec:good:licenses" },

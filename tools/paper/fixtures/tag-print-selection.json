@@ -98,15 +98,15 @@
     "key": "dyn:rot"
   },
   {
-    "source": "documents/paper/parts/partC.tex:267",
-    "site": "parts/partC.tex:278",
+    "source": "documents/paper/parts/partC.tex:262",
+    "site": "parts/partC.tex:274",
     "command": "ftag",
     "star": false,
     "key": "nrm:good"
   },
   {
-    "source": "documents/paper/parts/partC.tex:267",
-    "site": "parts/partC.tex:278",
+    "source": "documents/paper/parts/partC.tex:262",
+    "site": "parts/partC.tex:274",
     "command": "ftag",
     "star": false,
     "key": "nrm:wise"

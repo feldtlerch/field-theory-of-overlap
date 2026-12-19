@@ -29,6 +29,10 @@ unit = "subsec:good:baseline"
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "sec:corpus:1cf15fa4ec84e75aebf27cccaaa8fa28f125d94a990cd3fac3a0be103f3f77d3"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "subsec:good:spends"
 role = "corpus-slot"
 

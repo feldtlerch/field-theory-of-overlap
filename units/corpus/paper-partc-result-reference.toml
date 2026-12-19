@@ -1,0 +1,15 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:1cf15fa4ec84e75aebf27cccaaa8fa28f125d94a990cd3fac3a0be103f3f77d3"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "And none of the correction reaches the operational route, which never leaves will-space: the identification scheme returns the will itself (" },
+  { kind = "reference", command = "\\zcref", key = "maint:ident" },
+  { kind = "text", decoded = "), inverting the exact map rather than the additive one, so comparing will against funded pull is a difference of two rates with no geometric factor in it anywhere. The place the moral register is actually read is the place the correction does not go." },
+]
