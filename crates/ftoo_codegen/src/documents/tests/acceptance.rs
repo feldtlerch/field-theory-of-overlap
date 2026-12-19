@@ -1206,6 +1206,7 @@ fn support_required_committed_documents_pass_native_mutation_byte_and_independen
         }
     }
     expected.extend([
+        "generated/documents/documentary-references.json".into(),
         "generated/notation.tex".into(),
         "generated/notation-status.json".into(),
         "generated/native-paper-support.tex".into(),

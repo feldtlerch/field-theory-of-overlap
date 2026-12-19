@@ -55,18 +55,23 @@ def equation_tokens(body):
                     for index, piece in enumerate(pieces))
 
 
-def checked_paragraph_body(body, fragment, source, repository, auxiliary_keys):
+def checked_paragraph_body(body, fragment, source, repository, auxiliary_keys,
+                           corpus_reference=False):
     """Apply the existing paragraph-role checks to a complete emitted body."""
     checked_math = rb'\\\(\\(?:comovfield|willvirtue|gensym)\{\}\\\)'
-    allowed = (rb'(?:[^{}\\]|\\ftag\{[A-Za-z][A-Za-z0-9_:-]*\}|\\handle\{[A-Za-z][A-Za-z0-9_:-]*\}|\\(?:paper)?virtue\{[a-z]+\}|'
+    tag_form = rb'\\ftag\*?\{[A-Za-z][A-Za-z0-9_:-]*\}' if corpus_reference else rb'\\ftag\{[A-Za-z][A-Za-z0-9_:-]*\}'
+    allowed = (rb'(?:[^{}\\]|'+tag_form+rb'|\\handle\{[A-Za-z][A-Za-z0-9_:-]*\}|\\(?:paper)?virtue\{[a-z]+\}|'
                rb'\\see\{[A-Za-z][A-Za-z0-9_:-]*\}|\\emph\{[^{}\\]+\}|\\(?:paren|text)cite\{a:[A-Za-z0-9-]+(?:,a:[A-Za-z0-9-]+)*\}|'
                + checked_math + rb')+')
     require(body and re.fullmatch(allowed, body),
             'M055: Fragment body differs: '+fragment)
-    available = bindings(repository)
-    for key in re.findall(rb'\\ftag\{([^{}]+)\}', body):
+    tag_keys = re.findall(rb'\\ftag\*?\{([^{}]+)\}', body)
+    available = bindings(repository) if tag_keys or b'\\handle{' in body else {}
+    for key in tag_keys:
         row = available.get(key.decode('ascii'))
-        require(row is not None and row['source_status'] in ('paper', 'alias'),
+        require(row is not None and (row['source_status'] in ('paper', 'alias') or
+                corpus_reference and row.get('corpus-reference') is True and
+                row['source_status'] == 'admitted'),
                 'M055: Fragment tag binding differs: '+fragment)
     for key in re.findall(rb'\\handle\{([^{}]+)\}', body):
         name = key.decode('ascii')
@@ -119,15 +124,27 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
             prefix += b'\\PaperGradeGap{-2pt}'
         prefix += b'\n'
         children = block['children']
-        require(children and all(child['kind'] == 'paragraph' and
-                                 len(child['runs']) == 1 and child['runs'][0]['kind'] == 'text'
+        require(children and all(child['kind'] == 'paragraph' and child['runs'] and
+                                 all(run['kind'] in ('text', 'paper-tag') for run in child['runs'])
                                  for child in children),
                 'M055: Corpus result child differs: '+fragment)
-        printed = [child['runs'][0]['decoded'].replace('’', "'").replace('—', '---')
-                   for child in children]
+        def printed_child(runs):
+            pieces = []
+            for run in runs:
+                if run['kind'] == 'text':
+                    pieces.append(run['decoded'].replace('’', "'").replace('—', '---'))
+                else:
+                    require(run['command'] == '\\ftag' and isinstance(run['star'], bool),
+                            'M055: Corpus result child tag differs: '+fragment)
+                    pieces.append('\\ftag'+('*' if run['star'] else '')+'{'+run['key']+'}')
+            return ''.join(pieces)
+        printed = [printed_child(child['runs']) for child in children]
         body = b''.join(b'  '+text.encode()+b'\n' for text in printed)
         expected = prefix+body+('\\end{'+block['result-kind']+'}\n').encode()
         require(data == expected, 'M055: Corpus result fragment differs: '+fragment)
+        for text in printed:
+            checked_paragraph_body(text.encode(), fragment, source, repository,
+                                   auxiliary_keys, corpus_reference=True)
         return [b' '.join(text.encode().split()) for text in printed], set()
     heading = re.fullmatch(
         rb'\\(section|subsection|part\*?|coda)\{([^{}\\\n]+)\}\n'
@@ -243,7 +260,8 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                     'M055: Corpus slot child differs: '+fragment)
             children.add(child)
             bodies.append(checked_paragraph_body(
-                match[2], fragment, source, repository, auxiliary_keys))
+                match[2], fragment, source, repository, auxiliary_keys,
+                corpus_reference=True))
         else:
             prefix = re.match(rb'(?:\\handle\*\{[A-Za-z][A-Za-z0-9_:-]*\})*', body).group()
             found_mints = [key.decode('ascii') for key in re.findall(rb'\\handle\*\{([^{}]+)\}', prefix)]
@@ -260,6 +278,14 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
             require(prose and not re.search(rb'\\(?!textbf\b|emph\b|enspace\b|ftag\b|texttt\b|see\b|zcref\b)[A-Za-z]+', prose)
                     and b'\\label{' not in body and b'% generated:' not in body,
                     'M055: Corpus slot paragraph differs: '+fragment)
+            tag_keys = re.findall(rb'\\ftag\*?\{([^{}]+)\}', prose)
+            available = bindings(repository) if tag_keys else {}
+            for raw_key in tag_keys:
+                key = raw_key.decode('ascii')
+                row = available.get(key)
+                require(row is not None and (row['source_status'] in ('paper', 'alias') or
+                        row['source_status'] == 'admitted' and row.get('corpus-reference') is True),
+                        'M055: Corpus slot tag binding differs: '+fragment+':'+key)
             paragraphs += 1
             bodies.append(b' '.join(body.split()))
     require(paragraphs > 0, 'M055: Corpus slot has no paragraph: '+fragment)

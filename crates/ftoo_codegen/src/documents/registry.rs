@@ -4,9 +4,10 @@ mod tests;
 use super::{DocumentError, input};
 use crate::{UnitSource, units::toml};
 use ftoo_manifest::{
-    DocumentaryEventDraft, JsonValue, LocatedString, PaperEvidenceSite, PaperResolution,
-    PaperTagValue, RegistryDiagnostic, RegistryErrors, RegistryFault, RegistryResource,
-    RegistryStage, RuleId, ShapeKind, UnitDiagnostic, UnitErrors, UnitFault, UnitStage,
+    DocumentaryEventDraft, DocumentaryPaperTagValue, JsonValue, LocatedString, PaperEvidenceSite,
+    PaperResolution, PaperTagValue, RegistryDiagnostic, RegistryErrors, RegistryFault,
+    RegistryResource, RegistryStage, RuleId, ShapeKind, UnitDiagnostic, UnitErrors, UnitFault,
+    UnitStage,
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -378,8 +379,8 @@ impl CheckedPaperLookup {
             ],
             "assembly-json",
         )?;
-        if top[0] != &JsonValue::Integer("2".into()) {
-            return Err(protocol("schema", "expected integer two"));
+        if top[0] != &JsonValue::Integer("3".into()) {
+            return Err(protocol("schema", "expected integer three"));
         }
         let mut inputs = BTreeMap::new();
         for row in array(top[1], "inputs", 512)? {
@@ -424,6 +425,9 @@ impl CheckedPaperLookup {
                     "lookup_site",
                     "alias_site",
                     "declaration_sites",
+                    "corpus_reference",
+                    "documentary_owner",
+                    "confirmation",
                 ],
                 "bindings",
             )?;
@@ -445,6 +449,17 @@ impl CheckedPaperLookup {
                 .iter()
                 .map(|site| evidence(site, "bindings.declaration_sites"))
                 .collect::<Result<Vec<_>, _>>()?;
+            let corpus_reference = match value[8] {
+                JsonValue::Bool(value) => *value,
+                _ => return Err(protocol(key, "corpus reference flag differs")),
+            };
+            if status != "admitted"
+                && (corpus_reference
+                    || value[9] != &JsonValue::Null
+                    || value[10] != &JsonValue::Null)
+            {
+                return Err(protocol(key, "corpus reference domain differs"));
+            }
             let resolution = match status {
                 "paper" | "alias" => {
                     let target = string(value[3], "bindings.target")?;
@@ -475,8 +490,30 @@ impl CheckedPaperLookup {
                     {
                         return Err(protocol(key, "admitted binding differs"));
                     }
-                    PaperResolution::Unavailable {
-                        status: status.into(),
+                    if corpus_reference {
+                        let owner = string(value[9], "bindings.documentary_owner")?;
+                        let confirmation = string(value[10], "bindings.confirmation")?;
+                        if !owner.starts_with("documents/paper/")
+                            || !inputs.contains_key(owner)
+                            || confirmation.is_empty()
+                        {
+                            return Err(protocol(key, "documentary owner or confirmation differs"));
+                        }
+                        PaperResolution::Documentary(DocumentaryPaperTagValue {
+                            key: key.into(),
+                            spelling: spelling.into(),
+                            target: target.into(),
+                            lookup_site,
+                            declaring_owner: owner.into(),
+                            confirmation: confirmation.into(),
+                        })
+                    } else {
+                        if value[9] != &JsonValue::Null || value[10] != &JsonValue::Null {
+                            return Err(protocol(key, "unflagged documentary evidence differs"));
+                        }
+                        PaperResolution::Unavailable {
+                            status: status.into(),
+                        }
                     }
                 }
                 "candidate" => {

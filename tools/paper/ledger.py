@@ -261,11 +261,12 @@ def check_corpus_slot_tag_modes(repo, rows, lookup, targets, pdf):
         require(len(owners) == 1, 'M055: Corpus tag owner differs: ' + unit)
         native = []
         for block in tomllib.loads(owners[0].read_text(encoding='utf-8'))['unit']['blocks']:
-            if block['kind'] != 'paragraph':
-                continue
-            for run in block['runs']:
-                if run['kind'] == 'paper-tag':
-                    native.append((run['command'], run['star'], run['key']))
+            paragraphs = ([block] if block['kind'] == 'paragraph' else
+                          block['children'] if block['kind'] == 'result' else [])
+            for paragraph in paragraphs:
+                for run in paragraph['runs']:
+                    if run['kind'] == 'paper-tag':
+                        native.append((run['command'], run['star'], run['key']))
         require(native == [('\\ftag', star, key) for star, key in printed],
                 'M055: Corpus tag command sequence differs: ' + unit)
         selected = [row for row in fixture['records']
@@ -377,6 +378,8 @@ def check(repo, work):
         body = (repo/fields[2]).read_bytes()
         auxiliary_keys.update(key.decode('ascii') for key in re.findall(rb'\\handle\{([^{}]+)\}', body))
     auxiliary_keys.update(row['key'] for row in result_headers)
+    auxiliary_keys.update(key for key, row in lookup.items()
+                          if row.get('corpus-reference') is True)
     aux = {job:auxiliary(paper,job, auxiliary_keys if job == 'main' else ()) for job in docs}
     check_auxiliary_destinations(auxiliary_keys, aux['main'], docs['main'])
     check_companion_mints(aux['main_explainer'], virtues)

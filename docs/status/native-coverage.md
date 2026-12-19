@@ -211,7 +211,7 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 | `documents/paper-build/sources.tsv` | `03eb4406b96f3f730b7b4113b9306983b2e88ad3` |
 | `generated/documents/inclusions.tsv` | `034b2fbb8ecfeed331fc01bb1415188af9592b34` |
 | `tools/paper/native_coverage_capabilities.tsv` | `9eedf41f6ab320dc11a9245614a1993794d6b341` |
-| `tools/paper/native_coverage_slot_census.json` | `0b148b3af1503fbcdcc50d442536d9d973f168db` |
+| `tools/paper/native_coverage_slot_census.json` | `3d96bc1f1ddd9888f3c59b0381fe4865217d179f` |
 | `generated/documents/explainer-pilot/block-itemize-b4d784ce464ef8b82ba2.tex` | `de98889424dd652d0d4680aaf0e4c1bac16587ae` |
 | `generated/documents/explainer-pilot/eq-explainer-overlap-flow.tex` | `b85e6aad8526aac08e02ea0bcf591bedf9fc060e` |
 | `generated/documents/explainer-pilot/sec-coda-record-limit.tex` | `a65badd079a35732942e07e0142456f85c0b96f3` |

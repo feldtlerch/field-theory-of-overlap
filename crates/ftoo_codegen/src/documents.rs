@@ -1187,6 +1187,52 @@ fn render_artifacts_with_slots(
                 }
             }
         }
+        let documentary_rows: Vec<_> = plans
+            .iter()
+            .flat_map(|plan| {
+                plan.blocks.iter().flat_map(move |block| {
+                    let mut runs: Vec<_> = block.runs.iter().collect();
+                    if let Some(result) = &block.result {
+                        runs.extend(result.children.iter().flat_map(|child| child.iter()));
+                    }
+                    runs.into_iter().filter_map(move |run| {
+                        let plan::Inline::DocumentaryPaperTag { value, site, .. } = run else {
+                            return None;
+                        };
+                        Some(serde_json::json!({
+                            "document": plan.document,
+                            "language": plan.language,
+                            "unit": block.unit,
+                            "block_or_child": site.parent().parent().to_string(),
+                            "run_index": site.occurrence,
+                            "source_key": value.key,
+                            "printed_spelling": value.spelling,
+                            "documentary_target": value.target,
+                            "declaring_owner": value.declaring_owner,
+                            "confirmation": value.confirmation,
+                            "lookup_site": {
+                                "file": value.lookup_site.file,
+                                "line": value.lookup_site.line,
+                            },
+                            "theory_binding": "unbound",
+                        }))
+                    })
+                })
+            })
+            .collect();
+        let mut documentary_bytes = serde_json::to_vec_pretty(&serde_json::json!({
+            "explanation": "These references address paper declarations without theory-object bindings. Binding those objects remains open.",
+            "occurrences": documentary_rows,
+        }))
+        .expect("checked documentary evidence serializes");
+        documentary_bytes.push(b'\n');
+        artifacts.push(DocumentArtifact {
+            path: "generated/documents/documentary-references.json".into(),
+            bytes: documentary_bytes,
+            origins: Vec::new(),
+            emissions: Vec::new(),
+            html_gap_sites: Vec::new(),
+        });
         consume_sweep(support, &lock, notation, &addressing)?;
         artifacts.push(DocumentArtifact {
             path: "generated/notation.tex".into(),

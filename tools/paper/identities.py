@@ -202,6 +202,10 @@ def bindings(repo, release=False, captured=None):
     for status, rows in [('paper',[dict(key=tag, spelling=tag) for tag in paper]), ('alias',table['aliases']), ('admitted',table.get('admissions',[])), ('candidate',candidates)]:
         for row in rows:
             key, spelling = row['key'], row['spelling']
+            corpus_reference = row.get('corpus-reference')
+            require(corpus_reference is None or
+                    (status == 'admitted' and corpus_reference is True),
+                    'M042: invalid corpus-reference admission: '+key)
             require(KEY.fullmatch(key), 'M063: malformed source key: '+key)
             require(key not in result, 'M063: key in two lists: '+key)
             require(TAG.fullmatch(spelling), 'M064: not a two-part spelling: '+spelling)
@@ -286,6 +290,7 @@ def assembly_json(repo):
     """Serialize checked bindings and the captured validity closure for assembly."""
     captured = CapturedInputs(repo)
     rows = bindings(repo, captured=captured)
+    mint_owners = dict(label_mints(repo, captured.read))
     paths = input_paths(repo, captured)
     for path in paths:
         captured.read_bytes(repo/path)
@@ -325,7 +330,13 @@ def assembly_json(repo):
             evidence = []
         wire.append({'key': key, 'spelling': spelling, 'status': status, 'target': target,
                      'target_kind': kind, 'lookup_site': lookup, 'alias_site': alias,
-                     'declaration_sites': evidence})
+                     'declaration_sites': evidence,
+                     'corpus_reference': row.get('corpus-reference', False),
+                     'documentary_owner': mint_owners.get(key) if row.get('corpus-reference') else None,
+                     'confirmation': row.get('confirmation') if row.get('corpus-reference') else None})
+        if row.get('corpus-reference'):
+            require(key in mint_owners and target == key and kind == 'documentary',
+                    'M042: corpus reference lacks documentary owner: '+key)
     manifest = captured.read(repo/source_file)
     class_rows = re.findall(r'\\prop_gput:Nnn \\g_ftoo_id_to_class_prop \{ ([^{}]+) \} \{ ([^{}]+) \}', manifest)
     slug_rows = re.findall(r'\\prop_gput:Nnn \\g_ftoo_id_to_slug_prop \{ ([^{}]+) \} \{ ([^{}]+) \}', manifest)
@@ -401,7 +412,7 @@ def assembly_json(repo):
                                'unit_site': _site(file, sites[0])})
     stock = captured.read_bytes(repo/'documents/paper/references.bib')
     derived = bibroute.derive_bytes(stock)
-    result = {'schema': 2,
+    result = {'schema': 3,
               'inputs': [{'path': path, 'sha256': hashlib.sha256(captured.bytes[path]).hexdigest()}
                          for path in paths],
               'bindings': wire,

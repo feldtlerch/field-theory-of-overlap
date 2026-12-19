@@ -746,6 +746,9 @@ pub enum EmissionKind {
     Caption,
     Body,
     Tag,
+    DocumentaryTag {
+        key: String,
+    },
     Citation(Box<CitationIdentity>),
     BibliographyCitation {
         kind: ftoo_manifest::BibliographyCitationKind,

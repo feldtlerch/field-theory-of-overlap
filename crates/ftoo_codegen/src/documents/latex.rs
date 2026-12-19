@@ -246,6 +246,20 @@ fn emit_inline(output: &mut String, runs: &[Inline], prose: bool) {
                 )
                 .expect("string write");
             }
+            Inline::DocumentaryPaperTag {
+                value,
+                source_command,
+                star,
+                ..
+            } => {
+                write!(
+                    output,
+                    "{source_command}{}{{{}}}",
+                    if *star { "*" } else { "" },
+                    value.key
+                )
+                .expect("string write");
+            }
             Inline::See {
                 label,
                 source_command,

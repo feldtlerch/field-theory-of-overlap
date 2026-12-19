@@ -142,6 +142,7 @@ confirmation = "dec:reader:confirmed-tags"
 key = "tbl:good:kernel"
 spelling = "tbl:kernel"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "tbl:good:spends"
@@ -352,16 +353,19 @@ confirmation = "dec:reader:confirmed-tags"
 key = "f:cap"
 spelling = "f:cap"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "gen:obj"
 spelling = "gen:obj"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "J:anchor"
 spelling = "J:anchor"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "J:triage"
@@ -372,36 +376,43 @@ confirmation = "dec:reader:confirmed-tags"
 key = "P:leak"
 spelling = "P:leak"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "g:gate"
 spelling = "g:gate"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "g:knock"
 spelling = "g:knock"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "g:proj"
 spelling = "g:proj"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "g:rec"
 spelling = "g:rec"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "g:sign"
 spelling = "g:sign"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "g:split"
 spelling = "g:split"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "gate:G1"

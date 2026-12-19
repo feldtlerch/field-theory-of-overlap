@@ -268,6 +268,18 @@ fn valid_runs(runs: &[SlotRun], inside_style: bool) -> bool {
     !merges_tex_text(&adjacent_text)
 }
 
+fn has_invisible_handle(runs: &[SlotRun]) -> bool {
+    runs.iter().any(|run| match run {
+        SlotRun::InvisibleHandle { .. } => true,
+        SlotRun::Style { children, .. } => has_invisible_handle(children),
+        SlotRun::PaperTag { .. }
+        | SlotRun::Text(_)
+        | SlotRun::Mention(_)
+        | SlotRun::EnSpace
+        | SlotRun::Reference { .. } => false,
+    })
+}
+
 fn has_paper_tag(runs: &[SlotRun]) -> bool {
     runs.iter().any(|run| match run {
         SlotRun::PaperTag { .. } | SlotRun::InvisibleHandle { .. } => true,
@@ -354,7 +366,7 @@ pub fn admit_slot(
             return Err(SlotFault::ChildOrder { index: 0 });
         }
         for (index, runs) in children.iter().enumerate() {
-            if !valid_runs(runs, false) || has_paper_tag(runs) {
+            if !valid_runs(runs, false) || has_invisible_handle(runs) {
                 return Err(SlotFault::UnsupportedRun { index });
             }
         }

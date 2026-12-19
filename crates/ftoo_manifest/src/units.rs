@@ -1049,9 +1049,20 @@ pub struct PaperTagValue {
     pub alias_site: Option<PaperEvidenceSite>,
     pub declaration_sites: Vec<PaperEvidenceSite>,
 }
+/// A checked paper declaration with no asserted theory-object identity.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DocumentaryPaperTagValue {
+    pub key: String,
+    pub spelling: String,
+    pub target: String,
+    pub lookup_site: PaperEvidenceSite,
+    pub declaring_owner: String,
+    pub confirmation: String,
+}
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PaperResolution {
     Available(PaperTagValue),
+    Documentary(DocumentaryPaperTagValue),
     Unavailable { status: String },
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -1211,6 +1222,17 @@ pub fn resolve_unit_tags_with<'u, 'b, 'g>(
                                     },
                                 ));
                             }
+                            Some(PaperResolution::Documentary(_)) => errors.push(diagnostic(
+                                RuleId::M042,
+                                UnitStage::Resolution,
+                                Some(unit.label.as_str()),
+                                Some(language),
+                                &occurrence.site,
+                                UnitFault::DocumentaryTagTarget {
+                                    input: occurrence.input.clone(),
+                                    label: occurrence.input.clone(),
+                                },
+                            )),
                             None => errors.push(diagnostic(
                                 RuleId::M042,
                                 UnitStage::Resolution,

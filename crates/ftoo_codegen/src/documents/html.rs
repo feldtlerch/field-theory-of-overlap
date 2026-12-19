@@ -493,6 +493,7 @@ fn inline(runs: &[Inline], prepared: &[MathRun], block: usize) -> Vec<Node> {
                 element("a", &[("id", &anchor)], vec![])
             }
             Inline::PaperTag { value, .. } => Node::Text(value.spelling.clone()),
+            Inline::DocumentaryPaperTag { value, .. } => Node::Text(value.spelling.clone()),
             Inline::Citation { identity, .. } => Node::Text(identity.handle.clone()),
             Inline::Mention { text, .. } => element("code", &[], vec![Node::Text(text.clone())]),
             Inline::Styled { kind, children, .. } => {
@@ -634,6 +635,7 @@ pub(super) fn unrealizable_kinds(runs: &[Inline], math_allowed: bool) -> BTreeSe
             | Inline::Text(_)
             | Inline::Tag { .. }
             | Inline::PaperTag { .. }
+            | Inline::DocumentaryPaperTag { .. }
             | Inline::Citation { .. }
             | Inline::Virtue { .. }
             | Inline::Mention { .. } => {}
@@ -811,6 +813,7 @@ pub(super) fn plain(runs: &[Inline]) -> String {
             Inline::Text(value) | Inline::Mention { text: value, .. } => result.push_str(value),
             Inline::Tag { handle, .. } => result.push_str(handle),
             Inline::PaperTag { value, .. } => result.push_str(&value.spelling),
+            Inline::DocumentaryPaperTag { value, .. } => result.push_str(&value.spelling),
             Inline::Citation { identity, .. } => result.push_str(&identity.handle),
             Inline::Styled { children, .. } => result.push_str(&plain(children)),
             Inline::Math { .. }

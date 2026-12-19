@@ -193,6 +193,12 @@ pub(super) enum Inline {
         star: bool,
         site: UnitSite,
     },
+    DocumentaryPaperTag {
+        value: ftoo_manifest::DocumentaryPaperTagValue,
+        source_command: String,
+        star: bool,
+        site: UnitSite,
+    },
     See {
         label: String,
         source_command: Option<String>,
@@ -250,6 +256,10 @@ enum Recovered {
         handle: String,
         label: String,
         token: Option<String>,
+    },
+    DocumentaryTag {
+        handle: String,
+        key: String,
     },
     Math(String),
     Citation {
@@ -378,6 +388,7 @@ fn inline_handle(run: &Inline) -> Option<&str> {
             identity: super::CitationIdentity { handle, .. },
             ..
         } => Some(handle),
+        Inline::DocumentaryPaperTag { value, .. } => Some(&value.spelling),
         _ => None,
     }
 }
@@ -415,13 +426,17 @@ fn recover_markdown<'a>(
         } else if tail.starts_with("<!-- label ")
             || tail.starts_with("<!-- cite ")
             || tail.starts_with("<!-- handle ")
+            || tail.starts_with("<!-- documentary ")
         {
             let citation = tail.starts_with("<!-- cite ");
             let mint = tail.starts_with("<!-- handle ");
+            let documentary = tail.starts_with("<!-- documentary ");
             let comment_prefix = if citation {
                 10
             } else if mint {
                 12
+            } else if documentary {
+                17
             } else {
                 11
             };
@@ -441,7 +456,12 @@ fn recover_markdown<'a>(
             let prefix = text.strip_suffix(handle)?.to_owned();
             text = prefix;
             flush_text(&mut output, &mut text);
-            output.push(if citation {
+            output.push(if documentary {
+                Recovered::DocumentaryTag {
+                    handle: handle.into(),
+                    key: label.into(),
+                }
+            } else if citation {
                 Recovered::Citation {
                     handle: handle.into(),
                     label: label.into(),
@@ -1014,6 +1034,20 @@ fn expected_run(run: &Inline, target: DocumentTarget, prose: bool) -> Option<Rec
                 star.then(|| "*".into())
             },
         },
+        Inline::DocumentaryPaperTag { value, star, .. } => {
+            if target == DocumentTarget::Markdown {
+                Recovered::DocumentaryTag {
+                    handle: value.spelling.clone(),
+                    key: value.key.clone(),
+                }
+            } else {
+                Recovered::Tag {
+                    handle: value.spelling.clone(),
+                    label: value.key.clone(),
+                    token: star.then(|| "*".into()),
+                }
+            }
+        }
         Inline::See {
             label,
             source_command,
@@ -1274,7 +1308,9 @@ fn slot_recovered_text(runs: &[Recovered]) -> Option<String> {
     for run in runs {
         match run {
             Recovered::Text(value) | Recovered::Mention(value) => text.push_str(value),
-            Recovered::Tag { handle, .. } => text.push_str(handle),
+            Recovered::Tag { handle, .. } | Recovered::DocumentaryTag { handle, .. } => {
+                text.push_str(handle);
+            }
             Recovered::Styled { children, .. } => text.push_str(&slot_recovered_text(children)?),
             Recovered::Virtue { word, .. } => text.push_str(word),
             Recovered::See {
@@ -1833,6 +1869,14 @@ fn check_excerpt_emission(plan: &DocumentPlan, source: &str) -> Result<(), Docum
                                         Inline::PaperTag { site, .. },
                                         Recovered::Tag { label, .. },
                                     ) => (EmissionKind::Tag, label, site),
+                                    (
+                                        Inline::DocumentaryPaperTag { value, site, .. },
+                                        Recovered::DocumentaryTag { handle, key },
+                                    ) if handle == value.spelling && key == value.key => (
+                                        EmissionKind::DocumentaryTag { key: key.clone() },
+                                        key,
+                                        site,
+                                    ),
                                     (Inline::Mention { site, .. }, Recovered::Mention(value)) => {
                                         (EmissionKind::Mention, value, site)
                                     }
@@ -3090,7 +3134,15 @@ pub(super) fn check_excerpt_shape(
                 return corpus_child
                     && !result.children.is_empty()
                     && result.children.iter().all(|child| {
-                        !child.is_empty() && child.iter().all(|run| matches!(run, Inline::Text(_)))
+                        !child.is_empty()
+                            && child.iter().all(|run| {
+                                matches!(
+                                    run,
+                                    Inline::Text(_)
+                                        | Inline::PaperTag { mint: None, .. }
+                                        | Inline::DocumentaryPaperTag { .. }
+                                )
+                            })
                     });
             }
             if let Some(plain) = &block.plain {
@@ -3130,6 +3182,7 @@ pub(super) fn check_excerpt_shape(
                             Inline::Text(_)
                             | Inline::Mention { .. }
                             | Inline::PaperTag { .. }
+                            | Inline::DocumentaryPaperTag { .. }
                             | Inline::BibliographyCitation { .. }
                             | Inline::See { .. }
                             | Inline::Virtue { .. } => true,
@@ -4174,6 +4227,13 @@ impl DocumentPlan {
                     Inline::PaperTag { value, site, .. } => {
                         (EmissionKind::Tag, &value.target, site)
                     }
+                    Inline::DocumentaryPaperTag { value, site, .. } => (
+                        EmissionKind::DocumentaryTag {
+                            key: value.key.clone(),
+                        },
+                        &value.target,
+                        site,
+                    ),
                     Inline::See {
                         label,
                         locator,
@@ -4555,13 +4615,8 @@ fn slot_inline(
             ftoo_manifest::corpus::SlotRun::PaperTag { command, star, key } => {
                 let mut run_site = site.child("runs").child(&index.to_string());
                 run_site.occurrence = Some(index);
-                let value = paper_lookup
+                let resolution = paper_lookup
                     .and_then(|lookup| lookup.resolve(key))
-                    .and_then(|resolution| match resolution {
-                        ftoo_manifest::PaperResolution::Available(value) => Some(value),
-                        ftoo_manifest::PaperResolution::Unavailable { .. } => None,
-                    })
-                    .filter(|value| value.key == *key)
                     .ok_or_else(|| {
                         super::failure(
                             RuleId::M042,
@@ -4573,13 +4628,36 @@ fn slot_inline(
                             },
                         )
                     })?;
-                output.push(Inline::PaperTag {
-                    value,
-                    mint: None,
-                    source_command: Some(command.clone()),
-                    star: *star,
-                    site: run_site,
-                });
+                match resolution {
+                    ftoo_manifest::PaperResolution::Available(value) if value.key == *key => {
+                        output.push(Inline::PaperTag {
+                            value,
+                            mint: None,
+                            source_command: Some(command.clone()),
+                            star: *star,
+                            site: run_site,
+                        });
+                    }
+                    ftoo_manifest::PaperResolution::Documentary(value) if value.key == *key => {
+                        output.push(Inline::DocumentaryPaperTag {
+                            value,
+                            source_command: command.clone(),
+                            star: *star,
+                            site: run_site,
+                        });
+                    }
+                    _ => {
+                        return Err(super::failure(
+                            RuleId::M042,
+                            AssemblyStage::Ownership,
+                            AssemblySite::Source(run_site),
+                            AssemblyFault::UnknownToken {
+                                value: key.clone(),
+                                expected: vec!["available checked paper reference tag".into()],
+                            },
+                        ));
+                    }
+                }
             }
             ftoo_manifest::corpus::SlotRun::InvisibleHandle { key } => {
                 let mut run_site = site.child("runs").child(&index.to_string());
@@ -5128,6 +5206,7 @@ fn econ_plan_with_slots(
                 let source = match run {
                     Inline::Tag { site, .. }
                     | Inline::PaperTag { site, .. }
+                    | Inline::DocumentaryPaperTag { site, .. }
                     | Inline::See { site, .. }
                     | Inline::Math { site, .. }
                     | Inline::Citation { site, .. }
@@ -5403,7 +5482,8 @@ pub(super) fn checked_handle_binding(
     let value = resolve(key)
         .and_then(|resolution| match resolution {
             ftoo_manifest::PaperResolution::Available(value) => Some(value),
-            ftoo_manifest::PaperResolution::Unavailable { .. } => None,
+            ftoo_manifest::PaperResolution::Documentary(_)
+            | ftoo_manifest::PaperResolution::Unavailable { .. } => None,
         })
         .ok_or_else(|| {
             DocumentError::PaperLookup(super::registry::PaperLookupError {
@@ -5651,6 +5731,7 @@ fn scoped_runs_with_sites(
             let mut site = match run {
                 Inline::Tag { site, .. }
                 | Inline::PaperTag { site, .. }
+                | Inline::DocumentaryPaperTag { site, .. }
                 | Inline::See { site, .. }
                 | Inline::Virtue { site, .. }
                 | Inline::Math { site, .. }
@@ -5877,6 +5958,7 @@ fn canonical_run(run: &Inline) -> String {
             || format!("@tag{{{}}}", value.key),
             |selector| format!("@handle{}{{{selector}}}", if *star { "*" } else { "" }),
         ),
+        Inline::DocumentaryPaperTag { value, .. } => format!("@tag{{{}}}", value.key),
         Inline::See {
             label,
             source_command,
@@ -6056,7 +6138,25 @@ fn recovered_records(
                 } else {
                     write!(body, "@tag{{{handle}}}").expect("string write");
                 }
-                (EmissionKind::Tag, label.clone())
+                let documentary = block.runs.iter().any(|run| {
+                    matches!(run, Inline::DocumentaryPaperTag { value, .. }
+                        if value.key == *label && value.spelling == *handle)
+                });
+                (
+                    if documentary {
+                        EmissionKind::DocumentaryTag { key: label.clone() }
+                    } else {
+                        EmissionKind::Tag
+                    },
+                    label.clone(),
+                )
+            }
+            Recovered::DocumentaryTag { handle: _, key } => {
+                write!(body, "@tag{{{key}}}").expect("string write");
+                (
+                    EmissionKind::DocumentaryTag { key: key.clone() },
+                    key.clone(),
+                )
             }
             Recovered::Math(source) => {
                 let candidates = block
@@ -6289,6 +6389,13 @@ fn region_records(
                 } => (EmissionKind::Virtue { key: key.clone() }, word, site),
                 Inline::Tag { label, site, .. } => (EmissionKind::Tag, label, site),
                 Inline::PaperTag { value, site, .. } => (EmissionKind::Tag, &value.target, site),
+                Inline::DocumentaryPaperTag { value, site, .. } => (
+                    EmissionKind::DocumentaryTag {
+                        key: value.key.clone(),
+                    },
+                    &value.target,
+                    site,
+                ),
                 Inline::Math { key, site, .. } => (EmissionKind::Math, key, site),
                 Inline::Citation {
                     text,
@@ -7225,6 +7332,20 @@ mod spacing_tests {
     use super::*;
 
     #[test]
+    fn documentary_markdown_recovers_its_checked_source_key() {
+        assert_eq!(
+            recover_markdown(
+                "g:knock<!-- documentary g:knock -->",
+                std::iter::once("g:knock"),
+            ),
+            Some(vec![Recovered::DocumentaryTag {
+                handle: "g:knock".into(),
+                key: "g:knock".into(),
+            }])
+        );
+    }
+
+    #[test]
     fn corpus_paper_alias_keeps_source_key_and_checked_printed_spelling() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let lookup = super::super::registry::CheckedPaperLookup::check(&root).unwrap();
@@ -7261,12 +7382,28 @@ mod spacing_tests {
             star: false,
             key: "g:knock".into(),
         }];
-        let Err(error) = slot_inline(
+        let documentary = slot_inline(
             &unavailable,
             &super::super::input::site("units/corpus/fixture.toml"),
             Some(&lookup),
+        )
+        .unwrap();
+        let [Inline::DocumentaryPaperTag { value, .. }] = documentary.as_slice() else {
+            panic!("reviewed documentary tag must retain its separate checked domain")
+        };
+        assert_eq!(value.key, "g:knock");
+        assert_eq!(value.spelling, "g:knock");
+        let unflagged = [ftoo_manifest::corpus::SlotRun::PaperTag {
+            command: r"\ftag".into(),
+            star: false,
+            key: "J:triage".into(),
+        }];
+        let Err(error) = slot_inline(
+            &unflagged,
+            &super::super::input::site("units/corpus/fixture.toml"),
+            Some(&lookup),
         ) else {
-            panic!("documentary tags remain unavailable to corpus paragraphs")
+            panic!("an unflagged documentary tag must remain unavailable")
         };
         assert!(format!("{error:?}").contains("available checked paper reference tag"));
     }

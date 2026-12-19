@@ -369,7 +369,7 @@ class Identities(unittest.TestCase):
     def test_assembly_json_evidence_and_refusals(self):
         value=json.loads(assembly_json(self.root))
         self.assertEqual(list(value), ['schema','inputs','bindings','virtues','departures','native_targets','result_headers','bibliography'])
-        self.assertEqual(value['schema'], 2)
+        self.assertEqual(value['schema'], 3)
         self.assertEqual(value['bibliography']['source'], 'documents/paper/references.bib')
         self.assertEqual(value['bibliography']['stock_sha256'], hashlib.sha256(
             (self.root/'documents/paper/references.bib').read_bytes()).hexdigest())
@@ -388,10 +388,28 @@ class Identities(unittest.TestCase):
                       alias['declaration_sites'])
         self.assertTrue(all(row['target'] is None and row['target_kind'] is None
                             for row in rows.values() if row['status']=='candidate'))
+        self.assertTrue(rows['g:knock']['corpus_reference'])
+        self.assertEqual(rows['g:knock']['target_kind'], 'documentary')
+        self.assertFalse(rows['J:triage']['corpus_reference'])
         for lines in ('', 'key = "dyn:exact"\nkey = "dyn:exact"\n'):
             with self.assertRaisesRegex(ValueError,
                                         'M063: key evidence differs: dyn:exact'):
                 _assignment_line(lines,'dyn:exact','reader-tags.toml')
+
+    def test_documentary_corpus_reference_requires_explicit_true_flag(self):
+        file='documents/paper-build/reader-tags.toml'
+        original=read(self.root/file)
+        self.assertNotIn('corpus-reference', next(row for row in
+            tomllib.loads(original)['admissions'] if row['key']=='J:triage'))
+        self.assertTrue(bindings(self.root)['g:knock']['corpus-reference'])
+        write(self.root/file,original.replace('corpus-reference = true',
+                                              'corpus-reference = "true"',1))
+        with self.assertRaisesRegex(ValueError,
+                                    'M042: invalid corpus-reference admission'):
+            bindings(self.root)
+        write(self.root/file,original.replace('key = "g:knock"\nspelling = "g:knock"\nconfirmation = "dec:reader:confirmed-tags"\ncorpus-reference = true',
+                                              'key = "g:knock"\nspelling = "g:knock"\nconfirmation = "dec:reader:confirmed-tags"',1))
+        self.assertNotIn('corpus-reference',bindings(self.root)['g:knock'])
 
     def test_virtue_roster_refuses_changed_class_slug_and_binding(self):
         file = 'documents/paper/data/ftoo_manifest.tex'

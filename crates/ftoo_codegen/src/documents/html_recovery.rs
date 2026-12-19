@@ -412,6 +412,7 @@ fn flat(runs: &[Inline]) -> String {
                 ..
             } => {}
             Inline::PaperTag { value, .. } => result.push_str(&value.spelling),
+            Inline::DocumentaryPaperTag { value, .. } => result.push_str(&value.spelling),
             Inline::Citation { identity, .. } => result.push_str(&identity.handle),
             Inline::See {
                 locator,
@@ -615,6 +616,13 @@ fn runs(
                 at += 1;
             }
             Inline::PaperTag { value, .. } => {
+                let start = pending.len();
+                pending.push_str(&value.spelling);
+                if value.key == value.spelling {
+                    paper.push(start..pending.len());
+                }
+            }
+            Inline::DocumentaryPaperTag { value, .. } => {
                 let start = pending.len();
                 pending.push_str(&value.spelling);
                 if value.key == value.spelling {

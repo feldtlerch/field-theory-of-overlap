@@ -1564,6 +1564,39 @@ fn bilingual(en: &str, fr: &str) -> LanguageCheckedUnits {
         .collect();
     admit_unit_drafts(documents, units).unwrap()
 }
+
+#[test]
+fn documentary_corpus_permission_does_not_resolve_a_statement_tag() {
+    let graph = crate::seed().unwrap();
+    let book = crate::addressing(&graph).unwrap();
+    let units = bilingual("See @tag{g:knock} here.", "See @tag{g:knock} here.");
+    let paper_documents = BTreeSet::from(["explainer".to_owned()]);
+    let error = resolve_unit_tags_with(&units, &book, &paper_documents, |key| {
+        Some(PaperResolution::Documentary(DocumentaryPaperTagValue {
+            key: key.into(),
+            spelling: key.into(),
+            target: key.into(),
+            lookup_site: PaperEvidenceSite {
+                file: "reader-tags.toml".into(),
+                line: 1,
+            },
+            declaring_owner: "documents/paper/parts/front.tex".into(),
+            confirmation: "dec:reader:confirmed-tags".into(),
+        }))
+    })
+    .unwrap_err();
+    assert_eq!(error.diagnostics().len(), 2);
+    for diagnostic in error.diagnostics() {
+        assert_eq!(diagnostic.rule, RuleId::M042);
+        assert_eq!(
+            diagnostic.fault,
+            UnitFault::DocumentaryTagTarget {
+                input: "g:knock".into(),
+                label: "g:knock".into(),
+            }
+        );
+    }
+}
 fn positions(input: &str) -> Vec<(String, Vec<std::ops::Range<usize>>)> {
     let size = input.len() + 6;
     vec![
@@ -2139,7 +2172,7 @@ fn register_m042_literal_statement_scope_and_state() {
     assert_eq!(rule.number, RuleId::M042);
     assert_eq!(
         rule.statement,
-        "Every tag-facing statement-text occurrence and each econ reference and derived departure-handle occurrence first resolves through the supplied AddressBook's live resolver. Only an unknown permanent spelling in a document declaring paper context may fall back to the checked paper-scoped lookup; retired and out-of-slice refusals and documentary-target refusals are terminal. The fallback accepts only paper or alias rows of kind node or evidence; admitted and candidate rows refuse. Resolution preserves the target domain, printed spelling, source key and evidence without permanent admission, or refuses with its unit, language and site. Corpus paper reference-tag runs in the paper document use the same resolution order and refusals under that document's paper context, with the slot, child and run occurrence retained in the checked result."
+        "Every tag-facing statement-text occurrence and each econ reference and derived departure-handle occurrence first resolves through the supplied AddressBook's live resolver. Only an unknown permanent spelling in a document declaring paper context may fall back to the checked paper-scoped lookup; retired and out-of-slice refusals remain terminal. A live documentary target is accepted only for a corpus paper reference-tag run expressly admitted by ADR 073; all other documentary-target uses refuse. The fallback accepts only paper or alias rows of kind node or evidence; admitted and candidate rows refuse. The ADR 073 documentary case is a distinct documentary resolution, not a node or evidence fallback. Resolution preserves the target domain, printed spelling, source key and evidence without permanent admission, or refuses with its unit, language and site. Corpus paper reference-tag runs in the paper document use the same resolution order and refusals under that document's paper context, with the slot, child and run occurrence retained in the checked result. An ADR 073 run requires its reviewed corpus-reference admission, confirmed reader spelling, live documentary binding to its source key and uniquely owned declaring paper destination; its checked result retains the documentary domain and no theory target."
     );
     assert_eq!(
         rule.scope,

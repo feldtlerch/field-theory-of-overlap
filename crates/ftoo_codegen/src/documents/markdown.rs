@@ -135,6 +135,7 @@ fn check_runs(
             Inline::Text(_) => {}
             Inline::Tag { .. }
             | Inline::PaperTag { .. }
+            | Inline::DocumentaryPaperTag { .. }
             | Inline::Citation { .. }
             | Inline::See { .. }
             | Inline::Virtue { .. }
@@ -380,6 +381,30 @@ pub(super) fn render(plan: &DocumentPlan) -> String {
     render_with_paper_spans(plan).0
 }
 
+fn inline_with_paper_spans(
+    output: &mut String,
+    spans: &mut Vec<(Range<usize>, String)>,
+    runs: &[Inline],
+) {
+    for run in runs {
+        let start = output.len();
+        inline(output, std::slice::from_ref(run));
+        match run {
+            Inline::PaperTag {
+                value, mint, star, ..
+            } if mint.is_none() || !star => spans.push((
+                start..start + text(&value.spelling).len(),
+                value.key.clone(),
+            )),
+            Inline::DocumentaryPaperTag { value, .. } => spans.push((
+                start..start + text(&value.spelling).len(),
+                value.key.clone(),
+            )),
+            _ => {}
+        }
+    }
+}
+
 #[allow(clippy::too_many_lines)] // One traversal binds emitted paper tags to their exact reader spans.
 fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, String)>) {
     let mut paper_spans = Vec::new();
@@ -452,7 +477,7 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
                     + header_start;
                 paper_spans.push((key_at..key_at + text(&result.key).len(), result.key.clone()));
                 for child in &result.children {
-                    inline(&mut output, child);
+                    inline_with_paper_spans(&mut output, &mut paper_spans, child);
                     output.push_str("\n\n");
                 }
                 continue;
@@ -534,23 +559,7 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
                 continue;
             }
             if block.paragraph {
-                for run in &block.runs {
-                    if let Inline::PaperTag {
-                        value, mint, star, ..
-                    } = run
-                    {
-                        let start = output.len();
-                        inline(&mut output, std::slice::from_ref(run));
-                        if mint.is_none() || !star {
-                            paper_spans.push((
-                                start..start + text(&value.spelling).len(),
-                                value.key.clone(),
-                            ));
-                        }
-                    } else {
-                        inline(&mut output, std::slice::from_ref(run));
-                    }
-                }
+                inline_with_paper_spans(&mut output, &mut paper_spans, &block.runs);
                 output.push_str("\n\n");
                 continue;
             }
@@ -745,6 +754,7 @@ pub(super) fn erase_annotations(source: &str) -> Result<String, usize> {
             "<!-- generated document ",
             "<!-- unit ",
             "<!-- label ",
+            "<!-- documentary ",
             "<!-- handle ",
             "<!-- cite ",
             "<!-- see ",
@@ -1331,6 +1341,15 @@ pub(super) fn inline(output: &mut String, runs: &[Inline]) {
                     )
                     .expect("string write");
                 }
+            }
+            Inline::DocumentaryPaperTag { value, .. } => {
+                write!(
+                    output,
+                    "{}<!-- documentary {} -->",
+                    text(&value.spelling),
+                    value.key
+                )
+                .expect("string write");
             }
             Inline::See {
                 label,

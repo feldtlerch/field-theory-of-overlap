@@ -1758,6 +1758,43 @@ fn support_required_html_paper_key_exception_is_exact() {
 }
 
 #[test]
+fn support_required_documentary_paper_reference_remains_unlinked_on_html() {
+    let support = support();
+    let mut plan = prose_plan("Words.");
+    let site = input::site("documentary-key.toml");
+    plan.blocks[1].runs = vec![
+        plan::Inline::Text("A ".into()),
+        plan::Inline::DocumentaryPaperTag {
+            value: ftoo_manifest::DocumentaryPaperTagValue {
+                key: "g:knock".into(),
+                spelling: "g:knock".into(),
+                target: "g:knock".into(),
+                lookup_site: ftoo_manifest::PaperEvidenceSite {
+                    file: "documents/paper-build/reader-tags.toml".into(),
+                    line: 1,
+                },
+                declaring_owner: "documents/paper/parts/front.tex".into(),
+                confirmation: "dec:reader:confirmed-tags".into(),
+            },
+            source_command: r"\ftag".into(),
+            star: false,
+            site,
+        },
+        plan::Inline::Text(" span.".into()),
+    ];
+    let fonts = super::super::html::load_fonts(&plan, &support).unwrap();
+    let rendered = super::super::html::render(&plan, &support, &["g:knock"], None).unwrap();
+    html_recovery::check(&plan, &fonts, &[], &["g:knock"], &rendered).unwrap();
+    let changed = rendered.replacen(
+        "A g:knock span.",
+        "A <a href=\"#g-knock\">g:knock</a> span.",
+        1,
+    );
+    assert_ne!(changed, rendered);
+    assert!(html_recovery::check(&plan, &fonts, &[], &["g:knock"], &changed).is_err());
+}
+
+#[test]
 fn support_required_html_auxiliary_handles_keep_both_plain_spans() {
     let support = support();
     let mut plan = prose_plan("Words.");
