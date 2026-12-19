@@ -42,6 +42,8 @@ REQUIRED_KINDS = {
 } | {f"result box: {kind}" for kind in BOX_ENV}
 REF_COMMANDS = {"zcref", "see", "papertitlecref", "cref", "Cref", "ref", "eqref", "autoref", "psee"}
 TAG_COMMANDS = {"ftag", "ptg", "ptag", "handle", "ftaglist"}
+PAPER_TAG_COMMANDS = {"ftag"}
+OTHER_TAG_COMMANDS = TAG_COMMANDS - PAPER_TAG_COMMANDS
 CITE_COMMANDS = {"parencite", "textcite", "cite", "autocite", "footcite"}
 FORM_EMPH = {"emph"}
 FORM_STRONG = {"textbf"}
@@ -55,7 +57,7 @@ FORM_IGNORED = {"PaperNativeParagraph", "label", "secgrade", "grade", "par", "hr
 MATH_RUN = re.compile(r"(?<!\\)\$[^$]*\$|\\\(.*?\\\)")
 FORM_NAMES = {
     "math: one symbol", "math: compound", "emphasis", "strong", "other style",
-    "tag/handle", "other reference", "citation", "prose macro", "note/refrain wrapper",
+    "paper tag", "tag/handle", "other reference", "citation", "prose macro", "note/refrain wrapper",
     "layout hook", "en-space", "other spacing", "TeX quotes/dashes", "escaped punctuation",
     "footnote", "code mention", "title typography", "external link", "heading lead-in/context",
     "structural artefact", "display adjacency", "list adjacency", "note/refrain adjacency",
@@ -250,7 +252,8 @@ def classify_paragraph(row, root, marker_roles, admitted_forms):
     outside = re.sub(r"\\verb([^A-Za-z\s]).*?\1", " CODE ", outside)
     commands = {match.group(1) for match in COMMAND.finditer(outside)}
     for names, form in ((FORM_EMPH, "emphasis"), (FORM_STRONG, "strong"),
-                        (FORM_OTHER_STYLE, "other style"), (TAG_COMMANDS, "tag/handle"),
+                        (FORM_OTHER_STYLE, "other style"), (PAPER_TAG_COMMANDS, "paper tag"),
+                        (OTHER_TAG_COMMANDS, "tag/handle"),
                         (REF_COMMANDS, "other reference"), (CITE_COMMANDS, "citation"),
                         (FORM_PROSE_MACRO, "prose macro"), (FORM_WRAPPER, "note/refrain wrapper"),
                         (FORM_LAYOUT, "layout hook")):

@@ -51,13 +51,24 @@ class InclusionTests(unittest.TestCase):
                    "text": r"\textbf{Ties.} \ftag{one} $\willvirtue{}$", "reader_words": 1}
             admitted = {"strong", "plain prose only"}
             native_coverage.classify_paragraph(row, root, {}, admitted)
-            self.assertEqual(row["blockers"], {"tag/handle", "math: one symbol"})
+            self.assertEqual(row["blockers"], {"paper tag", "math: one symbol"})
             self.assertEqual(native_coverage.capability_unlocks([row]), {})
 
             row["text"] = r"\textbf{Ties.} \ftag{one}"
             native_coverage.classify_paragraph(row, root, {}, admitted)
-            self.assertEqual(row["blockers"], {"tag/handle"})
-            self.assertEqual(native_coverage.capability_unlocks([row]), {"tag/handle": 1})
+            self.assertEqual(row["blockers"], {"paper tag"})
+            self.assertEqual(native_coverage.capability_unlocks([row]), {"paper tag": 1})
+            admitted = {form for form, (status, _) in native_coverage.load_capabilities(native_coverage.ROOT)[1].items()
+                        if status == "yes"}
+            native_coverage.classify_paragraph(row, root, {}, admitted)
+            self.assertNotIn("paper tag", row["blockers"])
+            self.assertIn("style nesting", native_coverage.load_capabilities(native_coverage.ROOT)[1]["paper tag"][1])
+            row["text"] = r"\handle{one}"
+            native_coverage.classify_paragraph(row, root, {}, admitted)
+            self.assertIn("tag/handle", row["blockers"])
+            row["text"] = r"\ptg*{one}"
+            native_coverage.classify_paragraph(row, root, {}, admitted)
+            self.assertIn("tag/handle", row["blockers"])
             row["blockers"] = frozenset({"structural artefact"})
             self.assertEqual(native_coverage.capability_unlocks([row]), {})
             row["blockers"] = frozenset({"math: one symbol", "math: compound"})

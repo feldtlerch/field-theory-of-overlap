@@ -49,9 +49,10 @@ paragraph form: other command	not yet	The closed importer refuses unclassified c
 paragraph form: other reference	not yet	The slot has no cross-reference run.
 paragraph form: other spacing	not yet	The slot admits only named en-space intent.
 paragraph form: other style	not yet	The slot admits emph and textbf styles only.
+paragraph form: paper tag	yes	Checked corpus paper tag runs preserve command, key, print mode and screen spelling under ADR 060 and M055. The form count is an upper bound because this census does not inspect style nesting; admission refuses a styled \ftag.
 paragraph form: plain prose only	yes	The slot carries text runs.
 paragraph form: prose macro	not yet	The slot has no prose-expanding macro run.
 paragraph form: strong	yes	The slot carries textbf style runs.
 paragraph form: structural artefact	not yet	A counted run may be structural text rather than a prose paragraph.
-paragraph form: tag/handle	not yet	The slot has no tag or handle run.
+paragraph form: tag/handle	not yet	Companion tags, tag lists and other handle forms remain outside the checked paper tag run.
 paragraph form: title typography	not yet	The slot has no title-typography run.

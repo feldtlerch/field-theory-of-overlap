@@ -50,7 +50,7 @@ A paragraph is a lexical prose run outside boxes, notes, refrains, lists, tables
 | Form | Paper members | Explainer members | All members | Corpus-slot run (`dec:documents:bounded-corpus-slot`) | Basis |
 |---|---:|---:|---:|---|---|
 | TeX quotes/dashes | 136 | 56 | 192 | yes | The importer decodes these source spellings into text. |
-| tag/handle | 131 | 1 | 132 | not yet | The slot has no tag or handle run. |
+| paper tag | 122 | 0 | 122 | yes | Checked corpus paper tag runs preserve command, key, print mode and screen spelling under ADR 060 and M055. The form count is an upper bound because this census does not inspect style nesting; admission refuses a styled \ftag. |
 | heading lead-in/context | 110 | 0 | 110 | not yet | The slot does not compose an arbitrary lead-in. |
 | math: one symbol | 100 | 4 | 104 | not yet | The slot has no mathematics run. |
 | emphasis | 68 | 35 | 103 | yes | The slot carries emph style runs. |
@@ -59,6 +59,7 @@ A paragraph is a lexical prose run outside boxes, notes, refrains, lists, tables
 | other reference | 37 | 3 | 40 | not yet | The slot has no cross-reference run. |
 | prose macro | 21 | 19 | 40 | not yet | The slot has no prose-expanding macro run. |
 | display adjacency | 39 | 0 | 39 | not yet | The slot does not compose an adjacent display. |
+| tag/handle | 18 | 1 | 19 | not yet | Companion tags, tag lists and other handle forms remain outside the checked paper tag run. |
 | plain prose only | 4 | 12 | 16 | yes | The slot carries text runs. |
 | layout hook | 13 | 1 | 14 | not yet | The slot does not carry paragraph layout hooks. |
 | en-space | 0 | 6 | 6 | yes | The slot carries the named en-space intent. |
@@ -88,9 +89,9 @@ A capability unlock counts an authored explainer paragraph whose only missing de
 
 | Document | Paragraph members | Native | Using only admitted forms | Authored using only admitted forms |
 |---|---:|---:|---:|---:|
-| paper | 238 | 53 | 12 | 1 |
+| paper | 238 | 53 | 23 | 4 |
 | explainer | 76 | 51 | 51 | 1 |
-| all | 314 | 104 | 63 | 2 |
+| all | 314 | 104 | 74 | 5 |
 
 Of the 1 authored explainer paragraphs using only admitted forms, 0 lie wholly within admissible intervals from the [importer's dry run](../adr/053-whole-corpus-import.md). This retained snapshot lists explainer intervals; the importer source report enumerates all 12 body files.
 
@@ -209,7 +210,7 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 | `documents/paper/main.tex` | `06bf235acb58b61df74058a8411e6b64a84d2bed` |
 | `documents/paper-build/sources.tsv` | `03eb4406b96f3f730b7b4113b9306983b2e88ad3` |
 | `generated/documents/inclusions.tsv` | `71d1d96ac970b0ab813b499c2729984283a64a29` |
-| `tools/paper/native_coverage_capabilities.tsv` | `0907becf8808f537850b83c3146b5376b688283d` |
+| `tools/paper/native_coverage_capabilities.tsv` | `d15791c4857f9876e412e3438e64f29f83f028ad` |
 | `tools/paper/native_coverage_slot_census.json` | `0ddba46b2cc715256da48c2cfc1ac28d74882bc9` |
 | `generated/documents/explainer-pilot/block-itemize-b4d784ce464ef8b82ba2.tex` | `de98889424dd652d0d4680aaf0e4c1bac16587ae` |
 | `generated/documents/explainer-pilot/eq-explainer-overlap-flow.tex` | `b85e6aad8526aac08e02ea0bcf591bedf9fc060e` |
