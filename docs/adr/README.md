@@ -67,7 +67,7 @@ Documents in this repository mint labels of the form `kind:area:slug` — a kind
 |062|Heading-only corpus slots|accepted; extends M055's bounded corpus composition with a checked heading-only form; native conversion and final reading remain governed by 061|
 |063|Code mentions in corpus paragraphs|accepted; qualifies 055's admitted run kinds as qualified by 058 and 060 and amends M055 for bounded code mentions|
 |064|Unaddressed paper refrains and plain itemize lists|accepted; qualifies 055's closed corpus kinds and amends M055 for the checked paper refrain and explainer list forms; companion quotations await a shared owner and observed link|
-|065|Economics box headers and citations|accepted; qualifies 050's first body form and 055's bounded slot composition; amends M055 for an ordered economics citation body|
+|065|Economics box headers and citations|accepted; qualifies 050's first body form and 055's bounded slot composition; amends M055 for an ordered economics citation body and its child preparation|
 |066|Invisible paper handles in corpus paragraphs|accepted; qualifies 055's paragraph form and 060's handle exclusion; amends M055 for checked leading starred mints and empty line-end comment joins|
 |069|Checked corpus reference runs|accepted; extends the paper heading-reference destination route of 047 to checked corpus paragraphs; qualifies 055's admitted run kinds as continued by 058, 060 and 063; amends M055 for inherited source commands, checked screen reference form and recovered links|
 |071|Heading-led prose after a checked native heading|accepted; qualifies 058's boundary evidence and outside-interval consequence; amends M055 for a uniquely checked native heading marker while retaining refusal for other markers|

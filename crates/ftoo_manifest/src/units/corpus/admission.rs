@@ -1276,6 +1276,29 @@ mod econ_slot_tests {
             admit_slot(mixed, source, |_, _, _| true),
             Err(SlotFault::ChildOrder { index: 0 })
         );
+        let mut explainer = slot.clone();
+        explainer.document = "explainer-pilot".into();
+        assert_eq!(
+            admit_slot(explainer, source, |_, _, _| true),
+            Err(SlotFault::ChildOrder { index: 0 })
+        );
+        let mut headed = slot.clone();
+        headed.blocks.insert(
+            0,
+            SlotBlock::Heading {
+                level: "section".into(),
+                star: false,
+                label: headed.id.clone(),
+                title: vec![SlotRun::Text("Economics".into())],
+            },
+        );
+        headed.blocks.push(SlotBlock::Paragraph {
+            runs: vec![SlotRun::Text("Following prose.".into())],
+        });
+        assert_eq!(
+            admit_slot(headed, source, |_, _, _| true),
+            Err(SlotFault::ChildOrder { index: 0 })
+        );
         let mut wrong_role = slot;
         wrong_role.blocks[0] = SlotBlock::Use {
             unit: "sec:econ:pow".into(),

@@ -256,6 +256,18 @@ fn support_required_corpus_slot_renders_and_recovers_the_real_prefix()
     fs::write(root.join(path), changed)?;
     let error = artifacts::verify(root, &prepared).unwrap_err();
     assert!(format!("{error:?}").contains(path));
+    let econ_slot = root.join("units/corpus/econ-pow.toml");
+    let original = fs::read_to_string(&econ_slot)?;
+    assert_eq!(original.matches("role = \"econ\"").count(), 1);
+    fs::write(
+        &econ_slot,
+        format!(
+            "{}\n[[unit.blocks]]\nkind = \"paragraph\"\nruns = [{{ kind = \"text\", decoded = \"Next.\" }}]\n",
+            original.replace("role = \"econ\"", "role = \"paragraph\"")
+        ),
+    )?;
+    let error = generate_documents(root, &support).unwrap_err();
+    assert!(format!("{error:?}").contains("paragraph owner without economics metadata"));
     Ok(())
 }
 

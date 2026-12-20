@@ -31,7 +31,7 @@ tag index section	none	The paper index remains a derived back-matter view.
 tag or handle references	subset	Checked paper tag runs, visible handles and leading invisible corpus handles cover selected targets; `dec:documents:paper-tagged-paragraphs`, `rec:adr:048-reference-forms`, `dec:documents:invisible-corpus-handles`.
 paragraph form: TeX quotes/dashes	yes	The importer decodes these source spellings into text.
 paragraph form: citation	not yet	Citation is not a corpus-slot run.
-paragraph form: code mention	not yet	Bounded `\texttt` code words use a checked mention run; other opaque code remains refused under `rec:adr:063-inline-prose-forms`.
+paragraph form: code mention	not yet	Bounded `\texttt` words have a checked mention run under `rec:adr:063-inline-prose-forms`; this lexical form also counts opaque code, which the slot refuses.
 paragraph form: display adjacency	not yet	The slot does not compose an adjacent display.
 paragraph form: emphasis	yes	The slot carries emph style runs.
 paragraph form: en-space	yes	The slot carries the named en-space intent.
@@ -46,7 +46,7 @@ paragraph form: math: one symbol	not yet	The slot has no mathematics run.
 paragraph form: note/refrain adjacency	not yet	The slot does not compose an adjacent note or refrain.
 paragraph form: note/refrain wrapper	not yet	The slot has no note or refrain child.
 paragraph form: other command	not yet	The closed importer refuses unclassified commands.
-paragraph form: other reference	not yet	Checked corpus reference runs cover existing heading locators for `\see` and `\zcref`; other target kinds await printed-reference evidence under `dec:documents:corpus-reference-runs`.
+paragraph form: other reference	not yet	Checked `\see` and `\zcref` runs cover heading and registered result targets under `dec:documents:corpus-reference-runs` and ADR 072; other target kinds and `\papertitlecref` remain refused.
 paragraph form: other spacing	not yet	The slot admits only named en-space intent.
 paragraph form: other style	not yet	The slot admits emph and textbf styles only.
 paragraph form: paper tag	yes	Checked corpus paper tag runs preserve command, key, print mode and screen spelling under ADR 060 and M055. The form count is an upper bound because this census does not inspect style nesting; admission refuses a styled \ftag.

@@ -99,7 +99,7 @@ def documents_record(args):
         'tools/paper/native_coverage_slot_census.json',
     }
     directories = {}
-    for name in ('units/statements', 'units/skeletons', 'units/scopes', 'units/displays'):
+    for name in ('units/statements', 'units/skeletons', 'units/scopes', 'units/displays', 'units/corpus'):
         directory = repo / name
         present = directory.exists() or directory.is_symlink()
         if not present and name not in ('units/displays', 'units/scopes'):

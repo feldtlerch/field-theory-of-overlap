@@ -1128,6 +1128,24 @@ fn check_quotation_links(
             if known {
                 continue;
             }
+            if locator.starts_with('§')
+                || locator.starts_with("appendix ")
+                || [
+                    "Thm. ", "Prop. ", "Lem. ", "Cor. ", "Def. ", "Rem. ", "Post. ",
+                ]
+                .iter()
+                .any(|prefix| locator.starts_with(prefix))
+            {
+                return Err(role_failure(
+                    plan,
+                    false,
+                    start..end,
+                    AssemblyFault::ReferenceDestination {
+                        label: href.into(),
+                        reason: "reader reference link differs from checked destination".into(),
+                    },
+                ));
+            }
         }
         if let Some(after) = reader[end..].strip_prefix("\"><strong><em>") {
             let Some((word, _)) = after.split_once("</em></strong></a>") else {

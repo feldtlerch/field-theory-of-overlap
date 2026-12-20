@@ -40,6 +40,22 @@ def selftest():
     }
     result = '<a href="../paper-pilot/en.md#result-maint-ident">Prop. 7.6</a><!-- zcref maint:ident -->'
     assert len(screen_references(result, auxiliary)) == 1
+    appendix_result = '<a href="../paper-pilot/en.md#result-appendix">Prop. A.3</a><!-- zcref prop:appendix -->'
+    appendix_auxiliary = {**auxiliary, 'prop:appendix': {
+        'default': 'A.3', 'page': '109', 'anchor': 'proposition.A.3',
+        'zc@type': 'proposition'}}
+    assert len(screen_references(appendix_result, appendix_auxiliary)) == 1
+    for changed, reason in [
+        (appendix_result.replace('A.3', 'AA.3'), 'malformed'),
+        (appendix_result.replace('A.3', 'A.03'), 'malformed'),
+        (appendix_result.replace('A.3', 'A.4'), 'number differs'),
+    ]:
+        try:
+            screen_references(changed, appendix_auxiliary)
+        except ValueError as error:
+            assert reason in str(error), (reason, error)
+        else:
+            raise AssertionError(reason)
     for changed, reason in [
         (result.replace('Prop. 7.6', 'Prop. 7.7'), 'number differs'),
         (result.replace('maint:ident', 'maint:missing'), 'target absent'),

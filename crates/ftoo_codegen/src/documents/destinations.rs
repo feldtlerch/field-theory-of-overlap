@@ -657,9 +657,8 @@ fn result_number(
     Ok(format!("{section_name}.{ordinal}"))
 }
 
-/// Count result events in captured paper order, including unconverted kinds before a slot.
-/// # Errors
-/// Refuses a changed counter declaration, unsupported counter event, missing or repeated slot.
+/// Count result numbers and reference evidence in captured paper order, including
+/// unconverted result kinds before a selected slot.
 type ResultInventory = (
     BTreeMap<String, String>,
     BTreeMap<String, (String, String, String)>,
@@ -803,7 +802,12 @@ fn result_inventory(
                     let key = selected[unit.as_str()];
                     let kind = match slots[unit].blocks() {
                         [SlotBlock::Result { kind, .. }] => kind.name(),
-                        _ => unreachable!(),
+                        _ => {
+                            return Err(DestinationError::UnsupportedOutline(format!(
+                                "result kind at {file}:{}",
+                                block.site.start_line
+                            )));
+                        }
                     };
                     if references
                         .insert(key.into(), (kind.into(), number.clone(), file.into()))
@@ -1692,6 +1696,39 @@ mod tests {
             economics_title("sem:membrane:capability", &changed_title).unwrap(),
             "Another flourishing pole"
         );
+    }
+
+    #[test]
+    fn corpus_economics_marker_counts_once_and_refuses_a_second_use() {
+        use ftoo_manifest::corpus::admit_slot;
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let file = "units/corpus/econ-pow.toml";
+        let draft = crate::parse_slot(&crate::UnitSource {
+            file: file.into(),
+            bytes: std::fs::read(root.join(file)).unwrap(),
+        })
+        .unwrap();
+        let checked = admit_slot(draft, file, |_, _, _| true).unwrap();
+        let marker = format!("% generated: {}", checked.id());
+        let slots = BTreeMap::from([(checked.id().to_owned(), checked)]);
+        let mut inputs = real_outline_inputs();
+        inputs.insert(
+            "documents/paper/econ_membrane.tex".into(),
+            std::fs::read(root.join("documents/paper/econ_membrane.tex")).unwrap(),
+        );
+        let number = economics_number_with_slots("sec:econ:pow", &inputs, &slots).unwrap();
+        assert_eq!(number, "13.1");
+        let mut duplicate = inputs;
+        replace_input(
+            &mut duplicate,
+            "documents/paper/parts/partD.tex",
+            &marker,
+            &format!("{marker}\n{marker}"),
+        );
+        assert!(matches!(
+            economics_number_with_slots("sec:econ:pow", &duplicate, &slots),
+            Err(DestinationError::UnsupportedOutline(site)) if site.contains("partD.tex:")
+        ));
     }
 
     #[test]

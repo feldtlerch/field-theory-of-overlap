@@ -156,7 +156,7 @@ def check_destination(document, key, anchor, auxiliary_page, destination_page):
 def screen_references(screen, paper_auxiliary):
     component = r'(?:0|[1-9][0-9]*)'
     result_kind = r'(?:Thm\.|Prop\.|Lem\.|Cor\.|Def\.|Rem\.|Post\.)'
-    locator = rf'(?:appendix [A-Z]|§{component}(?:\.{component})?|{result_kind} {component}\.{component})'
+    locator = rf'(?:appendix [A-Z]|§{component}(?:\.{component})?|{result_kind} (?:{component}|[A-Z])\.{component})'
     see = list(re.finditer(rf'<a href="[^"]+">(→ )?({locator})</a><!-- (see|zcref) ([A-Za-z][A-Za-z0-9_:-]*) -->', screen))
     require(len(see)==screen.count('<!-- see ')+screen.count('<!-- zcref '),
             'M055: malformed generated reference')

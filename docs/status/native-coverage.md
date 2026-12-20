@@ -56,7 +56,7 @@ A paragraph is a lexical prose run outside boxes, notes, refrains, lists, tables
 | emphasis | 68 | 35 | 103 | yes | The slot carries emph style runs. |
 | math: compound | 89 | 1 | 90 | not yet | The slot has no mathematics run. |
 | strong | 23 | 19 | 42 | yes | The slot carries textbf style runs. |
-| other reference | 37 | 3 | 40 | not yet | Checked corpus reference runs cover existing heading locators for `\see` and `\zcref`; other target kinds await printed-reference evidence under `dec:documents:corpus-reference-runs`. |
+| other reference | 37 | 3 | 40 | not yet | Checked `\see` and `\zcref` runs cover heading and registered result targets under `dec:documents:corpus-reference-runs` and ADR 072; other target kinds and `\papertitlecref` remain refused. |
 | prose macro | 21 | 19 | 40 | not yet | The slot has no prose-expanding macro run. |
 | display adjacency | 39 | 0 | 39 | not yet | The slot does not compose an adjacent display. |
 | tag/handle | 18 | 1 | 19 | not yet | Companion tags, tag lists and other handle forms remain outside the checked paper tag run. |
@@ -67,7 +67,7 @@ A paragraph is a lexical prose run outside boxes, notes, refrains, lists, tables
 | citation | 4 | 0 | 4 | not yet | Citation is not a corpus-slot run. |
 | other command | 2 | 1 | 3 | not yet | The closed importer refuses unclassified commands. |
 | structural artefact | 2 | 1 | 3 | not yet | A counted run may be structural text rather than a prose paragraph. |
-| code mention | 2 | 0 | 2 | not yet | Bounded `\texttt` code words use a checked mention run; other opaque code remains refused under `rec:adr:063-inline-prose-forms`. |
+| code mention | 2 | 0 | 2 | not yet | Bounded `\texttt` words have a checked mention run under `rec:adr:063-inline-prose-forms`; this lexical form also counts opaque code, which the slot refuses. |
 | other style | 1 | 1 | 2 | not yet | The slot admits emph and textbf styles only. |
 | title typography | 1 | 1 | 2 | not yet | The slot has no title-typography run. |
 | escaped punctuation | 0 | 0 | 0 | yes | The importer decodes these escaped source characters. |
@@ -210,8 +210,8 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 | `documents/paper/main.tex` | `06bf235acb58b61df74058a8411e6b64a84d2bed` |
 | `documents/paper-build/sources.tsv` | `03eb4406b96f3f730b7b4113b9306983b2e88ad3` |
 | `generated/documents/inclusions.tsv` | `63592c41f5ea843da6dbb95d32636c75bff90f70` |
-| `tools/paper/native_coverage_capabilities.tsv` | `1133cc587652ab5bb745570ee115040dbec73180` |
-| `tools/paper/native_coverage_slot_census.json` | `0984a99093471d124ed0e43674679df0a38dcbef` |
+| `tools/paper/native_coverage_capabilities.tsv` | `343f5d5827b2616506de93f730f239941524c499` |
+| `tools/paper/native_coverage_slot_census.json` | `8cdac742fc7e3b9d94096a7951d26f99b23cef0d` |
 | `generated/documents/explainer-pilot/block-itemize-b4d784ce464ef8b82ba2.tex` | `de98889424dd652d0d4680aaf0e4c1bac16587ae` |
 | `generated/documents/explainer-pilot/eq-explainer-overlap-flow.tex` | `b85e6aad8526aac08e02ea0bcf591bedf9fc060e` |
 | `generated/documents/explainer-pilot/sec-coda-record-limit.tex` | `a65badd079a35732942e07e0142456f85c0b96f3` |

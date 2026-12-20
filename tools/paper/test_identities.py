@@ -362,6 +362,22 @@ class Identities(unittest.TestCase):
 
     def tearDown(self):self.temp.cleanup()
 
+    def test_kernel_table_documentary_spelling_and_corpus_reference(self):
+        file = 'documents/paper-build/reader-tags.toml'
+        original = read(self.root/file)
+        row = bindings(self.root)['tbl:good:kernel']
+        self.assertEqual((row['spelling'], row['status'], row['target'], row['corpus-reference']),
+                         ('tbl:kernel', 'admitted', 'tbl:good:kernel', True))
+        self.replace(file, 'key = "tbl:good:kernel"\nspelling = "tbl:kernel"',
+                     'key = "tbl:good:kernel"\nspelling = "tbl:other"')
+        with self.assertRaisesRegex(ValueError, 'M063: admission lacks exact confirmed binding'):
+            bindings(self.root)
+        write(self.root/file,original)
+        self.replace(file, 'key = "tbl:good:kernel"\nspelling = "tbl:kernel"\nconfirmation = "dec:reader:confirmed-tags"',
+                     'key = "tbl:good:kernel"\nspelling = "tbl:kernel"')
+        with self.assertRaisesRegex(ValueError, 'M063: admission lacks exact confirmed binding'):
+            bindings(self.root)
+
     def replace(self,file,old,new):
         path=self.root/file; text=read(path)
         self.assertIn(old,text); write(path,text.replace(old,new,1))

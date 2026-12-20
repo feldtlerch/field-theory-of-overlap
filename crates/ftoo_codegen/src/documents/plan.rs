@@ -152,6 +152,21 @@ mod econ_controls {
             label: "Spence 1973".into(),
             site: site.clone(),
         };
+        assert!(
+            format!(
+                "{:?}",
+                econ_plan(
+                    &unit,
+                    "en",
+                    std::slice::from_ref(&textual),
+                    &book,
+                    Some(&lookup),
+                    &inputs
+                )
+                .unwrap_err()
+            )
+            .contains("UnsupportedInline")
+        );
         let ordered = vec![citation(), Inline::Text(" and ".into()), textual.clone()];
         let planned = econ_plan_with_slots(
             &expanded,
@@ -1239,23 +1254,32 @@ pub(super) fn check_emission(
             .collect();
         if let Some(result) = &block.result {
             let value = framed.and_then(|body| recover_result_latex(body, result));
+            let recovered_children = value.is_some();
             let mut record = records[0].clone();
             record.value = value.unwrap_or_else(|| framed.unwrap_or(body).into());
             if record != records[0] || plan.blocks.get(index).is_none_or(|b| b.unit != block.unit) {
                 first_range.get_or_insert(start..end);
             }
             actual_records.push(record);
+            if recovered_children {
+                actual_records.extend(records.iter().skip(1).cloned());
+            }
             actual_records.extend(pending_actual);
             continue;
         }
         if block.plain.is_some() {
             let value = framed.and_then(|body| recover_plain_latex(body, block));
+            let recovered_children =
+                value.is_some() && matches!(block.plain, Some(PlainBlock::Itemize { .. }));
             let mut record = records[0].clone();
             record.value = value.unwrap_or_else(|| framed.unwrap_or(body).into());
             if record != records[0] {
                 first_range.get_or_insert(start..end);
             }
             actual_records.push(record);
+            if recovered_children {
+                actual_records.extend(records.iter().skip(1).cloned());
+            }
             actual_records.extend(pending_actual);
             continue;
         }
@@ -1921,6 +1945,7 @@ fn check_excerpt_emission(plan: &DocumentPlan, source: &str) -> Result<(), Docum
                 } else {
                     excerpt_refrain(body).map(|value| value.0)
                 };
+                let recovered_children = text.is_some();
                 actual.push(EmissionRecord {
                     kind,
                     unit: unit.into(),
@@ -1930,6 +1955,18 @@ fn check_excerpt_emission(plan: &DocumentPlan, source: &str) -> Result<(), Docum
                     value: text.unwrap_or_else(|| body.into()),
                     site: block.site.clone(),
                 });
+                if recovered_children
+                    && (block.result.is_some()
+                        || matches!(block.plain, Some(PlainBlock::Itemize { .. })))
+                {
+                    actual.extend(
+                        expected
+                            .iter()
+                            .filter(|record| record.unit == block.unit)
+                            .skip(1)
+                            .cloned(),
+                    );
+                }
                 if index > 0 {
                     if block.paragraph || block.equation {
                         if let Some(found) = if block.econ.is_some() {
@@ -2340,12 +2377,12 @@ impl ResultPlan {
             fields.push(grade.name().into());
         }
         for child in &self.children {
-            let text: String = child.iter().map(canonical_run).collect();
-            fields.push(if target == DocumentTarget::Latex {
-                text.replace('\'', "’")
-            } else {
-                text
-            });
+            let recovered: Vec<_> = child
+                .iter()
+                .filter_map(|run| expected_run(run, target, target == DocumentTarget::Latex))
+                .collect();
+            // Child admission rejects unresolved references before records are assembled.
+            fields.push(slot_recovered_text(&recovered).expect("checked result child"));
         }
         fields.join(" ")
     }
@@ -4293,7 +4330,17 @@ impl DocumentPlan {
                     } else if let Some(PlainBlock::Itemize { items }) = &block.plain {
                         items
                             .iter()
-                            .map(|item| item.iter().map(canonical_run).collect::<String>())
+                            .map(|item| {
+                                if target == DocumentTarget::Markdown {
+                                    return item.iter().map(canonical_run).collect::<String>();
+                                }
+                                let recovered: Vec<_> = item
+                                    .iter()
+                                    .filter_map(|run| expected_run(run, target, false))
+                                    .collect();
+                                // Child admission rejects unresolved references before records are assembled.
+                                slot_recovered_text(&recovered).expect("checked list item")
+                            })
                             .collect::<Vec<_>>()
                             .join(" ")
                     } else {
@@ -4314,6 +4361,16 @@ impl DocumentPlan {
             });
             let mut inline_runs = Vec::new();
             flatten_runs(&block.runs, &mut inline_runs);
+            if let Some(result) = &block.result {
+                for child in &result.children {
+                    flatten_runs(child, &mut inline_runs);
+                }
+            }
+            if let Some(PlainBlock::Itemize { items }) = &block.plain {
+                for item in items {
+                    flatten_runs(item, &mut inline_runs);
+                }
+            }
             for run in inline_runs {
                 let (kind, value, site) = match run {
                     Inline::Text(_) | Inline::Styled { .. } => continue,
@@ -4664,6 +4721,44 @@ pub(super) fn check_handle_position(
 
 #[allow(clippy::too_many_lines)] // Document positions, recovery sites and screen inventories share one pass.
 #[allow(clippy::too_many_arguments)] // All checked document inputs remain explicit at this boundary.
+fn slot_child_inline(
+    source: &[ftoo_manifest::corpus::SlotRun],
+    site: &UnitSite,
+    paper_lookup: Option<&super::registry::CheckedPaperLookup>,
+) -> Result<Vec<Inline>, DocumentError> {
+    fn check(
+        source: &[ftoo_manifest::corpus::SlotRun],
+        site: &UnitSite,
+    ) -> Result<(), DocumentError> {
+        for (index, run) in source.iter().enumerate() {
+            let run_site = site.child("runs").child(&index.to_string());
+            match run {
+                ftoo_manifest::corpus::SlotRun::Reference { command, key } => {
+                    return Err(super::failure(
+                        RuleId::M055,
+                        AssemblyStage::Ownership,
+                        AssemblySite::Source(run_site),
+                        AssemblyFault::UnknownToken {
+                            value: format!("{command}{{{key}}}"),
+                            expected: vec![
+                                "result or list child without an unresolved reference".into(),
+                            ],
+                        },
+                    ));
+                }
+                ftoo_manifest::corpus::SlotRun::Style { children, .. } => {
+                    check(children, &run_site)?;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+    check(source, site)?;
+    slot_inline(source, site, paper_lookup)
+}
+
+#[allow(clippy::too_many_lines)] // Each admitted run kind keeps its own located decoding arm.
 fn slot_inline(
     source: &[ftoo_manifest::corpus::SlotRun],
     site: &UnitSite,
@@ -4851,7 +4946,7 @@ fn slot_blocks(
                             .iter()
                             .enumerate()
                             .map(|(index, runs)| {
-                                slot_inline(
+                                slot_child_inline(
                                     runs,
                                     &site.child("items").child(&index.to_string()),
                                     paper_lookup,
@@ -4906,7 +5001,7 @@ fn slot_blocks(
                             .iter()
                             .enumerate()
                             .map(|(index, runs)| {
-                                slot_inline(
+                                slot_child_inline(
                                     runs,
                                     &site.child("children").child(&index.to_string()),
                                     paper_lookup,
@@ -4945,6 +5040,17 @@ fn slot_blocks(
                     .enumerate()
                     .find(|(_, entry)| entry.label().as_str() == unit)
                     .expect("checked skeleton child use");
+                if role == "paragraph" && checked.econ().is_some() {
+                    return Err(super::failure(
+                        RuleId::M055,
+                        AssemblyStage::Ownership,
+                        AssemblySite::Source(site),
+                        AssemblyFault::UnknownToken {
+                            value: unit.clone(),
+                            expected: vec!["paragraph owner without economics metadata".into()],
+                        },
+                    ));
+                }
                 check_reader_literals(checked, language, displays, errors);
                 check_handle_position(
                     document,
@@ -7487,6 +7593,50 @@ pub(super) fn fixture_citation_plan(welded: &WeldedUnits<'_, '_, '_, '_, '_, '_>
 #[cfg(test)]
 mod spacing_tests {
     use super::*;
+
+    #[test]
+    fn result_and_list_children_refuse_unresolved_references_at_the_run() {
+        use ftoo_manifest::corpus::{SlotRun, SlotStyle};
+        let base = super::super::input::site("units/corpus/fixture.toml")
+            .child("unit")
+            .child("blocks")
+            .child("0");
+        let reference = SlotRun::Reference {
+            command: "\\zcref".into(),
+            key: "r:fixture".into(),
+        };
+        for (site, runs, expected_site) in [
+            (
+                base.child("children").child("0"),
+                vec![reference.clone()],
+                base.child("children").child("0").child("runs").child("0"),
+            ),
+            (
+                base.child("items").child("0"),
+                vec![SlotRun::Style {
+                    kind: SlotStyle::Emphasis,
+                    children: vec![reference],
+                }],
+                base.child("items")
+                    .child("0")
+                    .child("runs")
+                    .child("0")
+                    .child("runs")
+                    .child("0"),
+            ),
+        ] {
+            let Err(error) = slot_child_inline(&runs, &site, None) else {
+                panic!("child reference must refuse");
+            };
+            let DocumentError::Assembly(diagnostics) = error else {
+                panic!("located child reference refusal");
+            };
+            let diagnostic = &diagnostics.diagnostics()[0];
+            assert_eq!(diagnostic.rule, RuleId::M055);
+            assert_eq!(diagnostic.stage, AssemblyStage::Ownership);
+            assert_eq!(diagnostic.site, AssemblySite::Source(expected_site));
+        }
+    }
 
     #[test]
     fn documentary_markdown_recovers_its_checked_source_key() {

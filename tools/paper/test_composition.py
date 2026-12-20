@@ -100,7 +100,7 @@ class Composition(unittest.TestCase):
                      'tools/paper/native_coverage_slot_census.json',
                      'documents/paper-build/label-mints.tsv',
                      'documents/paper-build/fontconfig.conf']
-            for folder in ('units/statements', 'units/skeletons', 'units/scopes', 'units/displays'):
+            for folder in ('units/statements', 'units/skeletons', 'units/scopes', 'units/displays', 'units/corpus'):
                 fixed.extend(str(path.relative_to(repository)) for path in
                              (repository/folder).glob('*.toml'))
             for file in fixed:
@@ -123,6 +123,17 @@ class Composition(unittest.TestCase):
                 meson_adapter.documents_record(args)
                 self.assertNotEqual(args.output.read_bytes(), before)
                 source.write_text(source.read_text()[:-1])
+                meson_adapter.documents_record(args)
+                self.assertEqual(args.output.read_bytes(), before)
+                corpus = root/'units/corpus/extra.toml'
+                corpus.write_text('[unit]\n')
+                meson_adapter.documents_record(args)
+                self.assertNotEqual(args.output.read_bytes(), before)
+                added = args.output.read_bytes()
+                corpus.write_text('[unit]\nid = "one"\n')
+                meson_adapter.documents_record(args)
+                self.assertNotEqual(args.output.read_bytes(), added)
+                corpus.unlink()
                 meson_adapter.documents_record(args)
                 self.assertEqual(args.output.read_bytes(), before)
                 for name in ('generated/notation-status.json',
@@ -436,6 +447,22 @@ class CorpusSlotPreparation(unittest.TestCase):
             ):
                 with self.assertRaisesRegex(ValueError, reason):
                     checked_econ_fragment(changed, 'sec:econ:test', 'fragment.tex', root, target, True)
+            source = 'documents/paper/parts/partA.tex'
+            fragment = 'generated/documents/paper-pilot/econ-test.tex'
+            for name in (source, fragment):
+                (root/name).parent.mkdir(parents=True, exist_ok=True)
+            (root/fragment).write_bytes(
+                data.replace(b'\\textcite', b'\\parencite').removesuffix(b'\\par\n'))
+            (root/source).write_bytes(
+                b'% generated: sec:econ:test\n'
+                b'\\begin{econ}[label={e:test}]Authored copy\\end{econ}\n')
+            bridge = dict(native_targets=[dict(unit='sec:econ:test', key='e:test')],
+                          result_headers=[])
+            with patch('prepare.scope_fragments', return_value=[
+                    (source, 'sec:econ:test', fragment, 'econ', 1)]), \
+                    patch('prepare.assembly_json', return_value=json.dumps(bridge).encode()):
+                with self.assertRaisesRegex(ValueError, 'Authored econ duplicates a declared fragment'):
+                    declared_fragments(root, [source])
 
 
 if __name__ == '__main__':

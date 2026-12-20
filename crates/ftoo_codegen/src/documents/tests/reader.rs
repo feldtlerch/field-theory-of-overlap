@@ -87,6 +87,44 @@ fn corpus_reference_to_unchecked_target_kind_refuses_at_its_site() {
         matches!(&diagnostic.fault, AssemblyFault::ReferenceDestination { label, reason }
         if label == "tbl:one" && reason == "target kind has no checked printed reference")
     );
+    let mut equation = with_reference("paper-pilot", "corpus-equation.toml", "eq:one");
+    if let Inline::See { source_command, .. } = &mut equation.blocks[0].runs[0] {
+        *source_command = Some(r"\zcref".into());
+    }
+    let equation_mints = BTreeMap::from([(
+        "eq:one".into(),
+        ftoo_manifest::MintOrigin {
+            kind: ftoo_manifest::MintKind::PaperTex,
+            site: ftoo_manifest::LabelSite::PaperMintFile {
+                file: "documents/paper/parts/appendices.tex".into(),
+            },
+        },
+    )]);
+    inputs.insert(
+        "documents/paper/parts/appendices.tex".into(),
+        b"\\begin{document}\n\\appendix\n\\section{First}\n\\label{app:first}\n\\label{eq:one}\n\\end{document}\n".to_vec(),
+    );
+    let fault = resolve_see(
+        &[equation],
+        &selected,
+        &inputs,
+        &equation_mints,
+        &BTreeMap::new(),
+        &BTreeSet::new(),
+        &BTreeMap::new(),
+    )
+    .unwrap_err();
+    let DocumentError::Assembly(errors) = fault else {
+        panic!("equation reference refusal")
+    };
+    let diagnostic = &errors.diagnostics()[0];
+    assert!(
+        matches!(&diagnostic.site, AssemblySite::Source(site) if site.file == "corpus-equation.toml")
+    );
+    assert!(
+        matches!(&diagnostic.fault, AssemblyFault::ReferenceDestination { label, reason }
+        if label == "eq:one" && reason == "target kind has no checked printed reference")
+    );
 }
 
 fn captured_outline_inputs(root: &Path) -> BTreeMap<String, Vec<u8>> {
@@ -1254,6 +1292,137 @@ fn render(plan: &DocumentPlan, target: DocumentTarget) -> String {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // Child kinds share one ordered emission and mutation control.
+fn result_child_and_list_item_emissions_keep_their_source_sites() {
+    let mut plan = excerpt_plan();
+    let site = super::super::input::site("units/corpus/fixture.toml")
+        .child("unit")
+        .child("blocks")
+        .child("0");
+    let tag_site = site.child("children").child("0").child("runs").child("1");
+    let tag = Inline::DocumentaryPaperTag {
+        value: ftoo_manifest::DocumentaryPaperTagValue {
+            key: "g:knock".into(),
+            spelling: "g:knock".into(),
+            target: "g:knock".into(),
+            lookup_site: ftoo_manifest::PaperEvidenceSite {
+                file: "documents/paper-build/reader-tags.toml".into(),
+                line: 1,
+            },
+            declaring_owner: "documents/paper/parts/partA.tex".into(),
+            confirmation: "dec:reader:confirmed-tags".into(),
+        },
+        source_command: "\\ftag".into(),
+        star: false,
+        site: tag_site.clone(),
+    };
+    let mut result = Block {
+        pending_names: BTreeMap::new(),
+        displays: BTreeMap::new(),
+        unit: "result:fixture".into(),
+        depth: None,
+        quotation: false,
+        paragraph: false,
+        equation: false,
+        econ: None,
+        result: None,
+        plain: None,
+        site,
+        runs: Vec::new(),
+    };
+    result.result = Some(super::super::plan::ResultPlan {
+        kind: ftoo_manifest::corpus::ResultKind::Remark,
+        key: "r:fixture".into(),
+        title: "A remark".into(),
+        number: "2.1".into(),
+        grade: None,
+        grade_gap: false,
+        children: vec![vec![Inline::Text("See ".into()), tag]],
+        fragment: "result-r-fixture".into(),
+    });
+    plan.blocks[1] = result;
+    let records = plan.records(DocumentTarget::Markdown);
+    assert!(records.iter().any(|record| matches!(&record.kind,
+        EmissionKind::DocumentaryTag { key } if key == "g:knock")
+        && record.site == tag_site));
+    for target in [DocumentTarget::Markdown, DocumentTarget::Latex] {
+        let output = render(&plan, target);
+        assert_eq!(check_emission(&plan, &output, target), Ok(()));
+        let changed = output.replacen("g:knock", "g:wrong", 1);
+        let error = check_emission(&plan, &changed, target).unwrap_err();
+        let DocumentError::Assembly(diagnostics) = &error else {
+            panic!("located child emission refusal");
+        };
+        assert!(matches!(
+            &diagnostics.diagnostics()[0].site,
+            AssemblySite::Generated { origins, .. }
+                if origins.iter().any(|origin| origin.site == tag_site)
+        ));
+        assert!(format!("{error:?}").contains("EmissionMismatch"));
+        let removed = output.replacen("g:knock", "", 1);
+        let error = check_emission(&plan, &removed, target).unwrap_err();
+        let DocumentError::Assembly(diagnostics) = &error else {
+            panic!("located removed-child emission refusal");
+        };
+        assert!(matches!(
+            &diagnostics.diagnostics()[0].site,
+            AssemblySite::Generated { origins, .. }
+                if origins.iter().any(|origin| origin.site == tag_site)
+        ));
+        assert!(format!("{error:?}").contains("EmissionMismatch"));
+    }
+    let mut list_plan = excerpt_plan();
+    let mut list = Block {
+        pending_names: BTreeMap::new(),
+        displays: BTreeMap::new(),
+        unit: "block:fixture:list".into(),
+        depth: None,
+        quotation: false,
+        paragraph: false,
+        equation: false,
+        econ: None,
+        result: None,
+        plain: None,
+        site: super::super::input::site("units/corpus/list.toml"),
+        runs: Vec::new(),
+    };
+    let mention_site = list.site.child("items").child("0").child("runs").child("1");
+    list.plain = Some(super::super::plan::PlainBlock::Itemize {
+        items: vec![vec![
+            Inline::Text("A ".into()),
+            Inline::Mention {
+                text: "code".into(),
+                site: mention_site.clone(),
+            },
+        ]],
+    });
+    list_plan.blocks[1] = list;
+    assert!(
+        list_plan
+            .records(DocumentTarget::Markdown)
+            .iter()
+            .any(|record| record.kind == EmissionKind::Mention && record.site == mention_site)
+    );
+    for target in [DocumentTarget::Markdown, DocumentTarget::Latex] {
+        let output = render(&list_plan, target);
+        assert_eq!(check_emission(&list_plan, &output, target), Ok(()));
+        let changed = output.replacen("code", "wrong", 1);
+        let error = check_emission(&list_plan, &changed, target).unwrap_err();
+        let DocumentError::Assembly(diagnostics) = &error else {
+            panic!("located list-item emission refusal");
+        };
+        assert!(matches!(
+            &diagnostics.diagnostics()[0].site,
+            AssemblySite::Generated { origins, .. }
+                if origins.iter().any(|origin| origin.site == mention_site)
+        ));
+        let removed = output.replacen("code", "", 1);
+        let error = check_emission(&list_plan, &removed, target).unwrap_err();
+        assert!(format!("{error:?}").contains("EmissionMismatch"));
+    }
+}
+
+#[test]
 fn artifact_limit_measures_emitted_bytes() {
     let limit = 16_777_216;
     let graph = ftoo_manifest::seed().unwrap();
@@ -1473,6 +1642,31 @@ fn excerpt_plan() -> DocumentPlan {
         end_matter: vec![],
     });
     plan
+}
+
+#[test]
+fn unknown_plain_result_link_refuses_at_reader_href() {
+    let plan = excerpt_plan();
+    let reader = "<a href=\"../paper-pilot/en.md#result-other\">Prop. 7.6</a>";
+    let error = super::super::markdown::check_reader(&plan, reader, &[]).unwrap_err();
+    let DocumentError::Assembly(errors) = error else {
+        panic!("reader link refusal")
+    };
+    let diagnostic = &errors.diagnostics()[0];
+    assert_eq!(diagnostic.rule, RuleId::M055);
+    assert!(
+        matches!(&diagnostic.site, AssemblySite::Generated { path, .. }
+        if path == "generated/documents/paper-pilot/en.md")
+    );
+    assert!(
+        matches!(&diagnostic.fault, AssemblyFault::ReferenceDestination { reason, .. }
+        if reason == "reader reference link differs from checked destination")
+    );
+    assert!(matches!(
+        &diagnostic.fault,
+        AssemblyFault::ReferenceDestination { label, .. }
+            if label == "../paper-pilot/en.md#result-other"
+    ));
 }
 
 #[test]
