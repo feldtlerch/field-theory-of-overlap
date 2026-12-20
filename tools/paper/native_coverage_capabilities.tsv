@@ -1,6 +1,6 @@
 kind	status	reason
 abstracts	none	No native abstract body is admitted.
-bibliography citations	subset	Verified parenthetical citations in native paragraphs and the economics box; `dec:documents:paper-tagged-paragraphs`, `dec:documents:native-econ`.
+bibliography citations	subset	Verified parenthetical and corpus-economics textual citations in native paragraphs and economics boxes; `dec:documents:paper-tagged-paragraphs`, `dec:documents:native-econ`, `dec:documents:corpus-economics-boxes`.
 bibliography section	none	The paper back matter is inherited; screen entries alone do not provide all three renderings.
 contents	none	The TeX contents remains inherited.
 cross-references	subset	Checked see and corpus heading references and visible handles cover selected targets; `rec:adr:048-reference-forms`, `dec:documents:corpus-reference-runs`.
@@ -17,7 +17,7 @@ paragraphs	subset	Tagged paragraph units and bounded corpus slots; `dec:document
 refrains or quoted refrains	subset	Selected plain refrain units have a native route; M055.
 result box: corollary	none	No native corollary box is admitted.
 result box: definition	subset	A checked result-form slot carries a registered definition header, its actual optional grade and admitted gap, and one plain paragraph child; `dec:documents:checked-result-containers`.
-result box: econ	subset	The coda box's text and one parenthetical citation form; `dec:documents:native-econ`.
+result box: econ	subset	Direct text with one parenthetical citation, or one corpus-slot box with ordered text and admitted parenthetical or textual citations; `dec:documents:native-econ`, `dec:documents:corpus-economics-boxes`.
 result box: epist	none	No native epistemology box is admitted.
 result box: insight	subset	A checked result-form slot carries a registered insight header, its actual optional grade and admitted gap, and one plain paragraph child; `dec:documents:checked-result-containers`.
 result box: lemma	none	No native lemma box is admitted.

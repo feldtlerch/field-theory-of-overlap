@@ -1346,7 +1346,7 @@ fn fragment_macro(block: &plan::Block) -> &'static str {
 
 fn fragment_line(block: &plan::Block) -> Result<String, DocumentError> {
     if let Some(econ) = &block.econ {
-        return econ_fragment_line(block, econ);
+        return econ_fragment_line(block, econ, false);
     }
     if block.equation {
         let (_, source) = block.equation_pair().ok_or_else(|| {
@@ -1377,7 +1377,11 @@ fn fragment_line(block: &plan::Block) -> Result<String, DocumentError> {
     ))
 }
 
-fn econ_fragment_line(block: &plan::Block, econ: &plan::EconPlan) -> Result<String, DocumentError> {
+fn econ_fragment_line(
+    block: &plan::Block,
+    econ: &plan::EconPlan,
+    corpus_econ: bool,
+) -> Result<String, DocumentError> {
     use std::fmt::Write;
     let refuse = |site: &ftoo_manifest::UnitSite, reason: &str| {
         failure(
@@ -1409,15 +1413,31 @@ fn econ_fragment_line(block: &plan::Block, econ: &plan::EconPlan) -> Result<Stri
                 body.push_str(&emitted);
             }
             plan::Inline::BibliographyCitation {
-                kind: ftoo_manifest::BibliographyCitationKind::Parenthetical,
+                kind,
                 entries,
                 site,
                 ..
             } => {
-                if entries.len() != 1 {
+                if !corpus_econ
+                    && (*kind != ftoo_manifest::BibliographyCitationKind::Parenthetical
+                        || entries.len() != 1)
+                {
                     return Err(refuse(site, "econ citation arity"));
                 }
-                write!(body, "\\parencite{{{}}}", entries[0].key).expect("string write");
+                let command = match kind {
+                    ftoo_manifest::BibliographyCitationKind::Parenthetical => "parencite",
+                    ftoo_manifest::BibliographyCitationKind::Textual => "textcite",
+                };
+                write!(
+                    body,
+                    "\\{command}{{{}}}",
+                    entries
+                        .iter()
+                        .map(|entry| entry.key.as_str())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                )
+                .expect("string write");
             }
             _ => return Err(refuse(&block.site, "unsupported econ body run")),
         }

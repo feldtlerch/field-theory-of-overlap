@@ -92,8 +92,8 @@ NESTED = (
      'subsec:prof:leak'),
 )
 WINDOW_ROW_ANCHORS = (
-    (PART_D, r'\begin{econ}[label=e:pow,'),
-    (PART_E, r'\begin{econ}[label=e:robbins,'),
+    (PART_D, (r'\begin{econ}[label=e:pow,', r'\begin{econ}[label={e:pow},')),
+    (PART_E, (r'\begin{econ}[label=e:robbins,',)),
 )
 WINDOW_ENDS = (
     ('subsec:colour-span', PART_D, r'\label{subsec:rep:factors}', 'outside'),
@@ -202,9 +202,9 @@ def source_locations(sources):
     for _, path, anchor, _ in WINDOW_ENDS:
         if sources[path].count(anchor) != 1:
             raise ValueError(f'Expected one window end: {anchor}')
-    for path, anchor in WINDOW_ROW_ANCHORS:
-        if sources[path].count(anchor) != 1:
-            raise ValueError(f'Expected one economics row anchor: {anchor}')
+    for path, anchors in WINDOW_ROW_ANCHORS:
+        if sum(sources[path].count(anchor) for anchor in anchors) != 1:
+            raise ValueError(f'Expected one economics row anchor: {anchors}')
     for _, _, path, anchor in WINDOW_BODIES:
         if sources[path].count(anchor) != 1:
             raise ValueError(f'Expected one consuming-body anchor: {anchor}')

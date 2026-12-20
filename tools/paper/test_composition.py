@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
-from prepare import scope_fragments, declared_fragments, apply_fragment_replacements, corpus_slot_bodies
+from prepare import scope_fragments, declared_fragments, apply_fragment_replacements, corpus_slot_bodies, checked_econ_fragment
 from identities import input_paths
 import meson_adapter
 
@@ -406,6 +406,36 @@ class CorpusSlotPreparation(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Corpus slot paragraph differs'):
             corpus_slot_bodies(body.replace(b'\\texttt', b'\\unknown'), unit, 'fragment.tex',
                                'documents/paper/parts/appendices.tex', pathlib.Path('.'), set(), [])
+
+
+    def test_corpus_economics_fragment_binds_options_and_citation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            statements = root/'units/statements'
+            statements.mkdir(parents=True)
+            (statements/'econ.toml').write_text(
+                'schema = 1\n[unit]\nid = "sec:econ:test"\n'
+                '[unit.documentary-targets]\nbox = "e:test"\n'
+                '[unit.econ]\ntarget = "box"\nreference = "pr:span"\n'
+                'citations = ["a:signaling"]\ndeparture = "flatten"\n'
+                'title = { en = "Test" }\nstops-at = { en = "one" }\n', encoding='utf-8')
+            data = (b'\\begin{econ}[label={e:test},title={Test},ref={pr:span},'
+                    b'cites={a:signaling},departs={flatten},stopsat={one}]'
+                    b'\\textcite{a:signaling} body\\end{econ}\n\\par\n')
+            target = {'sec:econ:test': 'e:test'}
+            body, label = checked_econ_fragment(
+                data, 'sec:econ:test', 'fragment.tex', root, target, True)
+            self.assertIn(b'\\textcite{a:signaling}', body)
+            self.assertEqual(label, 'e:test')
+            for changed, reason in (
+                (data.replace(b'title={Test}', b'title={Other}'), 'Econ options differ'),
+                (data.replace(b'\\textcite{a:signaling}', b''), 'Econ citation order differs'),
+                (data.replace(b'\\textcite{a:signaling}',
+                              b'\\textcite{a:signaling}\\textcite{a:signaling}'),
+                 'Econ citation order differs'),
+            ):
+                with self.assertRaisesRegex(ValueError, reason):
+                    checked_econ_fragment(changed, 'sec:econ:test', 'fragment.tex', root, target, True)
 
 
 if __name__ == '__main__':

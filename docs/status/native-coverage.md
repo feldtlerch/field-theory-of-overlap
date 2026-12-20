@@ -17,10 +17,10 @@ Each member is an occurrence of its class. Inline forms and objects may be neste
 | paragraphs | 60 / 238 | 51 / 76 | 111 / 314 | subset | Tagged paragraph units and bounded corpus slots; `dec:documents:paper-tagged-paragraphs`, `dec:documents:bounded-corpus-slot`, `dec:documents:source-bounded-paragraph-slots`. |
 | displayed equations | 0 / 141 | 1 / 1 | 1 / 142 | subset | The explainer's admitted equation unit covers one display form; M055 and `dec:documents:markdown-display-spacing`. |
 | cross-references | 3 / 117 | 0 / 13 | 3 / 130 | subset | Checked see and corpus heading references and visible handles cover selected targets; `rec:adr:048-reference-forms`, `dec:documents:corpus-reference-runs`. |
-| bibliography citations | 2 / 74 | 0 / 0 | 2 / 74 | subset | Verified parenthetical citations in native paragraphs and the economics box; `dec:documents:paper-tagged-paragraphs`, `dec:documents:native-econ`. |
+| bibliography citations | 2 / 74 | 0 / 0 | 2 / 74 | subset | Verified parenthetical and corpus-economics textual citations in native paragraphs and economics boxes; `dec:documents:paper-tagged-paragraphs`, `dec:documents:native-econ`, `dec:documents:corpus-economics-boxes`. |
 | result box: definition | 1 / 42 | 0 / 0 | 1 / 42 | subset | A checked result-form slot carries a registered definition header, its actual optional grade and admitted gap, and one plain paragraph child; `dec:documents:checked-result-containers`. |
 | tables | 0 / 32 | 0 / 3 | 0 / 35 | subset | A native display table exists outside the body inclusions; M055. |
-| result box: econ | 1 / 34 | 0 / 0 | 1 / 34 | subset | The coda box's text and one parenthetical citation form; `dec:documents:native-econ`. |
+| result box: econ | 1 / 34 | 0 / 0 | 1 / 34 | subset | Direct text with one parenthetical citation, or one corpus-slot box with ordered text and admitted parenthetical or textual citations; `dec:documents:native-econ`, `dec:documents:corpus-economics-boxes`. |
 | result box: theorem | 0 / 30 | 0 / 0 | 0 / 30 | none | No native theorem box is admitted. |
 | result box: statement | 0 / 12 | 0 / 8 | 0 / 20 | none | No native statement box is admitted. |
 | refrains or quoted refrains | 8 / 17 | 3 / 12 | 11 / 29 | subset | Selected plain refrain units have a native route; M055. |
@@ -210,8 +210,8 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 | `documents/paper/main.tex` | `06bf235acb58b61df74058a8411e6b64a84d2bed` |
 | `documents/paper-build/sources.tsv` | `03eb4406b96f3f730b7b4113b9306983b2e88ad3` |
 | `generated/documents/inclusions.tsv` | `065477402a5d31451144c2a65cebd323d86ef90c` |
-| `tools/paper/native_coverage_capabilities.tsv` | `9eedf41f6ab320dc11a9245614a1993794d6b341` |
-| `tools/paper/native_coverage_slot_census.json` | `a620c53eeb38216043bb12f70f4a6fb4bc28e3f2` |
+| `tools/paper/native_coverage_capabilities.tsv` | `1133cc587652ab5bb745570ee115040dbec73180` |
+| `tools/paper/native_coverage_slot_census.json` | `86a0bd1d40309b1587850b9f42733f410716974f` |
 | `generated/documents/explainer-pilot/block-itemize-b4d784ce464ef8b82ba2.tex` | `de98889424dd652d0d4680aaf0e4c1bac16587ae` |
 | `generated/documents/explainer-pilot/eq-explainer-overlap-flow.tex` | `b85e6aad8526aac08e02ea0bcf591bedf9fc060e` |
 | `generated/documents/explainer-pilot/sec-coda-record-limit.tex` | `a65badd079a35732942e07e0142456f85c0b96f3` |

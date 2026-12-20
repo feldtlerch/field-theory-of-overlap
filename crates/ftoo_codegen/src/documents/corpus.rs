@@ -290,7 +290,11 @@ pub(super) fn fragment(
                         },
                     ));
                 }
-                output.push_str(&super::paragraph_fragment_line(block)?);
+                if let Some(econ) = &block.econ {
+                    output.push_str(&super::econ_fragment_line(block, econ, true)?);
+                } else {
+                    output.push_str(&super::paragraph_fragment_line(block)?);
+                }
             }
             ftoo_manifest::corpus::SlotBlock::Paragraph { runs } => {
                 paper_runs(&mut output, runs);

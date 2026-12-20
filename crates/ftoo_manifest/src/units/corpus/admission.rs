@@ -309,6 +309,8 @@ pub fn admit_slot(
         return Err(SlotFault::Schema);
     }
     let result_slot = matches!(draft.blocks.as_slice(), [SlotBlock::Result { .. }]);
+    let econ_slot =
+        matches!(draft.blocks.as_slice(), [SlotBlock::Use { role, .. }] if role == "econ");
     let unaddressed = matches!(
         draft.blocks.as_slice(),
         [SlotBlock::Refrain { .. } | SlotBlock::Itemize { .. }]
@@ -440,6 +442,7 @@ pub fn admit_slot(
     }
     if draft.blocks.is_empty()
         || (!heading_only
+            && !econ_slot
             && !draft
                 .blocks
                 .iter()
@@ -484,7 +487,13 @@ pub fn admit_slot(
     let mut children = std::collections::BTreeSet::new();
     for (index, block) in draft.blocks.iter().enumerate().skip(usize::from(headed)) {
         match block {
-            SlotBlock::Use { unit, role } if role == "paragraph" && unit != &draft.id => {
+            SlotBlock::Use { unit, role }
+                if (role == "paragraph"
+                    || (role == "econ"
+                        && draft.document == "paper-pilot"
+                        && draft.blocks.len() == 1))
+                    && unit != &draft.id =>
+            {
                 if !children.insert(unit) {
                     return Err(SlotFault::ChildOrder { index });
                 }
@@ -1232,6 +1241,51 @@ fn check_selected_accounting(
         return Err(SlotFault::SourceMint);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod econ_slot_tests {
+    use super::*;
+
+    #[test]
+    fn econ_child_requires_one_owned_paper_use() {
+        let slot = SlotDraft {
+            schema: 1,
+            id: format!("sec:corpus:{}", "0".repeat(64)),
+            document: "paper-pilot".into(),
+            composition: "corpus-slot".into(),
+            language: "en".into(),
+            paper_mint: None,
+            handle_mints: Vec::new(),
+            blocks: vec![SlotBlock::Use {
+                unit: "sec:econ:pow".into(),
+                role: "econ".into(),
+            }],
+        };
+        let source = "units/corpus/econ-pow.toml";
+        assert!(admit_slot(slot.clone(), source, |_, _, _| true).is_ok());
+        assert_eq!(
+            admit_slot(slot.clone(), source, |_, _, _| false),
+            Err(SlotFault::ChildOwner)
+        );
+        let mut mixed = slot.clone();
+        mixed.blocks.push(SlotBlock::Paragraph {
+            runs: vec![SlotRun::Text("Extra.".into())],
+        });
+        assert_eq!(
+            admit_slot(mixed, source, |_, _, _| true),
+            Err(SlotFault::ChildOrder { index: 0 })
+        );
+        let mut wrong_role = slot;
+        wrong_role.blocks[0] = SlotBlock::Use {
+            unit: "sec:econ:pow".into(),
+            role: "result".into(),
+        };
+        assert_eq!(
+            admit_slot(wrong_role, source, |_, _, _| true),
+            Err(SlotFault::ChildOrder { index: 1 })
+        );
+    }
 }
 
 #[cfg(test)]

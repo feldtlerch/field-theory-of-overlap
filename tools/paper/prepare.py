@@ -96,6 +96,42 @@ def checked_paragraph_body(body, fragment, source, repository, auxiliary_keys,
     return b' '.join(body.split())
 
 
+def checked_econ_fragment(data, unit, fragment, repository, native_targets, ordered):
+    if ordered:
+        require(data.endswith(b'\\end{econ}\n\\par\n'),
+                'M055: Econ fragment body differs: '+fragment)
+        data = data[:-len(b'\\par\n')]
+    require(data.count(b'\n') == 1 and data.endswith(b'\\end{econ}\n'),
+            'M055: Econ fragment body differs: '+fragment)
+    unit_paths = list((repository/'units/statements').glob('*.toml'))
+    matches = [tomllib.loads(read(path))['unit'] for path in unit_paths
+               if tomllib.loads(read(path))['unit']['id'] == unit]
+    require(len(matches) == 1, 'M055: Econ target ownership differs: '+fragment)
+    owner = matches[0]
+    econ = owner['econ']
+    target = owner['documentary-targets'].get(econ['target'])
+    require(target == native_targets.get(unit),
+            'M055: Econ target ownership differs: '+fragment)
+    options = (b'label={'+target.encode()+b'},title={'+econ['title']['en'].encode()+
+               b'},ref={'+econ['reference'].encode()+b'},cites={'+
+               ','.join(econ['citations']).encode()+b'},departs={'+econ['departure'].encode()+
+               b'},stopsat={'+econ['stops-at']['en'].encode()+b'}]')
+    prefix = b'\\begin{econ}['+options
+    require(data.startswith(prefix), 'M055: Econ options differ: '+fragment)
+    body = data[len(prefix):-len(b'\\end{econ}\n')]
+    if ordered:
+        citation = rb'\\(?:parencite|textcite)\{a:[A-Za-z0-9-]+(?:,a:[A-Za-z0-9-]+)*\}'
+        require(body and re.fullmatch(rb'(?:[^{}\\]|'+citation+rb')+', body),
+                'M055: Econ body differs: '+fragment)
+        keys = [key.decode('ascii') for entry in re.findall(
+            rb'\\(?:parencite|textcite)\{([^{}]+)\}', body) for key in entry.split(b',')]
+        require(keys == econ['citations'], 'M055: Econ citation order differs: '+fragment)
+    else:
+        require(body and re.fullmatch(rb'(?:[^{}\\]|\\parencite\{a:[A-Za-z0-9-]+\})+', body),
+                'M055: Econ body differs: '+fragment)
+    return b' '.join(body.split()), target
+
+
 def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                        result_headers, native_targets=()):
     """Check each ordered slot part and reuse paragraph checks for every child use."""
@@ -146,6 +182,19 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
             checked_paragraph_body(text.encode(), fragment, source, repository,
                                    auxiliary_keys, corpus_reference=True)
         return [b' '.join(text.encode().split()) for text in printed], set()
+    if data.startswith(b'\\begin{econ}['):
+        owners = [tomllib.loads(read(path))['unit'] for path in
+                  (repository/'units/corpus').glob('*.toml')]
+        matches = [owner for owner in owners if owner['id'] == unit]
+        require(len(matches) == 1 and len(matches[0]['blocks']) == 1,
+                'M055: Corpus econ child differs: '+fragment)
+        child = matches[0]['blocks'][0]
+        require(child == {'kind': 'use', 'unit': child.get('unit'), 'role': 'econ'}
+                and child['unit'] != unit,
+                'M055: Corpus econ child differs: '+fragment)
+        body, _ = checked_econ_fragment(data, child['unit'], fragment, repository,
+                                        {row['unit']: row['key'] for row in native_targets}, True)
+        return [body], {child['unit']}
     heading = re.fullmatch(
         rb'\\(section|subsection|part\*?|coda)\{([^{}\\\n]+)\}\n'
         rb'(?:\\label\{([^{}\\\n]+)\}\n)?', data)
@@ -300,6 +349,7 @@ def declared_fragments(repository, rows):
     paragraph_bodies = []
     child_use_labels = set()
     econ_bodies = []
+    econ_targets = set()
     auxiliary_keys = set()
     equation_bodies = []
     fragments = scope_fragments(repository)
@@ -318,7 +368,11 @@ def declared_fragments(repository, rows):
             slot_bodies, child_labels = corpus_slot_bodies(
                 data, unit, fragment, source, repository, auxiliary_keys,
                 bridge['result_headers'], bridge['native_targets'])
-            paragraph_bodies.extend(slot_bodies)
+            if data.startswith(b'\\begin{econ}['):
+                econ_bodies.extend(slot_bodies)
+                econ_targets.update(native_targets[child] for child in child_labels)
+            else:
+                paragraph_bodies.extend(slot_bodies)
             require(not child_use_labels.intersection(child_labels),
                     'M055: Corpus slot child occurs twice: '+fragment)
             child_use_labels.update(child_labels)
@@ -326,27 +380,8 @@ def declared_fragments(repository, rows):
             marker_at[(source, positions[0])] = marker.rstrip(b'\n')
             continue
         if role == 'econ':
-            require(data.count(b'\n') == 1 and data.endswith(b'\\end{econ}\n'),
-                    'M055: Econ fragment body differs: '+fragment)
-            unit_paths = list((repository/'units/statements').glob('*.toml'))
-            matches = [tomllib.loads(read(path))['unit'] for path in unit_paths
-                       if tomllib.loads(read(path))['unit']['id'] == unit]
-            require(len(matches) == 1, 'M055: Econ target ownership differs: '+fragment)
-            owner = matches[0]
-            econ = owner['econ']
-            target = owner['documentary-targets'].get(econ['target'])
-            require(target == native_targets.get(unit),
-                    'M055: Econ target ownership differs: '+fragment)
-            options = (b'label={'+target.encode()+b'},title={'+econ['title']['en'].encode()+
-                       b'},ref={'+econ['reference'].encode()+b'},cites={'+
-                       ','.join(econ['citations']).encode()+b'},departs={'+econ['departure'].encode()+
-                       b'},stopsat={'+econ['stops-at']['en'].encode()+b'}]')
-            prefix = b'\\begin{econ}['+options
-            require(data.startswith(prefix), 'M055: Econ options differ: '+fragment)
-            body = data[len(prefix):-len(b'\\end{econ}\n')]
-            require(body and re.fullmatch(rb'(?:[^{}\\]|\\parencite\{a:[A-Za-z0-9-]+\})+', body),
-                    'M055: Econ body differs: '+fragment)
-            econ_bodies.append(b' '.join(body.split()))
+            body, _ = checked_econ_fragment(data, unit, fragment, repository, native_targets, False)
+            econ_bodies.append(body)
             replacements[(source, positions[0])] = data
             marker_at[(source, positions[0])] = marker.rstrip(b'\n')
             continue
@@ -399,6 +434,10 @@ def declared_fragments(repository, rows):
                 key = native_targets[unit].encode()
                 require(not re.search(rb'\\begin\{econ\}\[[^\]]*label\s*=\s*\{?'+re.escape(key)+rb'(?:\}|[,\]])', data),
                         'M055: Authored econ duplicates a declared fragment: '+source)
+        for key in econ_targets:
+            require(not re.search(rb'\\begin\{econ\}\[[^\]]*label\s*=\s*\{?'+
+                                  re.escape(key.encode())+rb'(?:\}|[,\]])', data),
+                    'M055: Authored econ duplicates a corpus slot: '+source)
         normalized = b' '.join(data.split())
         for paragraph_body in paragraph_bodies:
             require(paragraph_body not in normalized,

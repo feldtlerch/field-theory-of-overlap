@@ -140,6 +140,49 @@ mod econ_controls {
             )
             .contains("CitationMismatch")
         );
+        let expanded = load(&original.replace(
+            "citations = [\"a:sencapability\"]",
+            "citations = [\"a:sencapability\", \"a:signaling\"]",
+        ));
+        let mut signal = entry.clone();
+        signal.key = "a:signaling".into();
+        let textual = Inline::BibliographyCitation {
+            kind: ftoo_manifest::BibliographyCitationKind::Textual,
+            entries: vec![signal],
+            label: "Spence 1973".into(),
+            site: site.clone(),
+        };
+        let ordered = vec![citation(), Inline::Text(" and ".into()), textual.clone()];
+        let planned = econ_plan_with_slots(
+            &expanded,
+            "en",
+            &ordered,
+            &book,
+            Some(&lookup),
+            &inputs,
+            &BTreeMap::new(),
+            true,
+        )
+        .unwrap();
+        assert_eq!(planned.citations, vec!["a:sencapability", "a:signaling"]);
+        let swapped = vec![textual, Inline::Text(" and ".into()), citation()];
+        assert!(
+            format!(
+                "{:?}",
+                econ_plan_with_slots(
+                    &expanded,
+                    "en",
+                    &swapped,
+                    &book,
+                    Some(&lookup),
+                    &inputs,
+                    &BTreeMap::new(),
+                    true
+                )
+                .unwrap_err()
+            )
+            .contains("CitationMismatch")
+        );
     }
 }
 impl StyleKind {
@@ -1313,6 +1356,7 @@ fn slot_recovered_text(runs: &[Recovered]) -> Option<String> {
             }
             Recovered::Styled { children, .. } => text.push_str(&slot_recovered_text(children)?),
             Recovered::Virtue { word, .. } => text.push_str(word),
+            Recovered::BibliographyCitation { label, .. } => text.push_str(label),
             Recovered::See {
                 locator: Some(locator),
                 source_command,
@@ -1343,6 +1387,7 @@ pub(super) fn slot_markdown_text(
             block.unit == slot.id()
                 || block.unit == format!("{}::paragraph:0", slot.id())
                 || matches!(slot.blocks().first(), Some(ftoo_manifest::corpus::SlotBlock::Refrain { unit, .. }) if block.unit == *unit)
+                || matches!(slot.blocks().first(), Some(ftoo_manifest::corpus::SlotBlock::Use { unit, role }) if role == "econ" && block.unit == *unit)
         })
         .ok_or_else(|| {
             emission_failure(
@@ -1406,6 +1451,37 @@ pub(super) fn slot_markdown_text(
                 )
             })?;
             words.push(text);
+            continue;
+        }
+        if let Some(econ) = &block.econ {
+            let recovered = excerpt_econ(body, block, econ).ok_or_else(|| {
+                emission_failure(
+                    plan,
+                    DocumentTarget::Markdown,
+                    0..source.len(),
+                    AssemblyFault::EmissionMismatch {
+                        missing: plan.records(DocumentTarget::Markdown),
+                        unexpected: vec![],
+                        changed: vec![],
+                    },
+                )
+            })?;
+            let text = slot_recovered_text(&recovered).ok_or_else(|| {
+                emission_failure(
+                    plan,
+                    DocumentTarget::Markdown,
+                    0..source.len(),
+                    AssemblyFault::EmissionMismatch {
+                        missing: plan.records(DocumentTarget::Markdown),
+                        unexpected: vec![],
+                        changed: vec![],
+                    },
+                )
+            })?;
+            words.push(format!(
+                "Economics {}. {} (on {}) {} {} d:{}",
+                econ.number, econ.title, econ.reference, text, econ.target, econ.departure
+            ));
             continue;
         }
         if block.plain.is_some() {
@@ -4715,6 +4791,7 @@ fn slot_inline(
 fn slot_blocks(
     slot: &ftoo_manifest::corpus::CheckedSlot,
     result_numbers: &BTreeMap<String, String>,
+    slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
     corpus: &ftoo_manifest::LanguageCheckedUnits,
     welded: &WeldedUnits<'_, '_, '_, '_, '_, '_>,
     equations: &Equations,
@@ -4722,6 +4799,7 @@ fn slot_blocks(
     bibliography: &str,
     paper_lookup: Option<&super::registry::CheckedPaperLookup>,
     book: &ftoo_manifest::AddressBook<'_>,
+    inputs: &BTreeMap<String, Vec<u8>>,
     document: &str,
     language: &str,
     paper_documents: &BTreeSet<String>,
@@ -4860,7 +4938,7 @@ fn slot_blocks(
                 true,
                 slot_inline(runs, &site, paper_lookup)?,
             ),
-            ftoo_manifest::corpus::SlotBlock::Use { unit, .. } => {
+            ftoo_manifest::corpus::SlotBlock::Use { unit, role } => {
                 let (index, checked) = corpus
                     .units()
                     .iter()
@@ -4868,21 +4946,66 @@ fn slot_blocks(
                     .find(|(_, entry)| entry.label().as_str() == unit)
                     .expect("checked skeleton child use");
                 check_reader_literals(checked, language, displays, errors);
-                check_handle_position(document, checked, language, true, paper_documents, errors);
-                (
-                    unit.clone(),
-                    None,
-                    true,
-                    runs(
-                        index,
+                check_handle_position(
+                    document,
+                    checked,
+                    language,
+                    role == "paragraph",
+                    paper_documents,
+                    errors,
+                );
+                let child_runs = runs(
+                    index,
+                    checked,
+                    language,
+                    welded,
+                    equations,
+                    bibliography,
+                    paper_lookup,
+                )?;
+                if role == "econ" {
+                    if checked.econ().is_none() {
+                        return Err(super::failure(
+                            RuleId::M055,
+                            AssemblyStage::Ownership,
+                            AssemblySite::Source(site),
+                            AssemblyFault::UnknownToken {
+                                value: unit.clone(),
+                                expected: vec!["checked economics owner".into()],
+                            },
+                        ));
+                    }
+                    let econ = econ_plan_with_slots(
                         checked,
                         language,
-                        welded,
-                        equations,
-                        bibliography,
+                        &child_runs,
+                        book,
                         paper_lookup,
-                    )?,
-                )
+                        inputs,
+                        slots,
+                        true,
+                    )?;
+                    let mut block = Block {
+                        pending_names: BTreeMap::new(),
+                        displays: BTreeMap::new(),
+                        unit: unit.clone(),
+                        depth: None,
+                        quotation: false,
+                        paragraph: true,
+                        equation: false,
+                        econ: Some(econ),
+                        result: None,
+                        plain: None,
+                        site,
+                        runs: child_runs,
+                    };
+                    if let Err(error) = block.map_citations(book, document, language) {
+                        collect_reader_error(errors, error);
+                    }
+                    blocks.push(block);
+                    continue;
+                }
+                (unit.clone(), None, true, child_runs)
             }
         };
         let mut block = Block {
@@ -5003,6 +5126,7 @@ pub(super) fn build_with_slots(
                     let children = slot_blocks(
                         slot,
                         &result_numbers,
+                        slots,
                         corpus,
                         welded,
                         &equations,
@@ -5010,6 +5134,7 @@ pub(super) fn build_with_slots(
                         bibliography,
                         paper_lookup,
                         book,
+                        inputs,
                         document,
                         language,
                         paper_documents,
@@ -5051,6 +5176,7 @@ pub(super) fn build_with_slots(
                         paper_lookup,
                         inputs,
                         slots,
+                        false,
                     )?)
                 } else {
                     None
@@ -5113,10 +5239,20 @@ fn econ_plan(
     lookup: Option<&super::registry::CheckedPaperLookup>,
     inputs: &BTreeMap<String, Vec<u8>>,
 ) -> Result<EconPlan, DocumentError> {
-    econ_plan_with_slots(unit, language, runs, book, lookup, inputs, &BTreeMap::new())
+    econ_plan_with_slots(
+        unit,
+        language,
+        runs,
+        book,
+        lookup,
+        inputs,
+        &BTreeMap::new(),
+        false,
+    )
 }
 
 #[allow(clippy::too_many_lines)] // Bind each econ field and refusal to its source site in one plan boundary.
+#[allow(clippy::too_many_arguments)] // Keep source evidence explicit at the economics boundary.
 fn econ_plan_with_slots(
     unit: &ftoo_manifest::CheckedUnit,
     language: &str,
@@ -5125,6 +5261,7 @@ fn econ_plan_with_slots(
     lookup: Option<&super::registry::CheckedPaperLookup>,
     inputs: &BTreeMap<String, Vec<u8>>,
     slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
+    corpus_econ: bool,
 ) -> Result<EconPlan, DocumentError> {
     let metadata = unit.econ().expect("econ role requires metadata");
     let site = &metadata.target.site;
@@ -5207,11 +5344,11 @@ fn econ_plan_with_slots(
         match run {
             Inline::Text(_) => {}
             Inline::BibliographyCitation {
-                kind: ftoo_manifest::BibliographyCitationKind::Parenthetical,
+                kind,
                 entries,
                 site: citation_site,
                 ..
-            } => {
+            } if corpus_econ || *kind == ftoo_manifest::BibliographyCitationKind::Parenthetical => {
                 citations.push(
                     entries
                         .iter()
@@ -5243,10 +5380,12 @@ fn econ_plan_with_slots(
         .iter()
         .map(|entry| entry.value.clone())
         .collect::<Vec<_>>();
-    if citation_sites.len() > 1 {
+    if !corpus_econ && citation_sites.len() > 1 {
         return Err(refuse(citation_sites[1], EconReason::CitationMismatch));
     }
-    if citations.len() != 1 || citations[0] != option_citations {
+    if (corpus_econ && citations.iter().flatten().cloned().collect::<Vec<_>>() != option_citations)
+        || (!corpus_econ && (citations.len() != 1 || citations[0] != option_citations))
+    {
         return Err(refuse(
             &metadata.citations[0].site,
             EconReason::CitationMismatch,

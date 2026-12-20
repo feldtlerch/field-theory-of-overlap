@@ -1899,7 +1899,23 @@ fn slot_node_text(node: &Node) -> Option<String> {
     }
 }
 
-#[allow(clippy::too_many_lines)] // The result and plain block recoveries share the located document parse.
+fn econ_slot_text(node: &Node) -> Option<String> {
+    match node {
+        Node::Text(value) => Some(value.clone()),
+        Node::Element { name, children, .. }
+            if matches!(name.as_str(), "p" | "span" | "a" | "em" | "strong") =>
+        {
+            let mut text = String::new();
+            for child in children {
+                text.push_str(&econ_slot_text(child)?);
+            }
+            Some(text)
+        }
+        Node::Element { .. } => None,
+    }
+}
+
+#[allow(clippy::too_many_lines)] // Slot recovery checks each admitted block form in source order.
 pub(super) fn slot_html_text(
     plan: &DocumentPlan,
     slot: &ftoo_manifest::corpus::CheckedSlot,
@@ -1976,6 +1992,45 @@ pub(super) fn slot_html_text(
             );
         }
         return Ok(parts.join(" "));
+    }
+    if let [ftoo_manifest::corpus::SlotBlock::Use { unit, role }] = slot.blocks()
+        && role == "econ"
+    {
+        let block = plan
+            .blocks
+            .iter()
+            .find(|block| block.unit == *unit)
+            .ok_or_else(|| mismatch(plan, "HTML corpus economics plan"))?;
+        let econ = block
+            .econ
+            .as_ref()
+            .ok_or_else(|| mismatch(plan, "HTML corpus economics plan"))?;
+        let section = main.iter().find(|node| matches!(node, Node::Element { name, attributes, .. }
+            if name == "section" && attributes.iter().any(|(key, value)| key == "id" && value == &econ.fragment)))
+            .ok_or_else(|| mismatch(plan, "HTML corpus economics section"))?;
+        let Node::Element { children, .. } = section else {
+            return Err(mismatch(plan, "HTML corpus economics section"));
+        };
+        let body = children
+            .get(1)
+            .ok_or_else(|| mismatch(plan, "HTML corpus economics body"))?;
+        let actual =
+            econ_slot_text(body).ok_or_else(|| mismatch(plan, "HTML corpus economics body"))?;
+        let mut expected = String::new();
+        for run in &block.runs {
+            match run {
+                Inline::Text(value) => expected.push_str(value),
+                Inline::BibliographyCitation { label, .. } => expected.push_str(label),
+                _ => return Err(mismatch(plan, "HTML corpus economics body")),
+            }
+        }
+        if actual != expected {
+            return Err(mismatch(plan, "HTML corpus economics body"));
+        }
+        return Ok(format!(
+            "Economics {}. {} (on {}) {} {} d:{}",
+            econ.number, econ.title, econ.reference, actual, econ.target, econ.departure
+        ));
     }
     if matches!(
         slot.blocks(),

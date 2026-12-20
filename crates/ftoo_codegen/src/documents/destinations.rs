@@ -1027,15 +1027,32 @@ pub(super) fn economics_number_with_slots(
     for (file, source) in master_sources(unit, inputs)? {
         let mut body = false;
         for (index, raw) in source.lines().enumerate() {
-            if body && raw.trim() == format!("% generated: {unit}") {
-                if open || found.is_some() || section < 0 {
+            let marker = raw.trim().strip_prefix("% generated: ");
+            let econ_child =
+                marker
+                    .and_then(|marker| slots.get(marker))
+                    .and_then(|slot| match slot.blocks() {
+                        [ftoo_manifest::corpus::SlotBlock::Use { unit, role }]
+                            if role == "econ" =>
+                        {
+                            Some(unit.as_str())
+                        }
+                        _ => None,
+                    });
+            if body && (marker == Some(unit) || econ_child.is_some()) {
+                if open
+                    || section < 0
+                    || found.is_some() && (marker == Some(unit) || econ_child == Some(unit))
+                {
                     return Err(DestinationError::UnsupportedOutline(format!(
                         "{file}:{}",
                         index + 1
                     )));
                 }
                 economics += 1;
-                found = Some(format!("{section}.{economics}"));
+                if marker == Some(unit) || econ_child == Some(unit) {
+                    found = Some(format!("{section}.{economics}"));
+                }
                 continue;
             }
             let line = without_comment(raw).trim();
