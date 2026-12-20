@@ -11,7 +11,7 @@ pub enum NotationStage {
     Names,
     Typesetting,
 }
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RenderOwner {
     Definition(DefinitionId),
     Primitive(PrimitiveId),
@@ -19,7 +19,7 @@ pub enum RenderOwner {
 }
 impl RenderOwner {
     #[must_use]
-    pub const fn token(self) -> &'static str {
+    pub fn token(&self) -> &str {
         match self {
             Self::Definition(id) => id.token(),
             Self::Primitive(id) => id.token(),
@@ -32,13 +32,13 @@ pub enum RenderTarget {
     Macro,
     Unicode,
 }
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RegistryEntry {
     Primitive(PrimitiveId),
     Definition(DefinitionId),
 }
 impl RegistryEntry {
-    pub(super) fn token(self) -> &'static str {
+    pub(super) fn token(&self) -> &str {
         match self {
             Self::Primitive(id) => id.token(),
             Self::Definition(id) => id.token(),

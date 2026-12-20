@@ -411,7 +411,7 @@ fn inherited_coda_definitions_are_checked_and_unbound() -> TestResult {
         DefinitionId::Willnet,
         DefinitionId::Willdecay,
     ] {
-        let definition = notation.definition(id);
+        let definition = notation.definition(id.clone());
         assert!(matches!(
             definition.spec().kind(),
             DefinitionKind::Inherited { .. }
@@ -421,7 +421,9 @@ fn inherited_coda_definitions_are_checked_and_unbound() -> TestResult {
         assert_eq!(definition.status().unwrap().tier(), SymbolTier::Pending);
         assert_eq!(
             definition.status().unwrap().reasons(),
-            &[PendingReason::InheritedUnbound { definition: id }]
+            &[PendingReason::InheritedUnbound {
+                definition: id.clone()
+            }]
         );
         check_expression(&notation, call(id, vec![]))?;
     }
@@ -682,7 +684,7 @@ fn inherited_source_bytes_and_declaration_sites_refuse_changes() {
         };
         let error = catalogue::inherited_source(&definitions, &sources).unwrap_err();
         assert!(error.diagnostics().iter().any(
-            |d| matches!(d.fault, NotationFault::SourceMismatch { definition } if definition == id)
+            |d| matches!(d.fault, NotationFault::SourceMismatch { ref definition } if definition == &id)
         ));
     }
     let duplicate = format!("{historical}\\RenewDocumentCommand{{\\comovfield}}{{}}{{X}}\n");
@@ -773,7 +775,7 @@ fn inherited_source_bytes_and_declaration_sites_refuse_changes() {
         };
         let error = catalogue::inherited_source(&definitions, &sources).unwrap_err();
         assert!(error.diagnostics().iter().any(
-            |d| matches!(d.fault, NotationFault::SourceMismatch { definition } if definition == id)
+            |d| matches!(d.fault, NotationFault::SourceMismatch { ref definition } if definition == &id)
         ));
     }
     let mentions = format!(
@@ -952,7 +954,7 @@ fn later_declarations_and_property_effects_refuse_at_m078() {
         let errors =
             catalogue::inherited_source_with_inputs(&definitions, &sources, &inputs).unwrap_err();
         assert!(errors.diagnostics().iter().any(|d| d.rule == RuleId::M078
-            && matches!(d.fault, NotationFault::SourceMismatch { definition } if definition == id)
+            && matches!(d.fault, NotationFault::SourceMismatch { ref definition } if definition == &id)
             && (if input.starts_with("\\input") {
                 matches!(&d.site, NotationSite::Registry { file, .. }
                     if file == catalogue::FILE)
@@ -1249,7 +1251,7 @@ fn spaced_and_computed_definition_targets_refuse_at_their_commands() {
             catalogue::inherited_source_with_inputs(&definitions, &sources, &inputs).unwrap_err();
         assert!(errors.diagnostics().iter().any(|diagnostic| {
             diagnostic.rule == RuleId::M078
-                && matches!(diagnostic.fault, NotationFault::SourceMismatch { definition } if definition == id)
+                && matches!(diagnostic.fault, NotationFault::SourceMismatch { ref definition } if definition == &id)
                 && matches!(&diagnostic.site, NotationSite::Registry { file, source_range: Some(range), .. }
                     if file == path && range.start == at)
         }), "{path}: {addition}: {:?}", errors.diagnostics());
@@ -1305,7 +1307,7 @@ fn prepared_hooks_and_quantity_operations_refuse_at_their_sites() {
             catalogue::inherited_source_with_inputs(&definitions, &sources, &inputs).unwrap_err();
         assert!(errors.diagnostics().iter().any(|diagnostic| {
             diagnostic.rule == RuleId::M078
-                && matches!(diagnostic.fault, NotationFault::SourceMismatch { definition } if definition == id)
+                && matches!(diagnostic.fault, NotationFault::SourceMismatch { ref definition } if definition == &id)
                 && matches!(&diagnostic.site, NotationSite::Registry { file, source_range: Some(range), .. }
                     if file == path && range.start == at)
         }), "{path}: {addition}");
@@ -1808,7 +1810,7 @@ fn n03_stem_grammar_collision_and_category_separation() -> TestResult {
         "Bad{Name}",
     ] {
         let mut d = catalogue::catalogue();
-        d[0].stem = value;
+        d[0].stem = value.into();
         exact(
             &construct(&book, primitives::catalogue(), d).unwrap_err(),
             &[diag(
@@ -1826,7 +1828,7 @@ fn n03_stem_grammar_collision_and_category_separation() -> TestResult {
         notation(&book)?;
     }
     let mut d = catalogue::catalogue();
-    d[1].stem = "CoefficientOne";
+    d[1].stem = "CoefficientOne".into();
     exact(
         &construct(&book, primitives::catalogue(), d).unwrap_err(),
         &[diag(
@@ -1841,7 +1843,7 @@ fn n03_stem_grammar_collision_and_category_separation() -> TestResult {
         "M048 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/catalogue.rs\", entry: Definition(CoefficientOne), index: 0, path: [Field(\"stem\")] }: CommandCollision { command: \"\\\\FtooQCoefficientOne\", definitions: [CoefficientOne, CoefficientThree] }\n",
     );
     let mut d = catalogue::catalogue();
-    d[4].stem = "CoefficientOne";
+    d[4].stem = "CoefficientOne".into();
     let n = construct(&book, primitives::catalogue(), d)?;
     assert_eq!(
         n.definition(DefinitionId::FirstCoefficient).command(),
@@ -1853,7 +1855,7 @@ fn n03_stem_grammar_collision_and_category_separation() -> TestResult {
     );
     let mut d = catalogue::catalogue();
     d.swap(0, 6);
-    d[6].stem = "Bad1";
+    d[6].stem = "Bad1".into();
     exact(
         &construct(&book, primitives::catalogue(), d).unwrap_err(),
         &[diag(
@@ -1907,9 +1909,9 @@ fn n03_definition_shapes() -> TestResult {
             &[diag(
                 RuleId::M048,
                 NotationStage::Catalogue,
-                registry_site(id, i, &["signature", "arity"]),
+                registry_site(id.clone(), i, &["signature", "arity"]),
                 NotationFault::DefinitionShape {
-                    definition: id,
+                    definition: id.clone(),
                     reason: reason.clone(),
                 },
             )],
@@ -1978,7 +1980,7 @@ fn n03_alias_targets_missing_entries_and_canonical_coverage() -> TestResult {
         d[4].kind = DefinitionKind::Alias {
             object: One,
             backing: Some(One),
-            target,
+            target: target.clone(),
         };
         exact(
             &construct(&book, primitives::catalogue(), d).unwrap_err(),
@@ -1988,7 +1990,7 @@ fn n03_alias_targets_missing_entries_and_canonical_coverage() -> TestResult {
                 registry_site(FirstCoefficient, 4, &["target"]),
                 NotationFault::AliasTarget {
                     alias: FirstCoefficient,
-                    target,
+                    target: target.clone(),
                     reason: reason.clone(),
                 },
             )],
@@ -2407,7 +2409,7 @@ fn n06_recursive_alias_minima_and_transitive_reason_union() -> TestResult {
     );
     for id in [FirstCoefficient, Dimension] {
         assert_eq!(
-            n.definition(id).status().unwrap().tier(),
+            n.definition(id.clone()).status().unwrap().tier(),
             SymbolTier::Pending
         );
         assert_eq!(
@@ -2897,13 +2899,13 @@ fn n01_definition_multiplicity_tokens_and_every_call_arity() -> TestResult {
         .flatten()
         {
             exact(
-                &check_expression(&n, call(id, vec![literal("x"); actual])).unwrap_err(),
+                &check_expression(&n, call(id.clone(), vec![literal("x"); actual])).unwrap_err(),
                 &[diag(
                     RuleId::M047,
                     NotationStage::Ast,
                     expression_site(&["arguments"]),
                     NotationFault::CallArity {
-                        callee: Callee::Definition(id),
+                        callee: Callee::Definition(id.clone()),
                         expected: arity,
                         actual,
                     },
@@ -2912,13 +2914,13 @@ fn n01_definition_multiplicity_tokens_and_every_call_arity() -> TestResult {
                     "M047 Ast at Expression {{ path: [Field(\"arguments\")] }}: CallArity {{ callee: Definition({id:?}), expected: {arity}, actual: {actual} }}\n"
                 ),
             );
-            check_expression(&n, call(id, vec![literal("x"); usize::from(arity)]))?;
+            check_expression(&n, call(id.clone(), vec![literal("x"); usize::from(arity)]))?;
         }
     }
     let mut d = catalogue::catalogue();
     let mut copy = d[0].clone();
-    copy.stem = "Another";
-    copy.token = "another";
+    copy.stem = "Another".into();
+    copy.token = "another".into();
     d.push(copy);
     exact(
         &construct(&book, primitives::catalogue(), d).unwrap_err(),
@@ -2936,7 +2938,7 @@ fn n01_definition_multiplicity_tokens_and_every_call_arity() -> TestResult {
         "M047 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/catalogue.rs\", entry: Definition(CoefficientOne), index: 0, path: [Field(\"id\")] }: CatalogMultiplicity { entry: Definition(CoefficientOne), expected: 1, actual: 2, positions: [0, 47] }\n",
     );
     let mut d = catalogue::catalogue();
-    d[1].token = "coefficient-one";
+    d[1].token = "coefficient-one".into();
     exact(
         &construct(&book, primitives::catalogue(), d).unwrap_err(),
         &[diag(
@@ -3304,7 +3306,10 @@ fn n05_seed_exact_statuses_and_catalogue_bodies() -> TestResult {
                 blocker: crate::Blocker::AuditRunRequired,
             });
         }
-        assert_eq!(n.definition(id).status().unwrap().reasons(), reasons);
+        assert_eq!(
+            n.definition(id.clone()).status().unwrap().reasons(),
+            reasons
+        );
         assert_eq!(
             n.definition(id).status().unwrap().tier(),
             SymbolTier::Pending

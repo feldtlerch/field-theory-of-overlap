@@ -263,10 +263,10 @@ fn support_required_single_symbol_specimens_cover_the_decoded_class() {
             .into_iter()
             .map(|(id, _)| id),
     ) {
-        let macro_body = render::pending_body(&catalogue, id, RenderTarget::Macro)
+        let macro_body = render::pending_body(&catalogue, id.clone(), RenderTarget::Macro)
             .unwrap()
             .source;
-        let screen_body = render::pending_body(&catalogue, id, RenderTarget::Unicode)
+        let screen_body = render::pending_body(&catalogue, id.clone(), RenderTarget::Unicode)
             .unwrap()
             .source;
         specimens
@@ -295,7 +295,7 @@ fn support_required_single_symbol_specimens_cover_the_decoded_class() {
     for (screen, (macro_body, names)) in &specimens {
         let caption = names
             .iter()
-            .map(|id| id.token())
+            .map(ftoo_manifest::DefinitionId::token)
             .collect::<Vec<_>>()
             .join(", ");
         writeln!(markdown, "{caption}: $`{screen}`$\n").unwrap();
@@ -336,7 +336,7 @@ fn support_required_inherited_sweep_status_and_mark_policy() {
         );
         let expression = prepared
             .check_expression(ExprDraft::Call {
-                callee: Callee::Definition(id),
+                callee: Callee::Definition(id.clone()),
                 arguments: vec![],
             })
             .unwrap();
@@ -2377,7 +2377,7 @@ fn declarations_claims_aliases_and_nested_grouping_goldens() {
         records
             .iter()
             .filter(|record| !record.inherited)
-            .map(|r| (r.id, r.source.clone()))
+            .map(|r| (r.id.clone(), r.source.clone()))
             .collect::<Vec<_>>(),
         declaration_goldens()
     );
@@ -2938,12 +2938,15 @@ fn complete_row_key_invocation_and_both_form_inventory() {
     };
     let mut expected = BTreeMap::new();
     for (id, token, arity) in DEFINITIONS {
-        expected.insert((token, "base".to_string()), definition(id, ground(arity)));
+        expected.insert(
+            (token, "base".to_string()),
+            definition(id.clone(), ground(arity)),
+        );
         if arity > 0 {
             expected.insert(
                 (token, "compound".into()),
                 definition(
-                    id,
+                    id.clone(),
                     ground(arity)
                         .into_iter()
                         .map(|e| primitive(PrimitiveId::Add, vec![e, literal("1")]))
@@ -2967,7 +2970,7 @@ fn complete_row_key_invocation_and_both_form_inventory() {
                     args[index] = arg;
                     expected.insert(
                         (token, format!("slot-{index}-{name}")),
-                        definition(id, args),
+                        definition(id.clone(), args),
                     );
                 }
             }
@@ -3014,7 +3017,7 @@ fn complete_row_key_invocation_and_both_form_inventory() {
         let checked = ftoo_manifest::check_expression(&n, expr).unwrap();
         for target in [RenderTarget::Macro, RenderTarget::Unicode] {
             assert_eq!(
-                render::expression(None, &n, checked.draft(), target, owner, &case)
+                render::expression(None, &n, checked.draft(), target, owner.clone(), &case)
                     .unwrap()
                     .source,
                 oracle(checked.draft(), target == RenderTarget::Unicode),
@@ -3252,7 +3255,7 @@ fn support_required_retained_quantity_examples_and_adversarial_atom_concatenatio
             .into_iter()
             .filter(|(id, _, a)| {
                 *a == 0
-                    && n.definition(*id).spec().category()
+                    && n.definition(id.clone()).spec().category()
                         != ftoo_manifest::DefinitionCategory::Inherited
             })
             .map(|(id, _, _)| definition(id, vec![])),

@@ -19,8 +19,8 @@ fn pending_document_records_merge_symbols_and_alias_reasons_in_catalogue_order()
     };
     // A typed document-layer fixture: an alias's unbound own backing and its
     // target's proposed formulation are distinct reasons in the combined list.
-    let entry = |id, order, body, reasons| {
-        crate::PendingEntry::fixture(id, order, body, reasons, vec![origin(id)])
+    let entry = |id: DefinitionId, order, body, reasons| {
+        crate::PendingEntry::fixture(id.clone(), order, body, reasons, vec![origin(id)])
     };
     let one = entry(
         DefinitionId::CoefficientOne,
@@ -120,7 +120,7 @@ fn pending_document_records_merge_symbols_and_alias_reasons_in_catalogue_order()
             (DefinitionId::FirstCoefficient, r"{c}_{1}", vec![alias_reason.clone(), one_reason.clone()], vec!["alias-first", "alias-second"], "{c}_{1}: backing object def:langevin:coefficient-one is unbound; retained formulation def:langevin:coefficient-one"),
         ].into_iter().map(|(definition, body, reasons, occurrences, value)| EmissionRecord {
             kind: EmissionKind::PendingExplanation(Box::new(PendingExplanation {
-                definition, body_macro: body.into(), body_unicode: body.into(),
+                definition: definition.clone(), body_macro: body.into(), body_unicode: body.into(),
                 names: reasons.iter().enumerate().map(|(reason, value)| {
                     let object = match value { PendingReason::BackingUnbound { object } | PendingReason::BackingAbsent { object } | PendingReason::FormulationProposed { object } | PendingReason::ClaimDeferred { object, .. } | PendingReason::ClaimRefuted { object } | PendingReason::ClaimUndecided { object, .. } | PendingReason::ClaimAuditDeferred { object, .. } => *object, PendingReason::InheritedUnbound { .. } => unreachable!("object-bound fixture") };
                     let (handle, label) = if object == NodeId::LangevinCoefficientOne { ("c:1", "def:langevin:coefficient-one") } else { ("c:3", "def:langevin:coefficient-three") };
@@ -130,7 +130,7 @@ fn pending_document_records_merge_symbols_and_alias_reasons_in_catalogue_order()
                 occurrences: occurrences.into_iter().map(|name| PendingOccurrence {
                     definition: SourceOrigin { unit: Some("sec:fixture:pending".into()), language: Some("en".into()), target: None, site: super::super::input::site("fixture-math.toml") },
                     source: SourceOrigin { unit: Some("sec:fixture:pending".into()), language: Some("en".into()), target: Some(target), site: site(name) },
-                    notation: vec![origin(definition)],
+                    notation: vec![origin(definition.clone())],
                 }).collect(),
             })), unit: "sec:fixture:pending".into(), language: "en".into(), target,
             occurrence: None, value: value.into(), site: site("block"),

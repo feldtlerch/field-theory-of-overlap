@@ -422,12 +422,12 @@ pub(super) fn validate(
                 {
                     push(site.field("arguments").child(NotationPathPart::Argument(1)), NotationFault::PendingAnnotation);
                 }
-                let expected = declared_arity(*callee, primitives, definitions);
+                let expected = declared_arity(callee.clone(), primitives, definitions);
                 if arguments.len() != usize::from(expected) {
                     push(
                         site.field("arguments"),
                         NotationFault::CallArity {
-                            callee: *callee,
+                            callee: callee.clone(),
                             expected,
                             actual: arguments.len(),
                         },
@@ -470,7 +470,7 @@ pub(super) fn calls(expr: &ExprDraft, site: NotationSite) -> Vec<(DefinitionId, 
     while let Some((expr, site)) = stack.pop() {
         if let ExprDraft::Call { callee, arguments } = expr {
             if let Callee::Definition(id) = callee {
-                calls.push((*id, site.field("callee")));
+                calls.push((id.clone(), site.field("callee")));
             }
             for (i, arg) in arguments.iter().enumerate().rev() {
                 stack.push((
@@ -572,7 +572,7 @@ pub(super) fn expand(
             } => {
                 stack.push(definition_body(
                     &bound,
-                    *id,
+                    id.clone(),
                     arguments,
                     definitions,
                     &mut visited,
@@ -581,7 +581,7 @@ pub(super) fn expand(
             }
         }
     }
-    uses.sort_by_key(|(id, _)| id.token());
+    uses.sort_by(|(left, _), (right, _)| left.token().cmp(right.token()));
     Ok(uses)
 }
 
@@ -600,7 +600,7 @@ fn definition_body<'a>(
             entry: super::RegistryEntry::Definition(id),
             path,
             ..
-        } => (Some(*id), path.clone()),
+        } => (Some(id.clone()), path.clone()),
         NotationSite::Expression { path } => (None, path.clone()),
         _ => unreachable!("expression site"),
     };
@@ -612,9 +612,9 @@ fn definition_body<'a>(
             .find(|(_, d)| d.id == current)
             .expect("complete definitions");
         if !matches!(spec.kind, DefinitionKind::Constructor { .. }) {
-            uses.push((current, origins.clone()));
+            uses.push((current.clone(), origins.clone()));
         }
-        let site = super::catalogue::site(i, current);
+        let site = super::catalogue::site(i, current.clone());
         match &spec.kind {
             DefinitionKind::Alias { target, .. } => {
                 if *visited == MAX_EXPANSION_NODES {
@@ -630,7 +630,7 @@ fn definition_body<'a>(
                     definition: Some(current),
                     path: vec![NotationPathPart::Field("target".into())],
                 });
-                current = *target;
+                current = target.clone();
             }
             DefinitionKind::Canonical { body, .. }
             | DefinitionKind::Constructor { body }

@@ -4,7 +4,10 @@ use super::{
     RegistryEntry, Signature, ast, diagnostics::finish,
 };
 use crate::{NodeId, NodeKind, RuleId};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+};
 
 pub(super) const FILE: &str = "crates/ftoo_manifest/src/notation/catalogue.rs";
 pub(super) const PRIMITIVES: &str = "crates/ftoo_manifest/src/notation/primitives.rs";
@@ -251,7 +254,7 @@ const SOURCES: InheritedSources<'static> = InheritedSources {
 /// ```compile_fail,E0599
 /// let id = ftoo_manifest::DefinitionId::Unregistered;
 /// ```
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum DefinitionId {
     CoefficientOne,
     CoefficientThree,
@@ -352,7 +355,7 @@ impl DefinitionId {
         Self::Woodburyd,
     ];
     #[must_use]
-    pub const fn token(self) -> &'static str {
+    pub const fn token(&self) -> &str {
         match self {
             Self::CoefficientOne => "coefficient-one",
             Self::CoefficientThree => "coefficient-three",
@@ -434,23 +437,23 @@ pub enum DefinitionCategory {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DefinitionSpec {
     pub(super) id: DefinitionId,
-    pub(super) token: &'static str,
-    pub(super) stem: &'static str,
+    pub(super) token: Cow<'static, str>,
+    pub(super) stem: Cow<'static, str>,
     pub(super) signature: Signature,
     pub(super) kind: DefinitionKind,
 }
 impl DefinitionSpec {
     #[must_use]
-    pub const fn id(&self) -> DefinitionId {
-        self.id
+    pub fn id(&self) -> DefinitionId {
+        self.id.clone()
     }
     #[must_use]
-    pub const fn token(&self) -> &'static str {
-        self.token
+    pub fn token(&self) -> &str {
+        &self.token
     }
     #[must_use]
-    pub const fn stem(&self) -> &'static str {
-        self.stem
+    pub fn stem(&self) -> &str {
+        &self.stem
     }
     #[must_use]
     pub const fn signature(&self) -> Signature {
@@ -525,9 +528,9 @@ fn base_catalogue() -> Vec<DefinitionSpec> {
         LangevinCoefficientThreeValue,
     };
     let canonical = |id: DefinitionId, stem, object, body| DefinitionSpec {
+        token: Cow::Owned(id.token().to_owned()),
         id,
-        token: id.token(),
-        stem,
+        stem: Cow::Borrowed(stem),
         signature: Signature { arity: 0 },
         kind: DefinitionKind::Canonical {
             object,
@@ -580,8 +583,8 @@ fn base_catalogue() -> Vec<DefinitionSpec> {
         ),
         DefinitionSpec {
             id: FirstCoefficient,
-            token: FirstCoefficient.token(),
-            stem: "FirstCoefficient",
+            token: FirstCoefficient.token().to_owned().into(),
+            stem: "FirstCoefficient".into(),
             signature: Signature { arity: 0 },
             kind: DefinitionKind::Alias {
                 object: LangevinCoefficientOne,
@@ -591,8 +594,8 @@ fn base_catalogue() -> Vec<DefinitionSpec> {
         },
         DefinitionSpec {
             id: Dimension,
-            token: Dimension.token(),
-            stem: "Dimension",
+            token: Dimension.token().to_owned().into(),
+            stem: "Dimension".into(),
             signature: Signature { arity: 1 },
             kind: DefinitionKind::Constructor {
                 body: primitive(PrimitiveId::Dimension, vec![ExprDraft::Slot { index: 0 }]),
@@ -600,8 +603,8 @@ fn base_catalogue() -> Vec<DefinitionSpec> {
         },
         DefinitionSpec {
             id: Product,
-            token: Product.token(),
-            stem: "Product",
+            token: Product.token().to_owned().into(),
+            stem: "Product".into(),
             signature: Signature { arity: 2 },
             kind: DefinitionKind::Constructor {
                 body: primitive(
@@ -612,15 +615,15 @@ fn base_catalogue() -> Vec<DefinitionSpec> {
         },
         DefinitionSpec {
             id: Comovfield,
-            token: Comovfield.token(),
-            stem: "Comovfield",
+            token: Comovfield.token().to_owned().into(),
+            stem: "Comovfield".into(),
             signature: Signature { arity: 0 },
             kind: DefinitionKind::Inherited { body: literal("S") },
         },
         DefinitionSpec {
             id: Readout,
-            token: Readout.token(),
-            stem: "Readout",
+            token: Readout.token().to_owned().into(),
+            stem: "Readout".into(),
             signature: Signature { arity: 0 },
             kind: DefinitionKind::Inherited {
                 body: primitive(PrimitiveId::Calligraphic, vec![literal("M")]),
@@ -628,8 +631,8 @@ fn base_catalogue() -> Vec<DefinitionSpec> {
         },
         DefinitionSpec {
             id: Willvirtue,
-            token: Willvirtue.token(),
-            stem: "Willvirtue",
+            token: Willvirtue.token().to_owned().into(),
+            stem: "Willvirtue".into(),
             signature: Signature { arity: 0 },
             kind: DefinitionKind::Inherited {
                 body: primitive(
@@ -643,8 +646,8 @@ fn base_catalogue() -> Vec<DefinitionSpec> {
         },
         DefinitionSpec {
             id: Gensym,
-            token: Gensym.token(),
-            stem: "Gensym",
+            token: Gensym.token().to_owned().into(),
+            stem: "Gensym".into(),
             signature: Signature { arity: 0 },
             kind: DefinitionKind::Inherited {
                 body: primitive(
@@ -655,8 +658,8 @@ fn base_catalogue() -> Vec<DefinitionSpec> {
         },
         DefinitionSpec {
             id: Alignrate,
-            token: Alignrate.token(),
-            stem: "Alignrate",
+            token: Alignrate.token().to_owned().into(),
+            stem: "Alignrate".into(),
             signature: Signature { arity: 0 },
             kind: DefinitionKind::Inherited {
                 body: primitive(
@@ -667,8 +670,8 @@ fn base_catalogue() -> Vec<DefinitionSpec> {
         },
         DefinitionSpec {
             id: Willnet,
-            token: Willnet.token(),
-            stem: "Willnet",
+            token: Willnet.token().to_owned().into(),
+            stem: "Willnet".into(),
             signature: Signature { arity: 0 },
             kind: DefinitionKind::Inherited {
                 body: primitive(
@@ -682,8 +685,8 @@ fn base_catalogue() -> Vec<DefinitionSpec> {
         },
         DefinitionSpec {
             id: Willdecay,
-            token: Willdecay.token(),
-            stem: "Willdecay",
+            token: Willdecay.token().to_owned().into(),
+            stem: "Willdecay".into(),
             signature: Signature { arity: 0 },
             kind: DefinitionKind::Inherited {
                 body: primitive(
@@ -723,6 +726,7 @@ pub(super) fn try_catalogue() -> Result<Vec<DefinitionSpec>, NotationErrors> {
         .map(|(definitions, _)| definitions)
         .map_err(|(id, _)| source_fault(id))
 }
+#[allow(clippy::needless_pass_by_value)] // The retained identity fault API takes an owned handle.
 fn source_fault(id: DefinitionId) -> NotationErrors {
     let index = DefinitionId::ALL
         .iter()
@@ -744,8 +748,10 @@ fn source_fault(id: DefinitionId) -> NotationErrors {
     NotationErrors::from_diagnostics(vec![diagnostic(
         RuleId::M078,
         NotationStage::Catalogue,
-        inherited_site(index, id, file, source),
-        NotationFault::SourceMismatch { definition: id },
+        inherited_site(index, id.clone(), file, source),
+        NotationFault::SourceMismatch {
+            definition: id.clone(),
+        },
     )])
     .expect("one source mismatch")
 }
@@ -756,10 +762,11 @@ pub(super) fn catalogue() -> Vec<DefinitionSpec> {
 pub(super) fn site(index: usize, id: DefinitionId) -> NotationSite {
     registry_site(FILE, RegistryEntry::Definition(id), index)
 }
+#[allow(clippy::needless_pass_by_value)] // Keep the existing site-construction API for authored IDs.
 fn inherited_site(index: usize, id: DefinitionId, file: &str, source: &str) -> NotationSite {
     NotationSite::Registry {
         file: file.into(),
-        entry: RegistryEntry::Definition(id),
+        entry: RegistryEntry::Definition(id.clone()),
         index,
         path: vec![super::NotationPathPart::Field("source".into())],
         source_range: super::inherited::declaration_range(source, id.token()),
@@ -828,12 +835,12 @@ fn inventory(
                 NotationStage::Catalogue,
                 registry_site(
                     file,
-                    *entry,
+                    entry.clone(),
                     positions.first().copied().unwrap_or(actual.len()),
                 )
                 .field("id"),
                 NotationFault::CatalogMultiplicity {
-                    entry: *entry,
+                    entry: entry.clone(),
                     expected: 1,
                     actual: positions.len(),
                     positions,
@@ -850,10 +857,10 @@ fn inventory(
             errors.push(diagnostic(
                 RuleId::M047,
                 NotationStage::Catalogue,
-                registry_site(file, actual[positions[0]].0, positions[0]).field("token"),
+                registry_site(file, actual[positions[0]].0.clone(), positions[0]).field("token"),
                 NotationFault::DuplicateToken {
                     token: token.into(),
-                    entries: positions.iter().map(|i| actual[*i].0).collect(),
+                    entries: positions.iter().map(|i| actual[*i].0.clone()).collect(),
                     positions,
                 },
             ));
@@ -879,7 +886,7 @@ fn shape(
         &DefinitionId::ALL.map(RegistryEntry::Definition),
         &definitions
             .iter()
-            .map(|d| (RegistryEntry::Definition(d.id), d.token))
+            .map(|d| (RegistryEntry::Definition(d.id.clone()), d.token.as_ref()))
             .collect::<Vec<_>>(),
     ));
     for id in PrimitiveId::ALL.into_iter().filter(|_| {
@@ -932,18 +939,22 @@ fn shape(
     finish(errors)
 }
 
+#[allow(clippy::too_many_lines)] // One catalogue shape pass retains the order of its diagnostics.
 fn definition_shapes(definitions: &[DefinitionSpec], errors: &mut Vec<NotationDiagnostic>) {
     let mut names = BTreeMap::<String, Vec<(usize, DefinitionId)>>::new();
     for (i, d) in definitions.iter().enumerate() {
-        if valid_stem(d.stem) {
-            names.entry(d.command()).or_default().push((i, d.id));
+        if valid_stem(&d.stem) {
+            names
+                .entry(d.command())
+                .or_default()
+                .push((i, d.id.clone()));
         } else {
             errors.push(diagnostic(
                 RuleId::M048,
                 NotationStage::Catalogue,
-                site(i, d.id).field("stem"),
+                site(i, d.id.clone()).field("stem"),
                 NotationFault::InvalidStem {
-                    value: d.stem.into(),
+                    value: d.stem.to_string(),
                 },
             ));
         }
@@ -974,9 +985,9 @@ fn definition_shapes(definitions: &[DefinitionSpec], errors: &mut Vec<NotationDi
             errors.push(diagnostic(
                 RuleId::M048,
                 NotationStage::Catalogue,
-                site(i, d.id).field("signature").field("arity"),
+                site(i, d.id.clone()).field("signature").field("arity"),
                 NotationFault::DefinitionShape {
-                    definition: d.id,
+                    definition: d.id.clone(),
                     reason,
                 },
             ));
@@ -987,9 +998,9 @@ fn definition_shapes(definitions: &[DefinitionSpec], errors: &mut Vec<NotationDi
             errors.push(diagnostic(
                 RuleId::M048,
                 NotationStage::Catalogue,
-                site(i, d.id).field("backing"),
+                site(i, d.id.clone()).field("backing"),
                 NotationFault::DefinitionShape {
-                    definition: d.id,
+                    definition: d.id.clone(),
                     reason: DefinitionShapeReason::BackingObjectMismatch {
                         expected: object,
                         actual: backing,
@@ -998,7 +1009,7 @@ fn definition_shapes(definitions: &[DefinitionSpec], errors: &mut Vec<NotationDi
             ));
         }
         if let DefinitionKind::Inherited { body } = &d.kind {
-            for (target, use_site) in ast::calls(body, site(i, d.id).field("body")) {
+            for (target, use_site) in ast::calls(body, site(i, d.id.clone()).field("body")) {
                 if definitions.iter().any(|candidate| {
                     candidate.id == target
                         && !matches!(candidate.kind, DefinitionKind::Inherited { .. })
@@ -1008,7 +1019,7 @@ fn definition_shapes(definitions: &[DefinitionSpec], errors: &mut Vec<NotationDi
                         NotationStage::Catalogue,
                         use_site,
                         NotationFault::DefinitionShape {
-                            definition: d.id,
+                            definition: d.id.clone(),
                             reason: DefinitionShapeReason::InheritedDependency { target },
                         },
                     ));
@@ -1018,12 +1029,12 @@ fn definition_shapes(definitions: &[DefinitionSpec], errors: &mut Vec<NotationDi
     }
     for (command, entries) in names {
         if entries.len() > 1 {
-            let mut ids: Vec<_> = entries.iter().map(|(_, id)| *id).collect();
-            ids.sort_by_key(|id| id.token());
+            let mut ids: Vec<_> = entries.iter().map(|(_, id)| id.clone()).collect();
+            ids.sort_by(|left, right| left.token().cmp(right.token()));
             errors.push(diagnostic(
                 RuleId::M048,
                 NotationStage::Catalogue,
-                site(entries[0].0, entries[0].1).field("stem"),
+                site(entries[0].0, entries[0].1.clone()).field("stem"),
                 NotationFault::CommandCollision {
                     command,
                     definitions: ids,
@@ -1040,7 +1051,7 @@ fn references(definitions: &[DefinitionSpec]) -> Result<(), NotationErrors> {
         if owners.len() != 1 {
             let location = owners.first().map_or_else(
                 || NotationSite::Catalogue { file: FILE.into() },
-                |(i, d)| site(*i, d.id).field("object"),
+                |(i, d)| site(*i, d.id.clone()).field("object"),
             );
             errors.push(diagnostic(
                 RuleId::M048,
@@ -1050,17 +1061,20 @@ fn references(definitions: &[DefinitionSpec]) -> Result<(), NotationErrors> {
                     object,
                     expected: 1,
                     actual: owners.len(),
-                    definitions: owners.iter().map(|(_, d)| d.id).collect(),
+                    definitions: owners.iter().map(|(_, d)| d.id.clone()).collect(),
                     positions: owners.iter().map(|(i, _)| *i).collect(),
                 },
             ));
         }
     }
     for (i, d) in definitions.iter().enumerate() {
-        if let DefinitionKind::Alias { object, target, .. } = d.kind {
-            let mut current = target;
+        if let DefinitionKind::Alias {
+            object, ref target, ..
+        } = d.kind
+        {
+            let mut current = target.clone();
             let mut seen = BTreeSet::new();
-            while seen.insert(current) {
+            while seen.insert(current.clone()) {
                 let target_spec = definitions
                     .iter()
                     .find(|d| d.id == current)
@@ -1085,17 +1099,17 @@ fn references(definitions: &[DefinitionSpec]) -> Result<(), NotationErrors> {
                     errors.push(diagnostic(
                         RuleId::M048,
                         NotationStage::References,
-                        site(i, d.id).field("target"),
+                        site(i, d.id.clone()).field("target"),
                         NotationFault::AliasTarget {
-                            alias: d.id,
-                            target,
+                            alias: d.id.clone(),
+                            target: target.clone(),
                             reason,
                         },
                     ));
                     break;
                 }
-                if let DefinitionKind::Alias { target, .. } = target_spec.kind {
-                    current = target;
+                if let DefinitionKind::Alias { ref target, .. } = target_spec.kind {
+                    current = target.clone();
                 } else {
                     break;
                 }
@@ -1113,16 +1127,16 @@ pub(super) fn dependencies(definitions: &[DefinitionSpec]) -> Dependencies {
         .map(|(i, d)| {
             let mut edges = match &d.kind {
                 DefinitionKind::Alias { target, .. } => {
-                    vec![(*target, site(i, d.id).field("target"))]
+                    vec![(target.clone(), site(i, d.id.clone()).field("target"))]
                 }
                 DefinitionKind::Canonical { body, .. }
                 | DefinitionKind::Constructor { body }
                 | DefinitionKind::Inherited { body } => {
-                    ast::calls(body, site(i, d.id).field("body"))
+                    ast::calls(body, site(i, d.id.clone()).field("body"))
                 }
             };
-            edges.sort_by_key(|(id, _)| id.token());
-            (d.id, edges)
+            edges.sort_by(|(left, _), (right, _)| left.token().cmp(right.token()));
+            (d.id.clone(), edges)
         })
         .collect()
 }
@@ -1130,12 +1144,13 @@ fn reachable(start: DefinitionId, edges: &Dependencies) -> BTreeSet<DefinitionId
     let mut seen = BTreeSet::new();
     let mut stack = vec![start];
     while let Some(id) = stack.pop() {
-        if seen.insert(id) {
-            stack.extend(edges[&id].iter().map(|(id, _)| *id));
+        if seen.insert(id.clone()) {
+            stack.extend(edges[&id].iter().map(|(id, _)| id.clone()));
         }
     }
     seen
 }
+#[allow(clippy::needless_pass_by_value)] // The traversal passes owned identity handles down the path.
 fn cycle_path(
     current: DefinitionId,
     start: DefinitionId,
@@ -1151,9 +1166,9 @@ fn cycle_path(
             return true;
         }
         if component.contains(next) && !chain.contains(next) {
-            chain.push(*next);
+            chain.push(next.clone());
             sites.push(site.clone());
-            if cycle_path(*next, start, component, edges, chain, sites) {
+            if cycle_path(next.clone(), start.clone(), component, edges, chain, sites) {
                 return true;
             }
             chain.pop();
@@ -1164,21 +1179,28 @@ fn cycle_path(
 }
 pub(super) fn cycles(edges: &Dependencies) -> Result<(), NotationErrors> {
     let mut remaining: Vec<_> = DefinitionId::ALL.to_vec();
-    remaining.sort_by_key(|id| id.token());
+    remaining.sort_by(|left, right| left.token().cmp(right.token()));
     let mut handled = BTreeSet::<DefinitionId>::new();
     let mut errors = vec![];
     for start in remaining {
         if handled.contains(&start) {
             continue;
         }
-        let component: BTreeSet<_> = reachable(start, edges)
+        let component: BTreeSet<_> = reachable(start.clone(), edges)
             .into_iter()
-            .filter(|id| reachable(*id, edges).contains(&start))
+            .filter(|id| reachable(id.clone(), edges).contains(&start))
             .collect();
-        handled.extend(component.iter().copied());
-        let mut chain = vec![start];
+        handled.extend(component.iter().cloned());
+        let mut chain = vec![start.clone()];
         let mut sites = vec![];
-        if cycle_path(start, start, &component, edges, &mut chain, &mut sites) {
+        if cycle_path(
+            start.clone(),
+            start,
+            &component,
+            edges,
+            &mut chain,
+            &mut sites,
+        ) {
             errors.push(diagnostic(
                 RuleId::M048,
                 NotationStage::Dependencies,
@@ -1209,15 +1231,18 @@ fn fully_expanded(
                 .collect::<Option<Vec<_>>>()?;
             match callee {
                 Callee::Primitive(_) => Some(ExprDraft::Call {
-                    callee: *callee,
+                    callee: callee.clone(),
                     arguments,
                 }),
                 Callee::Definition(id) => {
                     let definition = definitions.iter().find(|d| d.id == *id)?;
                     match &definition.kind {
-                        DefinitionKind::Alias { target, .. } => {
-                            fully_expanded(&call(*target, vec![]), definitions, &[], remaining)
-                        }
+                        DefinitionKind::Alias { target, .. } => fully_expanded(
+                            &call(target.clone(), vec![]),
+                            definitions,
+                            &[],
+                            remaining,
+                        ),
                         DefinitionKind::Canonical { body, .. }
                         | DefinitionKind::Constructor { body }
                         | DefinitionKind::Inherited { body } => {
@@ -1253,7 +1278,7 @@ pub(super) fn diagnostic_collisions(
         )
         .ok_or("canonical expansion unresolved or over limit")?;
         if let Some(bindings) = ast::diagnostic_template_bindings(&expanded, &other) {
-            collisions.push((canonical.id, bindings));
+            collisions.push((canonical.id.clone(), bindings));
         }
     }
     Ok(collisions)
@@ -1283,11 +1308,11 @@ fn expanded_body_conflicts(definitions: &[DefinitionSpec]) -> Result<(), Notatio
                 errors.push(diagnostic(
                     RuleId::M048,
                     NotationStage::Catalogue,
-                    site(i, inherited.id).field("body"),
+                    site(i, inherited.id.clone()).field("body"),
                     NotationFault::DefinitionShape {
-                        definition: inherited.id,
+                        definition: inherited.id.clone(),
                         reason: DefinitionShapeReason::InheritedBodyConflict {
-                            canonical: canonical.id,
+                            canonical: canonical.id.clone(),
                         },
                     },
                 ));
@@ -1615,7 +1640,7 @@ fn quantity_site_definition(site: &str) -> DefinitionId {
                     GREEK_DEPENDENCIES
                         .iter()
                         .find(|(symbol, _)| *symbol == name)
-                        .map(|(_, id)| *id)
+                        .map(|(_, id)| id.clone())
                 })
         })
         .unwrap_or(DefinitionId::Will)
@@ -1665,24 +1690,24 @@ const GREEK_DEPENDENCIES: &[(&str, DefinitionId)] = &[
 ];
 fn other_counts(other_inputs: &[(&str, &str)], name: &str) -> (usize, usize) {
     use std::sync::OnceLock;
-    static RETAINED: OnceLock<BTreeMap<&'static str, (usize, usize)>> = OnceLock::new();
+    static RETAINED: OnceLock<BTreeMap<String, (usize, usize)>> = OnceLock::new();
     if std::ptr::eq(other_inputs, OTHER_INPUTS) {
         return *RETAINED
             .get_or_init(|| {
                 DefinitionId::ALL
                     .into_iter()
                     .map(|id| {
-                        let name = id.token();
+                        let name = id.token().to_string();
                         (
-                            name,
+                            name.clone(),
                             (
                                 OTHER_INPUTS
                                     .iter()
-                                    .map(|(_, source)| declaration_sites(source, name))
+                                    .map(|(_, source)| declaration_sites(source, &name))
                                     .sum(),
                                 OTHER_INPUTS
                                     .iter()
-                                    .map(|(_, source)| registered_variance_sites(source, name))
+                                    .map(|(_, source)| registered_variance_sites(source, &name))
                                     .sum(),
                             ),
                         )
@@ -1786,8 +1811,8 @@ pub(super) fn inherited_source_with_inputs(
     ];
     let expected_ids: BTreeSet<_> = expected
         .iter()
-        .map(|(id, ..)| *id)
-        .chain(super::inherited::SYMBOLS.iter().map(|(id, ..)| *id))
+        .map(|(id, ..)| id.clone())
+        .chain(super::inherited::SYMBOLS.iter().map(|(id, ..)| id.clone()))
         .collect();
     let named_sources = [
         ("ftoo_symbols.tex", sources.symbols),
@@ -1806,7 +1831,7 @@ pub(super) fn inherited_source_with_inputs(
                 NotationStage::Catalogue,
                 NotationSite::Registry {
                     file: path.into(),
-                    entry: RegistryEntry::Definition(id),
+                    entry: RegistryEntry::Definition(id.clone()),
                     index: definitions
                         .iter()
                         .position(|definition| definition.id == id)
@@ -1814,7 +1839,9 @@ pub(super) fn inherited_source_with_inputs(
                     path: vec![super::NotationPathPart::Field("source".into())],
                     source_range: Some(at..at + "\\exp_args:NNee".len()),
                 },
-                NotationFault::SourceMismatch { definition: id },
+                NotationFault::SourceMismatch {
+                    definition: id.clone(),
+                },
             ));
         }
         if path == "ftoo_typed_tools.tex" && !source_matches(source, TYPED_REDECLARATIONS) {
@@ -1825,7 +1852,7 @@ pub(super) fn inherited_source_with_inputs(
                 NotationStage::Catalogue,
                 NotationSite::Registry {
                     file: path.into(),
-                    entry: RegistryEntry::Definition(id),
+                    entry: RegistryEntry::Definition(id.clone()),
                     index: definitions
                         .iter()
                         .position(|definition| definition.id == id)
@@ -1833,7 +1860,9 @@ pub(super) fn inherited_source_with_inputs(
                     path: vec![super::NotationPathPart::Field("source".into())],
                     source_range: Some(at..at + "\\cs_undefine:N".len()),
                 },
-                NotationFault::SourceMismatch { definition: id },
+                NotationFault::SourceMismatch {
+                    definition: id.clone(),
+                },
             ));
         }
         let current_effects = uncommented(source);
@@ -1847,7 +1876,7 @@ pub(super) fn inherited_source_with_inputs(
                 NotationStage::Catalogue,
                 NotationSite::Registry {
                     file: path.into(),
-                    entry: RegistryEntry::Definition(id),
+                    entry: RegistryEntry::Definition(id.clone()),
                     index: definitions
                         .iter()
                         .position(|definition| definition.id == id)
@@ -1855,7 +1884,9 @@ pub(super) fn inherited_source_with_inputs(
                     path: vec![super::NotationPathPart::Field("source".into())],
                     source_range: Some(at..at + 1),
                 },
-                NotationFault::SourceMismatch { definition: id },
+                NotationFault::SourceMismatch {
+                    definition: id.clone(),
+                },
             ));
         }
         if path == "ftoo_typed_tools.tex"
@@ -1870,7 +1901,9 @@ pub(super) fn inherited_source_with_inputs(
                 RuleId::M078,
                 NotationStage::Catalogue,
                 NotationSite::Catalogue { file: path.into() },
-                NotationFault::SourceMismatch { definition: id },
+                NotationFault::SourceMismatch {
+                    definition: id.clone(),
+                },
             ));
         }
         if other_inputs
@@ -1880,10 +1913,14 @@ pub(super) fn inherited_source_with_inputs(
             for (name, id) in definitions
                 .iter()
                 .filter(|definition| matches!(&definition.kind, DefinitionKind::Inherited { .. }))
-                .map(|definition| (definition.id.token(), definition.id))
-                .chain(GREEK_DEPENDENCIES.iter().copied())
+                .map(|definition| (definition.id.token().to_string(), definition.id.clone()))
+                .chain(
+                    GREEK_DEPENDENCIES
+                        .iter()
+                        .map(|(name, id)| (name.to_string(), id.clone())),
+                )
             {
-                let mut positions = declaration_positions(source, name);
+                let mut positions = declaration_positions(source, &name);
                 positions.sort_unstable();
                 for at in positions {
                     errors.push(diagnostic(
@@ -1891,7 +1928,7 @@ pub(super) fn inherited_source_with_inputs(
                         NotationStage::Catalogue,
                         NotationSite::Registry {
                             file: path.into(),
-                            entry: RegistryEntry::Definition(id),
+                            entry: RegistryEntry::Definition(id.clone()),
                             index: definitions
                                 .iter()
                                 .position(|definition| definition.id == id)
@@ -1899,7 +1936,9 @@ pub(super) fn inherited_source_with_inputs(
                             path: vec![super::NotationPathPart::Field("source".into())],
                             source_range: Some(at..at + 1),
                         },
-                        NotationFault::SourceMismatch { definition: id },
+                        NotationFault::SourceMismatch {
+                            definition: id.clone(),
+                        },
                     ));
                 }
             }
@@ -1933,12 +1972,14 @@ pub(super) fn inherited_source_with_inputs(
                 NotationStage::Catalogue,
                 NotationSite::Registry {
                     file: path.into(),
-                    entry: RegistryEntry::Definition(id),
+                    entry: RegistryEntry::Definition(id.clone()),
                     index,
                     path: vec![super::NotationPathPart::Field("source".into())],
                     source_range: Some(at..at + "\\prop_".len()),
                 },
-                NotationFault::SourceMismatch { definition: id },
+                NotationFault::SourceMismatch {
+                    definition: id.clone(),
+                },
             ));
         }
     }
@@ -1966,7 +2007,7 @@ pub(super) fn inherited_source_with_inputs(
                 NotationStage::Catalogue,
                 NotationSite::Registry {
                     file: path.into(),
-                    entry: RegistryEntry::Definition(id),
+                    entry: RegistryEntry::Definition(id.clone()),
                     index: definitions
                         .iter()
                         .position(|definition| definition.id == id)
@@ -1974,7 +2015,9 @@ pub(super) fn inherited_source_with_inputs(
                     path: vec![super::NotationPathPart::Field("source".into())],
                     source_range: Some(at..at + 1),
                 },
-                NotationFault::SourceMismatch { definition: id },
+                NotationFault::SourceMismatch {
+                    definition: id.clone(),
+                },
             ));
         }
     }
@@ -2035,10 +2078,12 @@ pub(super) fn inherited_source_with_inputs(
                         .iter()
                         .position(|d| d.id == id)
                         .expect("complete definitions"),
-                    id,
+                    id.clone(),
                 )
                 .field("source"),
-                NotationFault::SourceMismatch { definition: id },
+                NotationFault::SourceMismatch {
+                    definition: id.clone(),
+                },
             ));
         }
         let _ = path;
@@ -2077,10 +2122,12 @@ pub(super) fn inherited_source_with_inputs(
                     .iter()
                     .position(|d| d.id == id)
                     .expect("complete definitions"),
-                id,
+                id.clone(),
             )
             .field("source"),
-            NotationFault::SourceMismatch { definition: id },
+            NotationFault::SourceMismatch {
+                definition: id.clone(),
+            },
         ));
     }
     for (path, source) in other_inputs.iter().copied().chain(named_sources) {
@@ -2102,10 +2149,12 @@ pub(super) fn inherited_source_with_inputs(
                         .iter()
                         .position(|d| d.id == id)
                         .expect("complete definitions"),
-                    id,
+                    id.clone(),
                 )
                 .field("source"),
-                NotationFault::SourceMismatch { definition: id },
+                NotationFault::SourceMismatch {
+                    definition: id.clone(),
+                },
             ));
         }
     }
@@ -2142,21 +2191,23 @@ pub(super) fn inherited_source_with_inputs(
                         .iter()
                         .position(|d| d.id == id)
                         .expect("complete definitions"),
-                    id,
+                    id.clone(),
                 )
                 .field("source"),
-                NotationFault::SourceMismatch { definition: id },
+                NotationFault::SourceMismatch {
+                    definition: id.clone(),
+                },
             ));
         }
     }
-    for &(id, _, file) in &super::inherited::SYMBOLS {
+    for (id, _, file) in &super::inherited::SYMBOLS {
         let source = match file {
             super::inherited::SourceFile::Symbols => sources.symbols,
             super::inherited::SourceFile::Historical => sources.historical,
         };
         let actual = definitions
             .iter()
-            .find(|d| d.id == id)
+            .find(|d| d.id == *id)
             .expect("complete definitions");
         let decoded = super::inherited::decode(
             source,
@@ -2195,17 +2246,19 @@ pub(super) fn inherited_source_with_inputs(
                 inherited_site(
                     definitions
                         .iter()
-                        .position(|d| d.id == id)
+                        .position(|d| d.id == *id)
                         .expect("complete definitions"),
-                    id,
+                    id.clone(),
                     source_file,
                     source,
                 ),
-                NotationFault::SourceMismatch { definition: id },
+                NotationFault::SourceMismatch {
+                    definition: id.clone(),
+                },
             ));
         }
     }
-    for &(name, owner) in GREEK_DEPENDENCIES {
+    for (name, owner) in GREEK_DEPENDENCIES {
         if [sources.symbols, sources.historical, sources.registers]
             .into_iter()
             .chain(other_inputs.iter().map(|(_, source)| *source))
@@ -2217,12 +2270,14 @@ pub(super) fn inherited_source_with_inputs(
                 site(
                     definitions
                         .iter()
-                        .position(|d| d.id == owner)
+                        .position(|d| d.id == *owner)
                         .expect("complete definitions"),
-                    owner,
+                    owner.clone(),
                 )
                 .field("source"),
-                NotationFault::SourceMismatch { definition: owner },
+                NotationFault::SourceMismatch {
+                    definition: owner.clone(),
+                },
             ));
         }
     }
@@ -2233,9 +2288,9 @@ pub(super) fn inherited_source_with_inputs(
             errors.push(diagnostic(
                 RuleId::M078,
                 NotationStage::Catalogue,
-                site(i, definition.id).field("source"),
+                site(i, definition.id.clone()).field("source"),
                 NotationFault::SourceMismatch {
-                    definition: definition.id,
+                    definition: definition.id.clone(),
                 },
             ));
         }
@@ -2285,7 +2340,7 @@ pub(super) fn admit(
             errors.extend(ast::validate(
                 body,
                 d.signature.arity,
-                &site(i, d.id).field("body"),
+                &site(i, d.id.clone()).field("body"),
                 primitives,
                 definitions,
                 false,
@@ -2300,7 +2355,7 @@ pub(super) fn admit(
         let alias_body;
         let (body, field) = match &d.kind {
             DefinitionKind::Alias { target, .. } => {
-                alias_body = call(*target, vec![]);
+                alias_body = call(target.clone(), vec![]);
                 (&alias_body, "target")
             }
             DefinitionKind::Canonical { body, .. }
@@ -2309,7 +2364,7 @@ pub(super) fn admit(
         };
         if let Err(error) = ast::expand(
             body,
-            site(i, d.id).field(field),
+            site(i, d.id.clone()).field(field),
             definitions,
             d.signature.arity,
         ) {

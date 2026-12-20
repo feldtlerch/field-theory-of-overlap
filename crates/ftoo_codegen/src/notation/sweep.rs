@@ -181,15 +181,15 @@ fn candidates(
                     .map(ftoo_manifest::SymbolStatus::reasons)
             },
             |view| {
-                view.effective_status(id)
+                view.effective_status(id.clone())
                     .map(ftoo_audit::retention::EffectiveSymbolStatus::reasons)
             },
         );
         let Some(reasons) = reasons.filter(|reasons| !reasons.is_empty()) else {
             continue;
         };
-        let macro_body = render::pending_body(n, id, RenderTarget::Macro)?;
-        let unicode_body = render::pending_body(n, id, RenderTarget::Unicode)?;
+        let macro_body = render::pending_body(n, id.clone(), RenderTarget::Macro)?;
+        let unicode_body = render::pending_body(n, id.clone(), RenderTarget::Unicode)?;
         for (target, body) in [
             (RenderTarget::Macro, &macro_body),
             (RenderTarget::Unicode, &unicode_body),
@@ -202,7 +202,7 @@ fn candidates(
             requests.push(Request {
                 source: body.source.clone(),
                 target,
-                site: body.site(RenderOwner::Definition(id), "pending-body"),
+                site: body.site(RenderOwner::Definition(id.clone()), "pending-body"),
                 collision: None,
             });
         }
@@ -229,7 +229,7 @@ fn candidates(
             n,
             checked.draft(),
             RenderTarget::Macro,
-            owner,
+            owner.clone(),
             &case,
         )?;
         let unicode = render::expression(
@@ -237,11 +237,14 @@ fn candidates(
             n,
             checked.draft(),
             RenderTarget::Unicode,
-            owner,
+            owner.clone(),
             &case,
         )?;
-        let combined =
-            render::combine(&context, &macro_form.source, macro_form.site(owner, &case))?;
+        let combined = render::combine(
+            &context,
+            &macro_form.source,
+            macro_form.site(owner.clone(), &case),
+        )?;
         key.push(owner.token().as_bytes().to_vec());
         key.push(case.as_bytes().to_vec());
         for (target, source) in [
@@ -249,7 +252,7 @@ fn candidates(
             (RenderTarget::Unicode, unicode.source.clone()),
         ] {
             requests.push(Request {
-                site: rendered_site(owner, &case, &source, unicode.origins.clone()),
+                site: rendered_site(owner.clone(), &case, &source, unicode.origins.clone()),
                 source,
                 target,
                 collision: None,
@@ -427,8 +430,8 @@ impl SweepRow {
         &self.pending
     }
     #[must_use]
-    pub const fn owner(&self) -> RenderOwner {
-        self.owner
+    pub fn owner(&self) -> RenderOwner {
+        self.owner.clone()
     }
     #[must_use]
     pub fn case(&self) -> &str {
@@ -455,8 +458,8 @@ pub(super) fn inventory(n: &CheckedNotation<'_, '_>, records: &[Declaration]) ->
             repeated.push((id, count));
         }
     }
-    missing.sort_by_key(|id| id.token());
-    repeated.sort_by_key(|(id, _)| id.token());
+    missing.sort_by(|left, right| left.token().cmp(right.token()));
+    repeated.sort_by(|(left, _), (right, _)| left.token().cmp(right.token()));
     if !missing.is_empty() || !repeated.is_empty() {
         return Err(admission(
             RuleId::M052,
@@ -469,16 +472,16 @@ pub(super) fn inventory(n: &CheckedNotation<'_, '_>, records: &[Declaration]) ->
     }
     let mut errors = vec![];
     for record in records {
-        let d = n.definition(record.id);
+        let d = n.definition(record.id.clone());
         let fault = if record.command != d.command() {
             Some(NotationFault::SweepCommand {
-                definition: record.id,
+                definition: record.id.clone(),
                 expected: d.command().into(),
                 actual: record.command.clone(),
             })
         } else if record.arity != d.spec().signature().arity {
             Some(NotationFault::SweepSignature {
-                definition: record.id,
+                definition: record.id.clone(),
                 expected: d.spec().signature().arity,
                 actual: record.arity,
             })
@@ -501,11 +504,11 @@ pub(super) fn inventory(n: &CheckedNotation<'_, '_>, records: &[Declaration]) ->
 }
 fn declaration_site(record: &Declaration, offset: usize) -> NotationSite {
     NotationSite::Rendered {
-        owner: RenderOwner::Definition(record.id),
+        owner: RenderOwner::Definition(record.id.clone()),
         case: "declaration".into(),
         bytes: record.range.start + offset..record.range.end + offset,
         origins: vec![NotationOrigin {
-            definition: Some(record.id),
+            definition: Some(record.id.clone()),
             path: vec![],
         }],
     }
@@ -560,18 +563,22 @@ pub(super) fn cases(n: &CheckedNotation<'_, '_>) -> Vec<(RenderOwner, String, Ex
         .collect();
     for d in n.definitions() {
         let id = d.spec().id();
-        let callee = Callee::Definition(id);
+        let callee = Callee::Definition(id.clone());
         let owner = RenderOwner::Definition(id);
         let base = literals(d.spec().signature().arity);
-        cases.push((owner, "base".into(), call(callee, base.clone())));
+        cases.push((
+            owner.clone(),
+            "base".into(),
+            call(callee.clone(), base.clone()),
+        ));
         if base.is_empty() {
             continue;
         }
         cases.push((
-            owner,
+            owner.clone(),
             "compound".into(),
             call(
-                callee,
+                callee.clone(),
                 base.iter()
                     .map(|arg| {
                         call(
@@ -592,7 +599,11 @@ pub(super) fn cases(n: &CheckedNotation<'_, '_>) -> Vec<(RenderOwner, String, Ex
             ] {
                 let mut args = base.clone();
                 args[i] = arg;
-                cases.push((owner, format!("slot-{i}-{suffix}"), call(callee, args)));
+                cases.push((
+                    owner.clone(),
+                    format!("slot-{i}-{suffix}"),
+                    call(callee.clone(), args),
+                ));
             }
             for inner in &constructors {
                 let mut args = base.clone();
@@ -601,9 +612,9 @@ pub(super) fn cases(n: &CheckedNotation<'_, '_>) -> Vec<(RenderOwner, String, Ex
                     literals(inner.spec().signature().arity),
                 );
                 cases.push((
-                    owner,
+                    owner.clone(),
                     format!("slot-{i}-nested-{}", inner.spec().token()),
-                    call(callee, args),
+                    call(callee.clone(), args),
                 ));
             }
         }
@@ -612,7 +623,11 @@ pub(super) fn cases(n: &CheckedNotation<'_, '_>) -> Vec<(RenderOwner, String, Ex
         let owner = RenderOwner::Primitive(p.id());
         let callee = Callee::Primitive(p.id());
         let base = literals(p.signature().arity);
-        cases.push((owner, "base".into(), call(callee, base.clone())));
+        cases.push((
+            owner.clone(),
+            "base".into(),
+            call(callee.clone(), base.clone()),
+        ));
         for i in 0..base.len() {
             for inner in n.primitives() {
                 let mut args = base.clone();
@@ -621,9 +636,9 @@ pub(super) fn cases(n: &CheckedNotation<'_, '_>) -> Vec<(RenderOwner, String, Ex
                     literals(inner.signature().arity),
                 );
                 cases.push((
-                    owner,
+                    owner.clone(),
                     format!("argument-{i}-primitive-{}", inner.token()),
-                    call(callee, args),
+                    call(callee.clone(), args),
                 ));
             }
         }
@@ -643,13 +658,26 @@ pub(super) fn row(
     let pending = prepared(None, n, support, &render::declarations(None, n)?, false)?.2;
     let mut errors = vec![];
     let checked = ftoo_manifest::check_expression(n, draft)?;
-    let macro_form =
-        render::expression(None, n, checked.draft(), RenderTarget::Macro, owner, case)?;
-    let unicode = render::expression(None, n, checked.draft(), RenderTarget::Unicode, owner, case)?;
+    let macro_form = render::expression(
+        None,
+        n,
+        checked.draft(),
+        RenderTarget::Macro,
+        owner.clone(),
+        case,
+    )?;
+    let unicode = render::expression(
+        None,
+        n,
+        checked.draft(),
+        RenderTarget::Unicode,
+        owner.clone(),
+        case,
+    )?;
     let combined = render::combine(
         declarations,
         &macro_form.source,
-        macro_form.site(owner, case),
+        macro_form.site(owner.clone(), case),
     )?;
     for (target, source, origins) in [
         (RenderTarget::Macro, &combined, &unicode.origins),
@@ -659,7 +687,7 @@ pub(super) fn row(
             support,
             target,
             source,
-            rendered_site(owner, case, source, origins.clone()),
+            rendered_site(owner.clone(), case, source, origins.clone()),
         ) {
             Ok(()) => {}
             Err(NotationRenderError::Admission(e)) => errors.extend_from_slice(e.diagnostics()),

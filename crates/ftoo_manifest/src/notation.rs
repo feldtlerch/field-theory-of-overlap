@@ -30,7 +30,7 @@ mod evidence;
 pub use evidence::*;
 pub use tiers::{PendingReason, SymbolStatus, SymbolTier};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Callee {
     Primitive(PrimitiveId),
     Definition(DefinitionId),
@@ -119,6 +119,7 @@ impl CheckedNotation<'_, '_> {
     /// # Panics
     /// Panics only if internal completeness is corrupted, which callers cannot arrange.
     #[must_use]
+    #[allow(clippy::needless_pass_by_value)] // Preserve the established checked-catalogue lookup API.
     pub fn definition(&self, id: DefinitionId) -> &CheckedDefinition {
         self.definitions
             .iter()
@@ -174,7 +175,7 @@ fn construct<'book, 'graph>(
             if matches!(spec.kind, DefinitionKind::Constructor { .. }) {
                 None
             } else {
-                Some(tiers::derive(spec.id, book, &definitions, &edges))
+                Some(tiers::derive(spec.id.clone(), book, &definitions, &edges))
             }
         })
         .collect();
@@ -185,7 +186,7 @@ fn construct<'book, 'graph>(
         .map(|(i, (spec, status))| CheckedDefinition {
             status,
             command: spec.command(),
-            site: catalogue::site(i, spec.id),
+            site: catalogue::site(i, spec.id.clone()),
             spec,
         })
         .collect();
@@ -203,8 +204,8 @@ pub struct SymbolUse {
 }
 impl SymbolUse {
     #[must_use]
-    pub const fn definition(&self) -> DefinitionId {
-        self.definition
+    pub fn definition(&self) -> DefinitionId {
+        self.definition.clone()
     }
     #[must_use]
     pub fn origins(&self) -> &[NotationOrigin] {
@@ -331,7 +332,7 @@ fn check_expression_inner<'catalogue, 'book, 'graph>(
     let uses = uses
         .into_iter()
         .map(|(id, origins)| SymbolUse {
-            definition: id,
+            definition: id.clone(),
             origins,
             status: catalogue
                 .definition(id)

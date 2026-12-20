@@ -124,7 +124,7 @@ pub(super) fn genuine_fixture(
             .spec()
             .id();
         let mut expected = catalogue
-            .definition(definition)
+            .definition(definition.clone())
             .status()
             .unwrap()
             .reasons()

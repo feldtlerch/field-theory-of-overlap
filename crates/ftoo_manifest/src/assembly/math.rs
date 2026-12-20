@@ -469,7 +469,7 @@ impl Parser<'_, '_, '_> {
     }
     fn call(&mut self, callee: Callee, arguments: Vec<Node>, bytes: Range<usize>) -> Result<Node> {
         // Backstop: every corpus path refuses earlier, at its source token.
-        if self.corpus && !corpus_admits(callee) {
+        if self.corpus && !corpus_admits(callee.clone()) {
             return Err(Box::new((
                 bytes.clone(),
                 Fault::MathSyntax {
@@ -884,7 +884,7 @@ impl Parser<'_, '_, '_> {
         self.literal(token)
     }
     fn command(&mut self, token: Token, callee: Callee, arity: u8) -> Result<Node> {
-        if self.corpus && !corpus_admits(callee) {
+        if self.corpus && !corpus_admits(callee.clone()) {
             return Err(Box::new((
                 token.bytes,
                 Fault::MathSyntax {
@@ -895,8 +895,8 @@ impl Parser<'_, '_, '_> {
             )));
         }
         self.take();
-        if let Callee::Definition(id) = callee
-            && self.vocabulary.inherited(id)
+        if let Callee::Definition(ref id) = callee
+            && self.vocabulary.inherited(id.clone())
             && arity == 0
             && self.is("{")
             && self
@@ -941,9 +941,9 @@ impl Parser<'_, '_, '_> {
                 return Err(self.syntax(Reason::UnexpectedToken, &["script on the preceding atom"]));
             }
         }
-        if let Callee::Definition(definition) = callee {
+        if let Callee::Definition(ref definition) = callee {
             self.commands.push(MathCommandUse {
-                definition,
+                definition: definition.clone(),
                 bytes: token.bytes.clone(),
                 arguments: ranges,
             });

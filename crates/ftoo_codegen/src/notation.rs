@@ -663,8 +663,8 @@ impl PendingEntry {
         &self.unicode_body
     }
     #[must_use]
-    pub const fn definition(&self) -> DefinitionId {
-        self.definition
+    pub fn definition(&self) -> DefinitionId {
+        self.definition.clone()
     }
     #[must_use]
     pub fn body(&self, target: RenderTarget) -> &str {

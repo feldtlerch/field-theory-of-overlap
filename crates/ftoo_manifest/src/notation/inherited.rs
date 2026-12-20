@@ -384,21 +384,21 @@ pub(super) fn specs(
 ) -> Result<DecodedSpecs, (DefinitionId, DecodeFault)> {
     let mut definitions = existing.to_vec();
     let mut declarations = Vec::new();
-    for &(id, stem, file) in &SYMBOLS {
+    for (id, stem, file) in &SYMBOLS {
         let source = match file {
             SourceFile::Symbols => source_symbols,
             SourceFile::Historical => source_historical,
         };
-        let (declaration, body) =
-            decode(source, id.token(), primitives, &definitions).map_err(|fault| (id, fault))?;
+        let (declaration, body) = decode(source, id.token(), primitives, &definitions)
+            .map_err(|fault| (id.clone(), fault))?;
         definitions.push(DefinitionSpec {
-            id,
-            token: id.token(),
-            stem,
+            id: id.clone(),
+            token: id.token().to_owned().into(),
+            stem: (*stem).into(),
             signature: Signature { arity: 0 },
             kind: DefinitionKind::Inherited { body },
         });
-        declarations.push((id, declaration));
+        declarations.push((id.clone(), declaration));
     }
     Ok((definitions, declarations))
 }

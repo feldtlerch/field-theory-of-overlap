@@ -114,6 +114,7 @@ impl<'catalogue, 'book, 'graph> RetainedNotation<'catalogue, 'book, 'graph> {
         self.accepted
     }
     #[must_use]
+    #[allow(clippy::needless_pass_by_value)] // Keep the retained-status lookup API stable.
     pub fn effective_status(&self, id: DefinitionId) -> Option<&EffectiveSymbolStatus> {
         self.statuses
             .iter()

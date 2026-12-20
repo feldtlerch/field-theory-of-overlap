@@ -79,7 +79,7 @@ impl PendingReason {
                 _ => std::cmp::Ordering::Equal,
             })
     }
-    fn key(&self) -> (u8, &'static str, String) {
+    fn key(&self) -> (u8, &str, String) {
         match self {
             Self::InheritedUnbound { definition } => (7, definition.token(), String::new()),
             Self::BackingUnbound { object } => (0, object.semantic_name(), String::new()),
@@ -246,6 +246,7 @@ fn own(book: &AddressBook<'_>, object: NodeId, backing: Option<NodeId>) -> Vec<P
     }
     reasons
 }
+#[allow(clippy::needless_pass_by_value)] // The retained status API takes an owned identity handle.
 fn collect(
     id: DefinitionId,
     book: &AddressBook<'_>,
@@ -266,11 +267,13 @@ fn collect(
         } => reasons.extend(own(book, object, backing)),
         DefinitionKind::Constructor { .. } => {}
         DefinitionKind::Inherited { .. } => {
-            reasons.push(PendingReason::InheritedUnbound { definition: id });
+            reasons.push(PendingReason::InheritedUnbound {
+                definition: id.clone(),
+            });
         }
     }
     for (child, _) in &edges[&id] {
-        collect(*child, book, definitions, edges, reasons);
+        collect(child.clone(), book, definitions, edges, reasons);
     }
 }
 pub(super) fn derive(

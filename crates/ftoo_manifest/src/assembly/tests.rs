@@ -226,7 +226,7 @@ fn every_generated_signature_has_exact_command_and_argument_ranges()
         assert_eq!(
             parsed.draft(),
             &ExprDraft::Call {
-                callee: Callee::Definition(id),
+                callee: Callee::Definition(id.clone()),
                 arguments
             }
         );

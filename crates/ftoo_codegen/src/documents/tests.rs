@@ -619,7 +619,7 @@ fn complete_native_inventory_distinguishes_definition_and_primitive_owners()
         ),
     ] {
         rows.extend(cases.into_iter().map(|case| NativeCase::Sweep {
-            owner: RenderOwner::Definition(id),
+            owner: RenderOwner::Definition(id.clone()),
             case: case.into(),
         }));
     }

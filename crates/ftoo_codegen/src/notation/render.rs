@@ -43,14 +43,14 @@ impl<'a> Frame<'a> {
         Self {
             expr,
             environment: self.environment.clone(),
-            definition: self.definition,
+            definition: self.definition.clone(),
             path,
             origins: self.origins.clone(),
         }
     }
     fn origin(&self) -> NotationOrigin {
         NotationOrigin {
-            definition: self.definition,
+            definition: self.definition.clone(),
             path: self.path.clone(),
         }
     }
@@ -207,6 +207,7 @@ pub(super) fn append(
     }
     Ok(())
 }
+#[allow(clippy::needless_pass_by_value)] // Keep the checked-render lookup API stable.
 fn marked(
     effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
     n: &CheckedNotation<'_, '_>,
@@ -214,12 +215,12 @@ fn marked(
 ) -> bool {
     let reasons = effective.map_or_else(
         || {
-            n.definition(id)
+            n.definition(id.clone())
                 .status()
                 .map(ftoo_manifest::SymbolStatus::reasons)
         },
         |view| {
-            view.effective_status(id)
+            view.effective_status(id.clone())
                 .map(ftoo_audit::retention::EffectiveSymbolStatus::reasons)
         },
     );
@@ -245,11 +246,11 @@ fn definition<'a>(
     stack: &mut Vec<Action<'a>>,
     unmarked: bool,
 ) {
-    let decorate = marked(effective, n, id);
+    let decorate = marked(effective, n, id.clone());
     if !unmarked && decorate {
         stack.push(Action::Text("}_{\\text{pending}}".into(), origins.clone()));
     }
-    match n.definition(id).spec().kind() {
+    match n.definition(id.clone()).spec().kind() {
         DefinitionKind::Alias { target, .. } => {
             origins.push(NotationOrigin {
                 definition: Some(id),
@@ -258,7 +259,7 @@ fn definition<'a>(
             definition(
                 effective,
                 n,
-                *target,
+                target.clone(),
                 environment,
                 origins.clone(),
                 stack,
@@ -297,13 +298,15 @@ fn emit<'a>(
     };
     while let Some(action) = stack.pop() {
         match action {
-            Action::Text(text, origins) => append(&mut output, &text, origins, owner, case)?,
+            Action::Text(text, origins) => {
+                append(&mut output, &text, origins, owner.clone(), case)?;
+            }
             Action::Visit(frame) => {
                 let mut origins = frame.origins.clone();
                 origins.push(frame.origin());
                 match frame.expr {
                     ExprDraft::Literal { value } => {
-                        append(&mut output, value, origins, owner, case)?;
+                        append(&mut output, value, origins, owner.clone(), case)?;
                     }
                     ExprDraft::Text { runs } => {
                         let mut source = String::from("\\text{");
@@ -311,13 +314,13 @@ fn emit<'a>(
                             source.push_str(&run.text);
                         }
                         source.push('}');
-                        append(&mut output, &source, origins, owner, case)?;
+                        append(&mut output, &source, origins, owner.clone(), case)?;
                     }
                     ExprDraft::Slot { index } if matches!(mode, Mode::Declaration) => append(
                         &mut output,
                         &format!("#{}", index + 1),
                         origins,
-                        owner,
+                        owner.clone(),
                         case,
                     )?,
                     ExprDraft::Slot { index } => {
@@ -354,7 +357,10 @@ fn emit<'a>(
                             stack.push(Action::Visit(frame.child(arg, i)));
                             stack.push(Action::Text("{".into(), origins.clone()));
                         }
-                        stack.push(Action::Text(n.definition(*id).command().into(), origins));
+                        stack.push(Action::Text(
+                            n.definition(id.clone()).command().into(),
+                            origins,
+                        ));
                     }
                     ExprDraft::Call {
                         callee: Callee::Definition(id),
@@ -370,7 +376,7 @@ fn emit<'a>(
                         definition(
                             effective,
                             n,
-                            *id,
+                            id.clone(),
                             environment,
                             origins,
                             &mut stack,
@@ -586,7 +592,7 @@ fn dependencies(kind: &DefinitionKind) -> BTreeSet<DefinitionId> {
     let mut dependencies = BTreeSet::new();
     let mut stack = match kind {
         DefinitionKind::Alias { target, .. } => {
-            dependencies.insert(*target);
+            dependencies.insert(target.clone());
             vec![]
         }
         DefinitionKind::Canonical { body, .. }
@@ -596,7 +602,7 @@ fn dependencies(kind: &DefinitionKind) -> BTreeSet<DefinitionId> {
     while let Some(expr) = stack.pop() {
         if let ExprDraft::Call { callee, arguments } = expr {
             if let Callee::Definition(id) = callee {
-                dependencies.insert(*id);
+                dependencies.insert(id.clone());
             }
             stack.extend(arguments);
         }
@@ -623,7 +629,7 @@ pub(super) fn declarations(
         let body = match d.spec().kind() {
             DefinitionKind::Alias { target, .. } => {
                 alias = ExprDraft::Call {
-                    callee: Callee::Definition(*target),
+                    callee: Callee::Definition(target.clone()),
                     arguments: vec![],
                 };
                 &alias
@@ -644,7 +650,7 @@ pub(super) fn declarations(
             vec![Action::Visit(Frame {
                 expr: body,
                 environment: Rc::new(vec![]),
-                definition: Some(id),
+                definition: Some(id.clone()),
                 path: vec![NotationPathPart::Field(field.into())],
                 origins: vec![],
             })],
@@ -653,21 +659,21 @@ pub(super) fn declarations(
             } else {
                 RenderTarget::Macro
             },
-            RenderOwner::Definition(id),
+            RenderOwner::Definition(id.clone()),
             "declaration",
             Mode::Declaration,
             SpellingMode::Inline,
         )?;
-        if marked(effective, n, id) && !inherited {
+        if marked(effective, n, id.clone()) && !inherited {
             body.source = combine(
                 "\\underbrace{",
                 &body.source,
-                body.site(RenderOwner::Definition(id), "declaration"),
+                body.site(RenderOwner::Definition(id.clone()), "declaration"),
             )?;
             body.source = combine(
                 &body.source,
                 "}_{\\text{pending}}",
-                body.site(RenderOwner::Definition(id), "declaration"),
+                body.site(RenderOwner::Definition(id.clone()), "declaration"),
             )?;
         }
         let source = format!(
@@ -695,7 +701,7 @@ pub(super) fn declarations(
         }
         let end = offset + source.len();
         records.push(Declaration {
-            id,
+            id: id.clone(),
             command: d.command().into(),
             arity: d.spec().signature().arity,
             source,
@@ -725,7 +731,7 @@ pub(super) fn temporary_context(
 
 fn declaration_site(record: &Declaration) -> NotationSite {
     rendered_site(
-        RenderOwner::Definition(record.id),
+        RenderOwner::Definition(record.id.clone()),
         "temporary-declaration",
         &record.source,
         vec![],
@@ -740,7 +746,15 @@ pub(super) fn pending_body(
 ) -> Result<Candidate> {
     let effective = None;
     let mut stack = vec![];
-    definition(effective, n, id, Rc::new(vec![]), vec![], &mut stack, true);
+    definition(
+        effective,
+        n,
+        id.clone(),
+        Rc::new(vec![]),
+        vec![],
+        &mut stack,
+        true,
+    );
     emit(
         effective,
         n,

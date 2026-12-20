@@ -3621,12 +3621,12 @@ fn reader_pending_shared_selection_retains_both_target_bodies_and_definition_sit
         origin(Some(DocumentTarget::Latex), "latex.toml"),
     ];
     assert_eq!(
-        block.pending_origins(DefinitionId::CoefficientOne, "en", None),
+        block.pending_origins(&DefinitionId::CoefficientOne, "en", None),
         shared
     );
     assert_eq!(
         block.pending_origins(
-            DefinitionId::CoefficientOne,
+            &DefinitionId::CoefficientOne,
             "en",
             Some(DocumentTarget::Latex)
         ),

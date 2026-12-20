@@ -61,6 +61,7 @@ pub(super) struct SweepOrigin {
     pub bytes: std::ops::Range<usize>,
 }
 
+#[allow(clippy::needless_pass_by_value)] // The row owns its render identity.
 pub(super) fn sweep_row(
     source: &mut String,
     owner: ftoo_manifest::RenderOwner,
@@ -74,7 +75,7 @@ pub(super) fn sweep_row(
     let bytes = start..source.len();
     SweepOrigin {
         case: NativeCase::Sweep {
-            owner,
+            owner: owner.clone(),
             case: case.into(),
         },
         origin: SourceOrigin {
@@ -273,7 +274,7 @@ pub(super) fn runtime_origin(
                         diagnostic.unit = Some(block.unit.clone());
                         if let AssemblySite::Generated { origins, .. } = &mut diagnostic.site {
                             *origins =
-                                block.pending_origins(*definition, &plan.language, Some(*target));
+                                block.pending_origins(definition, &plan.language, Some(*target));
                         }
                     }
                     for run in block.target_runs(ftoo_manifest::DocumentTarget::Latex) {
@@ -347,6 +348,7 @@ pub(super) fn tag_range(source: &str, token: &str) -> Option<std::ops::Range<usi
     None
 }
 /// The native sweep includes every definition except readout, whose mathematics context is absent.
+#[allow(clippy::needless_pass_by_value)] // Retain the sweep selection API across identity storage changes.
 pub(super) fn sweep_declared(
     _catalogue: &ftoo_manifest::CheckedNotation<'_, '_>,
     owner: ftoo_manifest::RenderOwner,
@@ -367,20 +369,20 @@ pub(super) fn sweep_inventory(
     }) {
         let owner = RenderOwner::Definition(definition.spec().id());
         expected.push(NativeCase::Sweep {
-            owner,
+            owner: owner.clone(),
             case: "base".into(),
         });
         let arity = definition.spec().signature().arity;
         if arity > 0 {
             expected.push(NativeCase::Sweep {
-                owner,
+                owner: owner.clone(),
                 case: "compound".into(),
             });
         }
         for slot in 0..arity {
             for suffix in ["alpha", "pending"] {
                 expected.push(NativeCase::Sweep {
-                    owner,
+                    owner: owner.clone(),
                     case: format!("slot-{slot}-{suffix}"),
                 });
             }
@@ -390,7 +392,7 @@ pub(super) fn sweep_inventory(
                 .filter(|d| matches!(d.spec().kind(), DefinitionKind::Constructor { .. }))
             {
                 expected.push(NativeCase::Sweep {
-                    owner,
+                    owner: owner.clone(),
                     case: format!("slot-{slot}-nested-{}", inner.spec().token()),
                 });
             }
@@ -399,20 +401,29 @@ pub(super) fn sweep_inventory(
     for primitive in catalogue.primitives() {
         let owner = RenderOwner::Primitive(primitive.id());
         expected.push(NativeCase::Sweep {
-            owner,
+            owner: owner.clone(),
             case: "base".into(),
         });
         for slot in 0..primitive.signature().arity {
             for inner in catalogue.primitives() {
                 expected.push(NativeCase::Sweep {
-                    owner,
+                    owner: owner.clone(),
                     case: format!("argument-{slot}-primitive-{}", inner.token()),
                 });
             }
         }
     }
-    expected.sort_by_key(|case| match case {
-        NativeCase::Sweep { owner, case } => (owner.token(), case.clone()),
+    expected.sort_by(|left, right| match (left, right) {
+        (
+            NativeCase::Sweep {
+                owner: left_owner,
+                case: left_case,
+            },
+            NativeCase::Sweep {
+                owner: right_owner,
+                case: right_case,
+            },
+        ) => (left_owner.token(), left_case).cmp(&(right_owner.token(), right_case)),
         _ => unreachable!("sweep only"),
     });
     let missing = expected

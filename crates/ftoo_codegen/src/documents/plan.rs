@@ -2461,7 +2461,7 @@ impl Block {
             for (order, entry) in entries {
                 let shared = self.runs.iter().any(|run| matches!(run, Inline::Math { pending, .. } if pending.iter().any(|e| e.definition() == entry.definition())));
                 let selected_target = (!shared).then_some(target);
-                let origins = self.pending_origins(entry.definition(), language, selected_target);
+                let origins = self.pending_origins(&entry.definition(), language, selected_target);
                 let mut names = vec![];
                 for (reason, value) in entry.reasons().iter().enumerate() {
                     for part in value.text_parts() {
@@ -2518,7 +2518,7 @@ impl Block {
     }
     pub(super) fn pending_origins(
         &self,
-        definition: ftoo_manifest::DefinitionId,
+        definition: &ftoo_manifest::DefinitionId,
         language: &str,
         target: Option<DocumentTarget>,
     ) -> Vec<SourceOrigin> {
@@ -2542,7 +2542,9 @@ impl Block {
                     definition_site,
                     ..
                 } = run
-                    && pending.iter().any(|entry| entry.definition() == definition)
+                    && pending
+                        .iter()
+                        .any(|entry| entry.definition() == *definition)
                 {
                     origins.extend([
                         SourceOrigin {
