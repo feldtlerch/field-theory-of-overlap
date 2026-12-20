@@ -68,6 +68,26 @@ fn composition_copy() -> std::path::PathBuf {
     let copied = output("composition");
     let list = "documents/paper-build/sources.tsv";
     let mut files = vec!["units/documents.toml".to_owned(), list.to_owned()];
+    files.extend(
+        [
+            "documents/paper/data/ftoo_symbols.tex",
+            "documents/paper/data/ftoo_symbols_historical.tex",
+            "documents/paper/macros_overlap.tex",
+            "documents/paper/ftoo_typed_tools.tex",
+            "documents/paper/data/ftoo_registers.tex",
+            "documents/paper/main.tex",
+            "documents/paper/main_explainer.tex.in",
+            "tools/paper/prepare.py",
+            "tools/paper/meson_adapter.py",
+            "tools/notation/check.cjs",
+            "tools/notation/package-lock.json",
+            "tools/notation/support-digests.json",
+            "tools/assembly/native-lock.toml",
+            "Cargo.lock",
+        ]
+        .into_iter()
+        .map(str::to_owned),
+    );
     let source_list = fs::read_to_string(original.join(list)).unwrap();
     files.extend(
         source_list
@@ -108,6 +128,57 @@ fn declared_corpus_is_accounted_and_repeatable() {
     assert_eq!(a["source_count"], 12);
     assert_eq!(a["accounted_bytes"], a["source_bytes"]);
     assert_eq!(a["transfer_ready"], false);
+    let draft: Value =
+        serde_json::from_slice(&fs::read(first.join("draft.json")).unwrap()).unwrap();
+    let source_math = draft["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|source| source["math"].as_array().unwrap().len())
+        .sum::<usize>();
+    assert_eq!(
+        a["math_catalogue_probe"]["source_inline"].as_u64().unwrap()
+            + a["math_catalogue_probe"]["source_display"]
+                .as_u64()
+                .unwrap(),
+        source_math as u64
+    );
+    assert!(
+        a["math_catalogue_probe"]["existing_typed_vocabulary_parsed"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+    let included: BTreeSet<_> = input::import_inclusions(&root)
+        .unwrap()
+        .into_iter()
+        .map(|row| row.unit)
+        .collect();
+    let checked = crate::load_unit_files(&root).unwrap();
+    let native_occurrences = checked
+        .units()
+        .iter()
+        .filter(|unit| included.contains(unit.label().as_str()))
+        .filter_map(|unit| unit.texts().get("en"))
+        .map(|text| text.occurrences().len())
+        .sum::<usize>();
+    assert_eq!(
+        a["math_catalogue_probe"]["native_inline_occurrences"]
+            .as_u64()
+            .unwrap()
+            + a["math_catalogue_probe"]["native_display_occurrences"]
+                .as_u64()
+                .unwrap(),
+        native_occurrences as u64
+    );
+    if std::env::var_os("FTOO_NOTATION_SUPPORT").is_some() {
+        assert!(
+            a["math_catalogue_probe"]["strict_checked_existing_vocabulary"]
+                .as_u64()
+                .unwrap()
+                > 0
+        );
+    }
     for name in ["insight", "remark", "definition"] {
         let code = format!("unsupported environment {name}");
         assert!(a["all_faults"].get(code.as_str()).is_none());

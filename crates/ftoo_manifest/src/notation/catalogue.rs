@@ -1229,6 +1229,35 @@ fn fully_expanded(
         }
     }
 }
+pub(super) type DiagnosticCollisionWitnesses = Vec<(DefinitionId, Vec<(u8, ExprDraft)>)>;
+pub(super) fn diagnostic_collisions(
+    body: &ExprDraft,
+    arity: u8,
+    definitions: &[DefinitionSpec],
+) -> Result<DiagnosticCollisionWitnesses, String> {
+    let slots: Vec<_> = (0..arity).map(|index| ExprDraft::Slot { index }).collect();
+    let mut remaining = ast::MAX_EXPANSION_NODES;
+    let expanded = fully_expanded(body, definitions, &slots, &mut remaining)
+        .ok_or("candidate expansion unresolved or over limit")?;
+    let mut collisions = Vec::new();
+    for canonical in definitions
+        .iter()
+        .filter(|definition| matches!(definition.kind, DefinitionKind::Canonical { .. }))
+    {
+        let mut remaining = ast::MAX_EXPANSION_NODES;
+        let other = fully_expanded(
+            canonical.body().expect("canonical body"),
+            definitions,
+            &[],
+            &mut remaining,
+        )
+        .ok_or("canonical expansion unresolved or over limit")?;
+        if let Some(bindings) = ast::diagnostic_template_bindings(&expanded, &other) {
+            collisions.push((canonical.id, bindings));
+        }
+    }
+    Ok(collisions)
+}
 fn expanded_body_conflicts(definitions: &[DefinitionSpec]) -> Result<(), NotationErrors> {
     let mut errors = vec![];
     for (i, inherited) in definitions.iter().enumerate() {
@@ -1300,7 +1329,7 @@ fn csname_name(source: &str) -> Option<&str> {
             .starts_with("\\endcsname"))
     .then_some(name)
 }
-fn uncommented(source: &str) -> String {
+pub(super) fn uncommented(source: &str) -> String {
     let mut result = String::with_capacity(source.len());
     let mut escaped = false;
     let mut comment = false;
@@ -1330,7 +1359,7 @@ fn skip_expandafter(mut source: &str) -> &str {
     }
     source
 }
-fn declaration_target(source: &str) -> Option<&str> {
+pub(super) fn declaration_target(source: &str) -> Option<&str> {
     let source = skip_expandafter(source).trim_start_matches(char::is_whitespace);
     let source = source
         .strip_prefix('*')
@@ -1346,7 +1375,7 @@ fn declaration_target(source: &str) -> Option<&str> {
         declared_name(source)
     }
 }
-fn declaration_positions(source: &str, name: &str) -> Vec<usize> {
+pub(super) fn declaration_positions(source: &str, name: &str) -> Vec<usize> {
     if !source.contains(name) {
         return Vec::new();
     }

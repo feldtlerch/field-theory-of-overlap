@@ -1,6 +1,9 @@
 //! Decoded single-symbol inherited declarations.
 use super::{DefinitionId, DefinitionKind, DefinitionSpec, ExprDraft, PrimitiveSpec, Signature};
+use crate::assembly::ParsedAssemblyMath;
 use crate::assembly::parse_catalogue_body;
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy)]
 pub(super) enum SourceFile {
@@ -144,6 +147,99 @@ fn mask_comments(source: &str) -> String {
     String::from_utf8(bytes).expect("comment masking preserves UTF-8")
 }
 
+fn diagnostic_signature(signature: &str) -> Option<(u8, Vec<&'static str>)> {
+    let compact: String = signature
+        .chars()
+        .filter(|scalar| !scalar.is_whitespace())
+        .collect();
+    if compact.is_empty() {
+        return Some((0, vec!["none"]));
+    }
+    if compact.len() <= 4 && compact.bytes().all(|byte| byte == b'm') {
+        return Some((u8::try_from(compact.len()).ok()?, vec!["required"]));
+    }
+    match compact.as_str() {
+        "o" => Some((1, vec!["absent", "present-empty", "present-populated"])),
+        "O{\\ell}" => Some((1, vec!["default", "present-empty", "present-populated"])),
+        _ => None,
+    }
+}
+
+fn diagnostic_used_slots(body: &ExprDraft) -> BTreeSet<u8> {
+    let mut used = BTreeSet::new();
+    let mut pending = vec![body];
+    while let Some(node) = pending.pop() {
+        match node {
+            ExprDraft::Slot { index } => {
+                used.insert(*index);
+            }
+            ExprDraft::Call { arguments, .. } => pending.extend(arguments),
+            ExprDraft::Literal { .. } | ExprDraft::Text { .. } => {}
+        }
+    }
+    used
+}
+
+fn diagnostic_key_fields(source: &str) -> Vec<&str> {
+    let mut fields = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    for (at, scalar) in source.char_indices() {
+        match scalar {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                fields.push(source[start..at].trim());
+                start = at + 1;
+            }
+            _ => {}
+        }
+    }
+    fields.push(source[start..].trim());
+    fields
+}
+
+fn diagnostic_words(source: &str) -> Vec<Value> {
+    let Ok(tokens) = ParsedAssemblyMath::diagnostic_tokens(source) else {
+        return Vec::new();
+    };
+    let mut words = Vec::new();
+    for (token, range) in tokens {
+        let role = token.trim_start_matches('\\');
+        if !matches!(
+            role,
+            "text" | "mathrm" | "operatorname" | "mathsf" | "symcal" | "mathbf" | "mathcal"
+        ) {
+            continue;
+        }
+        let after = if role == "text" {
+            range.start + "\\text".len()
+        } else {
+            range.end
+        };
+        let Some((body, _)) = group(source, after) else {
+            continue;
+        };
+        let spelling = source[body].trim();
+        let shape = if spelling.contains('#') {
+            "parameterized-word"
+        } else if spelling.contains('\\') {
+            "nested-math"
+        } else if spelling.chars().all(|scalar| scalar.is_ascii_alphabetic()) {
+            "literal-single-word"
+        } else if spelling
+            .chars()
+            .all(|scalar| scalar.is_ascii_alphabetic() || scalar == ' ')
+        {
+            "explicit-space-sequence"
+        } else {
+            "punctuation-or-other"
+        };
+        words.push(json!({"role":role,"shape":shape,"decoded_spelling":if matches!(shape,"literal-single-word" | "explicit-space-sequence") {Some(spelling)} else {None},"source_range":[range.start,range.end]}));
+    }
+    words
+}
+
 pub(super) fn group(source: &str, at: usize) -> Option<(std::ops::Range<usize>, usize)> {
     let bytes = source.as_bytes();
     let mut start = at;
@@ -285,4 +381,598 @@ pub(super) fn specs(
         declarations.push((id, declaration));
     }
     Ok((definitions, declarations))
+}
+
+// Diagnostic rows retain the original body because the caller owns the source-byte digest.
+// They never enter the checked catalogue.
+impl DefinitionSpec {
+    #[allow(clippy::too_many_lines)] // One closure walk keeps effective sites, edges and occurrence faults together.
+    /// Relate diagnostic declaration rows to actual formula tokens in captured load order.
+    pub fn diagnostic_reachability(
+        rows: &mut [Value],
+        formulas: &mut [Value],
+        source_order: &[&str],
+    ) {
+        fn reaches_cycle(
+            index: usize,
+            rows: &[Value],
+            effective: &BTreeMap<&str, usize>,
+            active: &mut BTreeSet<usize>,
+            finished: &mut BTreeSet<usize>,
+        ) -> bool {
+            if active.contains(&index) {
+                return true;
+            }
+            if finished.contains(&index) {
+                return false;
+            }
+            active.insert(index);
+            let cyclic = rows[index]["dependencies"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .filter_map(|name| effective.get(name).copied())
+                .any(|dependency| reaches_cycle(dependency, rows, effective, active, finished));
+            active.remove(&index);
+            finished.insert(index);
+            cyclic
+        }
+        let descriptors: Vec<_> = rows
+            .iter()
+            .map(|row| {
+                (
+                    row["path"].as_str().unwrap_or_default().to_owned(),
+                    row["line"].as_u64().unwrap_or(0),
+                    row["command"].as_str().unwrap_or_default().to_owned(),
+                    row["dependencies"]
+                        .as_array()
+                        .map_or_else(Vec::new, |deps| {
+                            deps.iter()
+                                .filter_map(Value::as_str)
+                                .map(str::to_owned)
+                                .collect()
+                        }),
+                )
+            })
+            .collect();
+        let mut ordered: Vec<_> = (0..rows.len()).collect();
+        ordered.sort_by_key(|index| {
+            (
+                source_order
+                    .iter()
+                    .position(|path| *path == descriptors[*index].0)
+                    .unwrap_or(usize::MAX),
+                descriptors[*index].1,
+            )
+        });
+        let mut effective = BTreeMap::new();
+        for index in ordered {
+            let command = &descriptors[index].2;
+            if !command.is_empty() {
+                effective.insert(command.as_str(), index);
+            }
+        }
+        for (index, row) in rows.iter_mut().enumerate() {
+            let command = descriptors[index].2.as_str();
+            let site = effective.get(command).copied();
+            row["effective"] = json!(site == Some(index));
+            row["effective_site"] = site.map_or(
+                Value::Null,
+                |site| json!({"path":descriptors[site].0,"line":descriptors[site].1}),
+            );
+            let candidates: Vec<_> = row["optional_states"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(|state| format!("diagnostic/{command}/{state}"))
+                .collect();
+            row["candidate_keys"] = json!(if site == Some(index) {
+                candidates
+            } else {
+                Vec::new()
+            });
+            row["reached"] = json!(false);
+        }
+        let primitives = super::primitives::catalogue();
+        let mut known_operations: BTreeSet<String> = primitives
+            .iter()
+            .flat_map(|primitive| primitive.operation().host_tokens().iter().copied())
+            .map(|token| token.trim_start_matches('\\').to_owned())
+            .collect();
+        if let Ok(definitions) = super::catalogue::try_catalogue() {
+            known_operations.extend(
+                definitions
+                    .iter()
+                    .map(|definition| definition.command().trim_start_matches('\\').to_owned()),
+            );
+        }
+        known_operations.extend(
+            [
+                ";",
+                "[",
+                "]",
+                "{",
+                "}",
+                "text",
+                "underbrace",
+                "le",
+                "quad",
+                "qquad",
+                "ensuremath",
+            ]
+            .map(str::to_owned),
+        );
+        let mut reached = BTreeSet::new();
+        for formula in formulas.iter_mut() {
+            let source = formula["source"].as_str().unwrap_or_default();
+            let body = source
+                .strip_prefix('$')
+                .and_then(|rest| rest.strip_suffix('$'))
+                .unwrap_or(source);
+            let mut invocations = Vec::new();
+            let mut invocation_refusals = Vec::new();
+            if let Ok(tokens) = ParsedAssemblyMath::diagnostic_tokens(body) {
+                for (at, (token, range)) in tokens.iter().enumerate() {
+                    let Some(name) = token.strip_prefix('\\') else {
+                        continue;
+                    };
+                    let Some(&index) = effective.get(name) else {
+                        continue;
+                    };
+                    let signature = rows[index]["signature"].as_str().unwrap_or_default();
+                    let compact: String = signature
+                        .chars()
+                        .filter(|scalar| !scalar.is_whitespace())
+                        .collect();
+                    let state = if matches!(compact.as_str(), "o" | "O{\\ell}") {
+                        if tokens.get(at + 1).is_some_and(|(token, _)| token == "[") {
+                            if tokens.get(at + 2).is_some_and(|(token, _)| token == "]") {
+                                "present-empty"
+                            } else if tokens.iter().skip(at + 2).any(|(token, _)| token == "]") {
+                                "present-populated"
+                            } else {
+                                "unclosed-optional"
+                            }
+                        } else if compact == "o" {
+                            "absent"
+                        } else {
+                            "default"
+                        }
+                    } else {
+                        "required-or-empty"
+                    };
+                    invocations.push(json!({"command":name,"state":state,"declaration_row":index}));
+                    if signature
+                        .chars()
+                        .all(|scalar| scalar == 'm' || scalar.is_whitespace())
+                    {
+                        let mut cursor = range.end;
+                        for _ in signature.chars().filter(|scalar| *scalar == 'm') {
+                            if let Some((_, end)) = group(body, cursor) {
+                                cursor = end;
+                            } else {
+                                invocation_refusals.push(json!({"command":name,"body_range":[range.start,range.end],"reason":"required argument missing"}));
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            formula["argument_invocations"] = json!(invocations);
+            formula["invocation_refusals"] = json!(invocation_refusals);
+            let mut pending: Vec<String> =
+                formula["root_commands"]
+                    .as_array()
+                    .map_or_else(Vec::new, |commands| {
+                        commands
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_owned)
+                            .collect()
+                    });
+            let mut seen = BTreeSet::new();
+            let mut declarations = BTreeSet::new();
+            let mut unresolved = BTreeSet::new();
+            let mut contextual = BTreeSet::new();
+            while let Some(command) = pending.pop() {
+                if !seen.insert(command.clone()) {
+                    continue;
+                }
+                if matches!(
+                    command.as_str(),
+                    "begin"
+                        | "end"
+                        | "label"
+                        | "eqtag"
+                        | "tag"
+                        | "ftag"
+                        | "handle"
+                        | "ptg"
+                        | "ftoolabel"
+                        | "tagdef"
+                        | "captiontag"
+                        | "see"
+                        | "DisplayClass"
+                ) {
+                    contextual.insert(command);
+                } else if let Some(&index) = effective.get(command.as_str()) {
+                    declarations.insert(index);
+                    reached.insert(index);
+                    pending.extend(descriptors[index].3.iter().cloned());
+                } else if !known_operations.contains(&command) {
+                    unresolved.insert(command);
+                }
+            }
+            let blocked = declarations.iter().any(|index| {
+                rows[*index]["typed_parse"] != "parsed-existing-vocabulary"
+                    || rows[*index]["collision_verdict"] != "clear-against-existing-canonicals"
+                    || rows[*index]["refusals"]
+                        .as_array()
+                        .is_some_and(|faults| !faults.is_empty())
+            });
+            let dependency_cycle = declarations.iter().any(|index| {
+                reaches_cycle(
+                    *index,
+                    rows,
+                    &effective,
+                    &mut BTreeSet::new(),
+                    &mut BTreeSet::new(),
+                )
+            });
+            formula["transitive_declaration_rows"] = json!(declarations);
+            formula["unresolved_command_classification"] = json!(unresolved);
+            formula["contextual_requirements"] = json!(contextual);
+            formula["declaration_closure_incomplete"] = json!(
+                blocked
+                    || dependency_cycle
+                    || !invocation_refusals.is_empty()
+                    || !unresolved.is_empty()
+                    || !contextual.is_empty()
+                    || formula["display"] == true
+            );
+            formula["dependency_cycle"] = json!(dependency_cycle);
+        }
+        for index in reached {
+            rows[index]["reached"] = json!(true);
+        }
+    }
+    /// Inspect inherited declarations without admitting their bodies to the catalogue.
+    /// # Errors
+    /// Refuses when the retained seed catalogue cannot be constructed.
+    #[allow(clippy::too_many_lines)] // One declaration row keeps source shape, grammar and collision evidence together.
+    pub fn diagnostic_declarations(inputs: &[(&str, &str)]) -> Result<Value, String> {
+        let primitives = super::primitives::catalogue();
+        let definitions = super::catalogue::try_catalogue()
+            .map_err(|error| format!("retained catalogue refused: {error:?}"))?;
+        let mut rows = Vec::new();
+        for &(path, source) in inputs {
+            let masked = mask_comments(source);
+            for (family, command) in [
+                ("new-document-command", "\\NewDocumentCommand"),
+                ("renew-document-command", "\\RenewDocumentCommand"),
+                ("declare-document-command", "\\DeclareDocumentCommand"),
+                ("provide-document-command", "\\ProvideDocumentCommand"),
+                ("declare-quantity", "\\DeclareQuantity"),
+                ("declare-math-operator", "\\DeclareMathOperator"),
+            ] {
+                for (at, _) in masked.match_indices(command) {
+                    let mut cursor = at + command.len();
+                    let starred = family == "declare-math-operator"
+                        && masked[cursor..].trim_start().starts_with('*');
+                    if starred {
+                        cursor = masked[cursor..]
+                            .find('*')
+                            .map_or(cursor, |offset| cursor + offset + 1);
+                    }
+                    let Some((target, next)) = group(&masked, cursor) else {
+                        rows.push(json!({"path":path,"line":source[..at].bytes().filter(|byte| *byte == b'\n').count()+1,"family":family,"refusal":"target group missing"}));
+                        continue;
+                    };
+                    let command_name = masked[target].trim().trim_start_matches('\\').to_owned();
+                    let mut cursor = next;
+                    let mut fields = Vec::new();
+                    let mut field_ranges = Vec::new();
+                    let field_count = match family {
+                        "declare-quantity" => 3,
+                        "declare-math-operator" => 1,
+                        _ => 2,
+                    };
+                    for _ in 0..field_count {
+                        let Some((field, next)) = group(&masked, cursor) else {
+                            break;
+                        };
+                        fields.push(masked[field.clone()].trim().to_owned());
+                        field_ranges.push(field);
+                        cursor = next;
+                    }
+                    let line = source[..at].bytes().filter(|byte| *byte == b'\n').count() + 1;
+                    let signature = if family == "declare-math-operator" {
+                        String::new()
+                    } else {
+                        fields.first().cloned().unwrap_or_default()
+                    };
+                    let body = fields.last().cloned().unwrap_or_default();
+                    let source_body = field_ranges
+                        .last()
+                        .map(|range| source[range.clone()].to_owned());
+                    let checking_interfaces: Vec<_> = [
+                        "\\__ftoo_metric_spend:n", "\\__ftoo_var_assert:nn", "\\mode_if_math:TF",
+                        "\\IfValueT", "\\IfBooleanTF", "\\quoted", "\\reach",
+                    ].into_iter().flat_map(|name| {
+                        let start = field_ranges.last().map_or(0, |range| range.start);
+                        source_body.as_deref().into_iter().flat_map(move |body| body.match_indices(name).map(move |(offset, _)| {
+                            json!({"command":name,"line":source[..start+offset].bytes().filter(|byte| *byte == b'\n').count()+1})
+                        }))
+                    }).collect();
+                    let positions = super::catalogue::declaration_positions(source, &command_name);
+                    let effective = positions.last().copied() == Some(at);
+                    let regime = if path.ends_with("ftoo_symbols.tex")
+                        || path.ends_with("ftoo_symbols_historical.tex")
+                    {
+                        let prefix = &masked[..at];
+                        if prefix.rfind("\\ExplSyntaxOn") > prefix.rfind("\\ExplSyntaxOff") {
+                            "expl3"
+                        } else {
+                            "ordinary"
+                        }
+                    } else if [
+                        "macros_overlap.tex",
+                        "ftoo_typed_tools.tex",
+                        "ftoo_registers.tex",
+                    ]
+                    .iter()
+                    .any(|name| path.ends_with(name))
+                    {
+                        "expl3-loader"
+                    } else {
+                        "ordinary"
+                    };
+                    let token_result = ParsedAssemblyMath::diagnostic_tokens(&body);
+                    let dependencies: BTreeSet<_> = token_result.as_ref().map_or_else(
+                        |_| BTreeSet::new(),
+                        |tokens| {
+                            tokens
+                                .iter()
+                                .filter_map(|(token, _)| {
+                                    token.strip_prefix('\\').map(str::to_owned)
+                                })
+                                .collect()
+                        },
+                    );
+                    let command_sites: Vec<_> = token_result.as_ref().map_or_else(
+                        |_| Vec::new(),
+                        |tokens| tokens.iter().filter(|(token, _)| token.starts_with('\\')).map(|(token, range)| json!({"command":token,"body_range":[range.start,range.end]})).collect(),
+                    );
+                    let visual = if family.ends_with("document-command") {
+                        let wrapped = body.strip_prefix("\\ensuremath").and_then(|rest| {
+                            group(rest, 0).and_then(|(range, end)| {
+                                rest[end..]
+                                    .trim()
+                                    .is_empty()
+                                    .then(|| rest[range].trim().to_owned())
+                            })
+                        });
+                        wrapped.or_else(|| {
+                            matches!(command_name.as_str(), "edgeto" | "pairindex")
+                                .then(|| body.clone())
+                        })
+                    } else if matches!(family, "declare-quantity" | "declare-math-operator") {
+                        Some(body.clone())
+                    } else {
+                        None
+                    };
+                    let signature_shape = match family {
+                        "new-document-command"
+                        | "renew-document-command"
+                        | "declare-document-command"
+                        | "provide-document-command" => diagnostic_signature(&signature),
+                        "declare-quantity" => signature
+                            .parse::<u8>()
+                            .ok()
+                            .filter(|arity| *arity <= 4)
+                            .map(|arity| (arity, vec!["required"])),
+                        _ => None,
+                    };
+                    let typed = visual.as_deref().and_then(|visual| {
+                        if family == "declare-math-operator" {
+                            Some(
+                                parse_catalogue_body(&primitives, &definitions, visual)
+                                    .map_err(Box::new),
+                            )
+                        } else {
+                            signature_shape.as_ref().map(|(arity, _)| {
+                                ParsedAssemblyMath::diagnostic_template(
+                                    &primitives,
+                                    &definitions,
+                                    visual,
+                                    *arity,
+                                )
+                                .map_err(Box::new)
+                            })
+                        }
+                    });
+                    let used_slots = typed
+                        .as_ref()
+                        .and_then(|result| result.as_ref().ok())
+                        .map(|parsed| diagnostic_used_slots(parsed.draft()));
+                    let typed_result = match &typed {
+                        Some(Ok(_)) => "parsed-existing-vocabulary",
+                        Some(Err(_)) => "unresolved-typed-body",
+                        None => "unresolved-wrapper-or-signature",
+                    };
+                    let typed_fault = typed.as_ref().and_then(|result| result.as_ref().err())
+                        .map(|failure| json!({"body_range":[failure.0.start,failure.0.end],"reason":format!("{:?}",failure.1)}));
+                    let collision =
+                        typed
+                            .as_ref()
+                            .and_then(|result| result.as_ref().ok())
+                            .map(|parsed| {
+                                let arity = signature_shape.as_ref().map_or_else(
+                                    || {
+                                        if family == "declare-quantity" {
+                                            signature.parse::<u8>().unwrap_or(0)
+                                        } else {
+                                            0
+                                        }
+                                    },
+                                    |(arity, _)| *arity,
+                                );
+                                super::catalogue::diagnostic_collisions(
+                                    parsed.draft(),
+                                    arity,
+                                    &definitions,
+                                )
+                            });
+                    let (collision_verdict, collision_witnesses) = match collision {
+                        Some(Ok(witnesses)) if witnesses.is_empty() => ("clear-against-existing-canonicals", Vec::new()),
+                        Some(Ok(witnesses)) => ("conflict", witnesses.into_iter().map(|(id, bindings)| {
+                            json!({"canonical":id.token(),"bindings":bindings.into_iter().map(|(index, tree)| json!({"slot":index,"tree":format!("{tree:?}")})).collect::<Vec<_>>()})
+                        }).collect()),
+                        _ => ("unresolved", Vec::new()),
+                    };
+                    let mut refusals = Vec::new();
+                    if fields.len() != field_count {
+                        refusals.push("declaration fields missing");
+                    }
+                    if token_result.is_err() {
+                        refusals.push("shared lexer refused body");
+                    }
+                    if typed_result != "parsed-existing-vocabulary" {
+                        refusals.push(typed_result);
+                    }
+                    if family.ends_with("document-command") && signature_shape.is_none() {
+                        refusals.push("signature shape unresolved");
+                    }
+                    if signature_shape
+                        .as_ref()
+                        .is_some_and(|(_, states)| states.len() > 1)
+                    {
+                        refusals.push("optional-state variants unresolved");
+                    }
+                    if regime == "ordinary" && body.contains("\\__") {
+                        refusals.push("command spelling requires expl3 token regime");
+                    }
+                    if family == "declare-quantity" {
+                        refusals.push("quantity checking semantics unresolved");
+                        let mut keys = BTreeSet::new();
+                        for field in fields
+                            .get(1)
+                            .into_iter()
+                            .flat_map(|value| diagnostic_key_fields(value))
+                        {
+                            let key = field.split_once('=').map_or(field, |(key, _)| key.trim());
+                            if !matches!(
+                                key,
+                                "dim"
+                                    | "variance"
+                                    | "spends"
+                                    | "alias-of"
+                                    | "alias-why"
+                                    | "branches"
+                                    | "forbidden-under"
+                                    | "dynamics-forbidden-under"
+                            ) {
+                                refusals.push("unknown quantity key");
+                            }
+                            if !keys.insert(key) {
+                                refusals.push("duplicate quantity key");
+                            }
+                        }
+                    }
+                    if family == "declare-math-operator" {
+                        refusals.push("operator word role unresolved");
+                        if starred {
+                            refusals.push("operator limits behavior unresolved");
+                        }
+                    }
+                    if let (Some((arity, _)), Some(used)) = (&signature_shape, &used_slots)
+                        && (0..*arity).any(|index| !used.contains(&index))
+                    {
+                        refusals.push("unused formal parameter");
+                    }
+                    if regime != "ordinary" && body.contains('_') {
+                        refusals.push("definition token regime unresolved");
+                    }
+                    if !checking_interfaces.is_empty() {
+                        refusals.push("checking or conditional edge unresolved");
+                    }
+                    let fault_inventory_complete = token_result.is_ok()
+                        && typed_result == "parsed-existing-vocabulary"
+                        && refusals.is_empty();
+                    rows.push(json!({
+                        "path":path,"line":line,"family":family,"command":command_name,
+                        "signature":signature,"starred":starred,"token_regime":regime,
+                        "optional_states":signature_shape.as_ref().map(|(_, states)| states),
+                        "formal_slots_used":used_slots,
+                        "effective":effective,"shadow_sites":positions.len(),
+                        "body":source_body,"dependencies":dependencies,
+                        "command_sites":command_sites,
+                        "checking_interfaces":checking_interfaces,
+                        "words":diagnostic_words(&body),
+                        "typed_parse":typed_result,"collision_verdict":collision_verdict,
+                        "typed_fault":typed_fault,
+                        "collision_witnesses":collision_witnesses,"refusals":refusals,
+                        "fault_inventory_complete":fault_inventory_complete
+                    }));
+                }
+            }
+        }
+        let mut counts = BTreeMap::new();
+        for row in &rows {
+            let family = row["family"].as_str().unwrap_or("unknown");
+            *counts.entry(family.to_owned()).or_insert(0usize) += 1;
+        }
+        Ok(json!({"declarations":rows,"family_counts":counts}))
+    }
+
+    /// Inspect authored formula bodies without changing expression admission.
+    /// # Errors
+    /// Refuses when the retained seed catalogue cannot be constructed.
+    pub fn diagnostic_formulas(formulas: &[(&str, usize, &str)]) -> Result<Value, String> {
+        let primitives = super::primitives::catalogue();
+        let definitions = super::catalogue::try_catalogue()
+            .map_err(|error| format!("retained catalogue refused: {error:?}"))?;
+        let mut rows = Vec::with_capacity(formulas.len());
+        let mut parsed = 0usize;
+        for &(path, line, source) in formulas {
+            let display = source.starts_with("\\begin{") || source.starts_with("\\[");
+            let body = source
+                .strip_prefix('$')
+                .and_then(|rest| rest.strip_suffix('$'))
+                .unwrap_or(source);
+            let tokens = ParsedAssemblyMath::diagnostic_tokens(body);
+            let roots: BTreeSet<_> = tokens.as_ref().map_or_else(
+                |_| BTreeSet::new(),
+                |tokens| {
+                    tokens
+                        .iter()
+                        .filter_map(|(token, _)| token.strip_prefix('\\').map(str::to_owned))
+                        .collect()
+                },
+            );
+            let command_sites: Vec<_> = tokens.as_ref().map_or_else(
+                |_| Vec::new(),
+                |tokens| tokens.iter().filter(|(token, _)| token.starts_with('\\')).map(|(token, range)| json!({"command":token,"body_range":[range.start,range.end]})).collect(),
+            );
+            let typed = (!display)
+                .then(|| parse_catalogue_body(&primitives, &definitions, body).map_err(Box::new));
+            if typed.as_ref().is_some_and(Result::is_ok) {
+                parsed += 1;
+            }
+            rows.push(json!({
+                "path":path,"line":line,"source":source,"display":display,
+                "root_commands":roots,"command_sites":command_sites,"shared_lexer":if tokens.is_ok() {"parsed"} else {"refused"},
+                "words":diagnostic_words(body),
+                "existing_typed_vocabulary":if typed.as_ref().is_some_and(Result::is_ok) {"parsed"} else {"unresolved"},
+                "typed_fault":typed.as_ref().and_then(|result| result.as_ref().err()).map(|failure| json!({"body_range":[failure.0.start,failure.0.end],"reason":format!("{:?}",failure.1)})),
+                "body_export_status":if display {"unavailable-display-container"} else {"inline-body"},
+                "fault_inventory_complete":tokens.is_ok() && typed.as_ref().is_some_and(Result::is_ok),
+                "collision":"unmeasured","strict_expansion":"unmeasured",
+                "would_pass_checked_mathematics":false
+            }));
+        }
+        Ok(json!({"formulas":rows,"existing_typed_vocabulary_parsed":parsed}))
+    }
 }

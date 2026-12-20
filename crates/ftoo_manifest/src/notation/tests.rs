@@ -4,6 +4,227 @@ use super::*;
 use crate::{RuleId, addressing, seed};
 use catalogue::{call, literal, primitive};
 
+#[test]
+fn diagnostic_parameter_binding_is_structural_and_consistent() {
+    let slot = ExprDraft::Slot { index: 0 };
+    let indexed = primitive(PrimitiveId::Subscript, vec![literal("c"), slot.clone()]);
+    let canonical = primitive(PrimitiveId::Subscript, vec![literal("c"), literal("1")]);
+    let witness = ast::diagnostic_template_bindings(&indexed, &canonical).unwrap();
+    assert_eq!(witness, vec![(0, literal("1"))]);
+    let repeated = primitive(
+        PrimitiveId::Juxtapose,
+        vec![slot, ExprDraft::Slot { index: 0 }],
+    );
+    let unequal = primitive(PrimitiveId::Juxtapose, vec![literal("a"), literal("b")]);
+    assert!(ast::diagnostic_template_bindings(&repeated, &unequal).is_none());
+}
+
+#[test]
+fn diagnostic_declarations_retain_shadowing_and_required_formals() {
+    let source = "\\NewDocumentCommand{\\probe}{m}{\\ensuremath{#1}}\n\\RenewDocumentCommand{\\probe}{m}{\\ensuremath{#1}}\n";
+    let rows = DefinitionSpec::diagnostic_declarations(&[("fixture.tex", source)]).unwrap();
+    let first = &rows["declarations"][0];
+    assert_eq!(first["command"], "probe");
+    assert_eq!(first["effective"], false);
+    assert_eq!(first["shadow_sites"], 2);
+    assert_eq!(first["formal_slots_used"], serde_json::json!([0]));
+    assert_eq!(first["typed_parse"], "parsed-existing-vocabulary");
+}
+
+#[test]
+fn diagnostic_optional_states_do_not_merge_omission_with_empty_brackets() {
+    let source = "\\NewDocumentCommand{\\maybe}{o}{\\ensuremath{#1}}\n\\NewDocumentCommand{\\default}{O{\\ell}}{\\ensuremath{#1}}\n";
+    let mut declarations =
+        DefinitionSpec::diagnostic_declarations(&[("fixture.tex", source)]).unwrap();
+    let input = [
+        ("fixture.tex", 1, "$\\maybe$"),
+        ("fixture.tex", 2, "$\\maybe[]$"),
+        ("fixture.tex", 3, "$\\maybe[x]$"),
+        ("fixture.tex", 4, "$\\default$"),
+        ("fixture.tex", 5, "$\\default[]$"),
+    ];
+    let mut formulas = DefinitionSpec::diagnostic_formulas(&input).unwrap();
+    DefinitionSpec::diagnostic_reachability(
+        declarations["declarations"].as_array_mut().unwrap(),
+        formulas["formulas"].as_array_mut().unwrap(),
+        &["fixture.tex"],
+    );
+    let states: Vec<_> = formulas["formulas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["argument_invocations"][0]["state"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        states,
+        [
+            "absent",
+            "present-empty",
+            "present-populated",
+            "default",
+            "present-empty"
+        ]
+    );
+    assert_eq!(
+        declarations["declarations"][0]["candidate_keys"],
+        serde_json::json!([
+            "diagnostic/maybe/absent",
+            "diagnostic/maybe/present-empty",
+            "diagnostic/maybe/present-populated"
+        ])
+    );
+}
+
+#[test]
+fn diagnostic_declaration_refusals_name_unknown_keys_regime_and_formals() {
+    let source = "\\NewDocumentCommand{\\bad}{m m}{\\ensuremath{#1}}\n\\NewDocumentCommand{\\regime}{}{\\ensuremath{\\__private:}}\n\\NewDocumentCommand{\\metric}{m}{\\__ftoo_metric_spend:n{norm}\\ensuremath{#1}}\n\\DeclareQuantity{\\qty}{1}{ dim={\\One}, alien={x} }{#1}\n";
+    let rows = DefinitionSpec::diagnostic_declarations(&[("fixture.tex", source)]).unwrap();
+    let rows = rows["declarations"].as_array().unwrap();
+    let faults = |name: &str| {
+        rows.iter().find(|row| row["command"] == name).unwrap()["refusals"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(serde_json::Value::as_str)
+            .collect::<Vec<_>>()
+    };
+    assert!(faults("bad").contains(&"unused formal parameter"));
+    assert!(faults("regime").contains(&"command spelling requires expl3 token regime"));
+    assert!(faults("qty").contains(&"unknown quantity key"));
+    assert!(faults("qty").contains(&"quantity checking semantics unresolved"));
+    assert!(faults("metric").contains(&"checking or conditional edge unresolved"));
+}
+
+#[test]
+fn diagnostic_recognizes_the_two_unwrapped_bodies_and_operator_family() {
+    let source = "\\NewDocumentCommand{\\edgeto}{m m}{#1\\!\\to\\!#2}\n\\NewDocumentCommand{\\pairindex}{m m}{#1#2}\n\\DeclareMathOperator{\\mathprobe}{probe}\n\\DeclareMathOperator*{\\mathlimprobe}{limit}\n";
+    let rows = DefinitionSpec::diagnostic_declarations(&[("fixture.tex", source)]).unwrap();
+    let rows = rows["declarations"].as_array().unwrap();
+    for name in ["edgeto", "pairindex", "mathprobe"] {
+        let row = rows.iter().find(|row| row["command"] == name).unwrap();
+        assert_ne!(
+            row["typed_parse"], "unresolved-wrapper-or-signature",
+            "{name}"
+        );
+    }
+    assert_eq!(rows[2]["family"], "declare-math-operator");
+    assert_eq!(rows[2]["refusals"][0], "operator word role unresolved");
+    assert_eq!(rows[3]["starred"], true);
+    assert_eq!(
+        rows[3]["refusals"][1],
+        "operator limits behavior unresolved"
+    );
+}
+
+#[test]
+fn diagnostic_reachability_refuses_cycle_and_missing_required_argument() {
+    let source = "\\NewDocumentCommand{\\leftprobe}{}{\\ensuremath{\\rightprobe}}\n\\NewDocumentCommand{\\rightprobe}{}{\\ensuremath{\\leftprobe}}\n\\NewDocumentCommand{\\argprobe}{m}{\\ensuremath{#1}}\n";
+    let mut declarations =
+        DefinitionSpec::diagnostic_declarations(&[("fixture.tex", source)]).unwrap();
+    let mut formulas = DefinitionSpec::diagnostic_formulas(&[
+        ("fixture.tex", 1, "$\\leftprobe$"),
+        ("fixture.tex", 2, "$\\argprobe$"),
+    ])
+    .unwrap();
+    DefinitionSpec::diagnostic_reachability(
+        declarations["declarations"].as_array_mut().unwrap(),
+        formulas["formulas"].as_array_mut().unwrap(),
+        &["fixture.tex"],
+    );
+    let rows = formulas["formulas"].as_array().unwrap();
+    assert_eq!(rows[0]["dependency_cycle"], true);
+    assert_eq!(rows[0]["declaration_closure_incomplete"], true);
+    assert_eq!(
+        rows[1]["invocation_refusals"][0]["reason"],
+        "required argument missing"
+    );
+    assert_eq!(rows[1]["declaration_closure_incomplete"], true);
+}
+
+#[test]
+fn diagnostic_tag_helper_stays_in_document_context() {
+    let source = "\\NewDocumentCommand{\\ftag}{m}{\\ensuremath{#1}}\n";
+    let mut declarations =
+        DefinitionSpec::diagnostic_declarations(&[("fixture.tex", source)]).unwrap();
+    let mut formulas =
+        DefinitionSpec::diagnostic_formulas(&[("fixture.tex", 1, "$\\ftag{mark}$")]).unwrap();
+    DefinitionSpec::diagnostic_reachability(
+        declarations["declarations"].as_array_mut().unwrap(),
+        formulas["formulas"].as_array_mut().unwrap(),
+        &["fixture.tex"],
+    );
+    let row = &formulas["formulas"][0];
+    assert_eq!(row["contextual_requirements"], serde_json::json!(["ftag"]));
+    assert_eq!(row["transitive_declaration_rows"], serde_json::json!([]));
+    assert_eq!(declarations["declarations"][0]["reached"], false);
+}
+
+#[test]
+fn diagnostic_small_fixture_has_stable_sorted_totals() {
+    let source = "\\NewDocumentCommand{\\betaProbe}{m}{\\ensuremath{#1}}\n\\NewDocumentCommand{\\alphaProbe}{}{\\ensuremath{x}}\n";
+    let mut declarations =
+        DefinitionSpec::diagnostic_declarations(&[("fixture.tex", source)]).unwrap();
+    let mut formulas = DefinitionSpec::diagnostic_formulas(&[
+        ("fixture.tex", 1, "$\\betaProbe{y}$"),
+        ("fixture.tex", 2, "$\\alphaProbe$"),
+    ])
+    .unwrap();
+    DefinitionSpec::diagnostic_reachability(
+        declarations["declarations"].as_array_mut().unwrap(),
+        formulas["formulas"].as_array_mut().unwrap(),
+        &["fixture.tex"],
+    );
+    assert_eq!(declarations["family_counts"]["new-document-command"], 2);
+    assert_eq!(formulas["formulas"].as_array().unwrap().len(), 2);
+    assert_eq!(formulas["existing_typed_vocabulary_parsed"], 0);
+    assert_eq!(
+        formulas["formulas"][0]["transitive_declaration_rows"],
+        serde_json::json!([0])
+    );
+    assert_eq!(
+        formulas["formulas"][1]["transitive_declaration_rows"],
+        serde_json::json!([1])
+    );
+}
+
+#[test]
+fn diagnostic_existing_canonical_collision_is_retained() {
+    let definitions = catalogue::try_catalogue().unwrap();
+    let canonical = definitions
+        .iter()
+        .find(|entry| matches!(entry.kind(), DefinitionKind::Canonical { .. }))
+        .unwrap();
+    let body = canonical.body().unwrap();
+    let witnesses = catalogue::diagnostic_collisions(body, 0, &definitions).unwrap();
+    assert!(
+        witnesses
+            .iter()
+            .any(|(id, bindings)| *id == canonical.id() && bindings.is_empty())
+    );
+}
+
+#[test]
+fn diagnostic_template_refuses_undeclared_formal() {
+    let primitives = primitives::catalogue();
+    let definitions = catalogue::try_catalogue().unwrap();
+    assert!(
+        crate::ParsedAssemblyMath::diagnostic_template(&primitives, &definitions, "#2", 1).is_err()
+    );
+}
+
+#[test]
+fn diagnostic_existing_gradient_has_a_checked_tree() {
+    let formulas =
+        DefinitionSpec::diagnostic_formulas(&[("fixture.tex", 1, "$\\nabla\\rewardfield$")])
+            .unwrap();
+    assert_eq!(formulas["existing_typed_vocabulary_parsed"], 1);
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let catalogue = notation(&book).unwrap();
+    let parsed = crate::parse_assembly_math(&catalogue, "\\nabla\\rewardfield").unwrap();
+    crate::check_document_expression(&catalogue, parsed.into_draft()).unwrap();
+}
+
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 fn expression_site(fields: &[&str]) -> NotationSite {
     NotationSite::Expression {

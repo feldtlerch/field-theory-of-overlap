@@ -88,6 +88,70 @@ pub enum ExprDraft {
         arguments: Vec<Self>,
     },
 }
+
+fn diagnostic_same_body(left: &ExprDraft, right: &ExprDraft) -> bool {
+    let mut pending = vec![(left, right)];
+    while let Some((left, right)) = pending.pop() {
+        match (left, right) {
+            (ExprDraft::Literal { value: a }, ExprDraft::Literal { value: b }) if a == b => {}
+            (ExprDraft::Text { runs: a }, ExprDraft::Text { runs: b })
+                if a.iter().map(|run| run.text.as_str()).collect::<String>()
+                    == b.iter().map(|run| run.text.as_str()).collect::<String>() => {}
+            (ExprDraft::Slot { index: a }, ExprDraft::Slot { index: b }) if a == b => {}
+            (
+                ExprDraft::Call {
+                    callee: a,
+                    arguments: aa,
+                },
+                ExprDraft::Call {
+                    callee: b,
+                    arguments: bb,
+                },
+            ) if a == b && aa.len() == bb.len() => pending.extend(aa.iter().zip(bb)),
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// Find consistent bindings that make a parameter template structurally equal a canonical body.
+pub(super) fn diagnostic_template_bindings(
+    template: &ExprDraft,
+    canonical: &ExprDraft,
+) -> Option<Vec<(u8, ExprDraft)>> {
+    let mut bindings: Vec<(u8, ExprDraft)> = Vec::new();
+    let mut pending = vec![(template, canonical)];
+    while let Some((template, canonical)) = pending.pop() {
+        match (template, canonical) {
+            (ExprDraft::Slot { index }, value) => {
+                if let Some((_, bound)) = bindings.iter().find(|(slot, _)| slot == index) {
+                    if !diagnostic_same_body(bound, value) {
+                        return None;
+                    }
+                } else {
+                    bindings.push((*index, value.clone()));
+                }
+            }
+            (ExprDraft::Literal { value: a }, ExprDraft::Literal { value: b }) if a == b => {}
+            (ExprDraft::Text { runs: a }, ExprDraft::Text { runs: b })
+                if a.iter().map(|run| run.text.as_str()).collect::<String>()
+                    == b.iter().map(|run| run.text.as_str()).collect::<String>() => {}
+            (
+                ExprDraft::Call {
+                    callee: a,
+                    arguments: aa,
+                },
+                ExprDraft::Call {
+                    callee: b,
+                    arguments: bb,
+                },
+            ) if a == b && aa.len() == bb.len() => pending.extend(aa.iter().zip(bb)),
+            _ => return None,
+        }
+    }
+    bindings.sort_by_key(|(index, _)| *index);
+    Some(bindings)
+}
 impl Drop for ExprDraft {
     fn drop(&mut self) {
         let Self::Call { arguments, .. } = self else {

@@ -84,6 +84,7 @@ pub struct ParsedAssemblyMath {
     ranges: Vec<MathSourceRange>,
     surface: Vec<MathSurfaceEvent>,
 }
+pub type DiagnosticTokens = Vec<(String, Range<usize>)>;
 /// A corpus parse retains presentation boundaries until notation checking.
 #[derive(Debug)]
 pub struct ParsedCorpusMath<'catalogue, 'book, 'graph> {
@@ -116,6 +117,39 @@ impl<'catalogue, 'book, 'graph> ParsedCorpusMath<'catalogue, 'book, 'graph> {
     }
 }
 impl ParsedAssemblyMath {
+    /// Parse a diagnostic parameter template with the shared expression grammar.
+    /// # Errors
+    /// Returns the first source range and parser fault for an invalid template.
+    pub fn diagnostic_template(
+        primitives: &[PrimitiveSpec],
+        definitions: &[DefinitionSpec],
+        source: &str,
+        arity: u8,
+    ) -> std::result::Result<Self, (Range<usize>, Fault)> {
+        parse_inner(
+            Vocabulary::Construction(primitives, definitions),
+            source,
+            false,
+            false,
+            Some(arity),
+        )
+        .map_err(|failure| *failure)
+    }
+    /// Inspect source tokens with the same bounded lexer used by expression parsing.
+    /// # Errors
+    /// Returns the first source range and lexer fault when tokenization refuses.
+    pub fn diagnostic_tokens(
+        source: &str,
+    ) -> std::result::Result<DiagnosticTokens, (Range<usize>, Fault)> {
+        lex(source)
+            .map(|tokens| {
+                tokens
+                    .into_iter()
+                    .map(|token| (token.text, token.bytes))
+                    .collect()
+            })
+            .map_err(|failure| *failure)
+    }
     /// Parse one complete corpus expression, including its terminal punctuation.
     /// # Errors
     /// Returns the first decisive source range and parser fault.
@@ -124,7 +158,7 @@ impl ParsedAssemblyMath {
         source: &str,
     ) -> std::result::Result<ParsedCorpusMath<'catalogue, 'book, 'graph>, (Range<usize>, Fault)>
     {
-        parse_inner(Vocabulary::Checked(catalogue), source, false, true)
+        parse_inner(Vocabulary::Checked(catalogue), source, false, true, None)
             .map(|parsed| ParsedCorpusMath { parsed, catalogue })
             .map_err(|failure| *failure)
     }
@@ -239,6 +273,7 @@ struct Parser<'a, 'b, 'g> {
     arena: Vec<(Range<usize>, Vec<usize>)>,
     display: bool,
     corpus: bool,
+    template_arity: Option<u8>,
 }
 fn limit(bytes: Range<usize>, resource: Resource, maximum: usize) -> Failure {
     Box::new((
@@ -546,6 +581,9 @@ impl Parser<'_, '_, '_> {
     }
     fn atom_start(&self) -> bool {
         let token = self.token();
+        if token.text == "#" && self.template_arity.is_some() {
+            return true;
+        }
         if self.corpus && token.text == "\\le" {
             return false;
         }
@@ -689,6 +727,33 @@ impl Parser<'_, '_, '_> {
     #[allow(clippy::too_many_lines)] // Every display-only atom checks its original token site.
     fn atom(&mut self) -> Result<Node> {
         let token = self.token();
+        if token.text == "#"
+            && let Some(arity) = self.template_arity
+        {
+            let following = self.tokens.get(self.at + 1).cloned();
+            let Some(index) = following
+                .as_ref()
+                .and_then(|next| next.text.parse::<u8>().ok())
+            else {
+                return Err(self.syntax(Reason::ExpectedAtom, &["formal parameter"]));
+            };
+            if index == 0 || index > arity {
+                return Err(self.syntax(Reason::ExpectedAtom, &["declared formal parameter"]));
+            }
+            self.take();
+            let end = self.take().bytes.end;
+            if self.nodes == 4096 {
+                return Err(limit(token.bytes, Resource::MathNodes, 4096));
+            }
+            self.nodes += 1;
+            let arena = self.arena.len();
+            self.arena.push((token.bytes.start..end, Vec::new()));
+            return Ok(Node {
+                draft: ExprDraft::Slot { index: index - 1 },
+                bytes: token.bytes.start..end,
+                index: arena,
+            });
+        }
         if let Some((value, source)) = token.decoded_text.clone() {
             if !self.display {
                 return Err(self.syntax(Reason::UnexpectedToken, &["inline atom"]));
@@ -898,7 +963,8 @@ pub fn parse_assembly_math(
     catalogue: &CheckedNotation<'_, '_>,
     source: &str,
 ) -> std::result::Result<ParsedAssemblyMath, (Range<usize>, Fault)> {
-    parse_inner(Vocabulary::Checked(catalogue), source, false, false).map_err(|failure| *failure)
+    parse_inner(Vocabulary::Checked(catalogue), source, false, false, None)
+        .map_err(|failure| *failure)
 }
 /// Parse a mathematical display with its explicit thick-space boundaries.
 /// # Errors
@@ -907,7 +973,8 @@ pub fn parse_assembly_display_math(
     catalogue: &CheckedNotation<'_, '_>,
     source: &str,
 ) -> std::result::Result<ParsedAssemblyMath, (Range<usize>, Fault)> {
-    parse_inner(Vocabulary::Checked(catalogue), source, true, false).map_err(|failure| *failure)
+    parse_inner(Vocabulary::Checked(catalogue), source, true, false, None)
+        .map_err(|failure| *failure)
 }
 /// Parse an inherited declaration body with the same grammar and bounds as document mathematics.
 pub(crate) fn parse_catalogue_body(
@@ -920,6 +987,7 @@ pub(crate) fn parse_catalogue_body(
         source,
         false,
         false,
+        None,
     )
     .map_err(|failure| *failure)
 }
@@ -932,6 +1000,7 @@ fn parse_inner(
     source: &str,
     display: bool,
     corpus: bool,
+    template_arity: Option<u8>,
 ) -> Result<ParsedAssemblyMath> {
     let mut tokens = lex(source)?;
     let mut surface = Vec::new();
@@ -1007,6 +1076,7 @@ fn parse_inner(
         arena: Vec::new(),
         display,
         corpus,
+        template_arity,
     };
     let root = parser.equality()?;
     if corpus && matches!(parser.token().text.as_str(), "," | ".") {
