@@ -42,7 +42,7 @@ fn support_required_complete_typesetter_consumer_requires_prepared_support()
     let macro_form = expression.render(RenderTarget::Macro)?;
     let expanded = expression.render(RenderTarget::Unicode)?;
     assert_eq!(macro_form.source(), r"\FtooNDimension{x}");
-    assert_eq!(expanded.source(), "[{x}]");
+    assert_eq!(expanded.source(), "[x]");
     assert!(std::ptr::eq(expanded.notation(), &raw const prepared));
     assert_eq!(macro_form.uses(), expanded.uses());
     assert_eq!(

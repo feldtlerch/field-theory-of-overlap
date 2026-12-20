@@ -136,6 +136,45 @@ impl<Use> CheckedNotation<'_, '_, Use> {
     pub fn definitions(&self) -> &[CheckedDefinition] {
         &self.definitions
     }
+    /// Expand a checked expression with the catalogue's existing bounded substitution.
+    #[must_use]
+    pub fn expanded_draft(&self, draft: &ExprDraft) -> Option<ExprDraft> {
+        let definitions: Vec<_> = self
+            .definitions
+            .iter()
+            .map(|entry| entry.spec().clone())
+            .collect();
+        catalogue::fully_expanded(draft, &definitions, &[], &mut 4096)
+    }
+    /// Expand a definition while retaining its formal slots for printer precedence checks.
+    #[must_use]
+    pub fn expanded_definition_template(&self, id: DefinitionId) -> Option<ExprDraft> {
+        let arity = self.definition(id.clone()).ok()?.spec().signature().arity;
+        let slots: Vec<_> = (0..arity).map(|index| ExprDraft::Slot { index }).collect();
+        let definitions: Vec<_> = self
+            .definitions
+            .iter()
+            .map(|entry| entry.spec().clone())
+            .collect();
+        catalogue::fully_expanded(
+            &ExprDraft::Call {
+                callee: Callee::Definition(id),
+                arguments: slots.clone(),
+            },
+            &definitions,
+            &slots,
+            &mut 4096,
+        )
+    }
+    /// Compare fully expanded checked trees without source offsets or text-run partitioning.
+    #[must_use]
+    pub fn same_expanded_draft(&self, left: &ExprDraft, right: &ExprDraft) -> bool {
+        let (Some(left), Some(right)) = (self.expanded_draft(left), self.expanded_draft(right))
+        else {
+            return false;
+        };
+        ast::diagnostic_same_body(&left, &right)
+    }
     #[must_use]
     pub const fn diagnostic_only(&self) -> bool {
         self.diagnostic_only
@@ -418,6 +457,14 @@ fn check_expression_inner<'catalogue, 'book, 'graph, Use>(
         &definitions,
         allow_text,
     ))?;
+    if let Some(reason) = ungrouped_definition_formal(catalogue, &draft) {
+        diagnostics::finish(vec![NotationDiagnostic {
+            rule: crate::RuleId::M051,
+            stage: NotationStage::Ast,
+            site: NotationSite::Expression { path: vec![] },
+            fault: NotationFault::SourcePresentation { reason },
+        }])?;
+    }
     let uses = ast::expand(&draft, site, &definitions, 0)
         .map_err(|e| NotationErrors::from_diagnostics(vec![*e]).expect("one diagnostic"))?;
     let uses = uses
@@ -438,4 +485,97 @@ fn check_expression_inner<'catalogue, 'book, 'graph, Use>(
         draft,
         uses,
     })
+}
+fn print_binding(id: PrimitiveId) -> u8 {
+    use PrimitiveId::{
+        Add, Equal, Juxtapose, LessEqual, Multiply, Negate, Subscript, Subtract, Superscript,
+        TightJoin, Times,
+    };
+    match id {
+        Equal | LessEqual => 1,
+        Add | Subtract => 2,
+        Multiply | Times | TightJoin | Juxtapose => 3,
+        Negate => 4,
+        Subscript | Superscript => 5,
+        _ => 6,
+    }
+}
+fn draft_binding(draft: &ExprDraft) -> u8 {
+    let ExprDraft::Call {
+        callee: Callee::Primitive(id),
+        ..
+    } = draft
+    else {
+        return 6;
+    };
+    print_binding(*id)
+}
+fn ungrouped_definition_formal<Use>(
+    catalogue: &CheckedNotation<'_, '_, Use>,
+    draft: &ExprDraft,
+) -> Option<String> {
+    let mut pending = vec![draft];
+    while let Some(node) = pending.pop() {
+        let ExprDraft::Call { callee, arguments } = node else {
+            continue;
+        };
+        pending.extend(arguments);
+        let Callee::Definition(id) = callee else {
+            continue;
+        };
+        let Ok(definition) = catalogue.definition(id.clone()) else {
+            return Some(format!("generated definition is absent: {}", id.token()));
+        };
+        let generated_declaration =
+            !matches!(definition.spec().kind(), DefinitionKind::Inherited { .. });
+        let body = match definition.spec().kind() {
+            DefinitionKind::Canonical { body, .. }
+            | DefinitionKind::Constructor { body }
+            | DefinitionKind::Inherited { body } => body,
+            DefinitionKind::Alias { .. } => continue,
+        };
+        let mut template = vec![(body, None)];
+        while let Some((part, parent)) = template.pop() {
+            match part {
+                ExprDraft::Slot { index } => {
+                    let Some((parent_id, child_index)) = parent else {
+                        continue;
+                    };
+                    let Some(argument) = arguments.get(usize::from(*index)) else {
+                        return Some(format!("generated formal has no argument: {}", id.token()));
+                    };
+                    let Some(expanded) = catalogue.expanded_draft(argument) else {
+                        return Some(format!("generated argument cannot expand: {}", id.token()));
+                    };
+                    let tighter = print_binding(parent_id) < 6
+                        && !(matches!(
+                            parent_id,
+                            PrimitiveId::Subscript | PrimitiveId::Superscript
+                        ) && child_index == 1)
+                        && (draft_binding(&expanded) < print_binding(parent_id)
+                            || (draft_binding(&expanded) == print_binding(parent_id)
+                                && child_index != 0
+                                && print_binding(parent_id) <= 3));
+                    if tighter && !generated_declaration {
+                        return Some(format!(
+                            "definition body places ungrouped formal #{} in a tighter-binding operand: {}",
+                            index + 1,
+                            id.token()
+                        ));
+                    }
+                }
+                ExprDraft::Call { callee, arguments } => {
+                    let parent_id = match callee {
+                        Callee::Primitive(id) => Some(*id),
+                        Callee::Definition(_) => None,
+                    };
+                    for (index, child) in arguments.iter().enumerate() {
+                        template.push((child, parent_id.map(|id| (id, index))));
+                    }
+                }
+                ExprDraft::Literal { .. } | ExprDraft::Text { .. } => {}
+            }
+        }
+    }
+    None
 }

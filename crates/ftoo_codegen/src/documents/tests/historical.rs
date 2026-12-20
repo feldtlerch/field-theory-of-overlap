@@ -174,6 +174,9 @@ fn support_required_literal_historical_body_under_current_contracts_and_pending_
             "\n\nPending notation: \\({{c}}_{{1}}\\): retained formulation \\FtdocTag{{c:1}}{{{pending_token}}}% label def:langevin:coefficient-one\n.\n\n% unit sec:coefficients:value-table"
         );
         let body = body.replace("\n\n% unit sec:coefficients:value-table", &pending);
+        let historical_math = r"\(({\FtooQCoefficientOne{}}={\frac{1}{3}})\)";
+        assert!(body.contains(historical_math));
+        let body = body.replace(historical_math, r"\(\FtooQCoefficientOne{}=\frac{1}{3}\)");
         let candidate = format!("{}{body}", &modern[..modern.find("% unit ").unwrap()]);
         let changed = [
             (

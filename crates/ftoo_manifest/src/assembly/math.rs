@@ -43,6 +43,18 @@ pub enum MathSurfaceEvent {
         bytes: Range<usize>,
     },
 }
+/// Checked source presentation attached to an expression path.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MathPrintKind {
+    InvisibleGroup,
+    BinaryMinus,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MathPrintEvent {
+    pub path: Vec<usize>,
+    pub kind: MathPrintKind,
+    pub bytes: Range<usize>,
+}
 /// A corpus expression checked against the effective notation catalogue.
 #[derive(Debug)]
 pub struct CheckedCorpusMath<'catalogue, 'book, 'graph> {
@@ -83,6 +95,7 @@ pub struct ParsedAssemblyMath {
     commands: Vec<MathCommandUse>,
     ranges: Vec<MathSourceRange>,
     surface: Vec<MathSurfaceEvent>,
+    print: Vec<MathPrintEvent>,
 }
 pub type DiagnosticTokens = Vec<(String, Range<usize>)>;
 /// A corpus parse retains presentation boundaries until notation checking.
@@ -218,6 +231,10 @@ impl ParsedAssemblyMath {
     pub fn surface(&self) -> &[MathSurfaceEvent] {
         &self.surface
     }
+    #[must_use]
+    pub fn print(&self) -> &[MathPrintEvent] {
+        &self.print
+    }
 }
 // Keep the larger assembly fault family off recursive parser stack frames.
 // The public result still returns the original range/fault pair.
@@ -310,6 +327,7 @@ struct Parser<'a, 'b, 'g> {
     nodes: usize,
     commands: Vec<MathCommandUse>,
     arena: Vec<(Range<usize>, Vec<usize>)>,
+    print_nodes: Vec<(usize, MathPrintKind, Range<usize>)>,
     display: bool,
     corpus: bool,
     template_arity: Option<u8>,
@@ -460,6 +478,18 @@ impl Parser<'_, '_, '_> {
         self.at += usize::from(self.at < self.tokens.len());
         token
     }
+    fn command_boundary(&mut self, operator: &Token) {
+        if operator.text.starts_with('\\')
+            && self.is("{")
+            && self
+                .tokens
+                .get(self.at + 1)
+                .is_some_and(|next| next.text == "}")
+        {
+            self.take();
+            self.take();
+        }
+    }
     fn syntax(&self, reason: Reason, expected: &[&str]) -> Failure {
         let token = self.token();
         Box::new((
@@ -512,7 +542,8 @@ impl Parser<'_, '_, '_> {
             if self.depth > 0 {
                 return Err(self.syntax(Reason::UnexpectedToken, &["top-level relation"]));
             }
-            self.take();
+            let operator = self.take();
+            self.command_boundary(&operator);
             let right = self.sum()?;
             let bytes = left.bytes.start..right.bytes.end;
             return self.primitive(PrimitiveId::LessEqual, vec![left, right], bytes);
@@ -606,6 +637,10 @@ impl Parser<'_, '_, '_> {
                 vec![left, right],
                 bytes,
             )?;
+            if negate && !self.display {
+                self.print_nodes
+                    .push((left.index, MathPrintKind::BinaryMinus, sign.bytes));
+            }
         }
         Ok(left)
     }
@@ -649,7 +684,8 @@ impl Parser<'_, '_, '_> {
                 if self.corpus && !corpus_admits(Callee::Primitive(id)) {
                     return Err(self.syntax(Reason::UnexpectedToken, &["\\cdot"]));
                 }
-                self.take();
+                let operator = self.take();
+                self.command_boundary(&operator);
                 id
             } else if self.atom_start() {
                 PrimitiveId::Juxtapose
@@ -722,7 +758,11 @@ impl Parser<'_, '_, '_> {
                     return Err(self.syntax(Reason::UnexpectedToken, &["{...}", "one character"]));
                 }
             }
-            let argument = self.atom()?;
+            let argument = if self.is("{") {
+                self.group("}", false)?
+            } else {
+                self.atom()?
+            };
             if is_sub {
                 sub = Some(argument);
             } else {
@@ -739,7 +779,7 @@ impl Parser<'_, '_, '_> {
         }
         Ok(node)
     }
-    fn group(&mut self, closer: &str) -> Result<Node> {
+    fn group(&mut self, closer: &str, record_invisible: bool) -> Result<Node> {
         if self.depth == 64 {
             return Err(limit(self.token().bytes, Resource::MathDepth, 64));
         }
@@ -766,6 +806,13 @@ impl Parser<'_, '_, '_> {
         let close = self.take();
         node.bytes = open.bytes.start..close.bytes.end;
         self.arena[node.index].0 = node.bytes.clone();
+        if closer == "}" && record_invisible {
+            self.print_nodes.push((
+                node.index,
+                MathPrintKind::InvisibleGroup,
+                open.bytes.start..close.bytes.end,
+            ));
+        }
         Ok(node)
     }
     #[allow(clippy::too_many_lines)] // Every display-only atom checks its original token site.
@@ -822,7 +869,7 @@ impl Parser<'_, '_, '_> {
             });
         }
         match token.text.as_str() {
-            "{" => return self.group("}"),
+            "{" => return self.group("}", true),
             "(" | "[" => {
                 if self.corpus {
                     return Err(self.syntax(Reason::UnexpectedToken, &["corpus atom"]));
@@ -832,7 +879,7 @@ impl Parser<'_, '_, '_> {
                 } else {
                     ("]", PrimitiveId::Dimension)
                 };
-                let node = self.group(closer)?;
+                let node = self.group(closer, false)?;
                 let bytes = node.bytes.clone();
                 return self.primitive(id, vec![node], bytes);
             }
@@ -846,7 +893,7 @@ impl Parser<'_, '_, '_> {
             if !self.is("{") {
                 return Err(self.syntax(Reason::UnexpectedToken, &["{"]));
             }
-            let base = self.group("}")?;
+            let base = self.group("}", false)?;
             if !self.is("_") {
                 return Err(self.syntax(Reason::UnexpectedToken, &["_"]));
             }
@@ -854,7 +901,7 @@ impl Parser<'_, '_, '_> {
             if !self.is("{") {
                 return Err(self.syntax(Reason::UnexpectedToken, &["{"]));
             }
-            let annotation = self.group("}")?;
+            let annotation = self.group("}", false)?;
             if let ExprDraft::Text { runs } = &annotation.draft
                 && runs
                     .iter()
@@ -932,7 +979,7 @@ impl Parser<'_, '_, '_> {
                     },
                 )));
             }
-            let node = self.group("}")?;
+            let node = self.group("}", false)?;
             ranges.push(node.bytes.clone());
             arguments.push(node);
         }
@@ -1143,6 +1190,7 @@ fn parse_inner(
         nodes: 0,
         commands: Vec::new(),
         arena: Vec::new(),
+        print_nodes: Vec::new(),
         display,
         corpus,
         template_arity,
@@ -1175,6 +1223,7 @@ fn parse_inner(
         | MathSurfaceEvent::TerminalPunctuation { bytes, .. } => bytes.start,
     });
     let mut ranges = Vec::new();
+    let mut print = Vec::new();
     let mut stack = vec![(root.index, Vec::new())];
     while let Some((node, path)) = stack.pop() {
         let (bytes, children) = &parser.arena[node];
@@ -1182,6 +1231,17 @@ fn parse_inner(
             path: path.clone(),
             bytes: bytes.clone(),
         });
+        for (_, kind, bytes) in parser
+            .print_nodes
+            .iter()
+            .filter(|(index, _, _)| *index == node)
+        {
+            print.push(MathPrintEvent {
+                path: path.clone(),
+                kind: *kind,
+                bytes: bytes.clone(),
+            });
+        }
         for (index, child) in children.iter().enumerate().rev() {
             let mut path = path.clone();
             path.push(index);
@@ -1194,6 +1254,7 @@ fn parse_inner(
         commands: parser.commands,
         ranges,
         surface,
+        print,
     })
 }
 

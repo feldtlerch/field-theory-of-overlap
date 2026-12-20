@@ -89,7 +89,7 @@ pub enum ExprDraft {
     },
 }
 
-fn diagnostic_same_body(left: &ExprDraft, right: &ExprDraft) -> bool {
+pub(super) fn diagnostic_same_body(left: &ExprDraft, right: &ExprDraft) -> bool {
     let mut pending = vec![(left, right)];
     while let Some((left, right)) = pending.pop() {
         match (left, right) {

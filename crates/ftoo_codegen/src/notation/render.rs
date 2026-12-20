@@ -1,8 +1,8 @@
 use super::{MAX_NOTATION_OUTPUT_BYTES, Result, admission, rendered_site};
 use ftoo_manifest::{
-    Callee, CheckedNotation, DefinitionId, DefinitionKind, ExprDraft, NotationFault,
-    NotationOrigin, NotationPathPart, NotationResource, NotationSite, NotationStage, PendingReason,
-    PrimitiveOperation, RenderOwner, RenderTarget, RuleId,
+    Callee, CheckedNotation, DefinitionId, DefinitionKind, ExprDraft, MathPrintEvent,
+    MathPrintKind, NotationFault, NotationOrigin, NotationPathPart, NotationResource, NotationSite,
+    NotationStage, PendingReason, PrimitiveOperation, RenderOwner, RenderTarget, RuleId,
 };
 use std::{collections::BTreeSet, rc::Rc};
 
@@ -10,6 +10,8 @@ use std::{collections::BTreeSet, rc::Rc};
 pub(super) struct Candidate {
     pub source: String,
     pub origins: Vec<NotationOrigin>,
+    pub printer_group: Vec<Vec<usize>>,
+    pub printer_subtract: Vec<Vec<usize>>,
 }
 impl Candidate {
     pub fn site(&self, owner: RenderOwner, case: &str) -> NotationSite {
@@ -32,6 +34,7 @@ struct Frame<'a> {
     definition: Option<DefinitionId>,
     path: Vec<NotationPathPart>,
     origins: Vec<NotationOrigin>,
+    position: Option<Vec<usize>>,
 }
 impl<'a> Frame<'a> {
     fn child(&self, expr: &'a ExprDraft, index: usize) -> Self {
@@ -40,12 +43,18 @@ impl<'a> Frame<'a> {
             NotationPathPart::Field("arguments".into()),
             NotationPathPart::Argument(index),
         ]);
+        let position = self.position.as_ref().map(|parent| {
+            let mut child = parent.clone();
+            child.push(index);
+            child
+        });
         Self {
             expr,
             environment: self.environment.clone(),
             definition: self.definition.clone(),
             path,
             origins: self.origins.clone(),
+            position,
         }
     }
     fn origin(&self) -> NotationOrigin {
@@ -59,9 +68,11 @@ enum Action<'a> {
     Text(String, Vec<NotationOrigin>),
     Visit(Frame<'a>),
 }
+#[derive(Clone, Copy)]
 enum Part {
     Fixed(&'static str),
     Argument(usize),
+    NegatedArgument(usize),
 }
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(super) enum SpellingMode {
@@ -115,6 +126,7 @@ fn parts(operation: PrimitiveOperation, target: RenderTarget, spelling: Spelling
             A(1),
         ],
         TightJoin => vec![A(0), A(1)],
+        Subtract if spelling == SpellingMode::Inline => vec![A(0), F("-"), A(1)],
         Subtract => vec![A(0), F("\\;-\\;"), A(1)],
         Fraction => vec![
             F(operation.host_tokens()[0]),
@@ -137,21 +149,18 @@ fn parts(operation: PrimitiveOperation, target: RenderTarget, spelling: Spelling
             }),
             A(1),
         ],
-        Add => vec![F("({"), A(0), F("}+{"), A(1), F("})")],
-        Equal => vec![F("({"), A(0), F("}={"), A(1), F("})")],
+        Add => vec![A(0), F("+"), A(1)],
+        Equal => vec![A(0), F("="), A(1)],
         Negate => vec![
-            F("("),
             F(if target == RenderTarget::Macro {
                 "-"
             } else {
-                operation.unicode_scalar().expect("closed scalar operation")
+                "−"
             }),
-            F("{"),
             A(0),
-            F("})"),
         ],
         Multiply => {
-            let mut parts = vec![F("({"), A(0), F("}")];
+            let mut parts = vec![A(0)];
             if target == RenderTarget::Macro {
                 parts.extend([F(operation.host_tokens()[0]), F("{}")]);
             } else {
@@ -159,7 +168,7 @@ fn parts(operation: PrimitiveOperation, target: RenderTarget, spelling: Spelling
                     .unicode_scalar()
                     .expect("closed scalar operation")));
             }
-            parts.extend([F("{"), A(1), F("})")]);
+            parts.push(A(1));
             parts
         }
         Juxtapose => vec![
@@ -171,9 +180,253 @@ fn parts(operation: PrimitiveOperation, target: RenderTarget, spelling: Spelling
             A(1),
             F("}"),
         ],
-        Parentheses => vec![F("({"), A(0), F("})")],
-        Dimension => vec![F("[{"), A(0), F("}]")],
+        Parentheses => vec![F("("), A(0), F(")")],
+        Dimension => vec![F("["), A(0), F("]")],
     }
+}
+fn operation_of<Use>(
+    notation: &CheckedNotation<'_, '_, Use>,
+    expr: &ExprDraft,
+) -> Option<PrimitiveOperation> {
+    let expanded;
+    let expr = if matches!(
+        expr,
+        ExprDraft::Call {
+            callee: Callee::Definition(_),
+            ..
+        }
+    ) {
+        expanded = notation.expanded_draft(expr)?;
+        &expanded
+    } else {
+        expr
+    };
+    let ExprDraft::Call {
+        callee: Callee::Primitive(id),
+        ..
+    } = expr
+    else {
+        return None;
+    };
+    notation
+        .primitives()
+        .iter()
+        .find(|row| row.id() == *id)
+        .map(ftoo_manifest::PrimitiveSpec::operation)
+}
+fn binding(operation: PrimitiveOperation) -> u8 {
+    use PrimitiveOperation::{
+        Add, Equal, Juxtapose, LessEqual, Multiply, Negate, Subscript, Subtract, Superscript,
+        TightJoin, Times,
+    };
+    match operation {
+        Equal | LessEqual => 1,
+        Add | Subtract => 2,
+        Multiply | Times | TightJoin | Juxtapose => 3,
+        Negate => 4,
+        Subscript | Superscript => 5,
+        _ => 6,
+    }
+}
+fn needs_group<Use>(
+    notation: &CheckedNotation<'_, '_, Use>,
+    parent: PrimitiveOperation,
+    child: &ExprDraft,
+    index: usize,
+) -> bool {
+    if binding(parent) >= 6
+        || (matches!(
+            parent,
+            PrimitiveOperation::Subscript | PrimitiveOperation::Superscript
+        ) && index == 1)
+    {
+        return false;
+    }
+    let Some(inner) = operation_of(notation, child) else {
+        return false;
+    };
+    let child_binding = binding(inner);
+    let parent_binding = binding(parent);
+    child_binding < parent_binding
+        || (child_binding == parent_binding
+            && (index != 0 || parent_binding == 1)
+            && parent_binding <= 3)
+}
+fn definition_argument_groups<Use>(
+    notation: &CheckedNotation<'_, '_, Use>,
+    id: &DefinitionId,
+    arguments: &[ExprDraft],
+) -> Result<Vec<bool>> {
+    let template = notation
+        .expanded_definition_template(id.clone())
+        .ok_or_else(|| {
+            admission(
+                RuleId::M051,
+                NotationStage::Ast,
+                NotationSite::Expression { path: vec![] },
+                NotationFault::SourcePresentation {
+                    reason: "definition template cannot expand for grouping".into(),
+                },
+            )
+        })?;
+    let mut groups = vec![false; arguments.len()];
+    let mut pending = vec![(&template, None)];
+    while let Some((part, parent)) = pending.pop() {
+        match part {
+            ExprDraft::Slot { index } => {
+                if let Some((operation, position)) = parent
+                    && let Some(argument) = arguments.get(usize::from(*index))
+                    && needs_group(notation, operation, argument, position)
+                {
+                    groups[usize::from(*index)] = true;
+                }
+            }
+            ExprDraft::Call {
+                callee: Callee::Primitive(id),
+                arguments: children,
+            } => {
+                let operation = notation
+                    .primitives()
+                    .iter()
+                    .find(|row| row.id() == *id)
+                    .expect("checked primitive")
+                    .operation();
+                for (position, child) in children.iter().enumerate() {
+                    pending.push((child, Some((operation, position))));
+                }
+            }
+            ExprDraft::Call { .. } | ExprDraft::Literal { .. } | ExprDraft::Text { .. } => {}
+        }
+    }
+    Ok(groups)
+}
+fn print_kind(print: Option<&[MathPrintEvent]>, frame: &Frame<'_>, kind: MathPrintKind) -> bool {
+    frame.position.as_ref().is_some_and(|position| {
+        print.is_some_and(|events| {
+            events
+                .iter()
+                .any(|event| event.path == *position && event.kind == kind)
+        })
+    })
+}
+
+#[cfg(test)]
+fn normalize_printer_node(
+    node: &ExprDraft,
+    position: &mut Vec<usize>,
+    groups: &BTreeSet<Vec<usize>>,
+    minus: &BTreeSet<Vec<usize>>,
+    seen_groups: &mut BTreeSet<Vec<usize>>,
+    seen_minus: &mut BTreeSet<Vec<usize>>,
+) -> Option<ExprDraft> {
+    let node = if groups.contains(position) {
+        let ExprDraft::Call {
+            callee: Callee::Primitive(ftoo_manifest::PrimitiveId::Parentheses),
+            arguments,
+        } = node
+        else {
+            return None;
+        };
+        if arguments.len() != 1 {
+            return None;
+        }
+        seen_groups.insert(position.clone());
+        &arguments[0]
+    } else {
+        node
+    };
+    if minus.contains(position) {
+        let ExprDraft::Call {
+            callee: Callee::Primitive(ftoo_manifest::PrimitiveId::Add),
+            arguments,
+        } = node
+        else {
+            return None;
+        };
+        if arguments.len() != 2 {
+            return None;
+        }
+        let ExprDraft::Call {
+            callee: Callee::Primitive(ftoo_manifest::PrimitiveId::Negate),
+            arguments: negated,
+        } = &arguments[1]
+        else {
+            return None;
+        };
+        if negated.len() != 1 {
+            return None;
+        }
+        seen_minus.insert(position.clone());
+        position.push(0);
+        let left = normalize_printer_node(
+            &arguments[0],
+            position,
+            groups,
+            minus,
+            seen_groups,
+            seen_minus,
+        )?;
+        position.pop();
+        position.push(1);
+        let right = normalize_printer_node(
+            &negated[0],
+            position,
+            groups,
+            minus,
+            seen_groups,
+            seen_minus,
+        )?;
+        position.pop();
+        return Some(ExprDraft::Call {
+            callee: Callee::Primitive(ftoo_manifest::PrimitiveId::Subtract),
+            arguments: vec![left, right],
+        });
+    }
+    match node {
+        ExprDraft::Call { callee, arguments } => {
+            let mut restored = Vec::with_capacity(arguments.len());
+            for (index, child) in arguments.iter().enumerate() {
+                position.push(index);
+                restored.push(normalize_printer_node(
+                    child,
+                    position,
+                    groups,
+                    minus,
+                    seen_groups,
+                    seen_minus,
+                )?);
+                position.pop();
+            }
+            Some(ExprDraft::Call {
+                callee: callee.clone(),
+                arguments: restored,
+            })
+        }
+        _ => Some(node.clone()),
+    }
+}
+
+/// Remove only recorded printer fences and restore only recorded inline minus spellings.
+#[cfg(test)]
+pub(super) fn normalized_reparse(candidate: &Candidate, parsed: &ExprDraft) -> Option<ExprDraft> {
+    let groups: BTreeSet<_> = candidate.printer_group.iter().cloned().collect();
+    let minus: BTreeSet<_> = candidate.printer_subtract.iter().cloned().collect();
+    if groups.len() != candidate.printer_group.len()
+        || minus.len() != candidate.printer_subtract.len()
+    {
+        return None;
+    }
+    let mut seen_groups = BTreeSet::new();
+    let mut seen_minus = BTreeSet::new();
+    let restored = normalize_printer_node(
+        parsed,
+        &mut vec![],
+        &groups,
+        &minus,
+        &mut seen_groups,
+        &mut seen_minus,
+    )?;
+    (seen_groups == groups && seen_minus == minus).then_some(restored)
 }
 pub(super) fn append(
     output: &mut Candidate,
@@ -280,6 +533,7 @@ fn definition<'a, Use>(
             definition: Some(id),
             path: vec![NotationPathPart::Field("body".into())],
             origins: origins.clone(),
+            position: None,
         })),
     }
     if !unmarked && decorate {
@@ -296,11 +550,14 @@ fn emit<'a, Use>(
     case: &str,
     mode: Mode,
     spelling: SpellingMode,
+    print: Option<&[MathPrintEvent]>,
 ) -> Result<Candidate> {
     let unmarked = matches!(mode, Mode::PendingBody);
     let mut output = Candidate {
         source: String::new(),
         origins: vec![],
+        printer_group: vec![],
+        printer_subtract: vec![],
     };
     while let Some(action) = stack.pop() {
         match action {
@@ -310,6 +567,23 @@ fn emit<'a, Use>(
             Action::Visit(frame) => {
                 let mut origins = frame.origins.clone();
                 origins.push(frame.origin());
+                if let ExprDraft::Call {
+                    callee: Callee::Definition(id),
+                    arguments,
+                } = frame.expr
+                {
+                    let groups = definition_argument_groups(n, id, arguments)?;
+                    if print.is_some() && groups.into_iter().any(|group| group) {
+                        return Err(admission(
+                            RuleId::M051,
+                            NotationStage::Ast,
+                            NotationSite::Expression { path: vec![] },
+                            NotationFault::SourcePresentation {
+                                reason: "missing source grouping for operand".into(),
+                            },
+                        ));
+                    }
+                }
                 match frame.expr {
                     ExprDraft::Literal { value } => {
                         append(&mut output, value, origins, owner.clone(), case)?;
@@ -344,23 +618,151 @@ fn emit<'a, Use>(
                             .find(|p| p.id() == *id)
                             .expect("checked primitive")
                             .operation();
-                        for part in parts(operation, target, spelling).into_iter().rev() {
-                            stack.push(match part {
-                                Part::Fixed(text) => Action::Text(text.into(), origins.clone()),
-                                Part::Argument(i) => Action::Visit(frame.child(&arguments[i], i)),
-                            });
+                        if operation == PrimitiveOperation::Subtract
+                            && spelling == SpellingMode::Inline
+                            && print.is_none()
+                            && let Some(position) = &frame.position
+                        {
+                            output.printer_subtract.push(position.clone());
+                        }
+                        let mut pieces = parts(operation, target, spelling);
+                        if operation == PrimitiveOperation::Negate
+                            && print.is_none()
+                            && matches!(mode, Mode::Expression)
+                        {
+                            pieces = vec![Part::Fixed("{-"), Part::Argument(0), Part::Fixed("}")];
+                        }
+                        if operation == PrimitiveOperation::Add
+                            && spelling == SpellingMode::Inline
+                            && matches!(
+                                operation_of(n, &arguments[1]),
+                                Some(PrimitiveOperation::Negate)
+                            )
+                            && (print.is_none()
+                                || print_kind(print, &frame, MathPrintKind::BinaryMinus))
+                        {
+                            pieces = vec![
+                                Part::Argument(0),
+                                Part::Fixed("-"),
+                                Part::NegatedArgument(1),
+                            ];
+                        }
+                        for part in pieces.into_iter().rev() {
+                            match part {
+                                Part::Fixed(text) => {
+                                    stack.push(Action::Text(text.into(), origins.clone()));
+                                }
+                                Part::Argument(i) | Part::NegatedArgument(i) => {
+                                    let child = frame.child(&arguments[i], i);
+                                    let child = if matches!(part, Part::NegatedArgument(_)) {
+                                        let ExprDraft::Call {
+                                            arguments: nested, ..
+                                        } = &arguments[i]
+                                        else {
+                                            unreachable!()
+                                        };
+                                        child.child(&nested[0], 0)
+                                    } else {
+                                        child
+                                    };
+                                    let substituted = if let ExprDraft::Slot { index } = child.expr
+                                    {
+                                        frame
+                                            .environment
+                                            .get(usize::from(*index))
+                                            .map_or(child.expr, |bound| bound.expr)
+                                    } else {
+                                        child.expr
+                                    };
+                                    let formal_boundary = matches!(mode, Mode::Declaration)
+                                        && matches!(child.expr, ExprDraft::Slot { .. })
+                                        && (binding(operation) < 6
+                                            || matches!(
+                                                operation,
+                                                PrimitiveOperation::Dimension
+                                                    | PrimitiveOperation::Parentheses
+                                            ))
+                                        && !(matches!(
+                                            operation,
+                                            PrimitiveOperation::Subscript
+                                                | PrimitiveOperation::Superscript
+                                        ) && i == 1);
+                                    let required = formal_boundary
+                                        || needs_group(n, operation, substituted, i);
+                                    let authored =
+                                        print_kind(print, &child, MathPrintKind::InvisibleGroup);
+                                    if required || authored {
+                                        if required
+                                            && print.is_some()
+                                            && !authored
+                                            && child.position.is_some()
+                                        {
+                                            return Err(admission(
+                                                RuleId::M051,
+                                                NotationStage::Ast,
+                                                NotationSite::Expression { path: vec![] },
+                                                NotationFault::SourcePresentation {
+                                                    reason: "missing source grouping for operand"
+                                                        .into(),
+                                                },
+                                            ));
+                                        }
+                                        let braces = formal_boundary
+                                            || authored
+                                            || (matches!(
+                                                operation,
+                                                PrimitiveOperation::Juxtapose
+                                                    | PrimitiveOperation::TightJoin
+                                            ) && binding(
+                                                operation_of(n, substituted).unwrap_or(operation),
+                                            ) == binding(operation));
+                                        let (open, close) =
+                                            if braces { ("{", "}") } else { ("(", ")") };
+                                        if !braces
+                                            && print.is_none()
+                                            && let Some(position) = &child.position
+                                        {
+                                            output.printer_group.push(position.clone());
+                                        }
+                                        stack.push(Action::Text(close.into(), origins.clone()));
+                                        stack.push(Action::Visit(child));
+                                        stack.push(Action::Text(open.into(), origins.clone()));
+                                    } else {
+                                        stack.push(Action::Visit(child));
+                                    }
+                                }
+                            }
                         }
                     }
                     ExprDraft::Call {
                         callee: Callee::Definition(id),
                         arguments,
                     } if target == RenderTarget::Macro && !unmarked => {
+                        let groups = definition_argument_groups(n, id, arguments)?;
+                        let generated_declaration = !matches!(
+                            n.definition(id.clone())
+                                .expect("checked definition")
+                                .spec()
+                                .kind(),
+                            DefinitionKind::Inherited { .. }
+                        );
                         if arguments.is_empty() && spelling != SpellingMode::Display {
                             stack.push(Action::Text("{}".into(), origins.clone()));
                         }
                         for (i, arg) in arguments.iter().enumerate().rev() {
+                            let child = frame.child(arg, i);
+                            let group = print.is_none() && generated_declaration && groups[i];
+                            if group && let Some(position) = &child.position {
+                                output.printer_group.push(position.clone());
+                            }
                             stack.push(Action::Text("}".into(), origins.clone()));
-                            stack.push(Action::Visit(frame.child(arg, i)));
+                            if group {
+                                stack.push(Action::Text(")".into(), origins.clone()));
+                            }
+                            stack.push(Action::Visit(child));
+                            if group {
+                                stack.push(Action::Text("(".into(), origins.clone()));
+                            }
                             stack.push(Action::Text("{".into(), origins.clone()));
                         }
                         stack.push(Action::Text(
@@ -431,6 +833,43 @@ pub(super) fn complete(output: &Candidate, owner: RenderOwner, case: &str) -> Re
     }
     Ok(())
 }
+pub(super) fn expression_with_print<Use>(
+    effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
+    n: &CheckedNotation<'_, '_, Use>,
+    expr: &ExprDraft,
+    target: RenderTarget,
+    owner: RenderOwner,
+    case: &str,
+    print: Option<&[MathPrintEvent]>,
+) -> Result<Candidate> {
+    let mut stack = vec![Action::Visit(Frame {
+        expr,
+        environment: Rc::new(vec![]),
+        definition: None,
+        path: vec![],
+        origins: vec![],
+        position: Some(vec![]),
+    })];
+    if print.is_some_and(|events| {
+        events
+            .iter()
+            .any(|event| event.path.is_empty() && event.kind == MathPrintKind::InvisibleGroup)
+    }) {
+        stack.insert(0, Action::Text("}".into(), vec![]));
+        stack.push(Action::Text("{".into(), vec![]));
+    }
+    emit(
+        effective,
+        n,
+        stack,
+        target,
+        owner,
+        case,
+        Mode::Expression,
+        SpellingMode::Inline,
+        print,
+    )
+}
 pub(super) fn expression<Use>(
     effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
     n: &CheckedNotation<'_, '_, Use>,
@@ -439,30 +878,16 @@ pub(super) fn expression<Use>(
     owner: RenderOwner,
     case: &str,
 ) -> Result<Candidate> {
-    emit(
-        effective,
-        n,
-        vec![Action::Visit(Frame {
-            expr,
-            environment: Rc::new(vec![]),
-            definition: None,
-            path: vec![],
-            origins: vec![],
-        })],
-        target,
-        owner,
-        case,
-        Mode::Expression,
-        SpellingMode::Inline,
-    )
+    expression_with_print(effective, n, expr, target, owner, case, None)
 }
-pub(super) fn display_expression<Use>(
+pub(super) fn display_expression_with_print<Use>(
     effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
     n: &CheckedNotation<'_, '_, Use>,
     expr: &ExprDraft,
     target: RenderTarget,
     owner: RenderOwner,
     case: &str,
+    print: Option<&[MathPrintEvent]>,
 ) -> Result<Candidate> {
     if has_display_chain(expr) && !first_display_chain(expr) {
         return Err(admission(
@@ -481,12 +906,14 @@ pub(super) fn display_expression<Use>(
             definition: None,
             path: vec![],
             origins: vec![],
+            position: Some(vec![]),
         })],
         target,
         owner,
         case,
         Mode::Expression,
         SpellingMode::Display,
+        print,
     )
 }
 fn primitive_call(expr: &ExprDraft, id: ftoo_manifest::PrimitiveId) -> Option<&[ExprDraft]> {
@@ -569,6 +996,7 @@ pub(super) fn fixture_body<Use>(
                     NotationPathPart::Argument(i),
                 ],
                 origins: vec![],
+                position: None,
             })
             .collect(),
     );
@@ -581,12 +1009,14 @@ pub(super) fn fixture_body<Use>(
             definition: Some(DefinitionId::Product),
             path: vec![NotationPathPart::Field("body".into())],
             origins: vec![],
+            position: None,
         })],
         RenderTarget::Unicode,
         RenderOwner::Definition(DefinitionId::Product),
         "fixture",
         Mode::Expression,
         SpellingMode::Inline,
+        None,
     )
 }
 pub(super) fn combine(prefix: &str, source: &str, site: NotationSite) -> Result<String> {
@@ -625,6 +1055,7 @@ fn dependencies(kind: &DefinitionKind) -> BTreeSet<DefinitionId> {
     }
     dependencies
 }
+#[allow(clippy::too_many_lines)] // The declaration loop keeps all checked source forms in one order.
 pub(super) fn declarations<Use>(
     effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
     n: &CheckedNotation<'_, '_, Use>,
@@ -669,6 +1100,7 @@ pub(super) fn declarations<Use>(
                 definition: Some(id.clone()),
                 path: vec![NotationPathPart::Field(field.into())],
                 origins: vec![],
+                position: None,
             })],
             if inherited && !matches!(&id, DefinitionId::Generated(_)) {
                 RenderTarget::Unicode
@@ -679,6 +1111,7 @@ pub(super) fn declarations<Use>(
             "declaration",
             Mode::Declaration,
             SpellingMode::Inline,
+            None,
         )?;
         if marked(effective, n, id.clone()) && !inherited {
             body.source = combine(
@@ -779,6 +1212,7 @@ pub(super) fn pending_body<Use>(
                 definition: None,
                 path: vec![],
                 origins: vec![],
+                position: None,
             })
             .collect(),
     );
@@ -800,5 +1234,6 @@ pub(super) fn pending_body<Use>(
         "pending-body",
         Mode::PendingBody,
         SpellingMode::Inline,
+        None,
     )
 }

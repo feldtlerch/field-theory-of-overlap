@@ -344,7 +344,7 @@ fn assembly_register_preserves_prior_rules_and_reader_identity_amendments() {
         [
             (
                 RuleId::M053,
-                "Every shared math source parses completely into the closed notation AST within the assembly math bounds, resolves every command with its declared syntax, and passes both rendering consumers with all authored use sites retained. Text bodies use only the bounded decoded plain-text grammar at their source ranges.",
+                "Every shared math source parses completely into the closed notation AST within the assembly math bounds, resolves every command with its declared syntax, and passes both rendering consumers with all authored use sites retained. Text bodies use only the bounded decoded plain-text grammar at their source ranges. Parsing a source-backed corpus expression retains bounded, expression-associated visible and nonprinting grouping and operator-spelling intent; both renderings consume that checked intent with the same expression. Each emitted source-backed corpus expression is reparsed in both admitted spellings and must preserve its expanded operator and argument tree, disregarding only source locations, nonprinting braces and explicitly identified printer-introduced groups, while retaining authored delimiter intent; no algebraic reassociation is allowed.",
                 "All math entries of every welded unit consumed by assembly.",
                 RuleState::Enforced,
                 None

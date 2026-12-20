@@ -411,7 +411,7 @@ impl<'catalogue, 'book, 'graph, Use> RenderableNotation<'catalogue, 'book, 'grap
     ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph, Use>> {
         self.support.scope(
             &support::repository().join("tools/notation/check.cjs"),
-            || self.render_inner(expression, target, false),
+            || self.render_inner(expression, target, false, None),
         )
     }
     fn render_display<'a>(
@@ -421,7 +421,7 @@ impl<'catalogue, 'book, 'graph, Use> RenderableNotation<'catalogue, 'book, 'grap
     ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph, Use>> {
         self.support.scope(
             &support::repository().join("tools/notation/check.cjs"),
-            || self.render_inner(expression, target, true),
+            || self.render_inner(expression, target, true, None),
         )
     }
     fn render_inner<'a>(
@@ -429,11 +429,12 @@ impl<'catalogue, 'book, 'graph, Use> RenderableNotation<'catalogue, 'book, 'grap
         expression: &CheckedExpression<'catalogue, 'book, 'graph, Use>,
         target: RenderTarget,
         display: bool,
+        print: Option<&[ftoo_manifest::MathPrintEvent]>,
     ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph, Use>> {
         let render_expression = if display {
-            render::display_expression
+            render::display_expression_with_print
         } else {
-            render::expression
+            render::expression_with_print
         };
         let expanded = render_expression(
             self.effective.as_ref(),
@@ -442,6 +443,7 @@ impl<'catalogue, 'book, 'graph, Use> RenderableNotation<'catalogue, 'book, 'grap
             RenderTarget::Unicode,
             RenderOwner::Expression,
             "expression",
+            print,
         )?;
         let unicode_display = typeset_with_mode(
             &self.support,
@@ -460,6 +462,7 @@ impl<'catalogue, 'book, 'graph, Use> RenderableNotation<'catalogue, 'book, 'grap
                     target,
                     RenderOwner::Expression,
                     "expression",
+                    print,
                 )?;
                 let context = if expression.uses().iter().any(|usage| {
                     matches!(
@@ -533,6 +536,112 @@ impl<'a, 'catalogue, 'book, 'graph, Use> RenderableExpression<'a, 'catalogue, 'b
     ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph, Use>> {
         self.notation.render_display(&self.expression, target)
     }
+}
+impl<'a, 'catalogue, 'book, 'graph>
+    RenderableExpression<'a, 'catalogue, 'book, 'graph, ftoo_manifest::ProductionUse>
+{
+    /// Render one source-backed expression and reparse its emitted spelling.
+    /// # Errors
+    /// Refuses a source presentation or rendering that changes the checked structure.
+    pub fn render_source(
+        &self,
+        target: RenderTarget,
+        print: &[ftoo_manifest::MathPrintEvent],
+    ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
+        self.render_source_inner(target, print, false)
+    }
+    /// Render and reparse a source-backed display expression.
+    /// # Errors
+    /// Refuses a source presentation or rendering that changes the checked structure.
+    pub fn render_display_source(
+        &self,
+        target: RenderTarget,
+        print: &[ftoo_manifest::MathPrintEvent],
+    ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
+        self.render_source_inner(target, print, true)
+    }
+    fn render_source_inner(
+        &self,
+        target: RenderTarget,
+        print: &[ftoo_manifest::MathPrintEvent],
+        display: bool,
+    ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
+        let rendered = self.notation.support.scope(
+            &support::repository().join("tools/notation/check.cjs"),
+            || {
+                self.notation
+                    .render_inner(&self.expression, target, display, Some(print))
+            },
+        )?;
+        let catalogue = self.notation.catalogue;
+        let parsed = if display {
+            ftoo_manifest::parse_assembly_display_math(catalogue, rendered.source())
+        } else {
+            ftoo_manifest::parse_assembly_math(catalogue, rendered.source())
+        }
+        .map_err(|(bytes, cause)| {
+            admission(
+                RuleId::M053,
+                NotationStage::Ast,
+                NotationSite::Expression { path: vec![] },
+                NotationFault::SourcePresentation {
+                    reason: format!("emitted spelling does not reparse at {bytes:?}: {cause:?}"),
+                },
+            )
+        })?;
+        if !catalogue.same_expanded_draft(self.expression.draft(), parsed.draft()) {
+            return Err(admission(
+                RuleId::M053,
+                NotationStage::Ast,
+                NotationSite::Expression { path: vec![] },
+                NotationFault::SourcePresentation {
+                    reason: "emitted spelling changes the expanded operation tree".into(),
+                },
+            ));
+        }
+        for event in print {
+            if !parsed
+                .print()
+                .iter()
+                .any(|actual| actual.path == event.path && actual.kind == event.kind)
+            {
+                return Err(admission(
+                    RuleId::M053,
+                    NotationStage::Ast,
+                    NotationSite::Expression { path: vec![] },
+                    NotationFault::SourcePresentation {
+                        reason: "emitted spelling loses source grouping or operator intent".into(),
+                    },
+                ));
+            }
+        }
+        binary_minus_preserved(print, parsed.print())?;
+        Ok(rendered)
+    }
+}
+fn binary_minus_preserved(
+    source: &[ftoo_manifest::MathPrintEvent],
+    emitted: &[ftoo_manifest::MathPrintEvent],
+) -> Result<()> {
+    for event in emitted
+        .iter()
+        .filter(|event| event.kind == ftoo_manifest::MathPrintKind::BinaryMinus)
+    {
+        if !source.iter().any(|original| {
+            original.kind == ftoo_manifest::MathPrintKind::BinaryMinus
+                && original.path == event.path
+        }) {
+            return Err(admission(
+                RuleId::M053,
+                NotationStage::Ast,
+                NotationSite::Expression { path: vec![] },
+                NotationFault::SourcePresentation {
+                    reason: "emitted spelling adds binary-minus intent".into(),
+                },
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Returned bytes have passed the pinned grammar under retained integrity.

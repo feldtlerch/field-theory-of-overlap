@@ -242,7 +242,7 @@ fn support_required_corpus_gradient_product_keeps_both_gradient_operands() {
     let rendered = expression.render_display(RenderTarget::Macro).unwrap();
     assert_eq!(
         rendered.source(),
-        r"({{{\nabla{}}_{\comovfield}}\,{\rewardfield}}\cdot{}{{{\nabla{}}_{\comovfield}}\,{\accountability}})\le{}0"
+        r"{{\nabla{}}_{\comovfield}}\,{\rewardfield}\cdot{}({{\nabla{}}_{\comovfield}}\,{\accountability})\le{}0"
     );
     let screen = expression.render_display(RenderTarget::Unicode).unwrap();
     let typeset = katex::invoke_display(&renderable.support, screen.source())
@@ -2377,7 +2377,7 @@ fn declaration_goldens() -> Vec<(DefinitionId, String)> {
             CoefficientOneValue,
             format!(
                 "\\newcommand{{\\FtooOCoefficientOneValue}}[0]{{{}}}\n",
-                pending(r"({\FtooQCoefficientOne{}}={\frac{1}{3}})")
+                pending(r"\FtooQCoefficientOne{}=\frac{1}{3}")
             ),
         ),
         (
@@ -2388,7 +2388,7 @@ fn declaration_goldens() -> Vec<(DefinitionId, String)> {
             CoefficientThreeValue,
             format!(
                 "\\newcommand{{\\FtooOCoefficientThreeValue}}[0]{{{}}}\n",
-                pending(r"({\FtooQCoefficientThree{}}={(-{\frac{1}{45}})})")
+                pending(r"\FtooQCoefficientThree{}=-\frac{1}{45}")
             ),
         ),
         (
@@ -2404,7 +2404,7 @@ fn declaration_goldens() -> Vec<(DefinitionId, String)> {
         ),
         (
             Product,
-            "\\newcommand{\\FtooNProduct}[2]{({#1}\\cdot{}{#2})}\n".into(),
+            "\\newcommand{\\FtooNProduct}[2]{{#1}\\cdot{}{#2}}\n".into(),
         ),
     ]
 }
@@ -2427,12 +2427,12 @@ fn declarations_claims_aliases_and_nested_grouping_goldens() {
         (
             definition(DefinitionId::CoefficientOneValue, vec![]),
             r"\FtooOCoefficientOneValue{}",
-            pending(&format!("({{{ONE}}}={{\\frac{{1}}{{3}}}})")),
+            pending(&format!("{ONE}=\\frac{{1}}{{3}}")),
         ),
         (
             definition(DefinitionId::CoefficientThreeValue, vec![]),
             r"\FtooOCoefficientThreeValue{}",
-            pending(&format!("({{{THREE}}}={{(−{{\\frac{{1}}{{45}}}})}})")),
+            pending(&format!("{THREE}={{-\\frac{{1}}{{45}}}}")),
         ),
         (
             definition(DefinitionId::FirstCoefficient, vec![]),
@@ -2447,8 +2447,8 @@ fn declarations_claims_aliases_and_nested_grouping_goldens() {
                     definition(DefinitionId::Product, vec![literal("y"), literal("z")]),
                 ],
             ),
-            r"\FtooNProduct{\FtooNDimension{x}}{\FtooNProduct{y}{z}}",
-            "({[{x}]}⋅{({y}⋅{z})})".into(),
+            r"\FtooNProduct{\FtooNDimension{x}}{(\FtooNProduct{y}{z})}",
+            "[x]⋅(y⋅z)".into(),
         ),
         (
             primitive(
@@ -2469,8 +2469,8 @@ fn declarations_claims_aliases_and_nested_grouping_goldens() {
                     vec![literal("x"), literal("1")],
                 )],
             ),
-            r"\FtooNDimension{({x}+{1})}",
-            "[{({x}+{1})}]".into(),
+            r"\FtooNDimension{x+1}",
+            "[x+1]".into(),
         ),
     ] {
         let checked = ftoo_manifest::check_expression(&n, expr).unwrap();
@@ -2634,6 +2634,8 @@ fn incomplete_and_output_boundaries_have_exact_sites() {
         let candidate = render::Candidate {
             source: source.into(),
             origins: vec![origin.clone()],
+            printer_group: vec![],
+            printer_subtract: vec![],
         };
         exact_admission(
             render::complete(&candidate, RenderOwner::Expression, "mutation").unwrap_err(),
@@ -2654,6 +2656,8 @@ fn incomplete_and_output_boundaries_have_exact_sites() {
     let candidate = render::Candidate {
         source: "α".into(),
         origins: vec![origin.clone()],
+        printer_group: vec![],
+        printer_subtract: vec![],
     };
     render::complete(&candidate, RenderOwner::Expression, "mutation").unwrap();
     let prefix = "0".repeat(262_143);
@@ -2686,6 +2690,8 @@ fn incomplete_and_output_boundaries_have_exact_sites() {
     let mut candidate = render::Candidate {
         source: prefix.clone(),
         origins: vec![],
+        printer_group: vec![],
+        printer_subtract: vec![],
     };
     exact_admission(
         render::append(
@@ -2822,14 +2828,44 @@ const DEFINITIONS: [(DefinitionId, &str, usize); 47] = [
     (DefinitionId::Colourcoordinate, "colourcoordinate", 0),
 ];
 fn oracle(expr: &ExprDraft, unicode: bool) -> String {
+    oracle_in(expr, unicode, None)
+}
+fn test_binding(id: PrimitiveId) -> u8 {
+    use PrimitiveId::{
+        Add, Equal, Juxtapose, LessEqual, Multiply, Negate, Subscript, Subtract, Superscript,
+        TightJoin, Times,
+    };
+    match id {
+        Equal | LessEqual => 1,
+        Add | Subtract => 2,
+        Multiply | Times | TightJoin | Juxtapose => 3,
+        Negate => 4,
+        Subscript | Superscript => 5,
+        _ => 6,
+    }
+}
+fn oracle_in(expr: &ExprDraft, unicode: bool, parent: Option<(PrimitiveId, usize)>) -> String {
     let ExprDraft::Call { callee, arguments } = expr else {
         return match expr {
             ExprDraft::Literal { value } => value.clone(),
             _ => panic!("oracle consumes closed ground calls"),
         };
     };
-    let a: Vec<_> = arguments.iter().map(|e| oracle(e, unicode)).collect();
-    match callee {
+    let a: Vec<_> = arguments
+        .iter()
+        .enumerate()
+        .map(|(index, e)| {
+            oracle_in(
+                e,
+                unicode,
+                match callee {
+                    Callee::Primitive(id) => Some((*id, index)),
+                    Callee::Definition(_) => None,
+                },
+            )
+        })
+        .collect();
+    let bare = match callee {
         Callee::Primitive(id) => match id {
             PrimitiveId::Alpha => if unicode { "α" } else { r"\alpha{}" }.into(),
             PrimitiveId::Beta => if unicode { "β" } else { r"\beta{}" }.into(),
@@ -2863,23 +2899,34 @@ fn oracle(expr: &ExprDraft, unicode: bool) -> String {
                 if unicode { "×" } else { r"\times{}" },
                 a[1]
             ),
-            PrimitiveId::Subtract => format!("{}\\;-\\;{}", a[0], a[1]),
+            PrimitiveId::Subtract => format!("{}-{}", a[0], a[1]),
             PrimitiveId::TightJoin => format!("{}{}", a[0], a[1]),
             PrimitiveId::Fraction => format!("\\frac{{{}}}{{{}}}", a[0], a[1]),
             PrimitiveId::Subscript => format!("{{{}}}_{{{}}}", a[0], a[1]),
             PrimitiveId::Superscript => format!("{{{}}}^{{{}}}", a[0], a[1]),
-            PrimitiveId::Add => format!("({{{}}}+{{{}}})", a[0], a[1]),
-            PrimitiveId::Equal => format!("({{{}}}={{{}}})", a[0], a[1]),
-            PrimitiveId::Negate => format!("({}{{{}}})", if unicode { "−" } else { "-" }, a[0]),
-            PrimitiveId::Multiply => format!(
-                "({{{}}}{}{{{}}})",
-                a[0],
-                if unicode { "⋅" } else { r"\cdot{}" },
-                a[1]
-            ),
+            PrimitiveId::Add => {
+                if let ExprDraft::Call {
+                    callee: Callee::Primitive(PrimitiveId::Negate),
+                    arguments: negated,
+                } = &arguments[1]
+                {
+                    format!(
+                        "{}-{}",
+                        a[0],
+                        oracle_in(&negated[0], unicode, Some((PrimitiveId::Add, 1)))
+                    )
+                } else {
+                    format!("{}+{}", a[0], a[1])
+                }
+            }
+            PrimitiveId::Equal => format!("{}={}", a[0], a[1]),
+            PrimitiveId::Negate => format!("{{-{}}}", a[0]),
+            PrimitiveId::Multiply => {
+                format!("{}{}{}", a[0], if unicode { "⋅" } else { r"\cdot{}" }, a[1])
+            }
             PrimitiveId::Juxtapose => format!("{{{}}}\\,{{{}}}", a[0], a[1]),
-            PrimitiveId::Parentheses => format!("({{{}}})", a[0]),
-            PrimitiveId::Dimension => format!("[{{{}}}]", a[0]),
+            PrimitiveId::Parentheses => format!("({})", a[0]),
+            PrimitiveId::Dimension => format!("[{}]", a[0]),
         },
         Callee::Definition(id) if !unicode => {
             let command = match id {
@@ -2904,10 +2951,29 @@ fn oracle(expr: &ExprDraft, unicode: bool) -> String {
                 if a.is_empty() {
                     "{}".into()
                 } else {
-                    a.iter().fold(String::new(), |mut out, s| {
-                        write!(out, "{{{s}}}").unwrap();
-                        out
-                    })
+                    a.iter()
+                        .enumerate()
+                        .fold(String::new(), |mut out, (index, s)| {
+                            let operand_binding = match &arguments[index] {
+                                ExprDraft::Call {
+                                    callee: Callee::Primitive(id),
+                                    ..
+                                } => test_binding(*id),
+                                ExprDraft::Call {
+                                    callee: Callee::Definition(DefinitionId::Product),
+                                    ..
+                                } => 3,
+                                _ => 6,
+                            };
+                            if *id == DefinitionId::Product
+                                && (operand_binding < 3 || (operand_binding == 3 && index != 0))
+                            {
+                                write!(out, "{{({s})}}").unwrap();
+                            } else {
+                                write!(out, "{{{s}}}").unwrap();
+                            }
+                            out
+                        })
                 }
             )
         }
@@ -2917,15 +2983,17 @@ fn oracle(expr: &ExprDraft, unicode: bool) -> String {
             }
             DefinitionId::CoefficientOne => ONE.into(),
             DefinitionId::CoefficientThree => THREE.into(),
-            DefinitionId::CoefficientOneValue => {
-                pending(&format!("({{{ONE}}}={{\\frac{{1}}{{3}}}})"))
-            }
+            DefinitionId::CoefficientOneValue => pending(&format!("{ONE}=\\frac{{1}}{{3}}")),
             DefinitionId::CoefficientThreeValue => {
-                pending(&format!("({{{THREE}}}={{(−{{\\frac{{1}}{{45}}}})}})"))
+                pending(&format!("{THREE}={{-\\frac{{1}}{{45}}}}"))
             }
             DefinitionId::FirstCoefficient => pending(ONE),
-            DefinitionId::Dimension => format!("[{{{}}}]", a[0]),
-            DefinitionId::Product => format!("({{{}}}⋅{{{}}})", a[0], a[1]),
+            DefinitionId::Dimension => format!("[{}]", a[0]),
+            DefinitionId::Product => format!(
+                "{}⋅{}",
+                oracle_in(&arguments[0], unicode, Some((PrimitiveId::Multiply, 0))),
+                oracle_in(&arguments[1], unicode, Some((PrimitiveId::Multiply, 1)))
+            ),
             DefinitionId::Comovfield => "S".into(),
             DefinitionId::Readout => r"\mathcal{M}".into(),
             DefinitionId::Willvirtue => r"{ω}^{\mathrm{vir}}".into(),
@@ -2966,6 +3034,38 @@ fn oracle(expr: &ExprDraft, unicode: bool) -> String {
             DefinitionId::Colourspan => "Ξ".into(),
             DefinitionId::Colourcoordinate => "χ".into(),
         },
+    };
+    let Some((parent_id, index)) = parent else {
+        return bare;
+    };
+    let id = match callee {
+        Callee::Primitive(id) => Some(*id),
+        Callee::Definition(
+            DefinitionId::CoefficientOneValue | DefinitionId::CoefficientThreeValue,
+        ) => Some(PrimitiveId::Equal),
+        Callee::Definition(DefinitionId::Product) => Some(PrimitiveId::Multiply),
+        Callee::Definition(_) => None,
+    };
+    let Some(id) = id else { return bare };
+    if test_binding(parent_id) >= 6
+        || (matches!(parent_id, PrimitiveId::Subscript | PrimitiveId::Superscript) && index == 1)
+    {
+        return bare;
+    }
+    let group = test_binding(id) < test_binding(parent_id)
+        || (test_binding(id) == test_binding(parent_id)
+            && (index != 0 || test_binding(parent_id) == 1)
+            && test_binding(parent_id) <= 3);
+    if group {
+        if matches!(parent_id, PrimitiveId::Juxtapose | PrimitiveId::TightJoin)
+            && test_binding(id) == test_binding(parent_id)
+        {
+            format!("{{{bare}}}")
+        } else {
+            format!("({bare})")
+        }
+    } else {
+        bare
     }
 }
 
@@ -3141,6 +3241,326 @@ fn nullary_boundaries_operators_and_nested_contexts() {
 }
 
 #[test]
+fn source_grouping_and_operator_spelling_are_bound_to_the_parsed_tree() {
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let n = ftoo_manifest::notation(&book).unwrap();
+    let cases = [
+        ("g=0", "g=0"),
+        (r"X=g\cdot f", r"X=g\cdot{}f"),
+        ("-1", "-1"),
+        ("a-b", "a-b"),
+        ("a+-b", "a+-b"),
+        ("-x^2", "-{x}^{2}"),
+        ("(-x)^2", "{(-x)}^{2}"),
+        ("a-(b-c)", "a-(b-c)"),
+        ("a-{b-c}", "a-{b-c}"),
+    ];
+    for (source, wanted) in cases {
+        let parsed = ftoo_manifest::parse_assembly_math(&n, source).unwrap();
+        let actual = render::expression_with_print(
+            None,
+            &n,
+            parsed.draft(),
+            RenderTarget::Macro,
+            RenderOwner::Expression,
+            "source-grouping",
+            Some(parsed.print()),
+        )
+        .unwrap();
+        assert_eq!(actual.source, wanted, "{source}");
+        let reparsed = ftoo_manifest::parse_assembly_math(&n, &actual.source).unwrap();
+        assert_eq!(
+            n.expanded_draft(parsed.draft()),
+            n.expanded_draft(reparsed.draft()),
+            "{source}"
+        );
+    }
+    for source in [r"\frac{a+b}{c-d}", "x^{a+b}", "(g=0)"] {
+        let parsed = ftoo_manifest::parse_assembly_math(&n, source).unwrap();
+        let actual = render::expression_with_print(
+            None,
+            &n,
+            parsed.draft(),
+            RenderTarget::Macro,
+            RenderOwner::Expression,
+            "source-grouping",
+            Some(parsed.print()),
+        )
+        .unwrap();
+        let reparsed = ftoo_manifest::parse_assembly_math(&n, &actual.source).unwrap();
+        assert_eq!(
+            n.expanded_draft(parsed.draft()),
+            n.expanded_draft(reparsed.draft()),
+            "{source}"
+        );
+        if source == "(g=0)" {
+            assert_eq!(actual.source, source);
+        }
+    }
+    let grouped = ftoo_manifest::parse_assembly_math(&n, "a-{b-c}").unwrap();
+    let refusal = render::expression_with_print(
+        None,
+        &n,
+        grouped.draft(),
+        RenderTarget::Macro,
+        RenderOwner::Expression,
+        "missing-group",
+        Some(&[]),
+    )
+    .unwrap_err();
+    assert!(format!("{refusal:?}").contains("missing source grouping"));
+    let minus = ftoo_manifest::parse_assembly_math(&n, "a-b").unwrap();
+    let altered = render::expression_with_print(
+        None,
+        &n,
+        minus.draft(),
+        RenderTarget::Macro,
+        RenderOwner::Expression,
+        "missing-minus",
+        Some(&[]),
+    )
+    .unwrap();
+    assert_ne!(altered.source, "a-b");
+}
+
+#[test]
+fn source_free_children_use_parent_binding_and_operand_position() {
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let n = ftoo_manifest::notation(&book).unwrap();
+    let sum = primitive(PrimitiveId::Add, vec![literal("a"), literal("b")]);
+    let product = primitive(PrimitiveId::Multiply, vec![sum, literal("c")]);
+    let subtract = primitive(PrimitiveId::Subtract, vec![literal("b"), literal("c")]);
+    let nested = primitive(PrimitiveId::Subtract, vec![literal("a"), subtract]);
+    for (draft, wanted) in [(product, "(a+b)\\cdot{}c"), (nested, "a-(b-c)")] {
+        let rendered = render::expression(
+            None,
+            &n,
+            &draft,
+            RenderTarget::Macro,
+            RenderOwner::Expression,
+            "binding",
+        )
+        .unwrap();
+        assert_eq!(rendered.source, wanted);
+        let reparsed = ftoo_manifest::parse_assembly_math(&n, &rendered.source).unwrap();
+        assert_eq!(
+            render::normalized_reparse(&rendered, reparsed.draft()),
+            Some(draft.clone())
+        );
+        let mut without_print_record = rendered;
+        without_print_record.printer_group.clear();
+        assert_ne!(
+            render::normalized_reparse(&without_print_record, reparsed.draft()),
+            Some(draft)
+        );
+    }
+    let inline_subtract = primitive(PrimitiveId::Subtract, vec![literal("a"), literal("b")]);
+    let mut rendered = render::expression(
+        None,
+        &n,
+        &inline_subtract,
+        RenderTarget::Macro,
+        RenderOwner::Expression,
+        "binding",
+    )
+    .unwrap();
+    assert_eq!(rendered.source, "a-b");
+    assert_eq!(rendered.printer_subtract.len(), 1);
+    assert_eq!(rendered.printer_subtract[0], Vec::<usize>::new());
+    let reparsed = ftoo_manifest::parse_assembly_math(&n, &rendered.source).unwrap();
+    assert_ne!(reparsed.draft(), &inline_subtract);
+    assert_eq!(
+        render::normalized_reparse(&rendered, reparsed.draft()),
+        Some(inline_subtract.clone())
+    );
+    rendered.printer_subtract.clear();
+    assert_ne!(
+        render::normalized_reparse(&rendered, reparsed.draft()),
+        Some(inline_subtract)
+    );
+}
+
+#[test]
+fn support_required_source_spelling_reparses_both_emissions() {
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    super::with_preparation(None, &catalogue, |prepared| -> Result<()> {
+        for source in [
+            "g=0",
+            r"X=g\cdot f",
+            "-1",
+            "a-b",
+            r"\FtooNProduct{a}{b}",
+            r"\FtooNProduct{(a+b)}{c}",
+        ] {
+            let parsed = ftoo_manifest::parse_assembly_math(&catalogue, source).unwrap();
+            let print = parsed.print().to_vec();
+            let expression = prepared.check_expression(parsed.into_draft())?;
+            for target in [RenderTarget::Macro, RenderTarget::Unicode] {
+                expression.render_source(target, &print)?;
+            }
+        }
+        let changed = ftoo_manifest::parse_assembly_math(&catalogue, "a-b").unwrap();
+        let error = binary_minus_preserved(&[], changed.print()).unwrap_err();
+        let detail = format!("{error:?}");
+        assert!(detail.contains("M053"), "{detail}");
+        assert!(detail.contains("binary-minus intent"), "{detail}");
+        let source = r"\FtooNProduct{a+b}{c}";
+        let parsed = ftoo_manifest::parse_assembly_math(&catalogue, source).unwrap();
+        let print = parsed.print().to_vec();
+        let expression = prepared.check_expression(parsed.into_draft())?;
+        for target in [RenderTarget::Macro, RenderTarget::Unicode] {
+            let error = expression.render_source(target, &print).unwrap_err();
+            let detail = format!("{error:?}");
+            assert!(detail.contains("M051"), "{detail}");
+            assert!(
+                detail.contains("missing source grouping for operand"),
+                "{detail}"
+            );
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn declaration_substitution_reparses_grouped_macro_arguments() {
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let declarations = render::declarations(None, &catalogue).unwrap();
+    let committed = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../generated/notation.tex"
+    ));
+    let bodies: Vec<_> = declarations
+        .iter()
+        .filter(|record| record.arity > 0 && committed.contains(&record.source))
+        .map(|record| {
+            let (_, body) = record.source.split_once("]{").unwrap();
+            (
+                record.command.clone(),
+                record.arity,
+                body.trim_end().strip_suffix('}').unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let expand = |source: &str| {
+        let mut output = source.to_owned();
+        for _ in 0..8 {
+            let Some((offset, (command, arity, body))) = bodies
+                .iter()
+                .filter_map(|row| output.find(&row.0).map(|offset| (offset, row)))
+                .min_by_key(|(offset, _)| *offset)
+            else {
+                return output;
+            };
+            let mut cursor = offset + command.len();
+            let mut arguments = Vec::new();
+            for _ in 0..*arity {
+                assert_eq!(output.as_bytes()[cursor], b'{');
+                let begin = cursor + 1;
+                let mut depth = 1;
+                cursor = begin;
+                while depth > 0 {
+                    match output.as_bytes()[cursor] {
+                        b'{' => depth += 1,
+                        b'}' => depth -= 1,
+                        _ => {}
+                    }
+                    cursor += 1;
+                }
+                arguments.push(output[begin..cursor - 1].to_owned());
+            }
+            let mut substituted = body.clone();
+            for (index, argument) in arguments.iter().enumerate() {
+                substituted = substituted.replace(&format!("#{}", index + 1), argument);
+            }
+            output.replace_range(offset..cursor, &substituted);
+        }
+        panic!("bounded declaration expansion did not finish");
+    };
+    let cases = [
+        definition(
+            DefinitionId::Product,
+            vec![
+                primitive(PrimitiveId::Add, vec![literal("a"), literal("b")]),
+                literal("c"),
+            ],
+        ),
+        definition(
+            DefinitionId::Product,
+            vec![
+                definition(DefinitionId::Dimension, vec![literal("x")]),
+                definition(DefinitionId::Product, vec![literal("y"), literal("z")]),
+            ],
+        ),
+    ];
+    for (index, draft) in cases.iter().enumerate() {
+        let macro_candidate = render::expression(
+            None,
+            &catalogue,
+            draft,
+            RenderTarget::Macro,
+            RenderOwner::Expression,
+            "declaration-substitution",
+        )
+        .unwrap();
+        let expanded = expand(&macro_candidate.source);
+        let reparsed = ftoo_manifest::parse_assembly_math(&catalogue, &expanded).unwrap();
+        let normalized = render::normalized_reparse(&macro_candidate, reparsed.draft()).unwrap();
+        assert!(
+            catalogue.same_expanded_draft(draft, &normalized),
+            "{index}: {expanded}"
+        );
+        let unicode = render::expression(
+            None,
+            &catalogue,
+            draft,
+            RenderTarget::Unicode,
+            RenderOwner::Expression,
+            "declaration-substitution",
+        )
+        .unwrap()
+        .source;
+        let reparsed_unicode = render::expression(
+            None,
+            &catalogue,
+            reparsed.draft(),
+            RenderTarget::Unicode,
+            RenderOwner::Expression,
+            "declaration-substitution",
+        )
+        .unwrap()
+        .source;
+        assert_eq!(reparsed_unicode, unicode, "{index}: {expanded}");
+    }
+    let mut measured = 0;
+    for (owner, case, draft) in sweep::cases(&catalogue) {
+        if matches!(
+            owner,
+            RenderOwner::Definition(DefinitionId::Product | DefinitionId::Dimension)
+        ) {
+            let candidate =
+                render::expression(None, &catalogue, &draft, RenderTarget::Macro, owner, &case)
+                    .unwrap();
+            let expanded = expand(&candidate.source);
+            let reparsed = ftoo_manifest::parse_assembly_math(&catalogue, &expanded).unwrap();
+            let normalized = render::normalized_reparse(&candidate, reparsed.draft()).unwrap();
+            assert!(
+                catalogue.same_expanded_draft(&draft, &normalized),
+                "{expanded}"
+            );
+            measured += 1;
+        }
+    }
+    assert!(measured > 1);
+}
+
+#[test]
 fn substitution_repeats_formals_without_capturing_nested_arguments() {
     let graph = ftoo_manifest::seed().unwrap();
     let book = ftoo_manifest::addressing(&graph).unwrap();
@@ -3155,7 +3575,7 @@ fn substitution_repeats_formals_without_capturing_nested_arguments() {
     )];
     assert_eq!(
         render::fixture_body(&n, &body, &args).unwrap().source,
-        "({({x}⋅{y})}+{({x}⋅{y})})"
+        "x⋅y+x⋅y"
     );
     let body = definition(
         DefinitionId::Product,
@@ -3167,7 +3587,7 @@ fn substitution_repeats_formals_without_capturing_nested_arguments() {
     ];
     assert_eq!(
         render::fixture_body(&n, &body, &args).unwrap().source,
-        "({({y}⋅{z})}⋅{[{x}]})"
+        "y⋅z⋅[x]"
     );
 }
 
@@ -3196,7 +3616,7 @@ fn support_required_retained_quantity_examples_and_adversarial_atom_concatenatio
         ),
         (
             DefinitionId::Product,
-            "\\newcommand{\\FtooNProduct}[2]{({#1}\\cdot{}{#2})}\n",
+            "\\newcommand{\\FtooNProduct}[2]{{#1}\\cdot{}{#2}}\n",
         ),
     ] {
         assert_eq!(records.iter().find(|r| r.id == id).unwrap().source, source);
@@ -3218,7 +3638,7 @@ fn support_required_retained_quantity_examples_and_adversarial_atom_concatenatio
                 vec![definition(DefinitionId::CoefficientOne, vec![])],
             ),
             r"\FtooNDimension{\FtooQCoefficientOne{}}",
-            "[{{c}_{1}}]",
+            "[{c}_{1}]",
         ),
         (
             definition(
@@ -3226,7 +3646,7 @@ fn support_required_retained_quantity_examples_and_adversarial_atom_concatenatio
                 vec![primitive(PrimitiveId::Alpha, vec![]), literal("x")],
             ),
             r"\FtooNProduct{\alpha{}}{x}",
-            "({α}⋅{x})",
+            "α⋅x",
         ),
         (
             primitive(
@@ -3244,8 +3664,8 @@ fn support_required_retained_quantity_examples_and_adversarial_atom_concatenatio
                     primitive(PrimitiveId::Fraction, vec![literal("1"), literal("3")]),
                 ],
             ),
-            r"({\FtooQCoefficientOne{}}={\frac{1}{3}})",
-            r"({{c}_{1}}={\frac{1}{3}})",
+            r"\FtooQCoefficientOne{}=\frac{1}{3}",
+            r"{c}_{1}=\frac{1}{3}",
         ),
         (
             primitive(
@@ -3255,8 +3675,8 @@ fn support_required_retained_quantity_examples_and_adversarial_atom_concatenatio
                     literal("1"),
                 ],
             ),
-            "{({x}+{y})}_{1}",
-            "{({x}+{y})}_{1}",
+            "{(x+y)}_{1}",
+            "{(x+y)}_{1}",
         ),
         (
             primitive(
@@ -3266,8 +3686,8 @@ fn support_required_retained_quantity_examples_and_adversarial_atom_concatenatio
                     vec![literal("1"), literal("45")],
                 )],
             ),
-            r"(-{\frac{1}{45}})",
-            r"(−{\frac{1}{45}})",
+            r"{-\frac{1}{45}}",
+            r"{-\frac{1}{45}}",
         ),
     ] {
         for (target, expected) in [
@@ -3409,7 +3829,7 @@ fn pending_annotations_keep_compact_markers_in_both_targets() {
         )
         .unwrap()
         .source;
-        assert_eq!(source, pending(r"({{c}_{1}}={\frac{1}{3}})"));
+        assert_eq!(source, pending(r"{c}_{1}=\frac{1}{3}"));
         let declarations = render::declarations(None, &n).unwrap();
         assert_eq!(
             declarations
@@ -3419,7 +3839,7 @@ fn pending_annotations_keep_compact_markers_in_both_targets() {
                 .source,
             format!(
                 "\\newcommand{{\\FtooOCoefficientOneValue}}[0]{{{}}}\n",
-                pending(r"({\FtooQCoefficientOne{}}={\frac{1}{3}})")
+                pending(r"\FtooQCoefficientOne{}=\frac{1}{3}")
             )
         );
         assert_eq!(
@@ -3783,13 +4203,13 @@ fn primitive_goldens_are_independent() {
         (Fraction, vec!["x", "y"], "\\frac{x}{y}", "\\frac{x}{y}"),
         (Subscript, vec!["x", "y"], "{x}_{y}", "{x}_{y}"),
         (Superscript, vec!["x", "y"], "{x}^{y}", "{x}^{y}"),
-        (Add, vec!["x", "y"], "({x}+{y})", "({x}+{y})"),
-        (Equal, vec!["x", "y"], "({x}={y})", "({x}={y})"),
-        (Negate, vec!["x"], "(-{x})", "(−{x})"),
-        (Multiply, vec!["x", "y"], "({x}\\cdot{}{y})", "({x}⋅{y})"),
+        (Add, vec!["x", "y"], "x+y", "x+y"),
+        (Equal, vec!["x", "y"], "x=y", "x=y"),
+        (Negate, vec!["x"], "{-x}", "{-x}"),
+        (Multiply, vec!["x", "y"], "x\\cdot{}y", "x⋅y"),
         (Juxtapose, vec!["1", "2"], "{1}\\,{2}", "{1}\\,{2}"),
-        (Parentheses, vec!["x"], "({x})", "({x})"),
-        (Dimension, vec!["x"], "[{x}]", "[{x}]"),
+        (Parentheses, vec!["x"], "(x)", "(x)"),
+        (Dimension, vec!["x"], "[x]", "[x]"),
     ] {
         let expr = ExprDraft::Call {
             callee: Callee::Primitive(id),
@@ -3864,7 +4284,7 @@ fn support_required_pending_entries_preserve_order_reasons_and_transitive_origin
                     .join("; ");
                 let body = if entry.definition() == DefinitionId::CoefficientOneValue {
                     assert_eq!(reasons, ONE_REASON);
-                    r"({{c}_{1}}={\frac{1}{3}})"
+                    r"{c}_{1}=\frac{1}{3}"
                 } else {
                     assert_eq!(reasons, "retained formulation def:langevin:coefficient-one");
                     r"{c}_{1}"
@@ -3933,11 +4353,59 @@ fn retained_sweep_controls(support: &support::Support) {
                 )
                 .unwrap()
                 .source,
-                "({{c}_{1}}={\\frac{1}{3}})"
+                "{c}_{1}=\\frac{1}{3}"
             );
         }
     }
 }
+#[test]
+fn support_required_unary_minus_mathml_prefix() {
+    let support = prepared();
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let notation = ftoo_manifest::notation(&book).unwrap();
+    for (source, expected) in [
+        ("-1", "{-1}"),
+        ("(-1)", "({-1})"),
+        ("x=-1", "x={-1}"),
+        (r"c_3=-\frac{1}{45}", r"{c}_{3}={-\frac{1}{45}}"),
+    ] {
+        let parsed = ftoo_manifest::parse_assembly_math(&notation, source).unwrap();
+        for target in [RenderTarget::Macro, RenderTarget::Unicode] {
+            let actual = render::expression(
+                None,
+                &notation,
+                parsed.draft(),
+                target,
+                RenderOwner::Expression,
+                "prefix-minus",
+            )
+            .unwrap();
+            assert_eq!(actual.source, expected, "{source}/{target:?}");
+            let markup = katex::invoke_mathml(&support, &actual.source)
+                .unwrap()
+                .unwrap();
+            assert!(markup.contains("<mrow><mo>−</mo>"), "{source}: {markup}");
+        }
+    }
+    for source in [
+        "-1",
+        "{-1}",
+        "(-1)",
+        "({-1})",
+        "x=-1",
+        "x={-1}",
+        r"c_3=-\frac{1}{45}",
+        r"c_3={-\frac{1}{45}}",
+        "a+(-b)",
+        "a+({-b})",
+        "−1",
+    ] {
+        let markup = katex::invoke_mathml(&support, source).unwrap().unwrap();
+        println!("{source}: {markup}");
+    }
+}
+
 #[test]
 fn support_required_html_math_strict_inline_mode() {
     let support = prepared();
