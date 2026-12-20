@@ -165,6 +165,26 @@ fn diagnostic_signature(signature: &str) -> Option<(u8, Vec<&'static str>)> {
     }
 }
 
+fn diagnostic_tooling_calls(command: &str) -> &'static [(&'static str, usize)] {
+    const METRIC_ONE: &[(&str, usize)] = &[
+        ("\\__ftoo_var_assert:nn", 1),
+        ("\\__ftoo_metric_spend:n", 1),
+    ];
+    const METRIC_TWO: &[(&str, usize)] = &[
+        ("\\__ftoo_var_assert:nn", 2),
+        ("\\__ftoo_metric_spend:n", 1),
+    ];
+    const VARIANCE_TWO: &[(&str, usize)] = &[("\\__ftoo_var_assert:nn", 2)];
+    const QUOTED: &[(&str, usize)] = &[("\\bool_set_true:N", 1)];
+    match command {
+        "normGvec" | "normGcov" => METRIC_ONE,
+        "ipGvec" | "ipGcov" => METRIC_TWO,
+        "pairing" | "applyop" | "applycovop" => VARIANCE_TWO,
+        "quoted" => QUOTED,
+        _ => &[],
+    }
+}
+
 fn diagnostic_used_slots(body: &ExprDraft) -> BTreeSet<u8> {
     let mut used = BTreeSet::new();
     let mut pending = vec![body];
@@ -501,6 +521,8 @@ impl DefinitionSpec {
                 "quad",
                 "qquad",
                 "ensuremath",
+                "sb",
+                "sp",
             ]
             .map(str::to_owned),
         );
@@ -700,6 +722,7 @@ impl DefinitionSpec {
                     let checking_interfaces: Vec<_> = [
                         "\\__ftoo_metric_spend:n", "\\__ftoo_var_assert:nn", "\\mode_if_math:TF",
                         "\\IfValueT", "\\IfBooleanTF", "\\quoted", "\\reach",
+                        "\\bool_set_true:N",
                     ].into_iter().flat_map(|name| {
                         let start = field_ranges.last().map_or(0, |range| range.start);
                         source_body.as_deref().into_iter().flat_map(move |body| body.match_indices(name).map(move |(offset, _)| {
@@ -729,7 +752,10 @@ impl DefinitionSpec {
                     } else {
                         "ordinary"
                     };
-                    let token_result = ParsedAssemblyMath::diagnostic_tokens(&body);
+                    let token_result = ParsedAssemblyMath::diagnostic_tokens_in_regime(
+                        &body,
+                        regime != "ordinary",
+                    );
                     let dependencies: BTreeSet<_> = token_result.as_ref().map_or_else(
                         |_| BTreeSet::new(),
                         |tokens| {
@@ -887,13 +913,32 @@ impl DefinitionSpec {
                             refusals.push("operator limits behavior unresolved");
                         }
                     }
+                    let tooling_requirements = if path.ends_with("ftoo_typed_tools.tex") {
+                        diagnostic_tooling_calls(&command_name)
+                    } else {
+                        &[]
+                    };
+                    let missing_tooling_calls: Vec<_> = tooling_requirements
+                        .iter()
+                        .filter_map(|(required, count)| {
+                            let actual = token_result
+                                .as_ref()
+                                .ok()?
+                                .iter()
+                                .filter(|(token, _)| token.as_str() == *required)
+                                .count();
+                            (actual < *count).then(
+                                || json!({"command":required,"required":count,"observed":actual}),
+                            )
+                        })
+                        .collect();
+                    if !missing_tooling_calls.is_empty() {
+                        refusals.push("required checking call missing");
+                    }
                     if let (Some((arity, _)), Some(used)) = (&signature_shape, &used_slots)
                         && (0..*arity).any(|index| !used.contains(&index))
                     {
                         refusals.push("unused formal parameter");
-                    }
-                    if regime != "ordinary" && body.contains('_') {
-                        refusals.push("definition token regime unresolved");
                     }
                     if !checking_interfaces.is_empty() {
                         refusals.push("checking or conditional edge unresolved");
@@ -910,6 +955,8 @@ impl DefinitionSpec {
                         "body":source_body,"dependencies":dependencies,
                         "command_sites":command_sites,
                         "checking_interfaces":checking_interfaces,
+                        "tooling_required_calls":tooling_requirements,
+                        "tooling_missing_calls":missing_tooling_calls,
                         "words":diagnostic_words(&body),
                         "typed_parse":typed_result,"collision_verdict":collision_verdict,
                         "typed_fault":typed_fault,
@@ -956,8 +1003,10 @@ impl DefinitionSpec {
                 |_| Vec::new(),
                 |tokens| tokens.iter().filter(|(token, _)| token.starts_with('\\')).map(|(token, range)| json!({"command":token,"body_range":[range.start,range.end]})).collect(),
             );
-            let typed = (!display)
-                .then(|| parse_catalogue_body(&primitives, &definitions, body).map_err(Box::new));
+            let typed = (!display).then(|| {
+                ParsedAssemblyMath::diagnostic_source(&primitives, &definitions, body)
+                    .map_err(Box::new)
+            });
             if typed.as_ref().is_some_and(Result::is_ok) {
                 parsed += 1;
             }
@@ -968,6 +1017,7 @@ impl DefinitionSpec {
                 "existing_typed_vocabulary":if typed.as_ref().is_some_and(Result::is_ok) {"parsed"} else {"unresolved"},
                 "typed_fault":typed.as_ref().and_then(|result| result.as_ref().err()).map(|failure| json!({"body_range":[failure.0.start,failure.0.end],"reason":format!("{:?}",failure.1)})),
                 "body_export_status":if display {"unavailable-display-container"} else {"inline-body"},
+                "diagnostic_script_aliases":if body.contains("\\sb") || body.contains("\\sp") {"sb-sp-to-existing-scripts"} else {"none"},
                 "fault_inventory_complete":tokens.is_ok() && typed.as_ref().is_some_and(Result::is_ok),
                 "collision":"unmeasured","strict_expansion":"unmeasured",
                 "would_pass_checked_mathematics":false

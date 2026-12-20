@@ -581,6 +581,161 @@ fn environment_end(text: &str, start: usize) -> Option<(usize, String)> {
     None
 }
 
+/// One located row of an inherited display, without admitting its mathematics.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
+pub struct DiagnosticDisplayRow {
+    pub source: String,
+    pub body: String,
+    pub start_byte: usize,
+    pub end_byte: usize,
+    pub structural_tokens: Vec<String>,
+    pub separator: Option<String>,
+    pub refusal: Option<String>,
+}
+
+/// Export direct display rows through the importer's token boundaries.
+/// # Errors
+/// Refuses an unclosed or unsupported outer environment, or an unbalanced row.
+pub fn diagnostic_display_rows(source: &str) -> Result<Vec<DiagnosticDisplayRow>, String> {
+    let trimmed = source.trim_start();
+    let offset = source.len() - trimmed.len();
+    let Some(after_begin) = trimmed.strip_prefix("\\begin") else {
+        return Err("display opening missing".into());
+    };
+    let Some((name, after_name)) = braced(after_begin, 0) else {
+        return Err("display name missing".into());
+    };
+    if !matches!(
+        name,
+        "equation" | "equation*" | "align" | "align*" | "gather"
+    ) {
+        return Err(format!("unsupported display environment {name}"));
+    }
+    let (closed, matched) = environment_end(source, offset).ok_or("display closing missing")?;
+    if matched != name || !source[closed..].trim().is_empty() {
+        return Err("display boundary mismatch".into());
+    }
+    let closing = format!("\\end{{{name}}}");
+    let body_end = closed
+        .checked_sub(closing.len())
+        .ok_or("display closing missing")?;
+    if !source[body_end..closed].starts_with(&closing) {
+        return Err("display closing spelling unsupported".into());
+    }
+    let body_start = offset + "\\begin".len() + after_name;
+    let mut walker = Walker::new(source, body_start);
+    let mut rows = Vec::new();
+    let mut start = body_start;
+    let mut depth = 0usize;
+    while let Some((at, end, token)) = walker.next() {
+        if at >= body_end {
+            break;
+        }
+        match token {
+            Lexeme::Open => depth += 1,
+            Lexeme::Close => depth = depth.checked_sub(1).ok_or("unbalanced display row")?,
+            Lexeme::Command("\\begin") => {
+                let (child, next) = braced(source, end).ok_or("nested display name missing")?;
+                let (child_end, _) =
+                    environment_end(source, at).ok_or("nested display unclosed")?;
+                if child_end > body_end {
+                    return Err("nested display crosses outer boundary".into());
+                }
+                let _ = child;
+                walker.cursor = child_end.max(next);
+            }
+            Lexeme::Command("\\\\") if depth == 0 => {
+                let next = if source[end..body_end].starts_with('[') {
+                    let close = source[end..body_end]
+                        .find(']')
+                        .ok_or("display row spacing option unclosed")?;
+                    end + close + 1
+                } else {
+                    end
+                };
+                let mut row = diagnostic_display_row(source, start, at);
+                row.separator = Some(source[at..next].into());
+                rows.push(row);
+                start = next;
+                walker.cursor = next;
+            }
+            _ => {}
+        }
+    }
+    if depth != 0 {
+        return Err("unbalanced display row".into());
+    }
+    if !source[start..body_end].trim().is_empty() || rows.is_empty() {
+        rows.push(diagnostic_display_row(source, start, body_end));
+    }
+    Ok(rows)
+}
+
+fn diagnostic_display_row(source: &str, start: usize, end: usize) -> DiagnosticDisplayRow {
+    let mut walker = Walker::new(source, start);
+    let mut body = String::new();
+    let mut structural_tokens = Vec::new();
+    let mut refusal = None;
+    let mut cursor = start;
+    while let Some((at, next, token)) = walker.next() {
+        if at >= end {
+            break;
+        }
+        match token {
+            Lexeme::Command(command @ ("\\label" | "\\eqtag" | "\\tag")) => {
+                let argument_at = if command == "\\eqtag" && source[next..].starts_with('*') {
+                    next + 1
+                } else {
+                    next
+                };
+                let after = braced(source, argument_at).and_then(|(_, first_end)| {
+                    if command == "\\eqtag" {
+                        braced(source, first_end).map(|(_, second_end)| second_end)
+                    } else {
+                        Some(first_end)
+                    }
+                });
+                if let Some(after) = after.filter(|after| *after <= end) {
+                    body.push_str(&source[cursor..at]);
+                    structural_tokens.push(source[at..after].into());
+                    cursor = after;
+                    walker.cursor = after;
+                } else {
+                    refusal = Some("structural argument unclosed".into());
+                }
+            }
+            Lexeme::Command(command @ ("\\notag" | "\\nonumber")) => {
+                body.push_str(&source[cursor..at]);
+                structural_tokens.push(command.into());
+                cursor = next;
+            }
+            Lexeme::Command("\\begin") => {
+                refusal = Some("nested display row needs child export".into());
+                if let Some((closed, _)) = environment_end(source, at) {
+                    walker.cursor = closed.min(end);
+                }
+            }
+            Lexeme::Command("\\end") => refusal = Some("unmatched nested display end".into()),
+            Lexeme::Ampersand => {
+                body.push_str(&source[cursor..at]);
+                structural_tokens.push("&".into());
+                cursor = next;
+            }
+            _ => {}
+        }
+    }
+    body.push_str(&source[cursor..end]);
+    DiagnosticDisplayRow {
+        source: source[start..end].into(),
+        body,
+        start_byte: start,
+        end_byte: end,
+        structural_tokens,
+        separator: None,
+        refusal,
+    }
+}
+
 fn environment_kind(name: &str) -> BlockKind {
     match name {
         "equation" | "equation*" | "align" | "align*" | "gather" => BlockKind::Display,

@@ -132,6 +132,7 @@ impl ParsedAssemblyMath {
             false,
             false,
             Some(arity),
+            true,
         )
         .map_err(|failure| *failure)
     }
@@ -141,7 +142,16 @@ impl ParsedAssemblyMath {
     pub fn diagnostic_tokens(
         source: &str,
     ) -> std::result::Result<DiagnosticTokens, (Range<usize>, Fault)> {
-        lex(source)
+        Self::diagnostic_tokens_in_regime(source, false)
+    }
+    /// Inspect captured expl3 control names as complete source tokens.
+    /// # Errors
+    /// Returns the first source range and lexer fault when tokenization refuses.
+    pub fn diagnostic_tokens_in_regime(
+        source: &str,
+        expl3: bool,
+    ) -> std::result::Result<DiagnosticTokens, (Range<usize>, Fault)> {
+        lex_in_regime(source, expl3)
             .map(|tokens| {
                 tokens
                     .into_iter()
@@ -149,6 +159,24 @@ impl ParsedAssemblyMath {
                     .collect()
             })
             .map_err(|failure| *failure)
+    }
+    /// Parse source spellings of existing script operations for measurement only.
+    /// # Errors
+    /// Returns the first source range and parser fault for an invalid expression.
+    pub fn diagnostic_source(
+        primitives: &[PrimitiveSpec],
+        definitions: &[DefinitionSpec],
+        source: &str,
+    ) -> std::result::Result<Self, (Range<usize>, Fault)> {
+        parse_inner(
+            Vocabulary::Construction(primitives, definitions),
+            source,
+            false,
+            false,
+            None,
+            true,
+        )
+        .map_err(|failure| *failure)
     }
     /// Parse one complete corpus expression, including its terminal punctuation.
     /// # Errors
@@ -158,9 +186,16 @@ impl ParsedAssemblyMath {
         source: &str,
     ) -> std::result::Result<ParsedCorpusMath<'catalogue, 'book, 'graph>, (Range<usize>, Fault)>
     {
-        parse_inner(Vocabulary::Checked(catalogue), source, false, true, None)
-            .map(|parsed| ParsedCorpusMath { parsed, catalogue })
-            .map_err(|failure| *failure)
+        parse_inner(
+            Vocabulary::Checked(catalogue),
+            source,
+            false,
+            true,
+            None,
+            false,
+        )
+        .map(|parsed| ParsedCorpusMath { parsed, catalogue })
+        .map_err(|failure| *failure)
     }
     /// Transfer the bounded syntax tree to the existing notation checker.
     #[must_use]
@@ -287,6 +322,11 @@ fn limit(bytes: Range<usize>, resource: Resource, maximum: usize) -> Failure {
 }
 #[allow(clippy::too_many_lines)] // Keep token and text-body ranges in one bounded scan.
 fn lex(source: &str) -> Result<Vec<Token>> {
+    lex_in_regime(source, false)
+}
+
+#[allow(clippy::too_many_lines)] // The captured regime changes only control-name token boundaries.
+fn lex_in_regime(source: &str, expl3: bool) -> Result<Vec<Token>> {
     if source.len() > 262_144 {
         return Err(limit(262_144..262_145, Resource::MathBytes, 262_144));
     }
@@ -299,9 +339,9 @@ fn lex(source: &str) -> Result<Vec<Token>> {
         let mut end = start + c.len_utf8();
         if c == '\\' {
             if let Some(&(at, next)) = chars.peek() {
-                if next.is_ascii_alphabetic() {
+                if next.is_ascii_alphabetic() || (expl3 && matches!(next, '_' | ':')) {
                     while let Some(&(at, next)) = chars.peek() {
-                        if !next.is_ascii_alphabetic() {
+                        if !(next.is_ascii_alphabetic() || (expl3 && matches!(next, '_' | ':'))) {
                             break;
                         }
                         end = at + 1;
@@ -963,8 +1003,15 @@ pub fn parse_assembly_math(
     catalogue: &CheckedNotation<'_, '_>,
     source: &str,
 ) -> std::result::Result<ParsedAssemblyMath, (Range<usize>, Fault)> {
-    parse_inner(Vocabulary::Checked(catalogue), source, false, false, None)
-        .map_err(|failure| *failure)
+    parse_inner(
+        Vocabulary::Checked(catalogue),
+        source,
+        false,
+        false,
+        None,
+        false,
+    )
+    .map_err(|failure| *failure)
 }
 /// Parse a mathematical display with its explicit thick-space boundaries.
 /// # Errors
@@ -973,8 +1020,15 @@ pub fn parse_assembly_display_math(
     catalogue: &CheckedNotation<'_, '_>,
     source: &str,
 ) -> std::result::Result<ParsedAssemblyMath, (Range<usize>, Fault)> {
-    parse_inner(Vocabulary::Checked(catalogue), source, true, false, None)
-        .map_err(|failure| *failure)
+    parse_inner(
+        Vocabulary::Checked(catalogue),
+        source,
+        true,
+        false,
+        None,
+        false,
+    )
+    .map_err(|failure| *failure)
 }
 /// Parse an inherited declaration body with the same grammar and bounds as document mathematics.
 pub(crate) fn parse_catalogue_body(
@@ -988,6 +1042,7 @@ pub(crate) fn parse_catalogue_body(
         false,
         false,
         None,
+        false,
     )
     .map_err(|failure| *failure)
 }
@@ -1001,8 +1056,18 @@ fn parse_inner(
     display: bool,
     corpus: bool,
     template_arity: Option<u8>,
+    diagnostic_aliases: bool,
 ) -> Result<ParsedAssemblyMath> {
     let mut tokens = lex(source)?;
+    if diagnostic_aliases {
+        for token in &mut tokens {
+            token.text = match token.text.as_str() {
+                "\\sb" => "_".into(),
+                "\\sp" => "^".into(),
+                _ => continue,
+            };
+        }
+    }
     let mut surface = Vec::new();
     if corpus {
         let mut retained = Vec::new();

@@ -1,8 +1,107 @@
 // Keep independent complete fault payloads and Display oracles beside each fixture.
 #![allow(clippy::too_many_lines)]
 use super::*;
-use crate::{RuleId, addressing, seed};
+use crate::assembly::parse_catalogue_body;
+use crate::{ParsedAssemblyMath, RuleId, addressing, seed};
 use catalogue::{call, literal, primitive};
+
+#[test]
+fn diagnostic_script_spellings_use_existing_operations_without_admission() {
+    let primitives = primitives::catalogue();
+    let definitions = catalogue::try_catalogue().unwrap();
+    for (source, ordinary) in [("x\\sb{i}", "x_{i}"), ("x\\sp{2}", "x^{2}")] {
+        let alias =
+            ParsedAssemblyMath::diagnostic_source(&primitives, &definitions, source).unwrap();
+        let original =
+            ParsedAssemblyMath::diagnostic_source(&primitives, &definitions, ordinary).unwrap();
+        assert_eq!(alias.draft(), original.draft());
+        assert!(parse_catalogue_body(&primitives, &definitions, source).is_err());
+    }
+    assert!(ParsedAssemblyMath::diagnostic_source(&primitives, &definitions, r"x\_i").is_err());
+    assert!(ParsedAssemblyMath::diagnostic_source(&primitives, &definitions, r"x\sb").is_err());
+    assert!(
+        ParsedAssemblyMath::diagnostic_source(&primitives, &definitions, r"x\sb{i}\sb{j}").is_err()
+    );
+    let combined =
+        ParsedAssemblyMath::diagnostic_source(&primitives, &definitions, r"x\sb{i}\sp{j}").unwrap();
+    let ordinary =
+        ParsedAssemblyMath::diagnostic_source(&primitives, &definitions, "x_{i}^{j}").unwrap();
+    assert_eq!(combined.draft(), ordinary.draft());
+}
+
+#[test]
+fn diagnostic_expl_three_regime_keeps_control_names_whole() {
+    let source = r"\__ftoo_metric_spend:n{normGvec} \msg_error:nnn{ftoo}{missing}{x}";
+    let captured = ParsedAssemblyMath::diagnostic_tokens_in_regime(source, true).unwrap();
+    assert_eq!(captured[0].0, r"\__ftoo_metric_spend:n");
+    assert!(captured.iter().any(|(token, _)| token == r"\msg_error:nnn"));
+    let ordinary = ParsedAssemblyMath::diagnostic_tokens(source).unwrap();
+    assert_eq!(ordinary[0].0, r"\_");
+    assert!(!ordinary.iter().any(|(token, _)| token == r"\msg_error:nnn"));
+}
+
+#[test]
+fn diagnostic_tooling_template_keeps_spend_as_a_checking_edge() {
+    let source = r"\NewDocumentCommand{\normGvec}{m}{\__ftoo_var_assert:nn{#1}{vector}\__ftoo_metric_spend:n{normGvec}\ensuremath{#1}}";
+    let rows = DefinitionSpec::diagnostic_declarations(&[(
+        "documents/paper/ftoo_typed_tools.tex",
+        source,
+    )])
+    .unwrap();
+    let row = &rows["declarations"][0];
+    assert_eq!(row["token_regime"], "expl3-loader");
+    assert!(
+        row["checking_interfaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|site| site["command"] == r"\__ftoo_metric_spend:n")
+    );
+    assert!(
+        row["command_sites"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|site| site["command"] == r"\__ftoo_metric_spend:n")
+    );
+    assert!(
+        row["refusals"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|fault| fault == "checking or conditional edge unresolved")
+    );
+    assert_eq!(row["tooling_missing_calls"], serde_json::json!([]));
+    let without_spend = source.replace(r"\__ftoo_metric_spend:n{normGvec}", "");
+    let changed = DefinitionSpec::diagnostic_declarations(&[(
+        "documents/paper/ftoo_typed_tools.tex",
+        without_spend.as_str(),
+    )])
+    .unwrap();
+    assert_eq!(
+        changed["declarations"][0]["tooling_missing_calls"][0]["command"],
+        r"\__ftoo_metric_spend:n"
+    );
+    assert!(
+        changed["declarations"][0]["refusals"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|fault| fault == "required checking call missing")
+    );
+}
+
+#[test]
+fn diagnostic_parameter_collision_reports_witness_without_sampling_calls() {
+    let definitions = catalogue::try_catalogue().unwrap();
+    let witnesses =
+        catalogue::diagnostic_collisions(&ExprDraft::Slot { index: 0 }, 1, &definitions).unwrap();
+    assert!(
+        witnesses
+            .iter()
+            .any(|(_, bindings)| bindings.iter().any(|(slot, _)| *slot == 0))
+    );
+}
 
 #[test]
 fn diagnostic_parameter_binding_is_structural_and_consistent() {

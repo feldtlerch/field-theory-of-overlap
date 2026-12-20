@@ -8,7 +8,7 @@ mod tests;
 
 use serde::Serialize;
 
-pub use import::{LocatedPiece, located_inline};
+pub use import::{DiagnosticDisplayRow, LocatedPiece, diagnostic_display_rows, located_inline};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct Site {

@@ -1337,3 +1337,61 @@ fn prose_apostrophe_has_one_located_typographic_contribution() {
     assert_eq!(&source[apostrophe.start..apostrophe.end], "'");
     assert_eq!(apostrophe.end - apostrophe.start, 1);
 }
+#[test]
+fn diagnostic_display_rows_keep_order_sites_and_structural_events() {
+    let source = "\\begin{align}\na&=b \\label{eq:first}\\\\\nc&=d \\notag\n\\end{align}";
+    let rows = super::diagnostic_display_rows(source).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].body.trim(), "a=b");
+    assert_eq!(rows[1].body.trim(), "c=d");
+    assert_eq!(rows[0].structural_tokens, ["&", "\\label{eq:first}"]);
+    assert_eq!(rows[1].structural_tokens, ["&", "\\notag"]);
+    assert!(source[rows[0].start_byte..rows[0].end_byte].contains("\\label"));
+    assert!(rows[0].end_byte < rows[1].start_byte);
+    let changed = source.replace("c&=d", "d&=c");
+    let changed_rows = super::diagnostic_display_rows(&changed).unwrap();
+    assert_ne!(changed_rows[1].body, rows[1].body);
+    let swapped = source
+        .replace("a&=b", "c&=d")
+        .replace("c&=d \\notag", "a&=b \\notag");
+    let swapped_rows = super::diagnostic_display_rows(&swapped).unwrap();
+    assert_ne!(swapped_rows[0].body, rows[0].body);
+    let omitted = source.replace("c&=d \\notag", "");
+    assert_eq!(super::diagnostic_display_rows(&omitted).unwrap().len(), 1);
+}
+
+#[test]
+fn diagnostic_display_rows_refuse_unclosed_and_nested_boundaries() {
+    assert!(super::diagnostic_display_rows("\\begin{align}a&=b").is_err());
+    let source = "\\begin{equation}x+\\begin{cases}a\\end{cases}\\end{equation}";
+    let rows = super::diagnostic_display_rows(source).unwrap();
+    assert_eq!(
+        rows[0].refusal.as_deref(),
+        Some("nested display row needs child export")
+    );
+}
+
+#[test]
+fn diagnostic_display_rows_keep_tag_annotations_out_of_math_body() {
+    let source = "\\begin{align}x&=y &:& \\eqtag*{eq:test}{some text}\\end{align}";
+    let rows = super::diagnostic_display_rows(source).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].body.trim(), "x=y :");
+    assert_eq!(rows[0].structural_tokens[2], "&");
+    assert_eq!(rows[0].structural_tokens[3], "\\eqtag*{eq:test}{some text}");
+    assert!(rows[0].refusal.is_none());
+}
+
+#[test]
+fn diagnostic_display_rows_record_optional_spacing_after_separator() {
+    let source = "\\begin{align}a&=b\\\\[3pt]c&=d\\end{align}";
+    let rows = super::diagnostic_display_rows(source).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].separator.as_deref(), Some("\\\\[3pt]"));
+    assert_eq!(rows[1].body, "c=d");
+    let broken = source.replace("[3pt]", "[3pt");
+    assert_eq!(
+        super::diagnostic_display_rows(&broken).unwrap_err(),
+        "display row spacing option unclosed"
+    );
+}
