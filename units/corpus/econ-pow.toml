@@ -1,0 +1,12 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:8e206f3c5ca5e0d21c881780b70ae365ed3611cc177ade3c5c643f65c09ac9e1"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "use"
+unit = "sec:econ:pow"
+role = "econ"

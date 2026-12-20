@@ -17,10 +17,10 @@ Each member is an occurrence of its class. Inline forms and objects may be neste
 | paragraphs | 60 / 238 | 51 / 76 | 111 / 314 | subset | Tagged paragraph units and bounded corpus slots; `dec:documents:paper-tagged-paragraphs`, `dec:documents:bounded-corpus-slot`, `dec:documents:source-bounded-paragraph-slots`. |
 | displayed equations | 0 / 141 | 1 / 1 | 1 / 142 | subset | The explainer's admitted equation unit covers one display form; M055 and `dec:documents:markdown-display-spacing`. |
 | cross-references | 3 / 117 | 0 / 13 | 3 / 130 | subset | Checked see and corpus heading references and visible handles cover selected targets; `rec:adr:048-reference-forms`, `dec:documents:corpus-reference-runs`. |
-| bibliography citations | 2 / 74 | 0 / 0 | 2 / 74 | subset | Verified parenthetical and corpus-economics textual citations in native paragraphs and economics boxes; `dec:documents:paper-tagged-paragraphs`, `dec:documents:native-econ`, `dec:documents:corpus-economics-boxes`. |
+| bibliography citations | 3 / 74 | 0 / 0 | 3 / 74 | subset | Verified parenthetical and corpus-economics textual citations in native paragraphs and economics boxes; `dec:documents:paper-tagged-paragraphs`, `dec:documents:native-econ`, `dec:documents:corpus-economics-boxes`. |
 | result box: definition | 1 / 42 | 0 / 0 | 1 / 42 | subset | A checked result-form slot carries a registered definition header, its actual optional grade and admitted gap, and one plain paragraph child; `dec:documents:checked-result-containers`. |
 | tables | 0 / 32 | 0 / 3 | 0 / 35 | subset | A native display table exists outside the body inclusions; M055. |
-| result box: econ | 1 / 34 | 0 / 0 | 1 / 34 | subset | Direct text with one parenthetical citation, or one corpus-slot box with ordered text and admitted parenthetical or textual citations; `dec:documents:native-econ`, `dec:documents:corpus-economics-boxes`. |
+| result box: econ | 2 / 34 | 0 / 0 | 2 / 34 | subset | Direct text with one parenthetical citation, or one corpus-slot box with ordered text and admitted parenthetical or textual citations; `dec:documents:native-econ`, `dec:documents:corpus-economics-boxes`. |
 | result box: theorem | 0 / 30 | 0 / 0 | 0 / 30 | none | No native theorem box is admitted. |
 | result box: statement | 0 / 12 | 0 / 8 | 0 / 20 | none | No native statement box is admitted. |
 | refrains or quoted refrains | 8 / 17 | 3 / 12 | 11 / 29 | subset | Selected plain refrain units have a native route; M055. |
@@ -103,9 +103,9 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 |---|---:|---:|
 | abstract | 0 | 2 |
 | display | 0 | 23 |
-| economics-box | 0 | 33 |
+| economics-box | 0 | 32 |
 | epistemology-box | 0 | 1 |
-| existing-native-inclusion | 278 | 0 |
+| existing-native-inclusion | 279 | 0 |
 | heading | 0 | 2 |
 | list | 0 | 1 |
 | paragraph | 32 | 212 |
@@ -118,8 +118,8 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 |---|---:|
 | `unresolved mathematics` | 125 |
 | `unsupported result child` | 46 |
-| `unsupported environment econ` | 33 |
 | `unsupported environment table` | 33 |
+| `unsupported environment econ` | 32 |
 | `unsupported environment theorem` | 30 |
 | `unsupported environment statement` | 20 |
 | `unsupported environment equation` | 19 |
@@ -171,9 +171,9 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 
 | Document | Native words / all | Word share |
 |---|---:|---:|
-| paper | 3613 / 28919 | 12.49% |
+| paper | 3709 / 28908 | 12.83% |
 | explainer | 4528 / 8601 | 52.65% |
-| all | 8141 / 37520 | 21.70% |
+| all | 8237 / 37509 | 21.96% |
 
 ## Per-file detail
 
@@ -186,16 +186,16 @@ Word tokens count literal headings, captions, table cells and prose; they exclud
 | paper | [`documents/paper/parts/partB.tex`](../../documents/paper/parts/partB.tex) | 535 / 6180 | 8.66% | `d3fcbf4761d0db93a7cffef152502c49961b6977` |
 | paper | [`documents/paper/parts/gateways.tex`](../../documents/paper/parts/gateways.tex) | 100 / 863 | 11.59% | `9e00a649bf2d80e369640528b73945228358bb26` |
 | paper | [`documents/paper/parts/partC.tex`](../../documents/paper/parts/partC.tex) | 273 / 2569 | 10.63% | `e5095e1cc5c574307637d0781d57c263c4f37ad8` |
-| paper | [`documents/paper/parts/partD.tex`](../../documents/paper/parts/partD.tex) | 389 / 2690 | 14.46% | `39ca70a16f9ab25729291df022fc389ed1d7e8d9` |
+| paper | [`documents/paper/parts/partD.tex`](../../documents/paper/parts/partD.tex) | 485 / 2679 | 18.10% | `50d63fa3f8d3a0c67f3aa7efa09a24de406c616a` |
 | paper | [`documents/paper/parts/partE.tex`](../../documents/paper/parts/partE.tex) | 204 / 1103 | 18.50% | `bd63e4ed41d2a1084a73ed4bf2421e7479b607ac` |
 | paper | [`documents/paper/parts/partF.tex`](../../documents/paper/parts/partF.tex) | 406 / 2570 | 15.80% | `f46cc9eeb00357b59f92e5f5becadd2756a053d1` |
 | paper | [`documents/paper/parts/partG.tex`](../../documents/paper/parts/partG.tex) | 18 / 1369 | 1.31% | `72bbaa9f33a702d0fd97ff602f9020d628767935` |
 | paper | [`documents/paper/parts/coda.tex`](../../documents/paper/parts/coda.tex) | 483 / 992 | 48.69% | `354821196b15c34abe8ef96d86fccccb8fd80b3a` |
 | paper | [`documents/paper/parts/appendices.tex`](../../documents/paper/parts/appendices.tex) | 722 / 4476 | 16.13% | `e0c75083872481656bfb73a13dc2ac261e413219` |
-| paper | Total | 3613 / 28919 | 12.49% | — |
+| paper | Total | 3709 / 28908 | 12.83% | — |
 | explainer | [`documents/paper/explainer/explainer.tex`](../../documents/paper/explainer/explainer.tex) | 4528 / 8601 | 52.65% | `029d616fd8223330844c60d6ea79d53ffa4a74ce` |
 | explainer | Total | 4528 / 8601 | 52.65% | — |
-| all | Total | 8141 / 37520 | 21.70% | — |
+| all | Total | 8237 / 37509 | 21.96% | — |
 
 ## Limits and regeneration
 
@@ -209,9 +209,9 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 |---|---|
 | `documents/paper/main.tex` | `06bf235acb58b61df74058a8411e6b64a84d2bed` |
 | `documents/paper-build/sources.tsv` | `03eb4406b96f3f730b7b4113b9306983b2e88ad3` |
-| `generated/documents/inclusions.tsv` | `065477402a5d31451144c2a65cebd323d86ef90c` |
+| `generated/documents/inclusions.tsv` | `63592c41f5ea843da6dbb95d32636c75bff90f70` |
 | `tools/paper/native_coverage_capabilities.tsv` | `1133cc587652ab5bb745570ee115040dbec73180` |
-| `tools/paper/native_coverage_slot_census.json` | `86a0bd1d40309b1587850b9f42733f410716974f` |
+| `tools/paper/native_coverage_slot_census.json` | `0984a99093471d124ed0e43674679df0a38dcbef` |
 | `generated/documents/explainer-pilot/block-itemize-b4d784ce464ef8b82ba2.tex` | `de98889424dd652d0d4680aaf0e4c1bac16587ae` |
 | `generated/documents/explainer-pilot/eq-explainer-overlap-flow.tex` | `b85e6aad8526aac08e02ea0bcf591bedf9fc060e` |
 | `generated/documents/explainer-pilot/sec-coda-record-limit.tex` | `a65badd079a35732942e07e0142456f85c0b96f3` |
@@ -340,6 +340,7 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 | `generated/documents/paper-pilot/sec-corpus-85649d76c93f474eda42913fa1520661a839480050e2fe144e3df1d35d9607fd.tex` | `603bf2dc7297b7a04ed03e4ca8c1022054cb53a0` |
 | `generated/documents/paper-pilot/sec-corpus-859eebe9c1ec9d8c22b0c006caaff31c89e94e5ed28f981e6efec1778c0b488f.tex` | `260750cf733084d19966fcfd418807966a12f28d` |
 | `generated/documents/paper-pilot/sec-corpus-89ef78a7c24e1e0a83a03a805f38149586f13c7e07c9164c30ddec4c7bb34fed.tex` | `0839de2bfbd464230b74543ec8769caa4f5b1808` |
+| `generated/documents/paper-pilot/sec-corpus-8e206f3c5ca5e0d21c881780b70ae365ed3611cc177ade3c5c643f65c09ac9e1.tex` | `65c30362ef8417f0e16f710ad992d971f4f95156` |
 | `generated/documents/paper-pilot/sec-corpus-8f08c2dc161288dca0e722c91a07121be48f85ed0d4db5ba37133d33b99bbc8c.tex` | `51b99cf88bf5e9981abe350d077da1105a2bf86d` |
 | `generated/documents/paper-pilot/sec-corpus-9b22c7c3130050393a61ef5f6adad59f569c1e5bfa516641ea9c45539ef58be1.tex` | `121531be1305180c154d773a8e99944b236c07b7` |
 | `generated/documents/paper-pilot/sec-corpus-9d0f227f8870fb8aeccfdf6886fe16df10b1a60c1a2dcff55b4614487c9bc076.tex` | `4de595da5e1612ce74b15d3e57818e511878552c` |

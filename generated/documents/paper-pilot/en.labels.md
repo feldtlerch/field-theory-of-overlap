@@ -499,6 +499,17 @@ One witness can be faithful by being equi&#45;interested; a crowd can be faithfu
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:econ:pow document paper-pilot language en -->
+<table>
+<tr>
+<td>
+<p><a id="costly-proof-splits-credibility"></a><strong>Economics 13.1. Costly proof splits credibility</strong> (on pr:span<!-- label sem:reader:colour-span -->)</p><!-- econ sec:econ:pow e:pow -->
+<p><a href="#bibliography-spence-1973">Spence &#40;1973&#41;</a><!-- bibcite a:signaling -->’s signal separates types when the false type pays more to mimic it. Proof&#45;of&#45;work is the same single&#45;crossing shape in engineered form: costly to produce, cheap to verify. The field grants the mechanism and splits what it certifies. Costly proof anchors a spent magnitude, visible to every colour; cheap verification recruits colour&#45;span; neither anchors alignment. Economics reads one scalar, credibility. The field reads expenditure, cross&#45;colour convergence on a state, and the lean that remains uncertified. The departure is therefore one&#45;axis flattening where the field needs the spent length, the bracketing span, and the alignment kept apart.</p>
+<p align="right">e:pow<!-- label sem:membrane:pow --> · d:flatten<!-- label sem:departure:flatten --></p>
+</td>
+</tr>
+</table>
+
 <!-- unit sec:corpus:9d0f227f8870fb8aeccfdf6886fe16df10b1a60c1a2dcff55b4614487c9bc076::paragraph:0 document paper-pilot language en -->
 Science is the clean institutional corner: independent replication is colour&#45;span with the world as anchor. A reproducible result is one on which opposed prior commitments converge after re&#45;querying the same state. Reproducibility anchors the fact, not the worth of the research; the is&#47;ought wall is the same type&#45;check in institutional form.
 
@@ -1063,6 +1074,8 @@ Not yet converted: later material is omitted from this excerpt.
 <a id="virtue-health"></a>health. Not yet available in this rendering.
 
 # References
+
+<a id="bibliography-spence-1973"></a>Spence, Michael, 1973. Job Market Signaling. The Quarterly Journal of Economics 87&#40;3&#41;, 355–374. DOI: 10.2307&#47;1882010.<!-- bibentry a:signaling -->
 
 <a id="bibliography-sen-1999"></a>Sen, Amartya, 1999. Development as Freedom. Oxford: Oxford University Press.<!-- bibentry a:sencapability -->
 

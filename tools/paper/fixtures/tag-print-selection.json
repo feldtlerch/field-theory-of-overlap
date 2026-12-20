@@ -126,29 +126,29 @@
     "key": "pr:report"
   },
   {
-    "source": "documents/paper/parts/partD.tex:349",
-    "site": "parts/partD.tex:364",
+    "source": "documents/paper/parts/partD.tex:338",
+    "site": "parts/partD.tex:354",
     "command": "ftag",
     "star": false,
     "key": "e:hayek"
   },
   {
-    "source": "documents/paper/parts/partD.tex:398",
-    "site": "parts/partD.tex:415",
+    "source": "documents/paper/parts/partD.tex:387",
+    "site": "parts/partD.tex:405",
     "command": "ftag",
     "star": false,
     "key": "pr:agg"
   },
   {
-    "source": "documents/paper/parts/partD.tex:398",
-    "site": "parts/partD.tex:415",
+    "source": "documents/paper/parts/partD.tex:387",
+    "site": "parts/partD.tex:405",
     "command": "ftag",
     "star": false,
     "key": "pr:agg"
   },
   {
-    "source": "documents/paper/parts/partD.tex:398",
-    "site": "parts/partD.tex:415",
+    "source": "documents/paper/parts/partD.tex:387",
+    "site": "parts/partD.tex:405",
     "command": "ftag",
     "star": false,
     "key": "pr:detach"

@@ -291,9 +291,9 @@
       "target_page": 57
     },
     {
-      "source": "documents/paper/parts/partD.tex:349",
+      "source": "documents/paper/parts/partD.tex:338",
       "source_line_sha256": "59ef50534f5b1a27c8df885531ec756763d7ca92d1f34168c2e48ee20a56cf8f",
-      "site": "parts/partD.tex:364",
+      "site": "parts/partD.tex:354",
       "ordinal": 354,
       "command": "ftag",
       "star": false,
@@ -307,9 +307,9 @@
       "target_page": 65
     },
     {
-      "source": "documents/paper/parts/partD.tex:398",
+      "source": "documents/paper/parts/partD.tex:387",
       "source_line_sha256": "564904f5a427998fc9b0f7e98b4ca28208c45d1d757bc285f6b157dcf2debf90",
-      "site": "parts/partD.tex:415",
+      "site": "parts/partD.tex:405",
       "ordinal": 357,
       "command": "ftag",
       "star": false,
@@ -323,9 +323,9 @@
       "target_page": 63
     },
     {
-      "source": "documents/paper/parts/partD.tex:398",
+      "source": "documents/paper/parts/partD.tex:387",
       "source_line_sha256": "564904f5a427998fc9b0f7e98b4ca28208c45d1d757bc285f6b157dcf2debf90",
-      "site": "parts/partD.tex:415",
+      "site": "parts/partD.tex:405",
       "ordinal": 358,
       "command": "ftag",
       "star": false,
@@ -339,9 +339,9 @@
       "target_page": 63
     },
     {
-      "source": "documents/paper/parts/partD.tex:398",
+      "source": "documents/paper/parts/partD.tex:387",
       "source_line_sha256": "564904f5a427998fc9b0f7e98b4ca28208c45d1d757bc285f6b157dcf2debf90",
-      "site": "parts/partD.tex:415",
+      "site": "parts/partD.tex:405",
       "ordinal": 359,
       "command": "ftag",
       "star": false,

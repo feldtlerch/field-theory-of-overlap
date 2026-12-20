@@ -1,0 +1,21 @@
+schema = 1
+
+[unit]
+id = "sec:econ:pow"
+document = "paper-pilot"
+
+[unit.math]
+
+[unit.documentary-targets]
+box = "e:pow"
+
+[unit.texts]
+en = "@textcite{a:signaling}’s signal separates types when the false type pays more to mimic it. Proof-of-work is the same single-crossing shape in engineered form: costly to produce, cheap to verify. The field grants the mechanism and splits what it certifies. Costly proof anchors a spent magnitude, visible to every colour; cheap verification recruits colour-span; neither anchors alignment. Economics reads one scalar, credibility. The field reads expenditure, cross-colour convergence on a state, and the lean that remains uncertified. The departure is therefore one-axis flattening where the field needs the spent length, the bracketing span, and the alignment kept apart."
+
+[unit.econ]
+target = "box"
+reference = "pr:span"
+citations = ["a:signaling"]
+departure = "flatten"
+title = { en = "Costly proof splits credibility" }
+stops-at = { en = "one scalar credibility where the field splits burned stake, colour-span, and alignment" }
