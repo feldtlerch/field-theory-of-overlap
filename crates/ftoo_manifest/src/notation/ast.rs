@@ -225,24 +225,16 @@ fn declared_arity(
     callee: Callee,
     primitives: &[PrimitiveSpec],
     definitions: &[DefinitionSpec],
-) -> u8 {
+) -> Option<u8> {
     match callee {
-        Callee::Primitive(id) => {
-            primitives
-                .iter()
-                .find(|p| p.id == id)
-                .expect("complete primitives")
-                .signature
-                .arity
-        }
-        Callee::Definition(id) => {
-            definitions
-                .iter()
-                .find(|d| d.id == id)
-                .expect("complete definitions")
-                .signature
-                .arity
-        }
+        Callee::Primitive(id) => primitives
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| p.signature.arity),
+        Callee::Definition(id) => definitions
+            .iter()
+            .find(|d| d.id == id)
+            .map(|d| d.signature.arity),
     }
 }
 
@@ -422,14 +414,22 @@ pub(super) fn validate(
                 {
                     push(site.field("arguments").child(NotationPathPart::Argument(1)), NotationFault::PendingAnnotation);
                 }
-                let expected = declared_arity(callee.clone(), primitives, definitions);
-                if arguments.len() != usize::from(expected) {
+                if let Some(expected) = declared_arity(callee.clone(), primitives, definitions) {
+                    if arguments.len() != usize::from(expected) {
+                        push(
+                            site.field("arguments"),
+                            NotationFault::CallArity {
+                                callee: callee.clone(),
+                                expected,
+                                actual: arguments.len(),
+                            },
+                        );
+                    }
+                } else {
                     push(
-                        site.field("arguments"),
-                        NotationFault::CallArity {
+                        site.clone(),
+                        NotationFault::UnknownCallee {
                             callee: callee.clone(),
-                            expected,
-                            actual: arguments.len(),
                         },
                     );
                 }

@@ -159,6 +159,7 @@ pub enum DefinitionShapeReason {
     AliasMustBeNullary,
     ConstructorArity,
     InheritedMustBeNullary,
+    GeneratedArityLimit { limit: u8 },
     InheritedBodyConflict { canonical: DefinitionId },
     InheritedDependency { target: DefinitionId },
     BackingObjectMismatch { expected: NodeId, actual: NodeId },
@@ -247,6 +248,9 @@ pub enum NotationFault {
         expected: u8,
         actual: usize,
     },
+    UnknownCallee {
+        callee: Callee,
+    },
     NotationLimit {
         resource: NotationResource,
         limit: usize,
@@ -265,6 +269,9 @@ pub enum NotationFault {
     },
     SourceMismatch {
         definition: DefinitionId,
+    },
+    SourcePresentation {
+        reason: String,
     },
     HostCollision {
         command: String,
@@ -306,7 +313,7 @@ impl NotationFault {
             Self::InvalidLiteral { .. } => 6,
             Self::SlotOutOfScope { .. } => 7,
             Self::UnusedSlot { .. } => 8,
-            Self::CallArity { .. } => 9,
+            Self::CallArity { .. } | Self::UnknownCallee { .. } => 9,
             Self::NotationLimit { .. } => 10,
             Self::DefinitionCycle { .. } => 11,
             Self::InvalidStem { .. } => 12,
@@ -317,7 +324,7 @@ impl NotationFault {
             Self::SweepInventory { .. } => 17,
             Self::SweepCommand { .. } => 18,
             Self::SweepSignature { .. } => 19,
-            Self::SourceMismatch { .. } => 20,
+            Self::SourceMismatch { .. } | Self::SourcePresentation { .. } => 20,
             Self::TextOutsideDocument => 21,
             Self::InvalidTextRuns { .. } => 22,
             Self::InvalidText { .. } => 23,

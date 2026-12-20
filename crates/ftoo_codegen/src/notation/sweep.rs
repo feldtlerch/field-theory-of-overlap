@@ -124,9 +124,9 @@ struct Candidates {
 
 /// Derive all owned evidence anew; the memo retains only successful consumption.
 #[allow(clippy::too_many_lines)] // The ordered inventory and both emitted targets are derived together.
-fn candidates(
+fn candidates<Use>(
     effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
-    n: &CheckedNotation<'_, '_>,
+    n: &CheckedNotation<'_, '_, Use>,
     records: &[Declaration],
 ) -> Result<Candidates> {
     let admission_phase = crate::telemetry::Phase::new("notation.source_admission");
@@ -284,9 +284,9 @@ fn candidates(
 }
 
 #[allow(clippy::too_many_lines)] // Keep the complete key and publication boundary together.
-pub(super) fn prepared(
+pub(super) fn prepared<Use>(
     effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
-    n: &CheckedNotation<'_, '_>,
+    n: &CheckedNotation<'_, '_, Use>,
     support: &Support,
     records: &[Declaration],
     bypass: bool,
@@ -294,9 +294,9 @@ pub(super) fn prepared(
     with_prepared(effective, n, support, records, bypass, Ok)
 }
 
-pub(super) fn with_prepared<T, E>(
+pub(super) fn with_prepared<T, E, Use>(
     effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
-    n: &CheckedNotation<'_, '_>,
+    n: &CheckedNotation<'_, '_, Use>,
     support: &Support,
     records: &[Declaration],
     bypass: bool,
@@ -446,7 +446,10 @@ impl SweepRow {
         &self.unicode_source
     }
 }
-pub(super) fn inventory(n: &CheckedNotation<'_, '_>, records: &[Declaration]) -> Result<()> {
+pub(super) fn inventory<Use>(
+    n: &CheckedNotation<'_, '_, Use>,
+    records: &[Declaration],
+) -> Result<()> {
     let mut missing = vec![];
     let mut repeated = vec![];
     for d in n.definitions() {
@@ -472,11 +475,13 @@ pub(super) fn inventory(n: &CheckedNotation<'_, '_>, records: &[Declaration]) ->
     }
     let mut errors = vec![];
     for record in records {
-        let d = n.definition(record.id.clone());
-        let fault = if record.command != d.command() {
+        let d = n
+            .definition(record.id.clone())
+            .expect("checked declaration identity");
+        let fault = if record.command != d.spec().temporary_command() {
             Some(NotationFault::SweepCommand {
                 definition: record.id.clone(),
-                expected: d.command().into(),
+                expected: d.spec().temporary_command(),
                 actual: record.command.clone(),
             })
         } else if record.arity != d.spec().signature().arity {
@@ -554,7 +559,9 @@ fn literals(arity: u8) -> Vec<ExprDraft> {
 fn call(callee: Callee, arguments: Vec<ExprDraft>) -> ExprDraft {
     ExprDraft::Call { callee, arguments }
 }
-pub(super) fn cases(n: &CheckedNotation<'_, '_>) -> Vec<(RenderOwner, String, ExprDraft)> {
+pub(super) fn cases<Use>(
+    n: &CheckedNotation<'_, '_, Use>,
+) -> Vec<(RenderOwner, String, ExprDraft)> {
     let mut cases = vec![];
     let constructors: Vec<_> = n
         .definitions()
@@ -647,8 +654,8 @@ pub(super) fn cases(n: &CheckedNotation<'_, '_>) -> Vec<(RenderOwner, String, Ex
     cases
 }
 #[cfg(test)]
-pub(super) fn row(
-    n: &CheckedNotation<'_, '_>,
+pub(super) fn row<Use>(
+    n: &CheckedNotation<'_, '_, Use>,
     support: &Support,
     declarations: &str,
     owner: RenderOwner,

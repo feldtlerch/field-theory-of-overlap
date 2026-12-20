@@ -208,14 +208,15 @@ pub(super) fn append(
     Ok(())
 }
 #[allow(clippy::needless_pass_by_value)] // Keep the checked-render lookup API stable.
-fn marked(
+fn marked<Use>(
     effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
-    n: &CheckedNotation<'_, '_>,
+    n: &CheckedNotation<'_, '_, Use>,
     id: DefinitionId,
 ) -> bool {
     let reasons = effective.map_or_else(
         || {
             n.definition(id.clone())
+                .expect("checked render identity")
                 .status()
                 .map(ftoo_manifest::SymbolStatus::reasons)
         },
@@ -237,9 +238,9 @@ enum Mode {
     Declaration,
     PendingBody,
 }
-fn definition<'a>(
+fn definition<'a, Use>(
     effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
-    n: &'a CheckedNotation<'_, '_>,
+    n: &'a CheckedNotation<'_, '_, Use>,
     id: DefinitionId,
     environment: Rc<Vec<Frame<'a>>>,
     mut origins: Vec<NotationOrigin>,
@@ -250,7 +251,12 @@ fn definition<'a>(
     if !unmarked && decorate {
         stack.push(Action::Text("}_{\\text{pending}}".into(), origins.clone()));
     }
-    match n.definition(id.clone()).spec().kind() {
+    match n
+        .definition(id.clone())
+        .expect("checked render identity")
+        .spec()
+        .kind()
+    {
         DefinitionKind::Alias { target, .. } => {
             origins.push(NotationOrigin {
                 definition: Some(id),
@@ -280,10 +286,10 @@ fn definition<'a>(
         stack.push(Action::Text("\\underbrace{".into(), origins));
     }
 }
-#[allow(clippy::too_many_arguments)] // One renderer carries target, owner, case and spelling boundaries.
-fn emit<'a>(
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // One renderer carries target, owner, case and spelling boundaries.
+fn emit<'a, Use>(
     effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
-    n: &'a CheckedNotation<'_, '_>,
+    n: &'a CheckedNotation<'_, '_, Use>,
     mut stack: Vec<Action<'a>>,
     target: RenderTarget,
     owner: RenderOwner,
@@ -358,7 +364,17 @@ fn emit<'a>(
                             stack.push(Action::Text("{".into(), origins.clone()));
                         }
                         stack.push(Action::Text(
-                            n.definition(id.clone()).command().into(),
+                            if n.diagnostic_only() {
+                                n.definition(id.clone())
+                                    .expect("checked render identity")
+                                    .spec()
+                                    .temporary_command()
+                            } else {
+                                n.definition(id.clone())
+                                    .expect("checked render identity")
+                                    .command()
+                                    .into()
+                            },
                             origins,
                         ));
                     }
@@ -415,9 +431,9 @@ pub(super) fn complete(output: &Candidate, owner: RenderOwner, case: &str) -> Re
     }
     Ok(())
 }
-pub(super) fn expression(
+pub(super) fn expression<Use>(
     effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
-    n: &CheckedNotation<'_, '_>,
+    n: &CheckedNotation<'_, '_, Use>,
     expr: &ExprDraft,
     target: RenderTarget,
     owner: RenderOwner,
@@ -440,9 +456,9 @@ pub(super) fn expression(
         SpellingMode::Inline,
     )
 }
-pub(super) fn display_expression(
+pub(super) fn display_expression<Use>(
     effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
-    n: &CheckedNotation<'_, '_>,
+    n: &CheckedNotation<'_, '_, Use>,
     expr: &ExprDraft,
     target: RenderTarget,
     owner: RenderOwner,
@@ -534,8 +550,8 @@ fn first_display_chain(expr: &ExprDraft) -> bool {
             })
 }
 #[cfg(test)]
-pub(super) fn fixture_body(
-    n: &CheckedNotation<'_, '_>,
+pub(super) fn fixture_body<Use>(
+    n: &CheckedNotation<'_, '_, Use>,
     body: &ExprDraft,
     arguments: &[ExprDraft],
 ) -> Result<Candidate> {
@@ -609,9 +625,9 @@ fn dependencies(kind: &DefinitionKind) -> BTreeSet<DefinitionId> {
     }
     dependencies
 }
-pub(super) fn declarations(
+pub(super) fn declarations<Use>(
     effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
-    n: &CheckedNotation<'_, '_>,
+    n: &CheckedNotation<'_, '_, Use>,
 ) -> Result<Vec<Declaration>> {
     let mut remaining: Vec<_> = n.definitions().iter().collect();
     remaining.sort_by_key(|d| d.spec().token());
@@ -654,7 +670,7 @@ pub(super) fn declarations(
                 path: vec![NotationPathPart::Field(field.into())],
                 origins: vec![],
             })],
-            if inherited {
+            if inherited && !matches!(&id, DefinitionId::Generated(_)) {
                 RenderTarget::Unicode
             } else {
                 RenderTarget::Macro
@@ -678,7 +694,7 @@ pub(super) fn declarations(
         }
         let source = format!(
             "\\newcommand{{{}}}[{}]{{{}}}\n",
-            d.command(),
+            d.spec().temporary_command(),
             d.spec().signature().arity,
             body.source
         );
@@ -702,7 +718,7 @@ pub(super) fn declarations(
         let end = offset + source.len();
         records.push(Declaration {
             id: id.clone(),
-            command: d.command().into(),
+            command: d.spec().temporary_command(),
             arity: d.spec().signature().arity,
             source,
             range: offset..end,
@@ -714,9 +730,9 @@ pub(super) fn declarations(
     Ok(records)
 }
 
-pub(super) fn temporary_context(
+pub(super) fn temporary_context<Use>(
     effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
-    n: &CheckedNotation<'_, '_>,
+    n: &CheckedNotation<'_, '_, Use>,
 ) -> Result<String> {
     declarations(effective, n)?
         .into_iter()
@@ -739,18 +755,38 @@ fn declaration_site(record: &Declaration) -> NotationSite {
 }
 
 /// Private explanation mode: expand every project call without status wrappers.
-pub(super) fn pending_body(
-    n: &CheckedNotation<'_, '_>,
+pub(super) fn pending_body<Use>(
+    n: &CheckedNotation<'_, '_, Use>,
     id: DefinitionId,
     target: RenderTarget,
 ) -> Result<Candidate> {
     let effective = None;
     let mut stack = vec![];
+    let placeholders: Vec<_> = (0..n
+        .definition(id.clone())
+        .expect("checked pending identity")
+        .spec()
+        .signature()
+        .arity)
+        .map(|_| ExprDraft::Literal { value: "x".into() })
+        .collect();
+    let environment = Rc::new(
+        placeholders
+            .iter()
+            .map(|expr| Frame {
+                expr,
+                environment: Rc::new(vec![]),
+                definition: None,
+                path: vec![],
+                origins: vec![],
+            })
+            .collect(),
+    );
     definition(
         effective,
         n,
         id.clone(),
-        Rc::new(vec![]),
+        environment,
         vec![],
         &mut stack,
         true,

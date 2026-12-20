@@ -15,7 +15,7 @@ pub use ast::{
     MAX_LITERAL_BYTES, MAX_TEXT_BYTES, MAX_TEXT_RUNS, MathSort, Signature, TextRun,
 };
 pub use catalogue::{
-    DefinitionCategory, DefinitionId, DefinitionKind, DefinitionSpec,
+    DefinitionCategory, DefinitionId, DefinitionKind, DefinitionSpec, GeneratedDefinitionId,
     INHERITED_SOURCE_DECLARATIONS, INHERITED_SOURCE_FILES, INHERITED_VARIANCE_DECLARATION,
     inherited_decoded_declarations,
 };
@@ -25,6 +25,7 @@ pub use diagnostics::{
     RegistryEntry, SymbolLookupFault,
 };
 pub use diagnostics::{RenderOwner, RenderTarget};
+pub use inherited::GeneratedSourceEvidence;
 pub use primitives::{PrimitiveId, PrimitiveOperation, PrimitiveSpec};
 mod evidence;
 pub use evidence::*;
@@ -68,11 +69,27 @@ impl CheckedDefinition {
         &self.site
     }
 }
+/// Catalogue admitted for production document output.
+#[derive(Debug)]
+pub struct ProductionUse;
+/// Catalogue confined to diagnostic candidate measurements.
+#[derive(Debug)]
+pub struct DiagnosticUse;
+/// A caller-supplied expected source key, independent of decoded body rows.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct CandidateKey {
+    pub command: String,
+    pub signature: String,
+    pub variant: String,
+    pub source_path: String,
+    pub source_declaration: String,
+}
 /// An immutable catalogue borrowing the exact supplied book.
 /// ```compile_fail,E0451
 /// use ftoo_manifest::{CheckedNotation, AddressBook};
 /// fn forge<'a, 'g>(book: &'a AddressBook<'g>) -> CheckedNotation<'a, 'g> {
-///     CheckedNotation { book, primitives: vec![], definitions: vec![] }
+///     CheckedNotation { book, primitives: vec![], definitions: vec![], diagnostic_only: false,
+///         generated_sources: Default::default(), use_kind: std::marker::PhantomData }
 /// }
 /// ```
 /// ```compile_fail,E0277
@@ -96,12 +113,15 @@ impl CheckedDefinition {
 /// println!("{:?}", notation);
 /// ```
 #[derive(Debug)]
-pub struct CheckedNotation<'book, 'graph> {
+pub struct CheckedNotation<'book, 'graph, Use = ProductionUse> {
     book: &'book AddressBook<'graph>,
     primitives: Vec<PrimitiveSpec>,
     definitions: Vec<CheckedDefinition>,
+    diagnostic_only: bool,
+    generated_sources: std::collections::BTreeMap<DefinitionId, GeneratedSourceEvidence>,
+    use_kind: std::marker::PhantomData<Use>,
 }
-impl CheckedNotation<'_, '_> {
+impl<Use> CheckedNotation<'_, '_, Use> {
     /// Exact graph and addressing bytes underlying this catalogue.
     /// # Errors
     /// Preserves projection and addressing validation faults.
@@ -116,15 +136,32 @@ impl CheckedNotation<'_, '_> {
     pub fn definitions(&self) -> &[CheckedDefinition] {
         &self.definitions
     }
-    /// # Panics
-    /// Panics only if internal completeness is corrupted, which callers cannot arrange.
     #[must_use]
+    pub const fn diagnostic_only(&self) -> bool {
+        self.diagnostic_only
+    }
+    #[must_use]
+    pub fn generated_sources(
+        &self,
+    ) -> &std::collections::BTreeMap<DefinitionId, GeneratedSourceEvidence> {
+        &self.generated_sources
+    }
+    /// # Errors
+    /// Refuses an identity absent from this checked catalogue.
+    #[allow(clippy::result_large_err)] // Keep the existing structured diagnostic payload at the lookup boundary.
     #[allow(clippy::needless_pass_by_value)] // Preserve the established checked-catalogue lookup API.
-    pub fn definition(&self, id: DefinitionId) -> &CheckedDefinition {
+    pub fn definition(&self, id: DefinitionId) -> Result<&CheckedDefinition, NotationDiagnostic> {
         self.definitions
             .iter()
             .find(|d| d.spec.id == id)
-            .expect("complete checked catalogue")
+            .ok_or_else(|| NotationDiagnostic {
+                rule: crate::RuleId::M047,
+                stage: NotationStage::Catalogue,
+                site: NotationSite::Expression { path: vec![] },
+                fault: NotationFault::UnknownCallee {
+                    callee: Callee::Definition(id),
+                },
+            })
     }
     /// Select the unique canonical without implying tag liveness.
     /// # Errors
@@ -163,19 +200,61 @@ pub fn notation<'book, 'graph>(
 ) -> Result<CheckedNotation<'book, 'graph>, NotationErrors> {
     construct(book, primitives::catalogue(), catalogue::try_catalogue()?)
 }
+/// Construct report-only notation from captured declarations and an independent expected set.
+/// The returned type cannot be passed to document production's notation preparation.
+/// # Errors
+/// Refuses incomplete keys, unresolved source forms, or any shared catalogue fault.
+pub fn diagnostic_notation<'book, 'graph>(
+    book: &'book AddressBook<'graph>,
+    captured: &[(&str, &str)],
+    expected: &[CandidateKey],
+) -> Result<CheckedNotation<'book, 'graph, DiagnosticUse>, String> {
+    let primitives = primitives::catalogue();
+    let (definitions, generated_ids, sources) =
+        inherited::candidate_specs(captured, expected, &primitives)?;
+    let mut inventory = DefinitionId::ALL.to_vec();
+    inventory.extend(generated_ids.iter().cloned());
+    let edges = catalogue::admit_selected(&primitives, &definitions, &inventory, &generated_ids)
+        .map_err(|error| format!("candidate catalogue refused: {error:?}"))?;
+    Ok(from_admitted(
+        book,
+        primitives,
+        definitions,
+        &edges,
+        true,
+        sources,
+    ))
+}
 fn construct<'book, 'graph>(
     book: &'book AddressBook<'graph>,
     primitives: Vec<PrimitiveSpec>,
     definitions: Vec<DefinitionSpec>,
 ) -> Result<CheckedNotation<'book, 'graph>, NotationErrors> {
     let edges = catalogue::admit(&primitives, &definitions)?;
+    Ok(from_admitted(
+        book,
+        primitives,
+        definitions,
+        &edges,
+        false,
+        std::collections::BTreeMap::new(),
+    ))
+}
+fn from_admitted<'book, 'graph, Use>(
+    book: &'book AddressBook<'graph>,
+    primitives: Vec<PrimitiveSpec>,
+    definitions: Vec<DefinitionSpec>,
+    edges: &catalogue::Dependencies,
+    diagnostic_only: bool,
+    generated_sources: std::collections::BTreeMap<DefinitionId, GeneratedSourceEvidence>,
+) -> CheckedNotation<'book, 'graph, Use> {
     let statuses: Vec<_> = definitions
         .iter()
         .map(|spec| {
             if matches!(spec.kind, DefinitionKind::Constructor { .. }) {
                 None
             } else {
-                Some(tiers::derive(spec.id.clone(), book, &definitions, &edges))
+                Some(tiers::derive(spec.id.clone(), book, &definitions, edges))
             }
         })
         .collect();
@@ -186,15 +265,27 @@ fn construct<'book, 'graph>(
         .map(|(i, (spec, status))| CheckedDefinition {
             status,
             command: spec.command(),
-            site: catalogue::site(i, spec.id.clone()),
+            site: generated_sources.get(&spec.id).map_or_else(
+                || catalogue::site(i, spec.id.clone()),
+                |source| NotationSite::Registry {
+                    file: source.path.clone(),
+                    entry: RegistryEntry::Definition(spec.id.clone()),
+                    index: i,
+                    path: vec![],
+                    source_range: Some(source.bytes.clone()),
+                },
+            ),
             spec,
         })
         .collect();
-    Ok(CheckedNotation {
+    CheckedNotation {
         book,
         primitives,
         definitions: checked,
-    })
+        diagnostic_only,
+        generated_sources,
+        use_kind: std::marker::PhantomData,
+    }
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SymbolUse {
@@ -266,14 +357,14 @@ impl SymbolUse {
 /// println!("{:?}", expression);
 /// ```
 #[derive(Debug)]
-pub struct CheckedExpression<'catalogue, 'book, 'graph> {
-    catalogue: &'catalogue CheckedNotation<'book, 'graph>,
+pub struct CheckedExpression<'catalogue, 'book, 'graph, Use = ProductionUse> {
+    catalogue: &'catalogue CheckedNotation<'book, 'graph, Use>,
     draft: ExprDraft,
     uses: Vec<SymbolUse>,
 }
-impl<'catalogue, 'book, 'graph> CheckedExpression<'catalogue, 'book, 'graph> {
+impl<'catalogue, 'book, 'graph, Use> CheckedExpression<'catalogue, 'book, 'graph, Use> {
     #[must_use]
-    pub const fn catalogue(&self) -> &'catalogue CheckedNotation<'book, 'graph> {
+    pub const fn catalogue(&self) -> &'catalogue CheckedNotation<'book, 'graph, Use> {
         self.catalogue
     }
     #[must_use]
@@ -290,26 +381,26 @@ impl<'catalogue, 'book, 'graph> CheckedExpression<'catalogue, 'book, 'graph> {
 /// Returns AST or expansion diagnostics; never renderer readiness.
 /// # Panics
 /// Panics only if checked symbol status is internally corrupted, which callers cannot arrange.
-pub fn check_expression<'catalogue, 'book, 'graph>(
-    catalogue: &'catalogue CheckedNotation<'book, 'graph>,
+pub fn check_expression<'catalogue, 'book, 'graph, Use>(
+    catalogue: &'catalogue CheckedNotation<'book, 'graph, Use>,
     draft: ExprDraft,
-) -> Result<CheckedExpression<'catalogue, 'book, 'graph>, NotationErrors> {
+) -> Result<CheckedExpression<'catalogue, 'book, 'graph, Use>, NotationErrors> {
     check_expression_inner(catalogue, draft, false)
 }
 /// Check a document-owned expression whose decoded text runs are admitted.
 /// # Errors
 /// Returns AST or expansion diagnostics; never renderer readiness.
-pub fn check_document_expression<'catalogue, 'book, 'graph>(
-    catalogue: &'catalogue CheckedNotation<'book, 'graph>,
+pub fn check_document_expression<'catalogue, 'book, 'graph, Use>(
+    catalogue: &'catalogue CheckedNotation<'book, 'graph, Use>,
     draft: ExprDraft,
-) -> Result<CheckedExpression<'catalogue, 'book, 'graph>, NotationErrors> {
+) -> Result<CheckedExpression<'catalogue, 'book, 'graph, Use>, NotationErrors> {
     check_expression_inner(catalogue, draft, true)
 }
-fn check_expression_inner<'catalogue, 'book, 'graph>(
-    catalogue: &'catalogue CheckedNotation<'book, 'graph>,
+fn check_expression_inner<'catalogue, 'book, 'graph, Use>(
+    catalogue: &'catalogue CheckedNotation<'book, 'graph, Use>,
     mut draft: ExprDraft,
     allow_text: bool,
-) -> Result<CheckedExpression<'catalogue, 'book, 'graph>, NotationErrors> {
+) -> Result<CheckedExpression<'catalogue, 'book, 'graph, Use>, NotationErrors> {
     if allow_text {
         ast::merge_plain_runs(&mut draft);
     }
@@ -336,6 +427,7 @@ fn check_expression_inner<'catalogue, 'book, 'graph>(
             origins,
             status: catalogue
                 .definition(id)
+                .expect("validated expression identity")
                 .status()
                 .expect("symbol status")
                 .clone(),

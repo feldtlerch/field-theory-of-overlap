@@ -37,6 +37,48 @@ fn prepared() -> support::Support {
 }
 
 #[test]
+fn support_required_diagnostic_candidate_uses_both_strict_consumers() {
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let source = r"\NewDocumentCommand{\Garg}{m}{\ensuremath{\dot{#1}}}";
+    let keys = [ftoo_manifest::CandidateKey {
+        command: "Garg".into(),
+        signature: "m".into(),
+        variant: "required".into(),
+        source_path: "fixture.tex".into(),
+        source_declaration: source.into(),
+    }];
+    let catalogue =
+        ftoo_manifest::diagnostic_notation(&book, &[("fixture.tex", source)], &keys).unwrap();
+    let candidate = catalogue
+        .definitions()
+        .iter()
+        .find(|item| item.spec().id().token().starts_with("generated-"))
+        .unwrap();
+    let renderable = prepare_diagnostic_notation(&catalogue).unwrap();
+    let expression = renderable
+        .check_expression(ExprDraft::Call {
+            callee: Callee::Definition(candidate.spec().id()),
+            arguments: vec![ExprDraft::Literal { value: "z".into() }],
+        })
+        .unwrap();
+    assert!(
+        expression
+            .render(RenderTarget::Macro)
+            .unwrap()
+            .source()
+            .starts_with("\\FtooI")
+    );
+    assert!(
+        expression
+            .render(RenderTarget::Unicode)
+            .unwrap()
+            .source()
+            .contains('z')
+    );
+}
+
+#[test]
 fn support_required_math_text_display_spelling_and_layout() {
     let graph = ftoo_manifest::seed().unwrap();
     let book = ftoo_manifest::addressing(&graph).unwrap();
@@ -2870,6 +2912,9 @@ fn oracle(expr: &ExprDraft, unicode: bool) -> String {
             )
         }
         Callee::Definition(id) => match id {
+            DefinitionId::Generated(_) => {
+                unreachable!("authored-seed oracle contains no diagnostic entries")
+            }
             DefinitionId::CoefficientOne => ONE.into(),
             DefinitionId::CoefficientThree => THREE.into(),
             DefinitionId::CoefficientOneValue => {
@@ -3255,7 +3300,7 @@ fn support_required_retained_quantity_examples_and_adversarial_atom_concatenatio
             .into_iter()
             .filter(|(id, _, a)| {
                 *a == 0
-                    && n.definition(id.clone()).spec().category()
+                    && n.definition(id.clone()).unwrap().spec().category()
                         != ftoo_manifest::DefinitionCategory::Inherited
             })
             .map(|(id, _, _)| definition(id, vec![])),
@@ -3379,6 +3424,7 @@ fn pending_annotations_keep_compact_markers_in_both_targets() {
         );
         assert_eq!(
             n.definition(DefinitionId::CoefficientOneValue)
+                .unwrap()
                 .status()
                 .unwrap()
                 .reasons()[0]

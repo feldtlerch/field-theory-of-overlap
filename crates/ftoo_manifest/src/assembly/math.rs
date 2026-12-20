@@ -271,7 +271,11 @@ impl Vocabulary<'_, '_, '_> {
     fn inherited(&self, id: DefinitionId) -> bool {
         match self {
             Self::Checked(catalogue) => matches!(
-                catalogue.definition(id).spec().kind(),
+                catalogue
+                    .definition(id)
+                    .expect("catalogue-resolved identity")
+                    .spec()
+                    .kind(),
                 DefinitionKind::Inherited { .. }
             ),
             Self::Construction(_, definitions) => definitions.iter().any(|spec| {

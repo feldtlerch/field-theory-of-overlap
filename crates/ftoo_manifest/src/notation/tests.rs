@@ -6,6 +6,199 @@ use crate::{ParsedAssemblyMath, RuleId, addressing, seed};
 use catalogue::{call, literal, primitive};
 
 #[test]
+fn generated_diagnostic_catalogue_uses_source_paired_full_keys() {
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let source = r"\NewDocumentCommand{\Gleaf}{}{\ensuremath{\dot{z}}}
+\NewDocumentCommand{\Garg}{m}{\ensuremath{\dot{#1}}}
+\NewDocumentCommand{\Guse}{}{\ensuremath{\Garg{z}}}";
+    let keys = [
+        CandidateKey {
+            command: "Gleaf".into(),
+            signature: String::new(),
+            variant: "none".into(),
+            source_path: "fixture.tex".into(),
+            source_declaration: source.lines().next().unwrap().into(),
+        },
+        CandidateKey {
+            command: "Garg".into(),
+            signature: "m".into(),
+            variant: "required".into(),
+            source_path: "fixture.tex".into(),
+            source_declaration: source.lines().nth(1).unwrap().into(),
+        },
+        CandidateKey {
+            command: "Guse".into(),
+            signature: String::new(),
+            variant: "none".into(),
+            source_path: "fixture.tex".into(),
+            source_declaration: source.lines().nth(2).unwrap().into(),
+        },
+    ];
+    let checked = diagnostic_notation(&book, &[("fixture.tex", source)], &keys).unwrap();
+    assert_eq!(
+        checked.definitions().len(),
+        DefinitionId::ALL.len() + keys.len()
+    );
+    assert!(
+        checked.definitions().iter().any(|definition| definition
+            .spec()
+            .id()
+            .token()
+            .starts_with("generated-"))
+    );
+    let generated = checked
+        .definitions()
+        .iter()
+        .find(|definition| definition.spec().id().token().starts_with("generated-"))
+        .unwrap()
+        .spec()
+        .id();
+    let production = notation(&book).unwrap();
+    assert!(matches!(
+        production.definition(generated.clone()).unwrap_err().fault,
+        NotationFault::UnknownCallee { .. }
+    ));
+    let cross = check_expression(
+        &production,
+        ExprDraft::Call {
+            callee: Callee::Definition(generated),
+            arguments: vec![],
+        },
+    )
+    .unwrap_err();
+    assert!(
+        cross
+            .diagnostics()
+            .iter()
+            .any(|diagnostic| matches!(diagnostic.fault, NotationFault::UnknownCallee { .. }))
+    );
+    let missing = source.lines().take(2).collect::<Vec<_>>().join("\n");
+    assert!(diagnostic_notation(&book, &[("fixture.tex", &missing)], &keys).is_err());
+    let changed = source.replace(r"\dot{#1}", r"\dot{x}");
+    assert!(
+        diagnostic_notation(&book, &[("fixture.tex", &changed)], &keys)
+            .unwrap_err()
+            .contains("effective source pairing changed")
+    );
+}
+
+#[test]
+fn generated_candidate_pairs_with_effective_load_order_site() {
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let old = r"\NewDocumentCommand{\Gshadow}{}{\ensuremath{x}}";
+    let active = r"\RenewDocumentCommand{\Gshadow}{}{\ensuremath{y}}";
+    let key = CandidateKey {
+        command: "Gshadow".into(),
+        signature: String::new(),
+        variant: "none".into(),
+        source_path: "later.tex".into(),
+        source_declaration: active.into(),
+    };
+    let captured = [("earlier.tex", old), ("later.tex", active)];
+    diagnostic_notation(&book, &captured, std::slice::from_ref(&key)).unwrap();
+    let mut stale = key;
+    stale.source_path = "earlier.tex".into();
+    stale.source_declaration = old.into();
+    assert!(
+        diagnostic_notation(&book, &captured, &[stale])
+            .unwrap_err()
+            .contains("effective source pairing changed")
+    );
+}
+
+#[test]
+fn generated_candidate_refusals_reach_shared_catalogue_guards() {
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let key = |command: &str, signature: &str, variant: &str, source: &str| CandidateKey {
+        command: command.into(),
+        signature: signature.into(),
+        variant: variant.into(),
+        source_path: "fixture.tex".into(),
+        source_declaration: source.into(),
+    };
+    let collision = r"\NewDocumentCommand{\Gcollision}{m}{\ensuremath{#1}}";
+    let result = diagnostic_notation(
+        &book,
+        &[("fixture.tex", collision)],
+        &[key("Gcollision", "m", "required", collision)],
+    );
+    assert!(result.unwrap_err().contains("InheritedBodyConflict"));
+    let missing = r"\NewDocumentCommand{\Gmissing}{}{\ensuremath{\Gabsent}}";
+    let result = diagnostic_notation(
+        &book,
+        &[("fixture.tex", missing)],
+        &[key("Gmissing", "", "none", missing)],
+    );
+    assert!(result.unwrap_err().contains("candidate body refused"));
+    let cycle = r"\NewDocumentCommand{\Ga}{}{\ensuremath{\Gb}}
+\NewDocumentCommand{\Gb}{}{\ensuremath{\Ga}}";
+    let result = diagnostic_notation(
+        &book,
+        &[("fixture.tex", cycle)],
+        &[
+            key("Ga", "", "none", cycle.lines().next().unwrap()),
+            key("Gb", "", "none", cycle.lines().nth(1).unwrap()),
+        ],
+    );
+    assert!(result.unwrap_err().contains("DefinitionCycle"));
+    let repeated = r"\NewDocumentCommand{\Grepeat}{m}{\ensuremath{\frac{#1}{#1}}}";
+    assert!(
+        diagnostic_notation(
+            &book,
+            &[("fixture.tex", repeated)],
+            &[key("Grepeat", "m", "required", repeated)]
+        )
+        .is_ok()
+    );
+    let unused = r"\NewDocumentCommand{\Gunused}{m}{\ensuremath{\dot{x}}}";
+    let result = diagnostic_notation(
+        &book,
+        &[("fixture.tex", unused)],
+        &[key("Gunused", "m", "required", unused)],
+    );
+    assert!(result.unwrap_err().contains("unused formal parameter"));
+    let wrong_variant = diagnostic_notation(
+        &book,
+        &[("fixture.tex", repeated)],
+        &[key("Grepeat", "m", "absent", repeated)],
+    );
+    assert!(
+        wrong_variant
+            .unwrap_err()
+            .contains("optional variant unresolved")
+    );
+    let duplicate = diagnostic_notation(
+        &book,
+        &[("fixture.tex", repeated)],
+        &[
+            key("Grepeat", "m", "required", repeated),
+            key("Grepeat", "m", "required", repeated),
+        ],
+    );
+    assert!(
+        duplicate
+            .unwrap_err()
+            .contains("duplicate expected candidate key")
+    );
+    let optional = r"\NewDocumentCommand{\Gopt}{o}{\ensuremath{\dot{#1}}}";
+    let optional_keys = [
+        key("Gopt", "o", "absent", optional),
+        key("Gopt", "o", "present-empty", optional),
+        key("Gopt", "o", "present-populated", optional),
+    ];
+    let refusal =
+        diagnostic_notation(&book, &[("fixture.tex", optional)], &optional_keys).unwrap_err();
+    assert!(
+        refusal.contains("optional-state lowering to checked trees unresolved"),
+        "{refusal}"
+    );
+    assert!(!refusal.contains("candidate reuses retained command"));
+}
+
+#[test]
 fn diagnostic_script_spellings_use_existing_operations_without_admission() {
     let primitives = primitives::catalogue();
     let definitions = catalogue::try_catalogue().unwrap();
@@ -411,7 +604,7 @@ fn inherited_coda_definitions_are_checked_and_unbound() -> TestResult {
         DefinitionId::Willnet,
         DefinitionId::Willdecay,
     ] {
-        let definition = notation.definition(id.clone());
+        let definition = notation.definition(id.clone()).unwrap();
         assert!(matches!(
             definition.spec().kind(),
             DefinitionKind::Inherited { .. }
@@ -1490,6 +1683,7 @@ fn inherited_reason_propagates_and_canonical_body_collision_refuses() -> TestRes
     assert!(
         notation
             .definition(DefinitionId::CoefficientOneValue)
+            .unwrap()
             .status()
             .unwrap()
             .reasons()
@@ -1500,6 +1694,7 @@ fn inherited_reason_propagates_and_canonical_body_collision_refuses() -> TestRes
     assert!(
         notation
             .definition(DefinitionId::CoefficientOneValue)
+            .unwrap()
             .status()
             .unwrap()
             .reasons()
@@ -1846,11 +2041,13 @@ fn n03_stem_grammar_collision_and_category_separation() -> TestResult {
     d[4].stem = "CoefficientOne".into();
     let n = construct(&book, primitives::catalogue(), d)?;
     assert_eq!(
-        n.definition(DefinitionId::FirstCoefficient).command(),
+        n.definition(DefinitionId::FirstCoefficient)
+            .unwrap()
+            .command(),
         "\\FtooACoefficientOne"
     );
     assert_eq!(
-        n.definition(CoefficientOne).command(),
+        n.definition(CoefficientOne).unwrap().command(),
         "\\FtooQCoefficientOne"
     );
     let mut d = catalogue::catalogue();
@@ -2316,6 +2513,7 @@ fn n05_every_own_binding_reason_from_real_graph() -> TestResult {
     let n = notation(&book)?;
     assert_eq!(
         n.definition(DefinitionId::CoefficientOne)
+            .unwrap()
             .status()
             .unwrap()
             .reasons(),
@@ -2323,6 +2521,7 @@ fn n05_every_own_binding_reason_from_real_graph() -> TestResult {
     );
     assert_eq!(
         n.definition(DefinitionId::CoefficientOne)
+            .unwrap()
             .status()
             .unwrap()
             .reasons()[0]
@@ -2380,7 +2579,7 @@ fn n06_recursive_alias_minima_and_transitive_reason_union() -> TestResult {
             *backing_mut(&mut d[4]) = None;
         }
         let n = construct(&book, primitives::catalogue(), d)?;
-        let status = n.definition(FirstCoefficient).status().unwrap();
+        let status = n.definition(FirstCoefficient).unwrap().status().unwrap();
         assert_eq!(status.reasons(), expected);
         assert_eq!(
             status.tier(),
@@ -2404,16 +2603,20 @@ fn n06_recursive_alias_minima_and_transitive_reason_union() -> TestResult {
     };
     let n = construct(&book, primitives::catalogue(), d)?;
     assert_eq!(
-        n.definition(CoefficientOne).status().unwrap().tier(),
+        n.definition(CoefficientOne)
+            .unwrap()
+            .status()
+            .unwrap()
+            .tier(),
         SymbolTier::Authorised
     );
     for id in [FirstCoefficient, Dimension] {
         assert_eq!(
-            n.definition(id.clone()).status().unwrap().tier(),
+            n.definition(id.clone()).unwrap().status().unwrap().tier(),
             SymbolTier::Pending
         );
         assert_eq!(
-            n.definition(id).status().unwrap().reasons(),
+            n.definition(id).unwrap().status().unwrap().reasons(),
             [PendingReason::BackingUnbound { object: One }]
         );
     }
@@ -2424,6 +2627,7 @@ fn n06_recursive_alias_minima_and_transitive_reason_union() -> TestResult {
     let n = construct(&book, primitives::catalogue(), d)?;
     assert_eq!(
         n.definition(DefinitionId::CoefficientThreeValue)
+            .unwrap()
             .status()
             .unwrap()
             .reasons(),
@@ -2771,14 +2975,14 @@ fn n16_exact_appended_register() {
         [
             (
                 RuleId::M047,
-                "Notation expressions use only the closed registry, exact signatures, bounded literal grammar and scoped constructor parameters, and every formal is used, within declared notation limits. Inherited signatures and decoded bodies obey the same grammar and limits, with no checking-effect fields. Mathematics-text nodes contain bounded decoded plain runs in submitted document expressions; text nodes in catalogue bodies and tag runs refuse. An authored underbrace annotation whose decoded text, after trimming ASCII spaces, is pending refuses to preserve the derived status marker's distinction.",
+                "Notation expressions use only the closed registry, exact signatures, bounded literal grammar and scoped constructor parameters, and every formal is used, within declared notation limits. Inherited signatures and decoded bodies obey the same grammar and limits, with no checking-effect fields. Mathematics-text nodes contain bounded decoded plain runs in submitted document expressions; text nodes in catalogue bodies and tag runs refuse. An authored underbrace annotation whose decoded text, after trimming ASCII spaces, is pending refuses to preserve the derived status marker's distinction. Generated inherited definitions may have required arguments and finite optional-invocation variants, each with exact arity and complete formal-use checking.",
                 "Every primitive descriptor, definition body and submitted notation expression.",
                 RuleState::Enforced,
                 None
             ),
             (
                 RuleId::M048,
-                "Definitions have their kind's signature shape and any backing equals their object; stems obey the reserved alphabetic grammar and generated names are unique; every permanent object has exactly one canonical symbol; aliases preserve that object and terminate at its canonical symbol; all definition dependencies are acyclic. An inherited definition has a checked signature and decoded body but no theory object or backing; an identical fully expanded body with an object-bound canonical symbol or a dependency on a non-inherited definition in its own body refuses admission.",
+                "Definitions have their kind's signature shape and any backing equals their object; stems obey the reserved alphabetic grammar and generated names are unique; every permanent object has exactly one canonical symbol; aliases preserve that object and terminate at its canonical symbol; all definition dependencies are acyclic. An inherited definition has a checked signature and decoded body but no theory object or backing; an identical fully expanded body with an object-bound canonical symbol or a dependency on a non-inherited definition in its own body refuses admission. Admitted inherited signatures may have arguments and finite optional-invocation variants; generated inherited identities occupy a deterministic disjoint namespace and pass the same catalogue checks. For every argument-template variant, a consistent binding of its formal slots to any well-formed expression trees that makes its fully expanded body structurally equal to a canonical body refuses admission; the existing nullary comparison remains, including for unused definitions. Unresolved comparison or invalid expansion cannot count as a noncollision, and the check is not limited to sampled corpus uses.",
                 "The complete notation definition catalogue, including absent objects and unused definitions.",
                 RuleState::Enforced,
                 None
@@ -2853,7 +3057,7 @@ fn n16_renderer_register_has_no_existing_transitions() {
             (
                 RuleId::M052,
                 "A generated sweep typesets every emitted notation command with its declared arguments and checks its fully expanded counterpart. The KaTeX sweep includes temporary declarations and fully expanded strict screen forms for inherited definitions.",
-                "The complete emitted command inventory, including aliases, constructors, pending symbols and temporary inherited declarations in KaTeX.",
+                "The complete emitted command inventory, including aliases, constructors, pending symbols and temporary inherited declarations in KaTeX. Generated inherited entries are included, with required-argument cases and every finite optional-invocation state represented; concrete corpus uses also pass the same typed expansion and strict checks.",
                 RuleState::Enforced,
                 None
             ),
@@ -3307,16 +3511,20 @@ fn n05_seed_exact_statuses_and_catalogue_bodies() -> TestResult {
             });
         }
         assert_eq!(
-            n.definition(id.clone()).status().unwrap().reasons(),
+            n.definition(id.clone())
+                .unwrap()
+                .status()
+                .unwrap()
+                .reasons(),
             reasons
         );
         assert_eq!(
-            n.definition(id).status().unwrap().tier(),
+            n.definition(id).unwrap().status().unwrap().tier(),
             SymbolTier::Pending
         );
     }
-    assert_eq!(n.definition(Dimension).status(), None);
-    assert_eq!(n.definition(Product).status(), None);
+    assert_eq!(n.definition(Dimension).unwrap().status(), None);
+    assert_eq!(n.definition(Product).unwrap().status(), None);
     Ok(())
 }
 

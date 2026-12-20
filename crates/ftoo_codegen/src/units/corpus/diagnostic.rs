@@ -1,6 +1,7 @@
 //! Diagnostic mathematics measurement over captured corpus and retained notation owners.
 
 use super::{digest, input};
+use ftoo_manifest::CandidateKey;
 use ftoo_manifest::corpus::{BlockDraft, CorpusDraft};
 use serde_json::{Value, json};
 use std::{
@@ -24,6 +25,322 @@ fn containing_chain(blocks: &[BlockDraft], at: usize) -> Vec<&BlockDraft> {
 
 type DiagnosticWordRows =
     BTreeMap<(String, String, String), (BTreeSet<usize>, BTreeSet<usize>, usize)>;
+
+/// Try each reached effective component, then check its union as one catalogue.
+/// The result remains diagnostic data and cannot enter document production.
+#[allow(clippy::too_many_lines)] // Keep component closure and its two consumer outcomes in one diagnostic result.
+fn candidate_closure(
+    captured: &[(&str, &str)],
+    rows: &mut [Value],
+    formulas: &mut [Value],
+    display_rows: &mut [Value],
+) -> Result<Value, String> {
+    let graph = ftoo_manifest::seed().map_err(|error| format!("candidate graph: {error:?}"))?;
+    let book = ftoo_manifest::addressing(&graph)
+        .map_err(|error| format!("candidate addressing: {error:?}"))?;
+    let retained = ftoo_manifest::notation(&book)
+        .map_err(|error| format!("candidate retained catalogue: {error:?}"))?;
+    let retained_commands: BTreeSet<_> = retained
+        .definitions()
+        .iter()
+        .filter(|definition| {
+            matches!(
+                definition.spec().kind(),
+                ftoo_manifest::DefinitionKind::Inherited { .. }
+            )
+        })
+        .map(|definition| {
+            definition
+                .spec()
+                .command()
+                .trim_start_matches('\\')
+                .to_owned()
+        })
+        .collect();
+    let effective: BTreeMap<String, usize> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row["effective"] == true)
+        .filter_map(|(index, row)| {
+            row["command"]
+                .as_str()
+                .map(|command| (command.to_owned(), index))
+        })
+        .collect();
+    let mut accepted = BTreeSet::new();
+    let mut outcomes = BTreeMap::new();
+    for index in 0..rows.len() {
+        if rows[index]["effective"] != true || rows[index]["reached"] != true {
+            continue;
+        }
+        if rows[index]["command"]
+            .as_str()
+            .is_some_and(|command| retained_commands.contains(command))
+        {
+            continue;
+        }
+        let mut pending = vec![index];
+        let mut component = BTreeSet::new();
+        while let Some(at) = pending.pop() {
+            if !component.insert(at) {
+                continue;
+            }
+            for dependency in rows[at]["dependencies"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+            {
+                if let Some(next) = effective.get(dependency) {
+                    pending.push(*next);
+                }
+            }
+        }
+        let keys = candidate_keys(captured, rows, &component, &retained_commands)?;
+        let command = rows[index]["command"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        if keys.is_empty() {
+            outcomes.insert(command, json!({"status":"refused","reason":"candidate signature has no finite variants","component_rows":component}));
+            continue;
+        }
+        match ftoo_manifest::diagnostic_notation(&book, captured, &keys) {
+            Ok(_) => {
+                accepted.extend(component.iter().copied());
+                outcomes.insert(
+                    command,
+                    json!({"status":"checked","component_rows":component}),
+                );
+            }
+            Err(reason) => {
+                outcomes.insert(
+                    command,
+                    json!({"status":"refused","reason":reason,"component_rows":component}),
+                );
+            }
+        }
+    }
+    let union = candidate_keys(captured, rows, &accepted, &retained_commands)?;
+    let union_result = ftoo_manifest::diagnostic_notation(&book, captured, &union);
+    let (status, reason, formula_summary) = match union_result {
+        Ok(checked) => {
+            let mut summary = BTreeMap::new();
+            if std::env::var_os("FTOO_NOTATION_SUPPORT").is_some() {
+                let renderable = match crate::prepare_diagnostic_notation(&checked) {
+                    Ok(renderable) => renderable,
+                    Err(error) => {
+                        return Ok(json!({"per_command":outcomes,
+                        "closed_component_rows":accepted,"union_candidate_keys":union.len(),
+                        "union_status":"checked","union_refusal":null,
+                        "strict_consumer_refusal":format!("{error:?}"),"formula_summary":null}));
+                    }
+                };
+                let definitions: Vec<_> = checked
+                    .definitions()
+                    .iter()
+                    .map(|definition| definition.spec().clone())
+                    .collect();
+                for row in formulas.iter_mut().chain(display_rows.iter_mut()) {
+                    let origin = if row.get("display_parent_index").is_some() {
+                        "display-child"
+                    } else {
+                        "formula"
+                    };
+                    if row["display"] == true && origin == "formula" {
+                        continue;
+                    }
+                    if row["display_child_count"]
+                        .as_u64()
+                        .is_some_and(|count| count > 0)
+                    {
+                        row["generated_candidate_result"] =
+                            json!("nested-child-aggregation-unmeasured");
+                        continue;
+                    }
+                    let has_generated =
+                        row["transitive_declaration_rows"]
+                            .as_array()
+                            .is_some_and(|dependencies| {
+                                dependencies.iter().any(|value| {
+                                    value
+                                        .as_u64()
+                                        .and_then(|index| usize::try_from(index).ok())
+                                        .is_some_and(|index| accepted.contains(&index))
+                                })
+                            });
+                    if !has_generated {
+                        row["generated_candidate_result"] = json!("retained-or-unresolved-only");
+                        continue;
+                    }
+                    let dependencies_closed = row["transitive_declaration_rows"]
+                        .as_array()
+                        .is_some_and(|dependencies| {
+                            dependencies.iter().all(|value| {
+                                value
+                                    .as_u64()
+                                    .and_then(|index| usize::try_from(index).ok())
+                                    .is_some_and(|index| {
+                                        accepted.contains(&index)
+                                            || rows[index]["command"].as_str().is_some_and(
+                                                |command| retained_commands.contains(command),
+                                            )
+                                    })
+                            })
+                        });
+                    if !dependencies_closed || row["dependency_cycle"] == true {
+                        row["generated_candidate_result"] = json!("unresolved-component");
+                        *summary.entry("unresolved-component").or_insert(0usize) += 1;
+                        continue;
+                    }
+                    if row["contextual_requirements"]
+                        .as_array()
+                        .is_some_and(|items| !items.is_empty())
+                        || row["unresolved_command_classification"]
+                            .as_array()
+                            .is_some_and(|items| !items.is_empty())
+                    {
+                        row["generated_candidate_result"] = json!("unresolved-context-or-command");
+                        *summary
+                            .entry("unresolved-context-or-command")
+                            .or_insert(0usize) += 1;
+                        continue;
+                    }
+                    let source = row["source"].as_str().unwrap_or_default();
+                    let body = source
+                        .strip_prefix('$')
+                        .and_then(|rest| rest.strip_suffix('$'))
+                        .unwrap_or(source);
+                    let parsed = ftoo_manifest::ParsedAssemblyMath::diagnostic_source(
+                        checked.primitives(),
+                        &definitions,
+                        body,
+                    );
+                    let result = parsed
+                        .map_err(|fault| format!("source parse: {fault:?}"))
+                        .and_then(|parsed| {
+                            renderable
+                                .check_document_expression(parsed.into_draft())
+                                .map_err(|fault| format!("checked expression: {fault:?}"))
+                        })
+                        .and_then(|expression| {
+                            let native = expression
+                                .render(ftoo_manifest::RenderTarget::Macro)
+                                .map_err(|fault| format!("native: {fault:?}"))?;
+                            let screen = expression
+                                .render(ftoo_manifest::RenderTarget::Unicode)
+                                .map_err(|fault| format!("strict screen: {fault:?}"))?;
+                            if !native.pending_entries().is_empty()
+                                || !screen.pending_entries().is_empty()
+                            {
+                                return Err("pending strict entries".into());
+                            }
+                            Ok(())
+                        });
+                    match result {
+                        Ok(()) => {
+                            row["generated_candidate_result"] = json!("passed-both-consumers");
+                            *summary.entry("passed-both-consumers").or_insert(0usize) += 1;
+                        }
+                        Err(reason) => {
+                            row["generated_candidate_result"] = json!("refused");
+                            row["generated_candidate_refusal"] = json!(reason);
+                            *summary.entry("refused").or_insert(0usize) += 1;
+                        }
+                    }
+                }
+            }
+            ("checked", Value::Null, json!(summary))
+        }
+        Err(reason) => ("refused", json!(reason), Value::Null),
+    };
+    Ok(
+        json!({"per_command":outcomes,"closed_component_rows":accepted,
+        "union_candidate_keys":union.len(),"union_status":status,"union_refusal":reason,
+        "formula_summary":formula_summary}),
+    )
+}
+
+/// Probe keys are self-keyed from decoded headers; production needs an independently tracked inventory.
+fn candidate_keys(
+    captured: &[(&str, &str)],
+    rows: &[Value],
+    selected: &BTreeSet<usize>,
+    retained: &BTreeSet<String>,
+) -> Result<Vec<CandidateKey>, String> {
+    let mut keys = Vec::new();
+    for index in selected {
+        let row = &rows[*index];
+        if row["command"]
+            .as_str()
+            .is_some_and(|command| retained.contains(command))
+        {
+            continue;
+        }
+        let path = row["path"]
+            .as_str()
+            .ok_or("candidate source path missing")?;
+        let source = captured
+            .iter()
+            .find(|(name, _)| *name == path)
+            .ok_or_else(|| format!("candidate source missing: {path}"))?
+            .1;
+        let start = row["declaration_bytes"][0]
+            .as_u64()
+            .and_then(|value| usize::try_from(value).ok())
+            .ok_or("candidate start missing")?;
+        let end = row["declaration_bytes"][1]
+            .as_u64()
+            .and_then(|value| usize::try_from(value).ok())
+            .ok_or("candidate end missing")?;
+        let declaration = source
+            .get(start..end)
+            .ok_or("candidate source range invalid")?;
+        for state in row["optional_states"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            keys.push(CandidateKey {
+                command: row["command"]
+                    .as_str()
+                    .ok_or("candidate command missing")?
+                    .to_owned(),
+                signature: row["signature"]
+                    .as_str()
+                    .ok_or("candidate signature missing")?
+                    .chars()
+                    .filter(|scalar| !scalar.is_whitespace())
+                    .collect(),
+                variant: state.to_owned(),
+                source_path: path.to_owned(),
+                source_declaration: declaration.to_owned(),
+            });
+        }
+    }
+    Ok(keys)
+}
+
+fn append_display_row(
+    parent_formula: usize,
+    ordinal: usize,
+    parent_row: Option<usize>,
+    row: ftoo_manifest::corpus::DiagnosticDisplayRow,
+    out: &mut Vec<(
+        usize,
+        usize,
+        Option<usize>,
+        ftoo_manifest::corpus::DiagnosticDisplayRow,
+    )>,
+) {
+    let index = out.len();
+    let children = row.children.clone();
+    out.push((parent_formula, ordinal, parent_row, row));
+    for (child_ordinal, child) in children.into_iter().enumerate() {
+        append_display_row(parent_formula, child_ordinal, Some(index), child, out);
+    }
+}
 
 fn captured_load_order(main: &str) -> Result<Vec<Value>, String> {
     let inputs = [
@@ -192,9 +509,8 @@ pub(super) fn math_catalogue_probe(
         .map(|(path, line, source)| (path.as_str(), *line, source.as_str()))
         .collect();
     let mut inspected = ftoo_manifest::DefinitionSpec::diagnostic_formulas(&formulas)?;
-    let mut display_inputs = Vec::new();
     let mut display_sites = Vec::new();
-    for (index, (path, line, source)) in formula_inputs.iter().enumerate() {
+    for (index, (_, _, source)) in formula_inputs.iter().enumerate() {
         if !source.trim_start().starts_with("\\begin{") {
             continue;
         }
@@ -202,9 +518,7 @@ pub(super) fn math_catalogue_probe(
             Ok(rows) => {
                 inspected["formulas"][index]["body_export_status"] = json!("direct-display-rows");
                 for (ordinal, row) in rows.into_iter().enumerate() {
-                    let row_line = line + source[..row.start_byte].matches('\n').count();
-                    display_inputs.push((path.clone(), row_line, row.body.clone()));
-                    display_sites.push((index, ordinal, row));
+                    append_display_row(index, ordinal, None, row, &mut display_sites);
                 }
             }
             Err(error) => {
@@ -212,6 +526,17 @@ pub(super) fn math_catalogue_probe(
             }
         }
     }
+    let display_inputs: Vec<_> = display_sites
+        .iter()
+        .map(|(parent, _, _, row)| {
+            let (path, line, source) = &formula_inputs[*parent];
+            (
+                path.clone(),
+                line + source[..row.start_byte].matches('\n').count(),
+                row.body.clone(),
+            )
+        })
+        .collect();
     let borrowed_rows: Vec<_> = display_inputs
         .iter()
         .map(|(path, line, body)| (path.as_str(), *line, body.as_str()))
@@ -228,10 +553,12 @@ pub(super) fn math_catalogue_probe(
     );
     let _ =
         diagnostic_existing_renderings(&mut display_probes, &declarations, retained_sources_match)?;
-    for (row_index, (parent, ordinal, row)) in display_sites.into_iter().enumerate() {
+    for (row_index, (parent, ordinal, parent_row, row)) in display_sites.into_iter().enumerate() {
         let probe = &mut display_probes["formulas"][row_index];
         probe["display_parent_index"] = json!(parent);
         probe["display_row_ordinal"] = json!(ordinal);
+        probe["display_parent_row"] = json!(parent_row);
+        probe["display_child_count"] = json!(row.children.len());
         probe["source_bytes_relative_to_environment"] = json!([row.start_byte, row.end_byte]);
         probe["structural_tokens"] = json!(row.structural_tokens);
         probe["row_separator"] = json!(row.separator);
@@ -310,6 +637,18 @@ pub(super) fn math_catalogue_probe(
             .ok_or("diagnostic formula rows missing")?,
         &declared,
     );
+    let candidate_result = candidate_closure(
+        &borrowed,
+        declarations["declarations"]
+            .as_array_mut()
+            .ok_or("diagnostic declaration rows missing")?,
+        inspected["formulas"]
+            .as_array_mut()
+            .ok_or("diagnostic formula rows missing")?,
+        display_probes["formulas"]
+            .as_array_mut()
+            .ok_or("diagnostic display rows missing")?,
+    )?;
     let (strict_checked, corpus_context_parsed) =
         diagnostic_existing_renderings(&mut inspected, &declarations, retained_sources_match)?;
     for formula in inspected["formulas"]
@@ -498,6 +837,7 @@ pub(super) fn math_catalogue_probe(
     Ok(json!({
         "schema":1,"source_revision":source_revision,
         "retained_sources_match":retained_sources_match,
+        "generated_candidate_closure":candidate_result,
         "input_sha256":digests,"declarations":declarations["declarations"],
         "declaration_family_counts":declarations["family_counts"],
         "formulas":inspected["formulas"],
@@ -514,7 +854,7 @@ pub(super) fn math_catalogue_probe(
         "argument_invocation_signatures":invocation_signatures,
         "extra_file_reachability":extra_reach,
         "would_pass_checked_mathematics":strict_checked,
-        "unmeasured_checks_for_generated_candidates":["effective source pairing","catalogue-wide parameterized collisions","strict rendering of unresolved bodies","nested display child export and row event validation"],
+        "unmeasured_checks_for_generated_candidates":["finite optional-state lowering","live checking-interface effects","strict rendering of unresolved bodies","nested display child aggregation and structural event validation","complete parent and screen-profile admission"],
         "counting_boundary":"declared body source math plus checked English native math occurrences; no generated TeX rescan"
     }))
 }
@@ -652,7 +992,7 @@ fn diagnostic_existing_renderings(
 
 #[cfg(test)]
 mod tests {
-    use super::captured_load_order;
+    use super::{candidate_closure, captured_load_order};
 
     const LOAD: &str = "\\input{data/ftoo_symbols.tex}\n\\input{data/ftoo_symbols_historical.tex}\n\\ExplSyntaxOn\n\\input{macros_overlap.tex}\n\\input{ftoo_typed_tools.tex}\n\\input{data/ftoo_registers.tex}\n\\ExplSyntaxOff";
 
@@ -673,6 +1013,46 @@ mod tests {
             captured_load_order(&wrong_regime)
                 .unwrap_err()
                 .contains("load regime")
+        );
+    }
+
+    #[test]
+    fn diagnostic_candidate_union_checks_reached_components() {
+        let source = "\\NewDocumentCommand{\\Gleaf}{}{\\ensuremath{x}}\n\\NewDocumentCommand{\\Guse}{}{\\ensuremath{\\Gleaf}}";
+        let mut report =
+            ftoo_manifest::DefinitionSpec::diagnostic_declarations(&[("fixture.tex", source)])
+                .unwrap();
+        let rows = report["declarations"].as_array_mut().unwrap();
+        for row in rows.iter_mut() {
+            row["effective"] = serde_json::json!(true);
+            row["reached"] = serde_json::json!(true);
+        }
+        let measured =
+            candidate_closure(&[("fixture.tex", source)], rows, &mut [], &mut []).unwrap();
+        assert_eq!(measured["union_status"], "checked");
+        assert_eq!(measured["union_candidate_keys"], 2, "{measured}");
+        assert_eq!(measured["per_command"]["Gleaf"]["status"], "checked");
+        assert_eq!(measured["per_command"]["Guse"]["status"], "checked");
+    }
+
+    #[test]
+    fn support_required_diagnostic_probe_checks_actual_generated_use() {
+        let source = "\\NewDocumentCommand{\\Gleaf}{}{\\ensuremath{x}}";
+        let mut report =
+            ftoo_manifest::DefinitionSpec::diagnostic_declarations(&[("fixture.tex", source)])
+                .unwrap();
+        let rows = report["declarations"].as_array_mut().unwrap();
+        rows[0]["effective"] = serde_json::json!(true);
+        rows[0]["reached"] = serde_json::json!(true);
+        let mut formulas = [serde_json::json!({"source":"$\\Gleaf$","display":false,
+            "transitive_declaration_rows":[0],"dependency_cycle":false,
+            "contextual_requirements":[],"unresolved_command_classification":[]})];
+        let measured =
+            candidate_closure(&[("fixture.tex", source)], rows, &mut formulas, &mut []).unwrap();
+        assert_eq!(measured["union_status"], "checked");
+        assert_eq!(
+            formulas[0]["generated_candidate_result"],
+            "passed-both-consumers"
         );
     }
 }

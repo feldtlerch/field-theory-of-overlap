@@ -433,14 +433,14 @@ pub const RULES: [RuleSpec; 76] = [
     },
     RuleSpec {
         number: RuleId::M047,
-        statement: "Notation expressions use only the closed registry, exact signatures, bounded literal grammar and scoped constructor parameters, and every formal is used, within declared notation limits. Inherited signatures and decoded bodies obey the same grammar and limits, with no checking-effect fields. Mathematics-text nodes contain bounded decoded plain runs in submitted document expressions; text nodes in catalogue bodies and tag runs refuse. An authored underbrace annotation whose decoded text, after trimming ASCII spaces, is pending refuses to preserve the derived status marker's distinction.",
+        statement: "Notation expressions use only the closed registry, exact signatures, bounded literal grammar and scoped constructor parameters, and every formal is used, within declared notation limits. Inherited signatures and decoded bodies obey the same grammar and limits, with no checking-effect fields. Mathematics-text nodes contain bounded decoded plain runs in submitted document expressions; text nodes in catalogue bodies and tag runs refuse. An authored underbrace annotation whose decoded text, after trimming ASCII spaces, is pending refuses to preserve the derived status marker's distinction. Generated inherited definitions may have required arguments and finite optional-invocation variants, each with exact arity and complete formal-use checking.",
         scope: "Every primitive descriptor, definition body and submitted notation expression.",
         state: RuleState::Enforced,
         deferred_reason: None,
     },
     RuleSpec {
         number: RuleId::M048,
-        statement: "Definitions have their kind's signature shape and any backing equals their object; stems obey the reserved alphabetic grammar and generated names are unique; every permanent object has exactly one canonical symbol; aliases preserve that object and terminate at its canonical symbol; all definition dependencies are acyclic. An inherited definition has a checked signature and decoded body but no theory object or backing; an identical fully expanded body with an object-bound canonical symbol or a dependency on a non-inherited definition in its own body refuses admission.",
+        statement: "Definitions have their kind's signature shape and any backing equals their object; stems obey the reserved alphabetic grammar and generated names are unique; every permanent object has exactly one canonical symbol; aliases preserve that object and terminate at its canonical symbol; all definition dependencies are acyclic. An inherited definition has a checked signature and decoded body but no theory object or backing; an identical fully expanded body with an object-bound canonical symbol or a dependency on a non-inherited definition in its own body refuses admission. Admitted inherited signatures may have arguments and finite optional-invocation variants; generated inherited identities occupy a deterministic disjoint namespace and pass the same catalogue checks. For every argument-template variant, a consistent binding of its formal slots to any well-formed expression trees that makes its fully expanded body structurally equal to a canonical body refuses admission; the existing nullary comparison remains, including for unused definitions. Unresolved comparison or invalid expansion cannot count as a noncollision, and the check is not limited to sampled corpus uses.",
         scope: "The complete notation definition catalogue, including absent objects and unused definitions.",
         state: RuleState::Enforced,
         deferred_reason: None,
@@ -469,7 +469,7 @@ pub const RULES: [RuleSpec; 76] = [
     RuleSpec {
         number: RuleId::M052,
         statement: "A generated sweep typesets every emitted notation command with its declared arguments and checks its fully expanded counterpart. The KaTeX sweep includes temporary declarations and fully expanded strict screen forms for inherited definitions.",
-        scope: "The complete emitted command inventory, including aliases, constructors, pending symbols and temporary inherited declarations in KaTeX.",
+        scope: "The complete emitted command inventory, including aliases, constructors, pending symbols and temporary inherited declarations in KaTeX. Generated inherited entries are included, with required-argument cases and every finite optional-invocation state represented; concrete corpus uses also pass the same typed expansion and strict checks.",
         state: RuleState::Enforced,
         deferred_reason: None,
     },

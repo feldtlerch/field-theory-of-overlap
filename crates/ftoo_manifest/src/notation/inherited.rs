@@ -1,9 +1,243 @@
 //! Decoded single-symbol inherited declarations.
-use super::{DefinitionId, DefinitionKind, DefinitionSpec, ExprDraft, PrimitiveSpec, Signature};
+use super::{
+    CandidateKey, DefinitionId, DefinitionKind, DefinitionSpec, ExprDraft, GeneratedDefinitionId,
+    PrimitiveSpec, Signature,
+};
 use crate::assembly::ParsedAssemblyMath;
 use crate::assembly::parse_catalogue_body;
 use serde_json::{Value, json};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GeneratedSourceEvidence {
+    pub path: String,
+    pub bytes: Range<usize>,
+    pub body: String,
+    pub signature: String,
+    pub variant: String,
+    pub checking_interfaces: Vec<String>,
+}
+
+type CandidateSpecs = (
+    Vec<DefinitionSpec>,
+    Vec<DefinitionId>,
+    BTreeMap<DefinitionId, GeneratedSourceEvidence>,
+);
+
+/// Decode all selected keys from captured effective declarations before checking bodies.
+/// The expected list is supplied separately from the decoded rows; an omitted row refuses.
+#[allow(clippy::too_many_lines)] // Source pairing, optional states and shared body parsing form one closed admission.
+pub(super) fn candidate_specs(
+    captured: &[(&str, &str)],
+    expected: &[CandidateKey],
+    primitives: &[PrimitiveSpec],
+) -> Result<CandidateSpecs, String> {
+    let mut report = DefinitionSpec::diagnostic_declarations(captured)?;
+    let rows = report["declarations"]
+        .as_array_mut()
+        .ok_or("declaration report missing rows")?;
+    let source_order: Vec<_> = captured.iter().map(|(path, _)| *path).collect();
+    DefinitionSpec::diagnostic_reachability(rows, &mut [], &source_order);
+    let mut definitions = super::catalogue::try_catalogue()
+        .map_err(|error| format!("retained catalogue refused: {error:?}"))?;
+    let retained_commands: BTreeSet<String> =
+        definitions.iter().map(DefinitionSpec::command).collect();
+    let mut selected = Vec::new();
+    let mut ids = BTreeSet::new();
+    let mut evidence = BTreeMap::new();
+    for key in expected {
+        let normalized: String = key
+            .signature
+            .chars()
+            .filter(|ch| !ch.is_whitespace())
+            .collect();
+        if normalized != key.signature || key.command.is_empty() || key.command.starts_with('\\') {
+            return Err(format!("noncanonical candidate key: {key:?}"));
+        }
+        let id = DefinitionId::Generated(
+            GeneratedDefinitionId::new(&key.command, &key.signature, &key.variant)
+                .ok_or_else(|| format!("candidate key too large: {}", key.command))?,
+        );
+        if !ids.insert(id.clone()) {
+            return Err(format!("duplicate expected candidate key: {key:?}"));
+        }
+        if retained_commands.contains(&format!("\\{}", key.command)) {
+            return Err(format!(
+                "candidate reuses retained command: {}",
+                key.command
+            ));
+        }
+        let matches: Vec<_> = rows
+            .iter()
+            .filter(|row| {
+                row["effective"] == true
+                    && row["command"].as_str() == Some(key.command.as_str())
+                    && row["signature"].as_str().is_some_and(|text| {
+                        text.chars()
+                            .filter(|ch| !ch.is_whitespace())
+                            .collect::<String>()
+                            == key.signature
+                    })
+            })
+            .collect();
+        if matches.len() != 1 {
+            return Err(format!(
+                "candidate source pairing is not unique: {} ({} sites)",
+                key.command,
+                matches.len()
+            ));
+        }
+        let row = matches[0];
+        let source_bytes = row["declaration_bytes"]
+            .as_array()
+            .ok_or_else(|| format!("source range missing: {}", key.command))?;
+        let start = source_bytes
+            .first()
+            .and_then(Value::as_u64)
+            .and_then(|value| usize::try_from(value).ok())
+            .ok_or_else(|| format!("source start missing: {}", key.command))?;
+        let end = source_bytes
+            .get(1)
+            .and_then(Value::as_u64)
+            .and_then(|value| usize::try_from(value).ok())
+            .ok_or_else(|| format!("source end missing: {}", key.command))?;
+        let path = row["path"].as_str().ok_or("source path missing")?;
+        let source = captured
+            .iter()
+            .find(|(captured_path, _)| *captured_path == path)
+            .ok_or_else(|| format!("captured source missing: {path}"))?
+            .1;
+        if start >= end || source.get(start..end).is_none() {
+            return Err(format!("source range invalid: {}", key.command));
+        }
+        if key.source_path != path || key.source_declaration != source[start..end] {
+            return Err(format!("effective source pairing changed: {}", key.command));
+        }
+        let states = row["optional_states"]
+            .as_array()
+            .ok_or_else(|| format!("signature unresolved: {}", key.command))?;
+        if !states
+            .iter()
+            .any(|state| state.as_str() == Some(key.variant.as_str()))
+        {
+            return Err(format!(
+                "optional variant unresolved: {} / {}",
+                key.command, key.variant
+            ));
+        }
+        let source_states: BTreeSet<_> = states.iter().filter_map(Value::as_str).collect();
+        let expected_states: BTreeSet<_> = expected
+            .iter()
+            .filter(|other| other.command == key.command)
+            .map(|other| other.variant.as_str())
+            .collect();
+        if source_states != expected_states {
+            return Err(format!(
+                "missing or extra optional variant: {}",
+                key.command
+            ));
+        }
+        if row["checking_interfaces"]
+            .as_array()
+            .is_some_and(|items| !items.is_empty())
+        {
+            return Err(format!("checking interface unresolved: {}", key.command));
+        }
+        if let Some(fault) = row["refusals"].as_array().and_then(|items| {
+            items.iter().find_map(|item| {
+                let text = item.as_str()?;
+                (text != "unresolved-typed-body" && text != "optional-state variants unresolved")
+                    .then_some(text)
+            })
+        }) {
+            return Err(format!(
+                "candidate source refused: {}: {fault}",
+                key.command
+            ));
+        }
+        let signature = diagnostic_signature(&key.signature)
+            .ok_or_else(|| format!("signature unresolved: {}", key.command))?;
+        let visual = row["visual"]
+            .as_str()
+            .ok_or_else(|| format!("visual body unresolved: {}", key.command))?;
+        let (visual, arity) =
+            lower_optional_visual(visual, &key.signature, &key.variant, signature.0)?;
+        evidence.insert(
+            id.clone(),
+            GeneratedSourceEvidence {
+                path: path.into(),
+                bytes: start..end,
+                body: row["body"].as_str().ok_or("source body missing")?.into(),
+                signature: key.signature.clone(),
+                variant: key.variant.clone(),
+                checking_interfaces: row["checking_interfaces"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|site| site["command"].as_str().map(str::to_owned))
+                    .collect(),
+            },
+        );
+        let DefinitionId::Generated(generated) = &id else {
+            unreachable!()
+        };
+        definitions.push(DefinitionSpec {
+            id: id.clone(),
+            token: Cow::Owned(generated.token().into()),
+            stem: Cow::Owned(generated.stem().into()),
+            signature: Signature { arity },
+            kind: DefinitionKind::Inherited {
+                body: ExprDraft::Literal { value: "x".into() },
+            },
+        });
+        selected.push((definitions.len() - 1, visual));
+    }
+    for (index, visual) in selected {
+        for id in &ids {
+            let DefinitionId::Generated(generated) = id else {
+                continue;
+            };
+            if ids.iter().filter(|other| matches!(other, DefinitionId::Generated(other) if other.command() == generated.command())).count() > 1
+                && visual.contains(&format!("\\{}", generated.command())) {
+                return Err(format!("optional dependency resolver is ambiguous: {}", generated.command()));
+            }
+        }
+        let arity = definitions[index].signature.arity;
+        let parsed =
+            ParsedAssemblyMath::diagnostic_template(primitives, &definitions, &visual, arity)
+                .map_err(|fault| {
+                    format!(
+                        "candidate body refused: {}: {fault:?}",
+                        definitions[index].id.token()
+                    )
+                })?;
+        definitions[index].kind = DefinitionKind::Inherited {
+            body: parsed.into_draft(),
+        };
+    }
+    Ok((definitions, ids.into_iter().collect(), evidence))
+}
+
+fn lower_optional_visual(
+    visual: &str,
+    signature: &str,
+    variant: &str,
+    arity: u8,
+) -> Result<(String, u8), String> {
+    if signature != "o" {
+        if signature.starts_with("O{") {
+            return Err(format!(
+                "optional default decoding unresolved: {signature} / {variant}"
+            ));
+        }
+        return Ok((visual.into(), arity));
+    }
+    Err(format!(
+        "optional-state lowering to checked trees unresolved: {signature} / {variant}"
+    ))
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum SourceFile {
@@ -952,7 +1186,7 @@ impl DefinitionSpec {
                         "optional_states":signature_shape.as_ref().map(|(_, states)| states),
                         "formal_slots_used":used_slots,
                         "effective":effective,"shadow_sites":positions.len(),
-                        "body":source_body,"dependencies":dependencies,
+                        "body":source_body,"visual":visual,"declaration_bytes":[at,cursor],"dependencies":dependencies,
                         "command_sites":command_sites,
                         "checking_interfaces":checking_interfaces,
                         "tooling_required_calls":tooling_requirements,

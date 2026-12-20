@@ -11,7 +11,7 @@ pub use notation::{
     MAX_NOTATION_OUTPUT_BYTES, NotationAdapterFault, NotationRenderError, PendingEntry,
     ProtocolReason, RenderableExpression, RenderableNotation, RenderedExpression, SupportCopy,
     SupportEntryKind, SupportIntegrityFault, SupportIoOperation, SupportMetadataReason,
-    SupportReason, SweepRow, prepare_notation,
+    SupportReason, SweepRow, prepare_diagnostic_notation, prepare_notation,
 };
 pub use support_bracket::SupportIdentity;
 mod labels;

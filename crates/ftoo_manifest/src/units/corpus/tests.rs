@@ -1361,14 +1361,26 @@ fn diagnostic_display_rows_keep_order_sites_and_structural_events() {
 }
 
 #[test]
-fn diagnostic_display_rows_refuse_unclosed_and_nested_boundaries() {
+fn diagnostic_display_rows_export_nested_children_and_refuse_unclosed_boundaries() {
     assert!(super::diagnostic_display_rows("\\begin{align}a&=b").is_err());
-    let source = "\\begin{equation}x+\\begin{cases}a\\end{cases}\\end{equation}";
+    let source = "\\begin{equation}x+\\begin{cases}a&b\\\\c&d\\end{cases}\\end{equation}";
     let rows = super::diagnostic_display_rows(source).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].children.len(), 2);
+    assert_eq!(rows[0].children[0].body, "ab");
+    assert_eq!(rows[0].children[1].body, "cd");
     assert_eq!(
-        rows[0].refusal.as_deref(),
-        Some("nested display row needs child export")
+        &source[rows[0].children[0].start_byte..rows[0].children[0].end_byte],
+        "a&b"
     );
+    let reordered = source.replace("a&b\\\\c&d", "c&d\\\\a&b");
+    let changed = super::diagnostic_display_rows(&reordered).unwrap();
+    assert_ne!(rows[0].children[0].body, changed[0].children[0].body);
+    let missing = source.replace("c&d", "");
+    let missing_rows = super::diagnostic_display_rows(&missing).unwrap();
+    assert_eq!(missing_rows[0].children.len(), 1);
+    let unclosed = source.replace("\\end{cases}", "");
+    assert!(super::diagnostic_display_rows(&unclosed).is_err());
 }
 
 #[test]

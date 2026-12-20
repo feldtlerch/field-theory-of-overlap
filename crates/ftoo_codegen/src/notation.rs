@@ -233,15 +233,15 @@ pub(crate) fn returned_display_mode(markup: &str) -> bool {
 /// }
 /// ```
 #[derive(Debug)]
-pub struct RenderableNotation<'catalogue, 'book, 'graph> {
-    catalogue: &'catalogue CheckedNotation<'book, 'graph>,
+pub struct RenderableNotation<'catalogue, 'book, 'graph, Use = ftoo_manifest::ProductionUse> {
+    catalogue: &'catalogue CheckedNotation<'book, 'graph, Use>,
     effective: Option<ftoo_audit::retention::RetainedNotation<'catalogue, 'book, 'graph>>,
     support: std::rc::Rc<support::Support>,
     declarations: String,
     rows: Vec<SweepRow>,
     pending: Vec<PendingEntry>,
 }
-impl<'catalogue, 'book, 'graph> RenderableNotation<'catalogue, 'book, 'graph> {
+impl<'catalogue, 'book, 'graph, Use> RenderableNotation<'catalogue, 'book, 'graph, Use> {
     /// Check the complete emitted Markdown display body with the pinned strict adapter.
     /// # Errors
     /// Refuses changed support, adapter failure, or rejected display mathematics.
@@ -314,7 +314,11 @@ impl<'catalogue, 'book, 'graph> RenderableNotation<'catalogue, 'book, 'graph> {
             .iter()
             .filter(|entry| {
                 matches!(
-                    self.catalogue.definition(entry.definition()).spec().kind(),
+                    self.catalogue
+                        .definition(entry.definition())
+                        .expect("checked pending identity")
+                        .spec()
+                        .kind(),
                     ftoo_manifest::DefinitionKind::Canonical { .. }
                         | ftoo_manifest::DefinitionKind::Alias { .. }
                 ) && entry
@@ -349,6 +353,9 @@ impl<'catalogue, 'book, 'graph> RenderableNotation<'catalogue, 'book, 'graph> {
     pub fn sweep_rows(&self) -> &[SweepRow] {
         &self.rows
     }
+    /// Count the strict typesetting calls for this checked catalogue.
+    /// # Panics
+    /// Panics only if a checked pending entry lacks its catalogue definition, which the constructor cannot arrange.
     #[must_use]
     pub fn typesetting_calls(&self) -> usize {
         (self.rows.len() + self.pending.len()) * 2
@@ -357,14 +364,18 @@ impl<'catalogue, 'book, 'graph> RenderableNotation<'catalogue, 'book, 'graph> {
                 .iter()
                 .filter(|entry| {
                     matches!(
-                        self.catalogue.definition(entry.definition()).spec().kind(),
+                        self.catalogue
+                            .definition(entry.definition())
+                            .expect("checked pending identity")
+                            .spec()
+                            .kind(),
                         ftoo_manifest::DefinitionKind::Inherited { .. }
                     )
                 })
                 .count()
     }
     #[must_use]
-    pub const fn catalogue(&self) -> &'catalogue CheckedNotation<'book, 'graph> {
+    pub const fn catalogue(&self) -> &'catalogue CheckedNotation<'book, 'graph, Use> {
         self.catalogue
     }
     /// Bind a closed expression to this exact renderable catalogue.
@@ -373,7 +384,7 @@ impl<'catalogue, 'book, 'graph> RenderableNotation<'catalogue, 'book, 'graph> {
     pub fn check_expression<'a>(
         &'a self,
         draft: ftoo_manifest::ExprDraft,
-    ) -> Result<RenderableExpression<'a, 'catalogue, 'book, 'graph>> {
+    ) -> Result<RenderableExpression<'a, 'catalogue, 'book, 'graph, Use>> {
         let expression = ftoo_manifest::check_expression(self.catalogue, draft)?;
         Ok(RenderableExpression {
             notation: self,
@@ -386,7 +397,7 @@ impl<'catalogue, 'book, 'graph> RenderableNotation<'catalogue, 'book, 'graph> {
     pub fn check_document_expression<'a>(
         &'a self,
         draft: ftoo_manifest::ExprDraft,
-    ) -> Result<RenderableExpression<'a, 'catalogue, 'book, 'graph>> {
+    ) -> Result<RenderableExpression<'a, 'catalogue, 'book, 'graph, Use>> {
         let expression = ftoo_manifest::check_document_expression(self.catalogue, draft)?;
         Ok(RenderableExpression {
             notation: self,
@@ -395,9 +406,9 @@ impl<'catalogue, 'book, 'graph> RenderableNotation<'catalogue, 'book, 'graph> {
     }
     fn render<'a>(
         &'a self,
-        expression: &CheckedExpression<'catalogue, 'book, 'graph>,
+        expression: &CheckedExpression<'catalogue, 'book, 'graph, Use>,
         target: RenderTarget,
-    ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
+    ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph, Use>> {
         self.support.scope(
             &support::repository().join("tools/notation/check.cjs"),
             || self.render_inner(expression, target, false),
@@ -405,9 +416,9 @@ impl<'catalogue, 'book, 'graph> RenderableNotation<'catalogue, 'book, 'graph> {
     }
     fn render_display<'a>(
         &'a self,
-        expression: &CheckedExpression<'catalogue, 'book, 'graph>,
+        expression: &CheckedExpression<'catalogue, 'book, 'graph, Use>,
         target: RenderTarget,
-    ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
+    ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph, Use>> {
         self.support.scope(
             &support::repository().join("tools/notation/check.cjs"),
             || self.render_inner(expression, target, true),
@@ -415,10 +426,10 @@ impl<'catalogue, 'book, 'graph> RenderableNotation<'catalogue, 'book, 'graph> {
     }
     fn render_inner<'a>(
         &'a self,
-        expression: &CheckedExpression<'catalogue, 'book, 'graph>,
+        expression: &CheckedExpression<'catalogue, 'book, 'graph, Use>,
         target: RenderTarget,
         display: bool,
-    ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
+    ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph, Use>> {
         let render_expression = if display {
             render::display_expression
         } else {
@@ -452,7 +463,11 @@ impl<'catalogue, 'book, 'graph> RenderableNotation<'catalogue, 'book, 'graph> {
                 )?;
                 let context = if expression.uses().iter().any(|usage| {
                     matches!(
-                        self.catalogue.definition(usage.definition()).spec().kind(),
+                        self.catalogue
+                            .definition(usage.definition())
+                            .expect("checked expression identity")
+                            .spec()
+                            .kind(),
                         ftoo_manifest::DefinitionKind::Inherited { .. }
                     )
                 }) {
@@ -496,17 +511,17 @@ impl<'catalogue, 'book, 'graph> RenderableNotation<'catalogue, 'book, 'graph> {
 /// fn change(e: &mut ftoo_codegen::RenderableExpression<'_, '_, '_, '_>) { e.expression = todo!(); }
 /// ```
 #[derive(Debug)]
-pub struct RenderableExpression<'a, 'catalogue, 'book, 'graph> {
-    notation: &'a RenderableNotation<'catalogue, 'book, 'graph>,
-    expression: CheckedExpression<'catalogue, 'book, 'graph>,
+pub struct RenderableExpression<'a, 'catalogue, 'book, 'graph, Use = ftoo_manifest::ProductionUse> {
+    notation: &'a RenderableNotation<'catalogue, 'book, 'graph, Use>,
+    expression: CheckedExpression<'catalogue, 'book, 'graph, Use>,
 }
-impl<'a, 'catalogue, 'book, 'graph> RenderableExpression<'a, 'catalogue, 'book, 'graph> {
+impl<'a, 'catalogue, 'book, 'graph, Use> RenderableExpression<'a, 'catalogue, 'book, 'graph, Use> {
     /// # Errors
     /// Refuses output limits, changed support, adapter failures and grammar rejection.
     pub fn render(
         &self,
         target: RenderTarget,
-    ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
+    ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph, Use>> {
         self.notation.render(&self.expression, target)
     }
     /// Render a display spelling under the library's display layout.
@@ -515,7 +530,7 @@ impl<'a, 'catalogue, 'book, 'graph> RenderableExpression<'a, 'catalogue, 'book, 
     pub fn render_display(
         &self,
         target: RenderTarget,
-    ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
+    ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph, Use>> {
         self.notation.render_display(&self.expression, target)
     }
 }
@@ -539,14 +554,14 @@ impl<'a, 'catalogue, 'book, 'graph> RenderableExpression<'a, 'catalogue, 'book, 
 /// }
 /// ```
 #[derive(Debug)]
-pub struct RenderedExpression<'a, 'catalogue, 'book, 'graph> {
-    notation: &'a RenderableNotation<'catalogue, 'book, 'graph>,
+pub struct RenderedExpression<'a, 'catalogue, 'book, 'graph, Use = ftoo_manifest::ProductionUse> {
+    notation: &'a RenderableNotation<'catalogue, 'book, 'graph, Use>,
     source: String,
     display: bool,
     uses: Vec<SymbolUse>,
     pending: Vec<PendingEntry>,
 }
-impl<'a, 'catalogue, 'book, 'graph> RenderedExpression<'a, 'catalogue, 'book, 'graph> {
+impl<'a, 'catalogue, 'book, 'graph, Use> RenderedExpression<'a, 'catalogue, 'book, 'graph, Use> {
     #[must_use]
     pub fn source(&self) -> &str {
         &self.source
@@ -564,7 +579,7 @@ impl<'a, 'catalogue, 'book, 'graph> RenderedExpression<'a, 'catalogue, 'book, 'g
         &self.uses
     }
     #[must_use]
-    pub const fn notation(&self) -> &'a RenderableNotation<'catalogue, 'book, 'graph> {
+    pub const fn notation(&self) -> &'a RenderableNotation<'catalogue, 'book, 'graph, Use> {
         self.notation
     }
 }
@@ -576,6 +591,25 @@ impl<'a, 'catalogue, 'book, 'graph> RenderedExpression<'a, 'catalogue, 'book, 'g
 pub fn prepare_notation<'catalogue, 'book, 'graph>(
     catalogue: &'catalogue CheckedNotation<'book, 'graph>,
 ) -> Result<RenderableNotation<'catalogue, 'book, 'graph>> {
+    prepare_checked_notation(catalogue)
+}
+/// Prepare a report-only catalogue through the same declaration and strict sweep.
+/// Its use type cannot enter document production's preparation entry points.
+/// # Errors
+/// Returns the unchanged preparation and strict-adapter refusals.
+/// ```compile_fail,E0308
+/// fn leak<'c, 'b, 'g>(n: &'c ftoo_manifest::CheckedNotation<'b, 'g, ftoo_manifest::DiagnosticUse>) {
+///     let _ = ftoo_codegen::prepare_notation(n);
+/// }
+/// ```
+pub fn prepare_diagnostic_notation<'catalogue, 'book, 'graph>(
+    catalogue: &'catalogue CheckedNotation<'book, 'graph, ftoo_manifest::DiagnosticUse>,
+) -> Result<RenderableNotation<'catalogue, 'book, 'graph, ftoo_manifest::DiagnosticUse>> {
+    prepare_checked_notation(catalogue)
+}
+fn prepare_checked_notation<'catalogue, 'book, 'graph, Use>(
+    catalogue: &'catalogue CheckedNotation<'book, 'graph, Use>,
+) -> Result<RenderableNotation<'catalogue, 'book, 'graph, Use>> {
     let _phase = crate::telemetry::Phase::new("notation.preparation");
     let location = std::env::var_os("FTOO_NOTATION_SUPPORT").map(PathBuf::from);
     let support = std::rc::Rc::new(support::resolve(location.as_deref())?);

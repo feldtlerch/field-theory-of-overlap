@@ -69,6 +69,7 @@ fn retained_notation_preserves_transitive_formulation_and_refuses_foreign_projec
         assert_eq!(
             catalogue
                 .definition(DefinitionId::CoefficientOneValue)
+                .unwrap()
                 .status()
                 .unwrap()
                 .tier(),
@@ -125,6 +126,7 @@ pub(super) fn genuine_fixture(
             .id();
         let mut expected = catalogue
             .definition(definition.clone())
+            .unwrap()
             .status()
             .unwrap()
             .reasons()

@@ -256,6 +256,7 @@ const SOURCES: InheritedSources<'static> = InheritedSources {
 /// ```
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum DefinitionId {
+    Generated(GeneratedDefinitionId),
     CoefficientOne,
     CoefficientThree,
     CoefficientOneValue,
@@ -355,8 +356,9 @@ impl DefinitionId {
         Self::Woodburyd,
     ];
     #[must_use]
-    pub const fn token(&self) -> &str {
+    pub fn token(&self) -> &str {
         match self {
+            Self::Generated(id) => id.token(),
             Self::CoefficientOne => "coefficient-one",
             Self::CoefficientThree => "coefficient-three",
             Self::CoefficientOneValue => "coefficient-one-value",
@@ -405,6 +407,69 @@ impl DefinitionId {
             Self::WoodburyJay => "woodburyJ",
             Self::Woodburyd => "woodburyd",
         }
+    }
+}
+/// A complete, value-comparable identity for one effective source invocation variant.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct GeneratedDefinitionId {
+    key: std::sync::Arc<GeneratedDefinitionKey>,
+}
+#[derive(Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct GeneratedDefinitionKey {
+    command: String,
+    signature: String,
+    variant: String,
+    token: String,
+    stem: String,
+}
+impl GeneratedDefinitionId {
+    /// Construct an identity from the complete normalized source key.
+    /// Distinct field triples have distinct tokens and temporary command stems.
+    #[must_use]
+    pub(crate) fn new(command: &str, signature: &str, variant: &str) -> Option<Self> {
+        let mut bytes = Vec::new();
+        for field in [command, signature, variant] {
+            bytes.extend_from_slice(&u32::try_from(field.len()).ok()?.to_be_bytes());
+            bytes.extend_from_slice(field.as_bytes());
+        }
+        let mut token = String::from("generated-");
+        let mut stem = String::from("Gg");
+        for byte in bytes {
+            use std::fmt::Write;
+            write!(&mut token, "{byte:02x}").expect("string write");
+            stem.push('A');
+            stem.push(char::from(b'a' + (byte >> 4)));
+            stem.push(char::from(b'a' + (byte & 0x0f)));
+        }
+        Some(Self {
+            key: std::sync::Arc::new(GeneratedDefinitionKey {
+                command: command.into(),
+                signature: signature.into(),
+                variant: variant.into(),
+                token,
+                stem,
+            }),
+        })
+    }
+    #[must_use]
+    pub fn token(&self) -> &str {
+        &self.key.token
+    }
+    #[must_use]
+    pub fn stem(&self) -> &str {
+        &self.key.stem
+    }
+    #[must_use]
+    pub fn command(&self) -> &str {
+        &self.key.command
+    }
+    #[must_use]
+    pub fn signature(&self) -> &str {
+        &self.key.signature
+    }
+    #[must_use]
+    pub fn variant(&self) -> &str {
+        &self.key.variant
     }
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -475,7 +540,12 @@ impl DefinitionSpec {
             DefinitionKind::Inherited { .. } => DefinitionCategory::Inherited,
         }
     }
-    pub(crate) fn command(&self) -> String {
+    /// Source command spelling for this definition.
+    #[must_use]
+    pub fn command(&self) -> String {
+        if let DefinitionId::Generated(id) = &self.id {
+            return format!("\\{}", id.command());
+        }
         let category = match self.category() {
             DefinitionCategory::Quantity => 'Q',
             DefinitionCategory::Object => 'O',
@@ -487,6 +557,15 @@ impl DefinitionSpec {
             format!("\\{}", self.token)
         } else {
             format!("\\Ftoo{category}{}", self.stem)
+        }
+    }
+    /// Internal declaration name used only in a strict temporary context.
+    #[must_use]
+    pub fn temporary_command(&self) -> String {
+        if matches!(self.id, DefinitionId::Generated(_)) {
+            format!("\\FtooI{}", self.stem)
+        } else {
+            self.command()
         }
     }
     pub(super) fn body(&self) -> Option<&ExprDraft> {
@@ -848,6 +927,21 @@ fn inventory(
             ));
         }
     }
+    for (i, (entry, _)) in actual.iter().enumerate() {
+        if !expected.contains(entry) {
+            errors.push(diagnostic(
+                RuleId::M047,
+                NotationStage::Catalogue,
+                registry_site(file, entry.clone(), i).field("id"),
+                NotationFault::CatalogMultiplicity {
+                    entry: entry.clone(),
+                    expected: 0,
+                    actual: 1,
+                    positions: vec![i],
+                },
+            ));
+        }
+    }
     let mut tokens = BTreeMap::<&str, Vec<usize>>::new();
     for (i, (_, token)) in actual.iter().enumerate() {
         tokens.entry(token).or_default().push(i);
@@ -872,6 +966,7 @@ fn inventory(
 fn shape(
     primitives: &[PrimitiveSpec],
     definitions: &[DefinitionSpec],
+    expected_definitions: &[DefinitionId],
 ) -> Result<(), NotationErrors> {
     let mut errors = inventory(
         PRIMITIVES,
@@ -883,7 +978,11 @@ fn shape(
     );
     errors.extend(inventory(
         FILE,
-        &DefinitionId::ALL.map(RegistryEntry::Definition),
+        &expected_definitions
+            .iter()
+            .cloned()
+            .map(RegistryEntry::Definition)
+            .collect::<Vec<_>>(),
         &definitions
             .iter()
             .map(|d| (RegistryEntry::Definition(d.id.clone()), d.token.as_ref()))
@@ -945,7 +1044,7 @@ fn definition_shapes(definitions: &[DefinitionSpec], errors: &mut Vec<NotationDi
     for (i, d) in definitions.iter().enumerate() {
         if valid_stem(&d.stem) {
             names
-                .entry(d.command())
+                .entry(d.temporary_command())
                 .or_default()
                 .push((i, d.id.clone()));
         } else {
@@ -977,7 +1076,14 @@ fn definition_shapes(definitions: &[DefinitionSpec], errors: &mut Vec<NotationDi
                 None,
             ),
             DefinitionKind::Inherited { .. } => (
-                (d.signature.arity != 0).then_some(DefinitionShapeReason::InheritedMustBeNullary),
+                match d.id {
+                    DefinitionId::Generated(_) if d.signature.arity > 9 => {
+                        Some(DefinitionShapeReason::GeneratedArityLimit { limit: 9 })
+                    }
+                    DefinitionId::Generated(_) => None,
+                    _ => (d.signature.arity != 0)
+                        .then_some(DefinitionShapeReason::InheritedMustBeNullary),
+                },
                 None,
             ),
         };
@@ -1178,7 +1284,7 @@ fn cycle_path(
     false
 }
 pub(super) fn cycles(edges: &Dependencies) -> Result<(), NotationErrors> {
-    let mut remaining: Vec<_> = DefinitionId::ALL.to_vec();
+    let mut remaining: Vec<_> = edges.keys().cloned().collect();
     remaining.sort_by(|left, right| left.token().cmp(right.token()));
     let mut handled = BTreeSet::<DefinitionId>::new();
     let mut errors = vec![];
@@ -1211,7 +1317,7 @@ pub(super) fn cycles(edges: &Dependencies) -> Result<(), NotationErrors> {
     }
     finish(errors)
 }
-fn fully_expanded(
+pub(super) fn fully_expanded(
     expr: &ExprDraft,
     definitions: &[DefinitionSpec],
     slots: &[ExprDraft],
@@ -1289,22 +1395,51 @@ fn expanded_body_conflicts(definitions: &[DefinitionSpec]) -> Result<(), Notatio
         let DefinitionKind::Inherited { body } = &inherited.kind else {
             continue;
         };
+        let slots: Vec<_> = (0..inherited.signature.arity)
+            .map(|index| ExprDraft::Slot { index })
+            .collect();
         let mut remaining = ast::MAX_EXPANSION_NODES;
-        let expanded = fully_expanded(body, definitions, &[], &mut remaining)
-            .expect("validated inherited body expands within limits");
+        let Some(expanded) = fully_expanded(body, definitions, &slots, &mut remaining) else {
+            errors.push(diagnostic(
+                RuleId::M048,
+                NotationStage::Catalogue,
+                site(i, inherited.id.clone()).field("body"),
+                NotationFault::IncompleteExpansion {
+                    remaining: inherited.id.token().into(),
+                    origin: super::NotationOrigin {
+                        definition: Some(inherited.id.clone()),
+                        path: vec![],
+                    },
+                },
+            ));
+            continue;
+        };
         for canonical in definitions
             .iter()
             .filter(|d| matches!(d.kind, DefinitionKind::Canonical { .. }))
         {
             let mut remaining = ast::MAX_EXPANSION_NODES;
-            let other = fully_expanded(
+            let Some(other) = fully_expanded(
                 canonical.body().expect("canonical body exists"),
                 definitions,
                 &[],
                 &mut remaining,
-            )
-            .expect("validated canonical body expands within limits");
-            if expanded == other {
+            ) else {
+                errors.push(diagnostic(
+                    RuleId::M048,
+                    NotationStage::Catalogue,
+                    site(i, inherited.id.clone()).field("body"),
+                    NotationFault::IncompleteExpansion {
+                        remaining: canonical.id.token().into(),
+                        origin: super::NotationOrigin {
+                            definition: Some(canonical.id.clone()),
+                            path: vec![],
+                        },
+                    },
+                ));
+                continue;
+            };
+            if ast::diagnostic_template_bindings(&expanded, &other).is_some() {
                 errors.push(diagnostic(
                     RuleId::M048,
                     NotationStage::Catalogue,
@@ -1728,6 +1863,7 @@ fn other_counts(other_inputs: &[(&str, &str)], name: &str) -> (usize, usize) {
             .sum(),
     )
 }
+#[cfg(test)]
 #[allow(clippy::too_many_lines)] // One comparison keeps all admitted source declarations and bodies together.
 pub(super) fn inherited_source(
     definitions: &[DefinitionSpec],
@@ -1735,11 +1871,21 @@ pub(super) fn inherited_source(
 ) -> Result<(), NotationErrors> {
     inherited_source_with_inputs(definitions, sources, OTHER_INPUTS)
 }
+#[cfg(test)]
 #[allow(clippy::too_many_lines)] // The closure, interfaces and legacy pairings share one comparison result.
 pub(super) fn inherited_source_with_inputs(
     definitions: &[DefinitionSpec],
     sources: &InheritedSources<'_>,
     other_inputs: &[(&str, &str)],
+) -> Result<(), NotationErrors> {
+    inherited_source_with_selected(definitions, sources, other_inputs, &[])
+}
+#[allow(clippy::too_many_lines)] // The source comparison remains one ordered evidence pass.
+fn inherited_source_with_selected(
+    definitions: &[DefinitionSpec],
+    sources: &InheritedSources<'_>,
+    other_inputs: &[(&str, &str)],
+    generated_allowed: &[DefinitionId],
 ) -> Result<(), NotationErrors> {
     let expected = [
         (
@@ -2284,6 +2430,7 @@ pub(super) fn inherited_source_with_inputs(
     for (i, definition) in definitions.iter().enumerate() {
         if matches!(definition.kind, DefinitionKind::Inherited { .. })
             && !expected_ids.contains(&definition.id)
+            && !generated_allowed.contains(&definition.id)
         {
             errors.push(diagnostic(
                 RuleId::M078,
@@ -2331,8 +2478,16 @@ pub(super) fn admit(
     primitives: &[PrimitiveSpec],
     definitions: &[DefinitionSpec],
 ) -> Result<Dependencies, NotationErrors> {
-    shape(primitives, definitions)?;
-    inherited_source(definitions, &SOURCES)?;
+    admit_selected(primitives, definitions, &DefinitionId::ALL, &[])
+}
+pub(super) fn admit_selected(
+    primitives: &[PrimitiveSpec],
+    definitions: &[DefinitionSpec],
+    expected: &[DefinitionId],
+    generated_allowed: &[DefinitionId],
+) -> Result<Dependencies, NotationErrors> {
+    shape(primitives, definitions, expected)?;
+    inherited_source_with_selected(definitions, &SOURCES, OTHER_INPUTS, generated_allowed)?;
     references(definitions)?;
     let mut errors = vec![];
     for (i, d) in definitions.iter().enumerate() {

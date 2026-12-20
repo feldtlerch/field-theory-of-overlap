@@ -591,12 +591,17 @@ pub struct DiagnosticDisplayRow {
     pub structural_tokens: Vec<String>,
     pub separator: Option<String>,
     pub refusal: Option<String>,
+    pub children: Vec<DiagnosticDisplayRow>,
 }
 
 /// Export direct display rows through the importer's token boundaries.
 /// # Errors
 /// Refuses an unclosed or unsupported outer environment, or an unbalanced row.
 pub fn diagnostic_display_rows(source: &str) -> Result<Vec<DiagnosticDisplayRow>, String> {
+    display_rows(source, false)
+}
+
+fn display_rows(source: &str, nested: bool) -> Result<Vec<DiagnosticDisplayRow>, String> {
     let trimmed = source.trim_start();
     let offset = source.len() - trimmed.len();
     let Some(after_begin) = trimmed.strip_prefix("\\begin") else {
@@ -605,10 +610,11 @@ pub fn diagnostic_display_rows(source: &str) -> Result<Vec<DiagnosticDisplayRow>
     let Some((name, after_name)) = braced(after_begin, 0) else {
         return Err("display name missing".into());
     };
-    if !matches!(
+    if !(matches!(
         name,
         "equation" | "equation*" | "align" | "align*" | "gather"
-    ) {
+    ) || nested && matches!(name, "array" | "gathered" | "split" | "cases" | "pmatrix"))
+    {
         return Err(format!("unsupported display environment {name}"));
     }
     let (closed, matched) = environment_end(source, offset).ok_or("display closing missing")?;
@@ -622,7 +628,16 @@ pub fn diagnostic_display_rows(source: &str) -> Result<Vec<DiagnosticDisplayRow>
     if !source[body_end..closed].starts_with(&closing) {
         return Err("display closing spelling unsupported".into());
     }
-    let body_start = offset + "\\begin".len() + after_name;
+    let mut body_start = offset + "\\begin".len() + after_name;
+    let array_columns = if name == "array" {
+        let (_, after_columns) =
+            braced(source, body_start).ok_or("nested array column form missing")?;
+        let columns = source[body_start..after_columns].to_owned();
+        body_start = after_columns;
+        Some(columns)
+    } else {
+        None
+    };
     let mut walker = Walker::new(source, body_start);
     let mut rows = Vec::new();
     let mut start = body_start;
@@ -668,6 +683,9 @@ pub fn diagnostic_display_rows(source: &str) -> Result<Vec<DiagnosticDisplayRow>
     if !source[start..body_end].trim().is_empty() || rows.is_empty() {
         rows.push(diagnostic_display_row(source, start, body_end));
     }
+    if let Some(columns) = array_columns {
+        rows[0].structural_tokens.insert(0, columns);
+    }
     Ok(rows)
 }
 
@@ -676,6 +694,7 @@ fn diagnostic_display_row(source: &str, start: usize, end: usize) -> DiagnosticD
     let mut body = String::new();
     let mut structural_tokens = Vec::new();
     let mut refusal = None;
+    let mut children = Vec::new();
     let mut cursor = start;
     while let Some((at, next, token)) = walker.next() {
         if at >= end {
@@ -710,9 +729,36 @@ fn diagnostic_display_row(source: &str, start: usize, end: usize) -> DiagnosticD
                 cursor = next;
             }
             Lexeme::Command("\\begin") => {
-                refusal = Some("nested display row needs child export".into());
                 if let Some((closed, _)) = environment_end(source, at) {
-                    walker.cursor = closed.min(end);
+                    if closed > end {
+                        refusal = Some("nested display crosses row boundary".into());
+                        continue;
+                    }
+                    match display_rows(&source[at..closed], true) {
+                        Ok(mut nested_rows) => {
+                            for child in &mut nested_rows {
+                                shift_display_row(child, at);
+                            }
+                            body.push_str(&source[cursor..at]);
+                            let open_end = braced(source, next).map_or(next, |(_, end)| end);
+                            structural_tokens.push(source[at..open_end].into());
+                            let closing = nested_rows.first().and_then(|_| {
+                                let tail = &source[at..closed];
+                                tail.rfind("\\end{").map(|offset| &tail[offset..])
+                            });
+                            if let Some(closing) = closing {
+                                structural_tokens.push(closing.into());
+                            }
+                            children.extend(nested_rows);
+                            cursor = closed;
+                        }
+                        Err(reason) => {
+                            refusal = Some(format!("nested display child export: {reason}"));
+                        }
+                    }
+                    walker.cursor = closed;
+                } else {
+                    refusal = Some("nested display unclosed".into());
                 }
             }
             Lexeme::Command("\\end") => refusal = Some("unmatched nested display end".into()),
@@ -733,6 +779,15 @@ fn diagnostic_display_row(source: &str, start: usize, end: usize) -> DiagnosticD
         structural_tokens,
         separator: None,
         refusal,
+        children,
+    }
+}
+
+fn shift_display_row(row: &mut DiagnosticDisplayRow, offset: usize) {
+    row.start_byte += offset;
+    row.end_byte += offset;
+    for child in &mut row.children {
+        shift_display_row(child, offset);
     }
 }
 
