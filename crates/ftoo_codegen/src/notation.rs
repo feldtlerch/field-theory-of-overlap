@@ -518,6 +518,83 @@ pub struct RenderableExpression<'a, 'catalogue, 'book, 'graph, Use = ftoo_manife
     notation: &'a RenderableNotation<'catalogue, 'book, 'graph, Use>,
     expression: CheckedExpression<'catalogue, 'book, 'graph, Use>,
 }
+/// Corpus rendering owns the checked grammar and source intent.
+/// ```compile_fail,E0599
+/// let graph = ftoo_manifest::seed().unwrap();
+/// let book = ftoo_manifest::addressing(&graph).unwrap();
+/// let catalogue = ftoo_manifest::notation(&book).unwrap();
+/// let prepared = ftoo_codegen::prepare_notation(&catalogue).unwrap();
+/// let parsed = ftoo_manifest::ParsedAssemblyMath::parse_corpus(&catalogue, "g=0").unwrap();
+/// let corpus = prepared.bind_corpus(parsed.check_corpus().unwrap()).unwrap();
+/// corpus.render(ftoo_manifest::RenderTarget::Unicode).unwrap();
+/// ```
+#[derive(Debug)]
+pub struct RenderableCorpusMath<'a, 'catalogue, 'book, 'graph> {
+    expression: RenderableExpression<'a, 'catalogue, 'book, 'graph>,
+    print: Vec<ftoo_manifest::MathPrintEvent>,
+    grammar: ftoo_manifest::MathSourceGrammar,
+}
+impl<'a, 'catalogue, 'book, 'graph> RenderableCorpusMath<'a, 'catalogue, 'book, 'graph> {
+    /// Render source-backed corpus mathematics using its admitted grammar.
+    /// # Errors
+    /// Refuses missing or inconsistent presentation and changed structure.
+    pub fn render_source(
+        &self,
+        target: RenderTarget,
+    ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
+        self.expression.render_source_inner(
+            target,
+            &self.print,
+            false,
+            matches!(self.grammar, ftoo_manifest::MathSourceGrammar::Corpus),
+        )
+    }
+    /// Render a corpus display with display layout and corpus grammar.
+    /// # Errors
+    /// Refuses missing or inconsistent presentation and changed structure.
+    pub fn render_display_source(
+        &self,
+        target: RenderTarget,
+    ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
+        self.expression.render_source_inner(
+            target,
+            &self.print,
+            true,
+            matches!(self.grammar, ftoo_manifest::MathSourceGrammar::Corpus),
+        )
+    }
+}
+impl<'catalogue, 'book, 'graph>
+    RenderableNotation<'catalogue, 'book, 'graph, ftoo_manifest::ProductionUse>
+{
+    /// Bind a checked corpus carrier to its checked rendering catalogue.
+    /// # Errors
+    /// Refuses a carrier checked against a different catalogue.
+    pub fn bind_corpus<'a>(
+        &'a self,
+        corpus: ftoo_manifest::CheckedCorpusMath<'catalogue, 'book, 'graph>,
+    ) -> Result<RenderableCorpusMath<'a, 'catalogue, 'book, 'graph>> {
+        let (expression, print, grammar) = corpus.into_render_parts();
+        if !std::ptr::eq(expression.catalogue(), self.catalogue) {
+            return Err(admission(
+                RuleId::M051,
+                NotationStage::Ast,
+                NotationSite::Expression { path: vec![] },
+                NotationFault::SourcePresentation {
+                    reason: "corpus presentation belongs to another catalogue".into(),
+                },
+            ));
+        }
+        Ok(RenderableCorpusMath {
+            expression: RenderableExpression {
+                notation: self,
+                expression,
+            },
+            print,
+            grammar,
+        })
+    }
+}
 impl<'a, 'catalogue, 'book, 'graph, Use> RenderableExpression<'a, 'catalogue, 'book, 'graph, Use> {
     /// # Errors
     /// Refuses output limits, changed support, adapter failures and grammar rejection.
@@ -548,7 +625,7 @@ impl<'a, 'catalogue, 'book, 'graph>
         target: RenderTarget,
         print: &[ftoo_manifest::MathPrintEvent],
     ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
-        self.render_source_inner(target, print, false)
+        self.render_source_inner(target, print, false, false)
     }
     /// Render and reparse a source-backed display expression.
     /// # Errors
@@ -558,13 +635,14 @@ impl<'a, 'catalogue, 'book, 'graph>
         target: RenderTarget,
         print: &[ftoo_manifest::MathPrintEvent],
     ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
-        self.render_source_inner(target, print, true)
+        self.render_source_inner(target, print, true, false)
     }
     fn render_source_inner(
         &self,
         target: RenderTarget,
         print: &[ftoo_manifest::MathPrintEvent],
         display: bool,
+        corpus: bool,
     ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
         let rendered = self.notation.support.scope(
             &support::repository().join("tools/notation/check.cjs"),
@@ -574,10 +652,15 @@ impl<'a, 'catalogue, 'book, 'graph>
             },
         )?;
         let catalogue = self.notation.catalogue;
-        let parsed = if display {
+        let parsed = if corpus {
+            ftoo_manifest::ParsedAssemblyMath::parse_corpus(catalogue, rendered.source())
+                .map(|parsed| (parsed.draft().clone(), parsed.print().to_vec()))
+        } else if display {
             ftoo_manifest::parse_assembly_display_math(catalogue, rendered.source())
+                .map(|parsed| (parsed.draft().clone(), parsed.print().to_vec()))
         } else {
             ftoo_manifest::parse_assembly_math(catalogue, rendered.source())
+                .map(|parsed| (parsed.draft().clone(), parsed.print().to_vec()))
         }
         .map_err(|(bytes, cause)| {
             admission(
@@ -589,7 +672,7 @@ impl<'a, 'catalogue, 'book, 'graph>
                 },
             )
         })?;
-        if !catalogue.same_expanded_draft(self.expression.draft(), parsed.draft()) {
+        if !catalogue.same_expanded_draft(self.expression.draft(), &parsed.0) {
             return Err(admission(
                 RuleId::M053,
                 NotationStage::Ast,
@@ -601,7 +684,7 @@ impl<'a, 'catalogue, 'book, 'graph>
         }
         for event in print {
             if !parsed
-                .print()
+                .1
                 .iter()
                 .any(|actual| actual.path == event.path && actual.kind == event.kind)
             {
@@ -615,7 +698,7 @@ impl<'a, 'catalogue, 'book, 'graph>
                 ));
             }
         }
-        binary_minus_preserved(print, parsed.print())?;
+        binary_minus_preserved(print, &parsed.1)?;
         Ok(rendered)
     }
 }

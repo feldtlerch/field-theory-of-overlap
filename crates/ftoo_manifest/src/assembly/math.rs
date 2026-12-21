@@ -55,6 +55,11 @@ pub struct MathPrintEvent {
     pub kind: MathPrintKind,
     pub bytes: Range<usize>,
 }
+/// Grammar used to admit and reparse a checked source expression.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MathSourceGrammar {
+    Corpus,
+}
 /// A corpus expression checked against the effective notation catalogue.
 #[derive(Debug)]
 pub struct CheckedCorpusMath<'catalogue, 'book, 'graph> {
@@ -62,12 +67,10 @@ pub struct CheckedCorpusMath<'catalogue, 'book, 'graph> {
     surface: Vec<MathSurfaceEvent>,
     commands: Vec<MathCommandUse>,
     ranges: Vec<MathSourceRange>,
+    print: Vec<MathPrintEvent>,
+    grammar: MathSourceGrammar,
 }
-impl CheckedCorpusMath<'_, '_, '_> {
-    #[must_use]
-    pub const fn expression(&self) -> &CheckedExpression<'_, '_, '_> {
-        &self.expression
-    }
+impl<'catalogue, 'book, 'graph> CheckedCorpusMath<'catalogue, 'book, 'graph> {
     /// Returns checked symbol occurrences, including repeats and transitive uses, sorted by definition token; constructors have no symbol use.
     pub fn effective_dependencies(&self) -> impl Iterator<Item = DefinitionId> + '_ {
         self.expression
@@ -86,6 +89,17 @@ impl CheckedCorpusMath<'_, '_, '_> {
     #[must_use]
     pub fn ranges(&self) -> &[MathSourceRange] {
         &self.ranges
+    }
+    /// Transfer the checked expression and its bound presentation to the renderer.
+    #[must_use]
+    pub fn into_render_parts(
+        self,
+    ) -> (
+        CheckedExpression<'catalogue, 'book, 'graph>,
+        Vec<MathPrintEvent>,
+        MathSourceGrammar,
+    ) {
+        (self.expression, self.print, self.grammar)
     }
 }
 /// Parsed syntax still requires the existing notation expression checker.
@@ -113,6 +127,10 @@ impl<'catalogue, 'book, 'graph> ParsedCorpusMath<'catalogue, 'book, 'graph> {
     pub fn surface(&self) -> &[MathSurfaceEvent] {
         &self.parsed.surface
     }
+    #[must_use]
+    pub fn print(&self) -> &[MathPrintEvent] {
+        &self.parsed.print
+    }
     /// Check the corpus expression and retain its source presentation events.
     /// # Errors
     /// Returns notation diagnostics for an invalid checked expression.
@@ -126,6 +144,8 @@ impl<'catalogue, 'book, 'graph> ParsedCorpusMath<'catalogue, 'book, 'graph> {
             surface: parsed.surface,
             commands: parsed.commands,
             ranges: parsed.ranges,
+            print: parsed.print,
+            grammar: MathSourceGrammar::Corpus,
         })
     }
 }
@@ -538,7 +558,7 @@ impl Parser<'_, '_, '_> {
     }
     fn equality_inner(&mut self) -> Result<Node> {
         let left = self.sum()?;
-        if self.corpus && self.is("\\le") {
+        if self.corpus && (self.is("\\le") || self.is("≤")) {
             if self.depth > 0 {
                 return Err(self.syntax(Reason::UnexpectedToken, &["top-level relation"]));
             }
@@ -663,7 +683,7 @@ impl Parser<'_, '_, '_> {
         if token.text == "#" && self.template_arity.is_some() {
             return true;
         }
-        if self.corpus && token.text == "\\le" {
+        if self.corpus && matches!(token.text.as_str(), "\\le" | "≤") {
             return false;
         }
         token
@@ -692,7 +712,7 @@ impl Parser<'_, '_, '_> {
             } else {
                 break;
             };
-            let right = if self.corpus && id == PrimitiveId::Multiply {
+            let right = if matches!(id, PrimitiveId::Multiply | PrimitiveId::Times) {
                 self.corpus_implicit_run()?
             } else {
                 self.unary()?

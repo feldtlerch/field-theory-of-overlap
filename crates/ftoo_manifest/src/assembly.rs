@@ -13,8 +13,8 @@ pub use diagnostics::*;
 pub use display::*;
 pub(crate) use math::parse_catalogue_body;
 pub use math::{
-    CheckedCorpusMath, MathCommandUse, MathPrintEvent, MathPrintKind, MathSourceRange,
-    MathSpacingIntent, MathSurfaceEvent, ParsedAssemblyMath, ParsedCorpusMath,
+    CheckedCorpusMath, MathCommandUse, MathPrintEvent, MathPrintKind, MathSourceGrammar,
+    MathSourceRange, MathSpacingIntent, MathSurfaceEvent, ParsedAssemblyMath, ParsedCorpusMath,
     parse_assembly_display_math, parse_assembly_math,
 };
 pub use skeleton::{

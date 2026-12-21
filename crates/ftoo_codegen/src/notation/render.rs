@@ -222,10 +222,11 @@ fn binding(operation: PrimitiveOperation) -> u8 {
     match operation {
         Equal | LessEqual => 1,
         Add | Subtract => 2,
-        Multiply | Times | TightJoin | Juxtapose => 3,
-        Negate => 4,
-        Subscript | Superscript => 5,
-        _ => 6,
+        Multiply | Times => 3,
+        TightJoin | Juxtapose => 4,
+        Negate => 5,
+        Subscript | Superscript => 6,
+        _ => 7,
     }
 }
 fn needs_group<Use>(
@@ -234,7 +235,7 @@ fn needs_group<Use>(
     child: &ExprDraft,
     index: usize,
 ) -> bool {
-    if binding(parent) >= 6
+    if binding(parent) >= 7
         || (matches!(
             parent,
             PrimitiveOperation::Subscript | PrimitiveOperation::Superscript
@@ -250,7 +251,7 @@ fn needs_group<Use>(
     child_binding < parent_binding
         || (child_binding == parent_binding
             && (index != 0 || parent_binding == 1)
-            && parent_binding <= 3)
+            && parent_binding <= 4)
 }
 fn definition_argument_groups<Use>(
     notation: &CheckedNotation<'_, '_, Use>,
@@ -567,13 +568,21 @@ fn emit<'a, Use>(
             Action::Visit(frame) => {
                 let mut origins = frame.origins.clone();
                 origins.push(frame.origin());
-                if let ExprDraft::Call {
+                let definition_groups = if let ExprDraft::Call {
                     callee: Callee::Definition(id),
                     arguments,
                 } = frame.expr
                 {
-                    let groups = definition_argument_groups(n, id, arguments)?;
-                    if print.is_some() && groups.into_iter().any(|group| group) {
+                    let groups = if print.is_some() || target == RenderTarget::Macro {
+                        Some(definition_argument_groups(n, id, arguments)?)
+                    } else {
+                        None
+                    };
+                    if print.is_some()
+                        && groups
+                            .as_ref()
+                            .is_some_and(|groups| groups.iter().any(|group| *group))
+                    {
                         return Err(admission(
                             RuleId::M051,
                             NotationStage::Ast,
@@ -583,7 +592,10 @@ fn emit<'a, Use>(
                             },
                         ));
                     }
-                }
+                    groups
+                } else {
+                    None
+                };
                 match frame.expr {
                     ExprDraft::Literal { value } => {
                         append(&mut output, value, origins, owner.clone(), case)?;
@@ -676,7 +688,7 @@ fn emit<'a, Use>(
                                     };
                                     let formal_boundary = matches!(mode, Mode::Declaration)
                                         && matches!(child.expr, ExprDraft::Slot { .. })
-                                        && (binding(operation) < 6
+                                        && (binding(operation) < 7
                                             || matches!(
                                                 operation,
                                                 PrimitiveOperation::Dimension
@@ -738,7 +750,9 @@ fn emit<'a, Use>(
                         callee: Callee::Definition(id),
                         arguments,
                     } if target == RenderTarget::Macro && !unmarked => {
-                        let groups = definition_argument_groups(n, id, arguments)?;
+                        let groups = definition_groups
+                            .as_ref()
+                            .expect("macro groups computed once");
                         let generated_declaration = !matches!(
                             n.definition(id.clone())
                                 .expect("checked definition")

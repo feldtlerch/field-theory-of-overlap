@@ -231,18 +231,15 @@ fn support_required_corpus_gradient_product_keeps_both_gradient_operands() {
         .find(|line| line.contains(r"\nabla_{\comovfield}\rewardfield"))
         .unwrap()
         .trim();
-    let checked = ftoo_manifest::ParsedAssemblyMath::parse_corpus(&catalogue, source)
-        .unwrap()
-        .check_corpus()
-        .unwrap();
+    let parsed = ftoo_manifest::ParsedAssemblyMath::parse_corpus(&catalogue, source).unwrap();
     let renderable = prepare_notation(&catalogue).unwrap();
     let expression = renderable
-        .check_document_expression(checked.expression().draft().clone())
+        .check_document_expression(parsed.draft().clone())
         .unwrap();
     let rendered = expression.render_display(RenderTarget::Macro).unwrap();
     assert_eq!(
         rendered.source(),
-        r"{{\nabla{}}_{\comovfield}}\,{\rewardfield}\cdot{}({{\nabla{}}_{\comovfield}}\,{\accountability})\le{}0"
+        r"{{\nabla{}}_{\comovfield}}\,{\rewardfield}\cdot{}{{\nabla{}}_{\comovfield}}\,{\accountability}\le{}0"
     );
     let screen = expression.render_display(RenderTarget::Unicode).unwrap();
     let typeset = katex::invoke_display(&renderable.support, screen.source())
@@ -2838,10 +2835,11 @@ fn test_binding(id: PrimitiveId) -> u8 {
     match id {
         Equal | LessEqual => 1,
         Add | Subtract => 2,
-        Multiply | Times | TightJoin | Juxtapose => 3,
-        Negate => 4,
-        Subscript | Superscript => 5,
-        _ => 6,
+        Multiply | Times => 3,
+        TightJoin | Juxtapose => 4,
+        Negate => 5,
+        Subscript | Superscript => 6,
+        _ => 7,
     }
 }
 fn oracle_in(expr: &ExprDraft, unicode: bool, parent: Option<(PrimitiveId, usize)>) -> String {
@@ -3047,7 +3045,7 @@ fn oracle_in(expr: &ExprDraft, unicode: bool, parent: Option<(PrimitiveId, usize
         Callee::Definition(_) => None,
     };
     let Some(id) = id else { return bare };
-    if test_binding(parent_id) >= 6
+    if test_binding(parent_id) >= 7
         || (matches!(parent_id, PrimitiveId::Subscript | PrimitiveId::Superscript) && index == 1)
     {
         return bare;
@@ -3055,7 +3053,7 @@ fn oracle_in(expr: &ExprDraft, unicode: bool, parent: Option<(PrimitiveId, usize
     let group = test_binding(id) < test_binding(parent_id)
         || (test_binding(id) == test_binding(parent_id)
             && (index != 0 || test_binding(parent_id) == 1)
-            && test_binding(parent_id) <= 3);
+            && test_binding(parent_id) <= 4);
     if group {
         if matches!(parent_id, PrimitiveId::Juxtapose | PrimitiveId::TightJoin)
             && test_binding(id) == test_binding(parent_id)
@@ -3383,6 +3381,66 @@ fn source_free_children_use_parent_binding_and_operand_position() {
 }
 
 #[test]
+fn joined_gradient_and_nested_operators_reparse_structurally() {
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let n = ftoo_manifest::notation(&book).unwrap();
+    let gradient = primitive(
+        PrimitiveId::Juxtapose,
+        vec![primitive(PrimitiveId::Nabla, vec![]), literal("f")],
+    );
+    let multiply = primitive(PrimitiveId::Multiply, vec![literal("a"), literal("b")]);
+    let joined = primitive(PrimitiveId::Juxtapose, vec![literal("a"), multiply.clone()]);
+    let cases = [
+        primitive(PrimitiveId::Multiply, vec![gradient.clone(), literal("c")]),
+        joined,
+        primitive(
+            PrimitiveId::Negate,
+            vec![primitive(PrimitiveId::Negate, vec![gradient.clone()])],
+        ),
+        primitive(
+            PrimitiveId::Superscript,
+            vec![gradient.clone(), literal("2")],
+        ),
+        primitive(
+            PrimitiveId::Subtract,
+            vec![
+                primitive(PrimitiveId::Subtract, vec![literal("a"), literal("b")]),
+                literal("c"),
+            ],
+        ),
+        primitive(
+            PrimitiveId::Subtract,
+            vec![
+                literal("a"),
+                primitive(PrimitiveId::Subtract, vec![literal("b"), literal("c")]),
+            ],
+        ),
+        primitive(PrimitiveId::Parentheses, vec![gradient]),
+    ];
+    for (index, draft) in cases.iter().enumerate() {
+        for target in [RenderTarget::Macro, RenderTarget::Unicode] {
+            let rendered = render::expression(
+                None,
+                &n,
+                draft,
+                target,
+                RenderOwner::Expression,
+                "joined-structure",
+            )
+            .unwrap();
+            let parsed = ftoo_manifest::parse_assembly_math(&n, &rendered.source).unwrap();
+            let normalized = render::normalized_reparse(&rendered, parsed.draft()).unwrap();
+            assert!(
+                n.same_expanded_draft(draft, &normalized),
+                "{index} {target:?}: {}",
+                rendered.source
+            );
+        }
+    }
+}
+
+#[test]
 fn support_required_source_spelling_reparses_both_emissions() {
     let graph = ftoo_manifest::seed().unwrap();
     let book = ftoo_manifest::addressing(&graph).unwrap();
@@ -3393,6 +3451,7 @@ fn support_required_source_spelling_reparses_both_emissions() {
             r"X=g\cdot f",
             "-1",
             "a-b",
+            "a+-b",
             r"\FtooNProduct{a}{b}",
             r"\FtooNProduct{(a+b)}{c}",
         ] {
@@ -3427,7 +3486,109 @@ fn support_required_source_spelling_reparses_both_emissions() {
 }
 
 #[test]
+fn support_required_corpus_carrier_reparses_with_bound_intent() {
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let checked = ftoo_manifest::ParsedAssemblyMath::parse_corpus(&catalogue, "a\\le b")
+        .unwrap()
+        .check_corpus()
+        .unwrap();
+    let prepared = prepare_notation(&catalogue).unwrap();
+    let carrier = prepared.bind_corpus(checked).unwrap();
+    for target in [RenderTarget::Macro, RenderTarget::Unicode] {
+        carrier.render_source(target).unwrap();
+        carrier.render_display_source(target).unwrap();
+    }
+    let parsed = ftoo_manifest::parse_assembly_math(&catalogue, "a-{b-c}").unwrap();
+    let expression = prepared.check_expression(parsed.into_draft()).unwrap();
+    let missing = expression
+        .render_source(RenderTarget::Macro, &[])
+        .unwrap_err();
+    assert!(format!("{missing:?}").contains("missing source grouping"));
+    let inconsistent = expression
+        .render_source(
+            RenderTarget::Unicode,
+            &[ftoo_manifest::MathPrintEvent {
+                path: vec![99],
+                kind: ftoo_manifest::MathPrintKind::InvisibleGroup,
+                bytes: 0..0,
+            }],
+        )
+        .unwrap_err();
+    let detail = format!("{inconsistent:?}");
+    assert!(
+        detail.contains("M051") || detail.contains("M053"),
+        "{detail}"
+    );
+}
+
+#[test]
 fn declaration_substitution_reparses_grouped_macro_arguments() {
+    fn slot_paths(
+        node: &ftoo_manifest::ExprDraft,
+        wanted: u8,
+        path: Vec<usize>,
+        found: &mut Vec<Vec<usize>>,
+    ) {
+        match node {
+            ftoo_manifest::ExprDraft::Slot { index } if *index == wanted => found.push(path),
+            ftoo_manifest::ExprDraft::Call { arguments, .. } => {
+                for (index, child) in arguments.iter().enumerate() {
+                    let mut child_path = path.clone();
+                    child_path.push(index);
+                    slot_paths(child, wanted, child_path, found);
+                }
+            }
+            _ => {}
+        }
+    }
+    fn expanded_paths(
+        catalogue: &ftoo_manifest::CheckedNotation<'_, '_>,
+        node: &ftoo_manifest::ExprDraft,
+        path: &[usize],
+    ) -> Vec<Vec<usize>> {
+        let Some((&index, rest)) = path.split_first() else {
+            return vec![vec![]];
+        };
+        let ftoo_manifest::ExprDraft::Call { callee, arguments } = node else {
+            return vec![];
+        };
+        let Some(argument) = arguments.get(index) else {
+            return vec![];
+        };
+        let suffixes = expanded_paths(catalogue, argument, rest);
+        match callee {
+            ftoo_manifest::Callee::Primitive(_) => suffixes
+                .into_iter()
+                .map(|suffix| {
+                    let mut result = vec![index];
+                    result.extend(suffix);
+                    result
+                })
+                .collect(),
+            ftoo_manifest::Callee::Definition(id) => {
+                let template = catalogue.expanded_definition_template(id.clone()).unwrap();
+                let mut positions = Vec::new();
+                slot_paths(
+                    &template,
+                    u8::try_from(index).unwrap(),
+                    vec![],
+                    &mut positions,
+                );
+                positions
+                    .into_iter()
+                    .flat_map(|position| {
+                        suffixes.iter().map(move |suffix| {
+                            let mut result = position.clone();
+                            result.extend(suffix.iter().copied());
+                            result
+                        })
+                    })
+                    .collect()
+            }
+        }
+    }
     let graph = ftoo_manifest::seed().unwrap();
     let book = ftoo_manifest::addressing(&graph).unwrap();
     let catalogue = ftoo_manifest::notation(&book).unwrap();
@@ -3511,7 +3672,17 @@ fn declaration_substitution_reparses_grouped_macro_arguments() {
         .unwrap();
         let expanded = expand(&macro_candidate.source);
         let reparsed = ftoo_manifest::parse_assembly_math(&catalogue, &expanded).unwrap();
-        let normalized = render::normalized_reparse(&macro_candidate, reparsed.draft()).unwrap();
+        let mapped = render::Candidate {
+            source: macro_candidate.source.clone(),
+            origins: macro_candidate.origins.clone(),
+            printer_group: macro_candidate
+                .printer_group
+                .iter()
+                .flat_map(|path| expanded_paths(&catalogue, draft, path))
+                .collect(),
+            printer_subtract: macro_candidate.printer_subtract.clone(),
+        };
+        let normalized = render::normalized_reparse(&mapped, reparsed.draft()).unwrap();
         assert!(
             catalogue.same_expanded_draft(draft, &normalized),
             "{index}: {expanded}"
@@ -3558,6 +3729,25 @@ fn declaration_substitution_reparses_grouped_macro_arguments() {
         }
     }
     assert!(measured > 1);
+    let reordered_nested = primitive(
+        PrimitiveId::Add,
+        vec![
+            ftoo_manifest::ExprDraft::Slot { index: 1 },
+            primitive(
+                PrimitiveId::Multiply,
+                vec![
+                    ftoo_manifest::ExprDraft::Slot { index: 0 },
+                    ftoo_manifest::ExprDraft::Slot { index: 1 },
+                ],
+            ),
+        ],
+    );
+    let mut first = Vec::new();
+    let mut second = Vec::new();
+    slot_paths(&reordered_nested, 0, vec![], &mut first);
+    slot_paths(&reordered_nested, 1, vec![], &mut second);
+    assert_eq!(first, vec![vec![1, 0]]);
+    assert_eq!(second, vec![vec![0], vec![1, 1]]);
 }
 
 #[test]

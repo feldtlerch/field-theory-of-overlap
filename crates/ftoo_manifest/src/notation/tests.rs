@@ -199,6 +199,36 @@ fn generated_candidate_refusals_reach_shared_catalogue_guards() {
 }
 
 #[test]
+fn unused_dependent_template_expands_before_canonical_collision_check() {
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let source = r"\NewDocumentCommand{\Gthird}{m}{\ensuremath{\frac{#1}{3}}}
+\NewDocumentCommand{\Gvalue}{m}{\ensuremath{c_1=\Gthird{#1}}}";
+    let keys: Vec<_> = source
+        .lines()
+        .zip([("Gthird", "m"), ("Gvalue", "m")])
+        .map(|(declaration, (command, signature))| CandidateKey {
+            command: command.into(),
+            signature: signature.into(),
+            variant: "required".into(),
+            source_path: "fixture.tex".into(),
+            source_declaration: declaration.into(),
+        })
+        .collect();
+    let refusal = diagnostic_notation(&book, &[("fixture.tex", source)], &keys).unwrap_err();
+    assert!(refusal.contains("InheritedBodyConflict"), "{refusal}");
+    let consistent = r"\NewDocumentCommand{\Grepeated}{m}{\ensuremath{c_{#1}=#1}}";
+    let key = CandidateKey {
+        command: "Grepeated".into(),
+        signature: "m".into(),
+        variant: "required".into(),
+        source_path: "fixture.tex".into(),
+        source_declaration: consistent.into(),
+    };
+    diagnostic_notation(&book, &[("fixture.tex", consistent)], &[key]).unwrap();
+}
+
+#[test]
 fn diagnostic_script_spellings_use_existing_operations_without_admission() {
     let primitives = primitives::catalogue();
     let definitions = catalogue::try_catalogue().unwrap();
@@ -3050,7 +3080,7 @@ fn n16_renderer_register_has_no_existing_transitions() {
             (
                 RuleId::M051,
                 "Both notation forms derive from the same checked AST with explicit token boundaries and within the output limit; full Unicode expansion contains no project commands and every returned expression passes the pinned KaTeX grammar. For inherited definitions instead, the paper form invokes the existing checked source declaration by name, whose body is source-compared with the admitted AST, and the strict screen form derives from that AST; pending marks and visible pending explanations are omitted only when every pending reason is an inherited missing binding. Rendering uses parent precedence and operand position rather than unconditional visible wrappers. For source-backed corpus expressions in an admitted grammar, both visual spellings preserve the decoded source's ordered mathematical symbol choices under the compared declaration and admitted symbol mappings and authored visible delimiters, using checked nonprinting groups and operator intent where the expression tree alone is insufficient. Missing or inconsistent presentation intent refuses that form. This preservation concerns admitted symbol mappings and grouping, not PDF extraction code points, glyph outlines, spacing or page layout; it does not waive observed screen profiles or final reading.",
-                "Generated declaration bodies, macro invocations and fully expanded notation expressions, including named inherited paper invocations and their checked source-comparison exception.",
+                "Generated declaration bodies, macro invocations, fully expanded notation expressions and admitted source-backed corpus expressions in their checked contexts, including named inherited paper invocations and their checked source-comparison exception.",
                 RuleState::Enforced,
                 None
             ),

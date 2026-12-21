@@ -9,9 +9,9 @@ mod telemetry;
 pub use notation::{
     AdapterComponent, AdapterOperation, BatchReason, InstalledPackageChange,
     MAX_NOTATION_OUTPUT_BYTES, NotationAdapterFault, NotationRenderError, PendingEntry,
-    ProtocolReason, RenderableExpression, RenderableNotation, RenderedExpression, SupportCopy,
-    SupportEntryKind, SupportIntegrityFault, SupportIoOperation, SupportMetadataReason,
-    SupportReason, SweepRow, prepare_diagnostic_notation, prepare_notation,
+    ProtocolReason, RenderableCorpusMath, RenderableExpression, RenderableNotation,
+    RenderedExpression, SupportCopy, SupportEntryKind, SupportIntegrityFault, SupportIoOperation,
+    SupportMetadataReason, SupportReason, SweepRow, prepare_diagnostic_notation, prepare_notation,
 };
 pub use support_bracket::SupportIdentity;
 mod labels;
