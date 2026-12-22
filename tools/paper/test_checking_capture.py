@@ -397,6 +397,36 @@ def window_live_controls(repository, support, area):
         print(f'{body} consuming-body grant and unmasked spend changed the checker outcome')
 
 
+def endpoint_live_controls(reference, support, candidate, area):
+    """Use fresh external captures and retain the reference bridge verdict."""
+    require_external_area(reference, area)
+    require_external_area(candidate, area)
+    area.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=area) as fresh:
+        root = pathlib.Path(fresh)
+        before = capture.write_capture(
+            root / 'reference', capture.capture(reference, support,
+                                                root / 'reference', 'base'),
+            reference, support)
+        fixture = load(reference / 'tools/paper/fixtures/checking-capture.json')
+        try:
+            capture.check_stored(fixture, before, announce=False)
+        except ValueError as error:
+            raise ValueError(f'Unsupported reference reproduction: {error}') from error
+        after = capture.write_capture(
+            root / 'candidate', capture.capture(candidate, support,
+                                                root / 'candidate', 'base'),
+            candidate, support)
+        left = (before, load(root / 'reference/envelope.json'),
+                (reference, support, root / 'reference'))
+        right = (after, load(root / 'candidate/envelope.json'),
+                 (candidate, support, root / 'candidate'))
+        result = capture.endpoint(*left, *right)
+        print(json.dumps(result, sort_keys=True))
+        if result['outcome_differences'] or result['effect_differences']:
+            raise ValueError('Covered endpoint effects or outcomes differ')
+
+
 class BodyOwnershipTests(unittest.TestCase):
     def test_retired_progress_paths(self):
         from unittest.mock import Mock
@@ -462,6 +492,35 @@ class BodyOwnershipTests(unittest.TestCase):
         digests = {record['path']: '0' * 64}
         refuses(lambda: capture.validate_body_ownership(changed, prepared=digests),
                 'Body ownership digest differs')
+
+    def test_utf8_movement_and_anchor_mutations(self):
+        key, _, path, anchor = capture.WINDOW_BODIES[0]
+        shifted = dict(self.sources)
+        shifted[path] = '\u03b1' + shifted[path]
+        corrected = copy.deepcopy(self.ownership)
+        corrected[key]['start'] += 2
+        corrected[key]['end'] += 2
+        corrected[key]['prepared_sha256'] = capture.sha256(shifted[path].encode())
+        for other, record in corrected.items():
+            if other != key and record['path'] == corrected[key]['path']:
+                record['start'] += 2
+                record['end'] += 2
+                record['prepared_sha256'] = corrected[key]['prepared_sha256']
+        capture.validate_body_ownership(corrected, shifted)
+        stale = copy.deepcopy(corrected)
+        stale[key]['start'] -= 2
+        stale[key]['end'] -= 2
+        refuses(lambda: capture.validate_body_ownership(stale, shifted),
+                'Body ownership anchor differs')
+        for replacement in (anchor + anchor, '', anchor[:-1]):
+            mutated = dict(self.sources)
+            mutated[path] = mutated[path].replace(anchor, replacement, 1)
+            refuses(lambda: capture.validate_body_ownership(self.ownership, mutated),
+                    'Body ownership anchor differs')
+        short = copy.deepcopy(self.ownership)
+        short[key]['prepared_sha256'] = capture.sha256(anchor.encode())
+        refuses(lambda: capture.validate_body_ownership(short, self.sources),
+                'Body ownership anchor differs')
 
     def test_replacement_offsets_and_schema_one_record(self):
         from prepare import replaced_source_bytes
@@ -550,6 +609,87 @@ class BodyOwnershipTests(unittest.TestCase):
                     'Expected one economics row anchor')
 
 
+class EndpointEffectTests(unittest.TestCase):
+    def test_order_and_multiplicity_survive_set_reduction(self):
+        fixture = load(FIXTURES / 'checking-capture.json')
+        scope = fixture['records'][0]['scope']
+        prefix = f'FT-SCOPE|{scope}\nFT-CHECK|{scope}|section|feas|'
+        def project(spends, grants):
+            events = prefix + spends + '|' + grants + f'\nFT-END|{scope}\nFT-COMPLETE\n'
+            with patch.object(capture, 'parse_events', return_value=[
+                    *fixture['records'], *fixture['windows']]):
+                return capture.ordered_effects(events, '', fixture)
+        original = project('a,b', 'x,y')
+        for changed in (project('b,a', 'x,y'), project('a,a,b', 'x,y'),
+                        project('a,b', 'y,x'), project('a,b', 'x,x,y')):
+            self.assertNotEqual(original, changed)
+
+    def test_fixture_bridge_and_capability_refusal(self):
+        fixture = load(FIXTURES / 'checking-capture.json')
+        changed = copy.deepcopy(fixture)
+        changed['prepared_sha256'][next(iter(changed['prepared_sha256']))] = '0' * 64
+        refuses(lambda: capture.check_stored(fixture, changed),
+                'Prepared inputs differ from the retained baseline')
+        changed = copy.deepcopy(fixture)
+        changed['records'][0]['claimed_grade'] = 'changed'
+        refuses(lambda: capture.check_stored(fixture, changed),
+                'Checking capture differs')
+        pair = load(FIXTURES / 'checking-capture-provenance.json')
+        before = pair['base']['envelope']
+        for path in ('instrumentation.tool_sha256', 'instrumentation.tap_sha256',
+                     'support.engine_sha256'):
+            after = copy.deepcopy(before)
+            owner, key = path.split('.')
+            after[owner][key] = '0' * 64
+            with patch.object(capture, 'validate_envelope'):
+                refuses(lambda: capture.validated_sides(
+                    fixture, before, (None, None, None), fixture, after,
+                    (None, None, None)), 'Capability provenance differs')
+
+    def test_base_endpoint_and_json(self):
+        import io
+        from contextlib import redirect_stdout
+
+        left = load(FIXTURES / 'checking-capture.json')
+        right = copy.deepcopy(left)
+        root = FIXTURES.parents[2]
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+                capture, 'validated_sides', return_value=[]), patch.object(
+                capture, 'ordered_effects') as effects:
+            sides = []
+            args = ['checking_capture.py', 'endpoint']
+            for name, data in [('left', left), ('right', right)]:
+                work = pathlib.Path(directory) / name
+                paper = work / 'paper'
+                paper.mkdir(parents=True)
+                for file in ('main.log', 'checking-capture.events'):
+                    (paper / file).touch()
+                envelope = dict(revision=name, prepared_inputs={'source': name},
+                                instrumentation={'variant': 'base'}, body_ownership={})
+                (work / 'capture.json').write_text(json.dumps(data))
+                (work / 'envelope.json').write_text(json.dumps(envelope))
+                sides.extend([data, envelope, (root, root, work)])
+                args.extend(map(str, (root, root, work)))
+            effects.return_value = []
+            output = io.StringIO()
+            with patch.object(sys, 'argv', args), redirect_stdout(output):
+                capture.main()
+            result = json.loads(output.getvalue())
+            self.assertEqual(result['variant'], 'base')
+            self.assertEqual(len(result['input_differences']), 1)
+            self.assertEqual(result['effect_differences'], [])
+            self.assertEqual(result['outcome_differences'], [])
+            effects.side_effect = [[], [('FT-END', 'extra')]]
+            self.assertTrue(capture.endpoint(*sides)['effect_differences'])
+            for index in (1, 4):
+                sides[index]['instrumentation']['variant'] = 'grant'
+                with self.assertRaisesRegex(ValueError, 'requires base'):
+                    capture.endpoint(*sides)
+            sides[1]['instrumentation']['variant'] = 'base'
+            with self.assertRaisesRegex(ValueError, 'requires base'):
+                capture.endpoint(*sides)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live', nargs=3, metavar=('REPOSITORY', 'SUPPORT', 'AREA'),
@@ -558,10 +698,23 @@ def main():
                         metavar=('REPOSITORY', 'SUPPORT', 'AREA'), type=pathlib.Path)
     parser.add_argument('--stored-live', nargs=3,
                         metavar=('REPOSITORY', 'SUPPORT', 'AREA'), type=pathlib.Path)
+    parser.add_argument('--endpoint-live', nargs=4,
+                        metavar=('REFERENCE', 'SUPPORT', 'CANDIDATE', 'AREA'),
+                        type=pathlib.Path)
     args = parser.parse_args()
     if args.live:
         require_external_area(args.live[0], args.live[2])
-    stored_controls()
+    if args.endpoint_live:
+        require_external_area(args.endpoint_live[0], args.endpoint_live[3])
+        require_external_area(args.endpoint_live[2], args.endpoint_live[3])
+    from contextlib import redirect_stdout
+    with redirect_stdout(sys.stderr if args.endpoint_live else sys.stdout):
+        stored_controls()
+    suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(case)
+                               for case in (BodyOwnershipTests, EndpointEffectTests))
+    result = unittest.TextTestRunner(verbosity=1).run(suite)
+    if not result.wasSuccessful():
+        raise ValueError('Checking capture unit and mutation controls failed')
     if args.live:
         repository, support, area = args.live
         live_controls(repository, support, area)
@@ -582,6 +735,8 @@ def main():
             expected = load(FIXTURES / 'checking-capture.json')
             capture.check_stored(expected, actual)
             print(json.dumps(actual['resources'], sort_keys=True))
+    if args.endpoint_live:
+        endpoint_live_controls(*args.endpoint_live)
 
 
 if __name__ == '__main__':

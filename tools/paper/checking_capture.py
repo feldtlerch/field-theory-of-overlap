@@ -977,11 +977,14 @@ def compare_provenance(left, right):
     return list(leaves(left, right, ''))
 
 
-def bound_pair(left, left_envelope, left_context, right, right_envelope,
-               right_context):
-    """Validate each live side, then report outcomes and provenance separately."""
-    validate_envelope(left_envelope, left, *left_context)
-    validate_envelope(right_envelope, right, *right_context)
+def validated_sides(left, left_envelope, left_context, right, right_envelope,
+                    right_context, *, require_schema_two=False):
+    """Bind both retained runs and refuse a changed capture capability."""
+    for captured, envelope, context in ((left, left_envelope, left_context),
+                                        (right, right_envelope, right_context)):
+        if require_schema_two and envelope.get('schema') != 2:
+            raise ValueError('Endpoint requires schema-2 body ownership')
+        validate_envelope(envelope, captured, *context)
     provenance = compare_provenance(left_envelope, right_envelope)
     forbidden = [path for path in provenance if path in (
         'instrumentation.tool_sha256', 'instrumentation.tap_sha256',
@@ -991,7 +994,97 @@ def bound_pair(left, left_envelope, left_context, right, right_envelope,
         path.startswith('support.')]
     if forbidden:
         raise ValueError(f'Capability provenance differs: {forbidden}')
+    return provenance
+
+
+def bound_pair(left, left_envelope, left_context, right, right_envelope,
+               right_context):
+    """Validate each live side, then report outcomes and provenance separately."""
+    provenance = validated_sides(left, left_envelope, left_context,
+                                 right, right_envelope, right_context)
     return compare(left, right), provenance
+
+
+def ordered_effects(events, log, captured):
+    """Project selected raw event order after the ordinary parser has checked it."""
+    checked = (*captured['records'], *captured.get('windows', []))
+    locations = {row['scope']: row['location'] for row in checked}
+    if parse_events(events, log, locations) != list(checked):
+        raise ValueError('Checking events differ from capture')
+    selected = set(locations)
+    result = []
+    for line in events.splitlines()[:-1]:
+        parts = [part.strip() for part in line.split('|')]
+        if parts[0] == 'FT-SCOPE':
+            if parts[1] in selected or parts[1] == 'outside':
+                result.append(('scope', parts[1]))
+        elif parts[0] in ('FT-CHECK', 'FT-END', 'FT-DIAG', 'FT-ROW'):
+            if parts[1] in selected and (parts[0] != 'FT-DIAG' or parts[3] == 'ftoo'):
+                result.append(tuple(parts))
+    return result
+
+
+UNAVAILABLE_ENDPOINT_COVERAGE = (
+    'complete explainer checking', 'unselected scopes',
+    'infos, notes and package warnings', 'mathematical truth',
+    'rendered branch and economics table cells', 'complete branch ledger',
+    'visual quality', 'paper/explainer auxiliary fixed point',
+    'newly converted body open-spend and strict-diagnostic controls unless run separately',
+)
+
+
+def endpoint(left, left_envelope, left_context, right, right_envelope, right_context):
+    """Compare moved-input checking only after binding a live fixture reference."""
+    for envelope in (left_envelope, right_envelope):
+        if envelope.get('instrumentation', {}).get('variant') != 'base':
+            raise ValueError('Endpoint requires base captures')
+    provenance = validated_sides(left, left_envelope, left_context,
+                                 right, right_envelope, right_context,
+                                 require_schema_two=True)
+    fixture_path = left_context[0] / 'tools/paper/fixtures/checking-capture.json'
+    fixture_bytes = fixture_path.read_bytes()
+    fixture = json.loads(fixture_bytes)
+    if fixture.get('schema') != 4:
+        raise ValueError('Endpoint fixture must have capture schema 4')
+    try:
+        check_stored(fixture, left, announce=False)
+    except ValueError as error:
+        raise ValueError(f'Reference fixture bridge refused: {error}') from error
+    effects = []
+    for captured, context in ((left, left_context), (right, right_context)):
+        paper = context[2] / 'paper'
+        effects.append(ordered_effects(
+            (paper / 'checking-capture.events').read_text(encoding='utf-8'),
+            (paper / 'main.log').read_text(encoding='utf-8', errors='replace'),
+            captured))
+    old_inputs = left_envelope['prepared_inputs']
+    new_inputs = right_envelope['prepared_inputs']
+    inputs = [{'path': path, 'before': old_inputs.get(path), 'after': new_inputs.get(path)}
+              for path in sorted(old_inputs.keys() | new_inputs.keys())
+              if old_inputs.get(path) != new_inputs.get(path)]
+    ownership = {key: {'before': left_envelope['body_ownership'][key],
+                       'after': right_envelope['body_ownership'][key]}
+                 for key in sorted(left_envelope['body_ownership'])}
+    outcome_differences = compare(left, right)
+    effect_differences = [
+        {'index': index, 'before': before, 'after': after}
+        for index, (before, after) in enumerate(zip_longest_effects(*effects))
+        if before != after]
+    return {'variant': 'base', 'revisions': [left_envelope['revision'], right_envelope['revision']],
+            'fixture_sha256': sha256(fixture_bytes),
+            'coverage': [row['scope'] for row in (*left['records'], *left['windows'])],
+            'fixture_selected_inputs': fixture['prepared_sha256'],
+            'input_differences': inputs, 'body_ownership': ownership,
+            'provenance_differences': provenance,
+            'outcome_differences': outcome_differences,
+            'effect_differences': effect_differences,
+            'unavailable_coverage': UNAVAILABLE_ENDPOINT_COVERAGE}
+
+
+def zip_longest_effects(left, right):
+    for index in range(max(len(left), len(right))):
+        yield (left[index] if index < len(left) else None,
+               right[index] if index < len(right) else None)
 
 
 def process_ticks(pid):
@@ -1207,14 +1300,15 @@ def changed_fields(before, after, scope):
     return [field for field in OUTCOME_FIELDS if left[field] != right[field]]
 
 
-def equal(expected, actual):
+def equal(expected, actual, *, announce=True):
     differences = compare(expected, actual)
     if differences:
         raise ValueError(f'Checking capture differs: {differences}')
-    print('Checking capture equal')
+    if announce:
+        print('Checking capture equal')
 
 
-def check_stored(expected, actual):
+def check_stored(expected, actual, *, announce=True):
     """Bind the stored input inventory as well as the checking outcomes."""
     old = expected.get('prepared_sha256', {})
     new = actual.get('prepared_sha256', {})
@@ -1224,7 +1318,7 @@ def check_stored(expected, actual):
         raise ValueError('Prepared inputs differ from the retained baseline; endpoint '
                          'comparison requires adjudication. Do not regenerate the baseline '
                          'to suppress this difference.')
-    equal(expected, actual)
+    equal(expected, actual, announce=announce)
 
 
 def validate(value):
@@ -1561,8 +1655,9 @@ def write_capture(work, result, repository, support):
 
 
 def main():
-    if len(sys.argv) == 8 and sys.argv[1] == 'pair':
+    if len(sys.argv) == 8 and sys.argv[1] in ('pair', 'endpoint'):
         start = time.monotonic()
+        operation = sys.argv[1]
         try:
             left_repository, left_support, left_work, right_repository, right_support, right_work = (
                 map(pathlib.Path, sys.argv[2:]))
@@ -1575,15 +1670,21 @@ def main():
                 envelope = json.loads(envelope_path.read_text(encoding='utf-8'))
                 return captured, envelope, (repository, support, work)
 
-            outcomes, provenance = bound_pair(
-                *side(left_repository, left_support, left_work),
-                *side(right_repository, right_support, right_work))
-            print(json.dumps({'outcome_differences': outcomes,
-                              'provenance_differences': provenance}, sort_keys=True))
-            if outcomes:
-                raise ValueError(f'Checking outcomes differ: {outcomes}')
+            left = side(left_repository, left_support, left_work)
+            right = side(right_repository, right_support, right_work)
+            if operation == 'pair':
+                outcomes, provenance = bound_pair(*left, *right)
+                print(json.dumps({'outcome_differences': outcomes,
+                                  'provenance_differences': provenance}, sort_keys=True))
+                if outcomes:
+                    raise ValueError(f'Checking outcomes differ: {outcomes}')
+            else:
+                result = endpoint(*left, *right)
+                print(json.dumps(result, sort_keys=True))
+                if result['outcome_differences'] or result['effect_differences']:
+                    raise ValueError('Covered endpoint effects or outcomes differ')
         finally:
-            print(json.dumps({'pair_wall_seconds': round(time.monotonic() - start, 3)}),
+            print(json.dumps({f'{operation}_wall_seconds': round(time.monotonic() - start, 3)}),
                   file=sys.stderr)
         return
     if len(sys.argv) == 3 and sys.argv[1] == 'selftest':
