@@ -9,7 +9,10 @@ use std::{
     os::unix::process::ExitStatusExt,
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Mutex,
+        atomic::{AtomicU64, AtomicUsize, Ordering},
+    },
 };
 
 use super::BatchReason;
@@ -49,8 +52,8 @@ struct Spool {
     file: File,
 }
 impl Spool {
-    fn new(support: &Support) -> Result<Self, NotationAdapterFault> {
-        let path = support.scratch().join(format!(
+    fn new(scratch: &Path) -> Result<Self, NotationAdapterFault> {
+        let path = scratch.join(format!(
             "notation-{}-{}",
             std::process::id(),
             NEXT_SPOOL.fetch_add(1, Ordering::Relaxed)
@@ -139,6 +142,7 @@ fn response_header(index: usize, bytes: &[u8]) -> Result<(u8, u64), ProtocolReas
 /// Panics only if a piped descriptor is absent or the private reader panics,
 /// which an expression cannot arrange.
 #[allow(clippy::too_many_lines)] // Framing, integrity barriers and child reaping share one owner.
+#[cfg(test)]
 pub(super) fn batch(
     support: &Support,
     sources: &[String],
@@ -152,6 +156,7 @@ pub(super) fn batch(
     )
 }
 
+#[cfg(test)]
 pub(super) fn batch_with_adapter(
     support: &Support,
     adapter_path: &Path,
@@ -173,26 +178,149 @@ pub(super) fn batch_with_adapter(
         });
     }
     support.scope(adapter_path, || {
-        batch_transport(support, adapter_path, sources, observed)
+        let scratch = support.scratch();
+        let spools = (Spool::new(&scratch)?, Spool::new(&scratch)?);
+        batch_transport(
+            &support.runtime,
+            &support.entry,
+            &scratch,
+            adapter_path,
+            sources,
+            spools,
+            || support.observe(),
+            || support.observe(),
+            || {
+                #[cfg(test)]
+                support.count_submission();
+            },
+            observed,
+        )
     })
 }
 
-#[allow(clippy::too_many_lines)] // Retain a single reaping boundary for every protocol exit.
-fn batch_transport(
+/// Evaluate independent chunks while the owning thread retains the support scope.
+/// # Panics
+/// Panics only if a worker panics, which an expression cannot arrange.
+pub(super) fn batch_chunks(
+    support: &Support,
+    sources: &[String],
+    observed: impl FnMut(usize, &Result<String, String>),
+) -> Result<Vec<Result<(), String>>, NotationAdapterFault> {
+    batch_chunks_with_adapter(
+        support,
+        &support::repository().join("tools/notation/check.cjs"),
+        sources,
+        observed,
+    )
+}
+
+pub(super) fn batch_chunks_with_adapter(
     support: &Support,
     adapter_path: &Path,
     sources: &[String],
     mut observed: impl FnMut(usize, &Result<String, String>),
 ) -> Result<Vec<Result<(), String>>, NotationAdapterFault> {
-    let mut stdout_spool = Spool::new(support)?;
-    let mut stderr_spool = Spool::new(support)?;
+    support.scope(adapter_path, || {
+        support.observe()?;
+        let scratch = support.scratch();
+        let scratch = scratch.as_path();
+        let runtime = support.runtime.as_path();
+        let entry = support.entry.as_path();
+        let chunks: Vec<_> = sources.chunks(BATCH_LIMIT).collect();
+        let spools: Vec<_> = chunks
+            .iter()
+            .map(|_| Ok((Spool::new(scratch)?, Spool::new(scratch)?)))
+            .collect::<Result<_, NotationAdapterFault>>()?;
+        let slots = Mutex::new(
+            std::iter::repeat_with(|| None)
+                .take(chunks.len())
+                .collect::<Vec<_>>(),
+        );
+        let next = AtomicUsize::new(0);
+        let spools = Mutex::new(spools.into_iter().map(Some).collect::<Vec<_>>());
+        std::thread::scope(|scope| {
+            for _ in 0..chunks.len().min(8) {
+                let slots = &slots;
+                let next = &next;
+                let spools = &spools;
+                let chunks = &chunks;
+                scope.spawn(move || {
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        if index >= chunks.len() {
+                            break;
+                        }
+                        let pair = spools.lock().expect("spool slots")[index]
+                            .take()
+                            .expect("spool pair");
+                        let mut values = Vec::new();
+                        let mut submitted = 0;
+                        let result = batch_transport(
+                            runtime,
+                            entry,
+                            scratch,
+                            adapter_path,
+                            chunks[index],
+                            pair,
+                            || Ok(()),
+                            || Ok(()),
+                            || {
+                                submitted += 1;
+                            },
+                            |_, value| values.push(value.clone()),
+                        );
+                        slots.lock().expect("chunk slots")[index] =
+                            Some((result, values, submitted));
+                    }
+                });
+            }
+        });
+        support.observe()?;
+        let mut outcomes = Vec::with_capacity(sources.len());
+        for (chunk, slot) in slots
+            .into_inner()
+            .expect("chunk slots")
+            .into_iter()
+            .enumerate()
+        {
+            let (result, values, submitted) = slot.expect("worker result");
+            #[cfg(test)]
+            for _ in 0..submitted {
+                support.count_submission();
+            }
+            #[cfg(not(test))]
+            let _ = submitted;
+            for (offset, value) in values.iter().enumerate() {
+                observed(chunk * BATCH_LIMIT + offset, value);
+            }
+            let result = result?;
+            outcomes.extend(result);
+        }
+        Ok(outcomes)
+    })
+}
+
+#[allow(clippy::too_many_lines)] // Retain a single reaping boundary for every protocol exit.
+#[allow(clippy::too_many_arguments)] // The transport receives owned I/O and owner-only callbacks separately.
+fn batch_transport(
+    runtime: &Path,
+    entry: &Path,
+    scratch: &Path,
+    adapter_path: &Path,
+    sources: &[String],
+    (mut stdout_spool, mut stderr_spool): (Spool, Spool),
+    mut after_version: impl FnMut() -> Result<(), NotationAdapterFault>,
+    mut after_request: impl FnMut() -> Result<(), NotationAdapterFault>,
+    mut submitted: impl FnMut(),
+    mut observed: impl FnMut(usize, &Result<String, String>),
+) -> Result<Vec<Result<(), String>>, NotationAdapterFault> {
     let mut stderr_file = stderr_spool.file.try_clone().map_err(batch_io)?;
     let startup = crate::telemetry::Phase::new("notation.process_start");
     let _consumer = crate::support_bracket::consumer_started();
-    let child = Command::new(&support.runtime)
+    let child = Command::new(runtime)
         .arg(adapter_path)
         .arg("--batch")
-        .arg(&support.entry)
+        .arg(entry)
         .env_remove("NODE_PATH")
         .env_remove("NODE_OPTIONS")
         .stdin(Stdio::piped())
@@ -256,7 +384,7 @@ fn batch_transport(
             lines += usize::from(byte[0] == b'\n');
         }
         drop(version_phase);
-        support.observe()?;
+        after_version()?;
         match classify(
             Output {
                 status: std::process::ExitStatus::from_raw(0),
@@ -295,8 +423,7 @@ fn batch_transport(
                         kind: e.kind(),
                     })?;
                 crate::telemetry::counter("notation.submitted_requests", 1);
-                #[cfg(test)]
-                support.count_submission();
+                submitted();
                 let mut header = [0; 17];
                 let count = read_frame(&mut output, &mut stdout_spool.file, &mut header)?;
                 if index == 0
@@ -322,7 +449,7 @@ fn batch_transport(
                 let mut payload = if inline.is_some() {
                     None
                 } else {
-                    Some(Spool::new(support)?)
+                    Some(Spool::new(scratch)?)
                 };
                 let mut remaining = length;
                 let mut buffer = vec![0; 65_536];
@@ -369,7 +496,7 @@ fn batch_transport(
                 Ok(())
             })();
             drop(exchange);
-            support.observe()?;
+            after_request()?;
             request?;
             if reason.is_some() {
                 break;

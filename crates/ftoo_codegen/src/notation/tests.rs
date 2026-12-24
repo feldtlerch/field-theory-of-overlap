@@ -988,6 +988,91 @@ fn support_required_batch_protocol_post_request_full_hash_refuses_mutation_and_r
 }
 
 #[test]
+fn support_required_batch_chunks_preserve_global_order() {
+    let fixture = Fixture::new();
+    let support = fixture.support();
+    let sources = vec!["x".to_owned(); katex::BATCH_LIMIT + 1];
+    let mut seen = Vec::new();
+    let outcomes = katex::batch_chunks(&support, &sources, |index, result| {
+        assert!(result.is_ok());
+        seen.push(index);
+    })
+    .unwrap();
+    assert_eq!(seen, (0..sources.len()).collect::<Vec<_>>());
+    assert_eq!(outcomes, vec![Ok(()); sources.len()]);
+}
+
+#[test]
+fn support_required_batch_chunks_report_later_child_fault() {
+    let fixture = Fixture::new();
+    let support = fixture.support();
+    let adapter = support.root.join("tmp/chunk-fault.cjs");
+    crate::support_bracket::mutation::write(
+        &adapter,
+        r"const fs = require('node:fs');
+fs.writeSync(1, '22.16.0\n0.19.1\n');
+function read(n) {
+  const b = Buffer.alloc(n); let at = 0;
+  while (at < n) { const got = fs.readSync(0, b, at, n - at, null); if (!got) return null; at += got; }
+  return b;
+}
+for (;;) {
+  const head = read(12); if (!head) break;
+  const body = read(head.readUInt32BE(8)); if (!body) break;
+  if (body.toString() === 'fault') process.exit(9);
+  const payload = Buffer.from('<math/>');
+  const reply = Buffer.alloc(17); head.copy(reply, 0, 0, 8);
+  reply[8] = 0; reply.writeBigUInt64BE(BigInt(payload.length), 9);
+  fs.writeSync(1, reply); fs.writeSync(1, payload);
+}",
+    )
+    .unwrap();
+    let mut sources = vec!["x".to_owned(); katex::BATCH_LIMIT + 1];
+    sources[katex::BATCH_LIMIT] = "fault".to_owned();
+    let mut seen = Vec::new();
+    let error = katex::batch_chunks_with_adapter(&support, &adapter, &sources, |index, _| {
+        seen.push(index);
+    })
+    .unwrap_err();
+    assert!(matches!(
+        error,
+        NotationAdapterFault::Protocol {
+            reason: ProtocolReason::BatchFrame {
+                index: 0,
+                reason: BatchReason::UnexpectedEof
+            },
+            ..
+        }
+    ));
+    assert_eq!(seen, (0..katex::BATCH_LIMIT).collect::<Vec<_>>());
+    assert_eq!(
+        fs::read_dir(support.root.join("tmp/brackets"))
+            .unwrap()
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn support_required_batch_chunks_detect_callback_mutation() {
+    let fixture = Fixture::new();
+    let support = fixture.support();
+    let adapter = support::repository().join("tools/notation/check.cjs");
+    let bytes = fs::read(&support.entry).unwrap();
+    let mut changed = bytes.clone();
+    changed.push(b'\n');
+    let error = katex::batch_chunks_with_adapter(&support, &adapter, &["x".to_owned()], |_, _| {
+        crate::support_bracket::mutation::write(&support.entry, &changed).unwrap();
+    })
+    .unwrap_err();
+    assert!(
+        matches!(error, NotationAdapterFault::Integrity(SupportIntegrityFault::DigestMismatch { file, .. }) if file == support.entry)
+    );
+    crate::support_bracket::mutation::write(&support.entry, &bytes).unwrap();
+    support.check().unwrap();
+}
+
+#[test]
 fn support_required_batch_protocol_frames_keep_full_streams_and_restore_a_valid_control() {
     fn frame(index: u64, status: u8, payload: &[u8]) -> Vec<u8> {
         let mut bytes = index.to_be_bytes().to_vec();

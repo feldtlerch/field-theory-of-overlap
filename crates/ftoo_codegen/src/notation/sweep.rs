@@ -379,23 +379,20 @@ fn prepared_inner(
         let sources: Vec<_> = requests.iter().map(|r| r.source.clone()).collect();
         let mut errors = vec![];
         let mut failed_namespace = false;
-        for (chunk, sources) in sources.chunks(katex::BATCH_LIMIT).enumerate() {
-            let outcomes = katex::batch(support, sources, |index, _| {
-                let request = &requests[chunk * katex::BATCH_LIMIT + index];
-                if request.collision.is_some() {
-                    crate::telemetry::counter("notation.namespace_probes", 1);
+        let outcomes = katex::batch_chunks(support, &sources, |index, _| {
+            if requests[index].collision.is_some() {
+                crate::telemetry::counter("notation.namespace_probes", 1);
+            }
+        })?;
+        for (index, outcome) in outcomes.into_iter().enumerate() {
+            let request = &requests[index];
+            if let Err(message) = outcome {
+                let error = rejected(request, message);
+                if !failed_namespace && let NotationRenderError::Admission(e) = error {
+                    errors.extend_from_slice(e.diagnostics());
                 }
-            })?;
-            for (offset, outcome) in outcomes.into_iter().enumerate() {
-                let request = &requests[chunk * katex::BATCH_LIMIT + offset];
-                if let Err(message) = outcome {
-                    let error = rejected(request, message);
-                    if !failed_namespace && let NotationRenderError::Admission(e) = error {
-                        errors.extend_from_slice(e.diagnostics());
-                    }
-                    if chunk * katex::BATCH_LIMIT + offset < records.len() * 2 {
-                        failed_namespace = true;
-                    }
+                if index < records.len() * 2 {
+                    failed_namespace = true;
                 }
             }
         }
