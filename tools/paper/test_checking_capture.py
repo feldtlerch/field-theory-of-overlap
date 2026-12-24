@@ -1,8 +1,11 @@
 """Exercise stored provenance claims and live checking-capture bindings."""
 
 import argparse
+import concurrent.futures
 import copy
 import json
+import multiprocessing
+import os
 import pathlib
 import resource
 import shutil
@@ -274,27 +277,42 @@ def active_controls(area):
     print('Active closing and economics controls passed')
 
 
+def _run_window_variant(repository, support, work, variant):
+    """Capture one variant with child resource usage isolated from its siblings."""
+    start = time.monotonic()
+    before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    result = capture.capture(repository, support, work, variant)
+    after = resource.getrusage(resource.RUSAGE_CHILDREN)
+    measured = result['resources']
+    metrics = {'variant': variant, 'wall_seconds': round(time.monotonic() - start, 3),
+               'own_child_user_delta': round(after.ru_utime - before.ru_utime, 3),
+               'own_child_system_delta': round(after.ru_stime - before.ru_stime, 3),
+               'cgroup_scope': measured['scope'],
+               'cgroup_cpu_deltas': measured['cgroup_cpu_deltas'],
+               'cgroup_pressure_total_deltas': measured['cgroup_pressure_total_deltas'],
+               'cgroup_start': measured['cgroup_before'],
+               'cgroup_end': measured['cgroup_after'],
+               'cgroup_memory_peak_bytes': measured['cgroup_after']['memory_peak_bytes']}
+    return result, metrics
+
+
 def window_live_controls(repository, support, area):
-    """Exercise an invisible grant and spend in each selected paragraph body."""
+    """Exercise independent invisible grants and spends, then validate in source order."""
     require_external_area(repository, area)
+    variants = ['base']
+    for body, _, _, _ in capture.WINDOW_BODIES:
+        variants.extend((f'window-{body}-grant', f'window-{body}-spend'))
+    with concurrent.futures.ProcessPoolExecutor(
+            max_workers=min(9, os.cpu_count() or 1),
+            mp_context=multiprocessing.get_context('spawn'),
+            max_tasks_per_child=1) as pool:
+        futures = {variant: pool.submit(_run_window_variant, repository, support,
+                                        area / variant, variant) for variant in variants}
+        outcomes = {variant: futures[variant].result() for variant in variants}
+
     def run(variant):
-        start = time.monotonic()
-        before = resource.getrusage(resource.RUSAGE_CHILDREN)
-        result = capture.capture(repository, support, area / variant, variant)
-        after = resource.getrusage(resource.RUSAGE_CHILDREN)
-        measured = result['resources']
-        print(json.dumps({'variant': variant, 'wall_seconds': round(time.monotonic() - start, 3),
-                          'own_child_user_delta': round(after.ru_utime - before.ru_utime, 3),
-                          'own_child_system_delta': round(after.ru_stime - before.ru_stime, 3),
-                          'cgroup_scope': measured['scope'],
-                          'cgroup_cpu_deltas': measured['cgroup_cpu_deltas'],
-                          'cgroup_pressure_total_deltas':
-                              measured['cgroup_pressure_total_deltas'],
-                          'cgroup_start': measured['cgroup_before'],
-                          'cgroup_end': measured['cgroup_after'],
-                          'cgroup_memory_peak_bytes':
-                              measured['cgroup_after']['memory_peak_bytes']}, sort_keys=True),
-              flush=True)
+        result, metrics = outcomes[variant]
+        print(json.dumps(metrics, sort_keys=True), flush=True)
         return result
 
     base = run('base')
