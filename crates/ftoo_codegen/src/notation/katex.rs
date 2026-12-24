@@ -3,6 +3,7 @@ use super::{
     support::{self, Support},
 };
 use std::{
+    collections::HashSet,
     fs::{self, File, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
     os::unix::process::ExitStatusExt,
@@ -271,9 +272,12 @@ fn batch_transport(
             }
             Err(e) => return Err(e),
         }
+        let mut distinct = HashSet::new();
         for (index, source) in sources.iter().enumerate() {
             crate::telemetry::counter("notation.logical_requests", 1);
-            support.observe()?;
+            if distinct.insert(source.as_str()) {
+                crate::telemetry::counter("notation.batch_distinct_requests", 1);
+            }
             let exchange = crate::telemetry::Phase::new("notation.request_exchange");
             let request = (|| {
                 let length = u32::try_from(source.len())
@@ -311,9 +315,15 @@ fn batch_transport(
                         return Ok(());
                     }
                 };
-                let _ = usize::try_from(length)
+                let payload_len = usize::try_from(length)
                     .map_err(|_| batch_io(io::Error::from(io::ErrorKind::FileTooLarge)))?;
-                let mut payload = Spool::new(support)?;
+                let mut inline = (payload_len <= super::MAX_NOTATION_OUTPUT_BYTES)
+                    .then(|| Vec::with_capacity(payload_len));
+                let mut payload = if inline.is_some() {
+                    None
+                } else {
+                    Some(Spool::new(support)?)
+                };
                 let mut remaining = length;
                 let mut buffer = vec![0; 65_536];
                 while remaining > 0 {
@@ -321,14 +331,24 @@ fn batch_transport(
                         usize::try_from(remaining.min(buffer.len() as u64)).expect("buffer bound");
                     let count =
                         read_frame(&mut output, &mut stdout_spool.file, &mut buffer[..wanted])?;
-                    payload.file.write_all(&buffer[..count]).map_err(batch_io)?;
+                    if let Some(bytes) = &mut inline {
+                        bytes.extend_from_slice(&buffer[..count]);
+                    } else if let Some(spool) = &mut payload {
+                        spool.file.write_all(&buffer[..count]).map_err(batch_io)?;
+                    }
                     remaining -= count as u64;
                     if count != wanted {
                         reason = Some(frame_reason(index, BatchReason::TruncatedPayload));
                         return Ok(());
                     }
                 }
-                let bytes = payload.bytes()?;
+                let bytes = if let Some(bytes) = inline {
+                    bytes
+                } else {
+                    payload
+                        .ok_or_else(|| batch_io(io::Error::from(io::ErrorKind::InvalidData)))?
+                        .bytes()?
+                };
                 match classify(
                     Output {
                         status: std::process::ExitStatus::from_raw(i32::from(status) << 8),

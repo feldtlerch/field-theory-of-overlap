@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { TextDecoder } = require('node:util');
 const vm = require('node:vm');
+const prelude = new vm.Script('var module = { exports: {} }; var exports = module.exports;');
 
 // Telemetry is optional, including when the destination disappears or fills.
 // Validate once per process and stop recording after the first I/O failure.
@@ -80,11 +81,17 @@ function send(index, status, value) {
   }
 }
 
+const compiled = new Map();
 function realm(distribution) {
   return measured('notation.realm_evaluation', () => {
+  let script = compiled.get(distribution);
+  if (script === undefined) {
+    script = new vm.Script(distribution);
+    compiled.set(distribution, script);
+  }
   const context = vm.createContext({});
-  vm.runInContext('var module = { exports: {} }; var exports = module.exports;', context);
-  vm.runInContext(distribution, context);
+  prelude.runInContext(context);
+  script.runInContext(context);
   return context.module.exports;
   });
 }
@@ -102,6 +109,7 @@ function render(katex, source) {
 function batch(entry, expected) {
   const distribution = fs.readFileSync(entry, 'utf8');
   const version = realm(distribution).version;
+  const memo = new Map();
   if (version !== expected) throw new Error('package version mismatch');
   fs.writeSync(1, process.versions.node + '\n' + version + '\n');
   for (let index = 0n; ; index++) {
@@ -114,8 +122,13 @@ function batch(entry, expected) {
     const input = exact(length, false);
     try {
       const source = decode(input);
-      const katex = realm(distribution);
-      send(index, ...render(katex, source));
+      let result = memo.get(source);
+      if (result === undefined) {
+        const katex = realm(distribution);
+        result = render(katex, source);
+        memo.set(source, result);
+      }
+      send(index, ...result);
     } catch (error) {
       send(index, 3, String(error.message));
     }
