@@ -242,6 +242,21 @@ pub struct RenderableNotation<'catalogue, 'book, 'graph, Use = ftoo_manifest::Pr
     pending: Vec<PendingEntry>,
 }
 impl<'catalogue, 'book, 'graph, Use> RenderableNotation<'catalogue, 'book, 'graph, Use> {
+    /// Keep a verified support bracket and a scoped notation session around related renders.
+    /// # Errors
+    /// Refuses support changes, adapter faults, and errors returned by the caller.
+    pub(crate) fn with_support_scope<T, E: From<NotationAdapterFault>>(
+        &self,
+        run: impl FnOnce() -> std::result::Result<T, E>,
+    ) -> std::result::Result<T, E> {
+        self.support.scope(
+            &support::repository().join("tools/notation/check.cjs"),
+            || {
+                self.support.enable_session();
+                run()
+            },
+        )
+    }
     /// Check the complete emitted Markdown display body with the pinned strict adapter.
     /// # Errors
     /// Refuses changed support, adapter failure, or rejected display mathematics.

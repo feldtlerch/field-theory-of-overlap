@@ -845,6 +845,72 @@ process.stdout.write('values and original errors preserved\n');
 }
 
 #[test]
+fn support_required_scoped_session_matches_modes_and_reuses_identical_requests() {
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let prepared = prepare_notation(&catalogue).unwrap();
+    let support = &prepared.support;
+    let source = "x+1";
+    let controls = [
+        katex::invoke(support, Some(source)).unwrap(),
+        katex::invoke_display(support, source).unwrap(),
+        katex::invoke_mathml(support, source).unwrap(),
+        katex::invoke_mathml_display(support, source).unwrap(),
+    ];
+    let before = support.submitted();
+    prepared
+        .with_support_scope(|| {
+            for (mode, expected) in controls.iter().enumerate() {
+                let actual = match mode {
+                    0 => katex::invoke(support, Some(source)),
+                    1 => katex::invoke_display(support, source),
+                    2 => katex::invoke_mathml(support, source),
+                    _ => katex::invoke_mathml_display(support, source),
+                }?;
+                assert_eq!(&actual, expected);
+            }
+            assert_eq!(katex::invoke(support, Some(source))?, controls[0]);
+            assert_eq!(katex::invoke_mathml(support, source)?, controls[2]);
+            assert!(katex::invoke(support, Some(r"\gdef\FixtureMacro{x}\FixtureMacro"))?.is_ok());
+            assert!(katex::invoke(support, Some(r"\FixtureMacro"))?.is_err());
+            Ok::<(), NotationAdapterFault>(())
+        })
+        .unwrap();
+    assert_eq!(support.submitted() - before, 6);
+}
+
+#[test]
+fn support_required_scoped_session_refuses_mid_scope_support_mutation() {
+    let fixture = Fixture::new();
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let mut prepared = prepare_notation(&catalogue).unwrap();
+    prepared.support = std::rc::Rc::new(fixture.support());
+    let path = prepared.support.entry.clone();
+    let original = fs::read(&path).unwrap();
+    let mut changed = original.clone();
+    changed.push(b'\n');
+    let result = prepared.with_support_scope(|| {
+        let _ = katex::invoke(&prepared.support, Some("x"))?;
+        crate::support_bracket::mutation::write(&path, &changed).unwrap();
+        let refusal = katex::invoke(&prepared.support, Some("x"));
+        crate::support_bracket::mutation::write(&path, &original).unwrap();
+        assert!(matches!(
+            refusal,
+            Err(NotationAdapterFault::SupportChanged { .. })
+        ));
+        Ok::<(), NotationAdapterFault>(())
+    });
+    assert!(matches!(
+        result,
+        Err(NotationAdapterFault::SupportChanged { .. })
+    ));
+    prepared.support.check().unwrap();
+}
+
+#[test]
 fn support_required_batch_matches_single_expression_markup_errors_and_isolation() {
     let support = prepared();
     let graph = ftoo_manifest::seed().unwrap();

@@ -135,10 +135,47 @@ function batch(entry, expected) {
   }
 }
 
+function session(entry, expected) {
+  const distribution = fs.readFileSync(entry, 'utf8');
+  if (realm(distribution).version !== expected) throw new Error('package version mismatch');
+  fs.writeSync(1, process.versions.node + '\n' + expected + '\n');
+  const memo = [new Map(), new Map(), new Map(), new Map()];
+  for (let index = 0n; ; index++) {
+    const header = exact(13, true);
+    if (header === null) return;
+    if (index >= 4096n) throw new Error('session request limit exceeded: maximum 4096, actual 4097');
+    if (header.readBigUInt64BE(0) !== index) throw new Error('session request index mismatch');
+    const mode = header[8];
+    if (mode > 3) throw new Error('unknown session mode');
+    const length = header.readUInt32BE(9);
+    if (length > 262144) throw new Error('expression input limit exceeded');
+    const input = exact(length, false);
+    try {
+      const source = decode(input);
+      let result = memo[mode].get(source);
+      if (result === undefined) {
+        const katex = realm(distribution);
+        try {
+          result = [0, measured('notation.expression_evaluation', () =>
+            katex.renderToString(source, options(mode >= 2, mode === 1 || mode === 3)))];
+        } catch (error) {
+          const status = error instanceof katex.ParseError ? 2 : 3;
+          try { result = [status, String(error?.message)]; }
+          catch { result = [3, 'unprintable thrown value']; }
+        }
+        memo[mode].set(source, result);
+      }
+      send(index, ...result);
+    } catch (error) {
+      send(index, 3, String(error.message));
+    }
+  }
+}
+
 function main() {
 try {
   const [mode, entry] = process.argv.slice(2);
-  if (process.argv.length !== 4 || !['--version', '--expression', '--expression-display', '--batch', '--mathml-inline', '--mathml-display'].includes(mode) || !path.isAbsolute(entry)) {
+  if (process.argv.length !== 4 || !['--version', '--expression', '--expression-display', '--batch', '--session', '--mathml-inline', '--mathml-display'].includes(mode) || !path.isAbsolute(entry)) {
     throw new Error('expected an explicit mode and absolute package entry');
   }
   const pin = fs.readFileSync(path.join(__dirname, '.node-version'), 'utf8');
@@ -148,6 +185,10 @@ try {
   const expected = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).dependencies.katex;
   if (mode === '--batch') {
     batch(entry, expected);
+    return;
+  }
+  if (mode === '--session') {
+    session(entry, expected);
     return;
   }
   const katex = require(entry);

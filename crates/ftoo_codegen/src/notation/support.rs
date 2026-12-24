@@ -1,5 +1,5 @@
 //! Local, uncached integrity admission before any executable is trusted.
-use super::{AdapterComponent, NotationAdapterFault, SupportReason};
+use super::{AdapterComponent, NotationAdapterFault, SupportReason, katex};
 use serde::{
     Deserialize, Deserializer,
     de::{MapAccess, SeqAccess, Visitor},
@@ -12,6 +12,7 @@ use std::{
     fmt, fs,
     io::{self, Read},
     path::{Path, PathBuf},
+    rc::Rc,
 };
 
 pub(super) const MANIFEST: &[u8] = include_bytes!("../../../../tools/notation/package.json");
@@ -797,6 +798,7 @@ struct Active {
     scratch: PathBuf,
     publish: Vec<Box<dyn FnOnce()>>,
     evidence: Vec<Vec<Vec<u8>>>,
+    session: Rc<RefCell<katex::SessionState>>,
 }
 struct Scope<'a>(&'a Support);
 impl Drop for Scope<'_> {
@@ -977,6 +979,22 @@ impl Support {
             .scratch
             .clone()
     }
+    pub(super) fn session(&self) -> Option<Rc<RefCell<katex::SessionState>>> {
+        self.active.borrow().as_ref().and_then(|active| {
+            let session = Rc::clone(&active.session);
+            let enabled = session.borrow().enabled;
+            enabled.then_some(session)
+        })
+    }
+    pub(super) fn enable_session(&self) {
+        self.active
+            .borrow()
+            .as_ref()
+            .expect("open bracket")
+            .session
+            .borrow_mut()
+            .enabled = true;
+    }
     pub(super) fn scope<T, E: From<NotationAdapterFault>>(
         &self,
         adapter: &Path,
@@ -1071,10 +1089,20 @@ impl Support {
             scratch,
             publish: vec![],
             evidence: vec![],
+            session: Rc::new(RefCell::new(katex::SessionState::default())),
         });
         let guard = Scope(self);
         let result = run();
         let close_phase = crate::telemetry::Phase::new("notation.bracket_close");
+        let session_close = {
+            let active = self.active.borrow();
+            active
+                .as_ref()
+                .expect("open bracket")
+                .session
+                .borrow_mut()
+                .close()
+        };
         let full = self.check();
         let anchor_phase = crate::telemetry::Phase::new("notation.anchor_verification");
         let anchors = self
@@ -1098,7 +1126,7 @@ impl Support {
         let active = self.active.borrow_mut().take().expect("open bracket");
         let _ = fs::remove_dir_all(&active.scratch);
         drop(guard);
-        let full = full.and(anchors);
+        let full = session_close.and(full).and(anchors);
         #[cfg(test)]
         {
             *self.closing_hash.borrow_mut() = Some(full.clone());

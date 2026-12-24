@@ -141,25 +141,25 @@ fn candidate_closure(
                     .iter()
                     .map(|definition| definition.spec().clone())
                     .collect();
-                for row in formulas.iter_mut().chain(display_rows.iter_mut()) {
-                    let origin = if row.get("display_parent_index").is_some() {
-                        "display-child"
-                    } else {
-                        "formula"
-                    };
-                    if row["display"] == true && origin == "formula" {
-                        continue;
-                    }
-                    if row["display_child_count"]
-                        .as_u64()
-                        .is_some_and(|count| count > 0)
-                    {
-                        row["generated_candidate_result"] =
-                            json!("nested-child-aggregation-unmeasured");
-                        continue;
-                    }
-                    let has_generated =
-                        row["transitive_declaration_rows"]
+                let scoped = renderable.with_support_scope(|| {
+                    for row in formulas.iter_mut().chain(display_rows.iter_mut()) {
+                        let origin = if row.get("display_parent_index").is_some() {
+                            "display-child"
+                        } else {
+                            "formula"
+                        };
+                        if row["display"] == true && origin == "formula" {
+                            continue;
+                        }
+                        if row["display_child_count"]
+                            .as_u64()
+                            .is_some_and(|count| count > 0)
+                        {
+                            row["generated_candidate_result"] =
+                                json!("nested-child-aggregation-unmeasured");
+                            continue;
+                        }
+                        let has_generated = row["transitive_declaration_rows"]
                             .as_array()
                             .is_some_and(|dependencies| {
                                 dependencies.iter().any(|value| {
@@ -169,85 +169,95 @@ fn candidate_closure(
                                         .is_some_and(|index| accepted.contains(&index))
                                 })
                             });
-                    if !has_generated {
-                        row["generated_candidate_result"] = json!("retained-or-unresolved-only");
-                        continue;
-                    }
-                    let dependencies_closed = row["transitive_declaration_rows"]
-                        .as_array()
-                        .is_some_and(|dependencies| {
-                            dependencies.iter().all(|value| {
-                                value
-                                    .as_u64()
-                                    .and_then(|index| usize::try_from(index).ok())
-                                    .is_some_and(|index| {
-                                        accepted.contains(&index)
-                                            || rows[index]["command"].as_str().is_some_and(
-                                                |command| retained_commands.contains(command),
-                                            )
-                                    })
-                            })
-                        });
-                    if !dependencies_closed || row["dependency_cycle"] == true {
-                        row["generated_candidate_result"] = json!("unresolved-component");
-                        *summary.entry("unresolved-component").or_insert(0usize) += 1;
-                        continue;
-                    }
-                    if row["contextual_requirements"]
-                        .as_array()
-                        .is_some_and(|items| !items.is_empty())
-                        || row["unresolved_command_classification"]
+                        if !has_generated {
+                            row["generated_candidate_result"] =
+                                json!("retained-or-unresolved-only");
+                            continue;
+                        }
+                        let dependencies_closed = row["transitive_declaration_rows"]
+                            .as_array()
+                            .is_some_and(|dependencies| {
+                                dependencies.iter().all(|value| {
+                                    value
+                                        .as_u64()
+                                        .and_then(|index| usize::try_from(index).ok())
+                                        .is_some_and(|index| {
+                                            accepted.contains(&index)
+                                                || rows[index]["command"].as_str().is_some_and(
+                                                    |command| retained_commands.contains(command),
+                                                )
+                                        })
+                                })
+                            });
+                        if !dependencies_closed || row["dependency_cycle"] == true {
+                            row["generated_candidate_result"] = json!("unresolved-component");
+                            *summary.entry("unresolved-component").or_insert(0usize) += 1;
+                            continue;
+                        }
+                        if row["contextual_requirements"]
                             .as_array()
                             .is_some_and(|items| !items.is_empty())
-                    {
-                        row["generated_candidate_result"] = json!("unresolved-context-or-command");
-                        *summary
-                            .entry("unresolved-context-or-command")
-                            .or_insert(0usize) += 1;
-                        continue;
-                    }
-                    let source = row["source"].as_str().unwrap_or_default();
-                    let body = source
-                        .strip_prefix('$')
-                        .and_then(|rest| rest.strip_suffix('$'))
-                        .unwrap_or(source);
-                    let parsed = ftoo_manifest::ParsedAssemblyMath::diagnostic_source(
-                        checked.primitives(),
-                        &definitions,
-                        body,
-                    );
-                    let result = parsed
-                        .map_err(|fault| format!("source parse: {fault:?}"))
-                        .and_then(|parsed| {
-                            renderable
-                                .check_document_expression(parsed.into_draft())
-                                .map_err(|fault| format!("checked expression: {fault:?}"))
-                        })
-                        .and_then(|expression| {
-                            let native = expression
-                                .render(ftoo_manifest::RenderTarget::Macro)
-                                .map_err(|fault| format!("native: {fault:?}"))?;
-                            let screen = expression
-                                .render(ftoo_manifest::RenderTarget::Unicode)
-                                .map_err(|fault| format!("strict screen: {fault:?}"))?;
-                            if !native.pending_entries().is_empty()
-                                || !screen.pending_entries().is_empty()
-                            {
-                                return Err("pending strict entries".into());
+                            || row["unresolved_command_classification"]
+                                .as_array()
+                                .is_some_and(|items| !items.is_empty())
+                        {
+                            row["generated_candidate_result"] =
+                                json!("unresolved-context-or-command");
+                            *summary
+                                .entry("unresolved-context-or-command")
+                                .or_insert(0usize) += 1;
+                            continue;
+                        }
+                        let source = row["source"].as_str().unwrap_or_default();
+                        let body = source
+                            .strip_prefix('$')
+                            .and_then(|rest| rest.strip_suffix('$'))
+                            .unwrap_or(source);
+                        let parsed = ftoo_manifest::ParsedAssemblyMath::diagnostic_source(
+                            checked.primitives(),
+                            &definitions,
+                            body,
+                        );
+                        let result = parsed
+                            .map_err(|fault| format!("source parse: {fault:?}"))
+                            .and_then(|parsed| {
+                                renderable
+                                    .check_document_expression(parsed.into_draft())
+                                    .map_err(|fault| format!("checked expression: {fault:?}"))
+                            })
+                            .and_then(|expression| {
+                                let native = expression
+                                    .render(ftoo_manifest::RenderTarget::Macro)
+                                    .map_err(|fault| format!("native: {fault:?}"))?;
+                                let screen = expression
+                                    .render(ftoo_manifest::RenderTarget::Unicode)
+                                    .map_err(|fault| format!("strict screen: {fault:?}"))?;
+                                if !native.pending_entries().is_empty()
+                                    || !screen.pending_entries().is_empty()
+                                {
+                                    return Err("pending strict entries".into());
+                                }
+                                Ok(())
+                            });
+                        match result {
+                            Ok(()) => {
+                                row["generated_candidate_result"] = json!("passed-both-consumers");
+                                *summary.entry("passed-both-consumers").or_insert(0usize) += 1;
                             }
-                            Ok(())
-                        });
-                    match result {
-                        Ok(()) => {
-                            row["generated_candidate_result"] = json!("passed-both-consumers");
-                            *summary.entry("passed-both-consumers").or_insert(0usize) += 1;
-                        }
-                        Err(reason) => {
-                            row["generated_candidate_result"] = json!("refused");
-                            row["generated_candidate_refusal"] = json!(reason);
-                            *summary.entry("refused").or_insert(0usize) += 1;
+                            Err(reason) => {
+                                row["generated_candidate_result"] = json!("refused");
+                                row["generated_candidate_refusal"] = json!(reason);
+                                *summary.entry("refused").or_insert(0usize) += 1;
+                            }
                         }
                     }
+                    Ok::<(), Box<crate::notation::NotationAdapterFault>>(())
+                });
+                if let Err(error) = scoped {
+                    return Ok(json!({"per_command":outcomes,
+                        "closed_component_rows":accepted,"union_candidate_keys":union.len(),
+                        "union_status":"checked","union_refusal":null,
+                        "strict_consumer_refusal":format!("{error:?}"),"formula_summary":null}));
                 }
             }
             ("checked", Value::Null, json!(summary))
@@ -896,75 +906,108 @@ fn diagnostic_existing_renderings(
     let mut strict_checked = 0;
     let mut corpus_context_parsed = 0;
     let mut rendered_bodies: BTreeMap<String, (bool, bool, bool)> = BTreeMap::new();
-    for row in inspected["formulas"]
-        .as_array_mut()
-        .ok_or("diagnostic formula rows missing")?
-    {
-        if !display_rows && row["display"] == true {
-            continue;
-        }
-        let source = row["source"]
-            .as_str()
-            .ok_or("diagnostic formula source missing")?
-            .to_owned();
-        let body = source
-            .strip_prefix('$')
-            .and_then(|rest| rest.strip_suffix('$'))
-            .unwrap_or(&source);
-        let corpus = if display_rows || row["parent_context"] == "display" {
-            ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, body)
-        } else {
-            ftoo_manifest::ParsedAssemblyMath::parse_corpus(&catalogue, body)
-        };
-        row["current_corpus_context"] = json!(if corpus.is_ok() {
-            "syntax-admitted"
-        } else {
-            "refused"
-        });
-        if corpus.is_ok() {
-            corpus_context_parsed += 1;
-        }
-        if row["existing_typed_vocabulary"] != "parsed"
-            || row["declaration_closure_incomplete"] == true
+    let mut run = || -> Result<(), String> {
+        for row in inspected["formulas"]
+            .as_array_mut()
+            .ok_or("diagnostic formula rows missing")?
         {
-            continue;
-        }
-        let checked_sources = row["transitive_declaration_rows"]
-            .as_array()
-            .is_none_or(|rows| {
-                retained_sources_match
-                    && rows.iter().all(|index| {
-                        let Some(declaration) = index
-                            .as_u64()
-                            .and_then(|index| usize::try_from(index).ok())
-                            .and_then(|index| {
-                                declarations["declarations"]
-                                    .as_array()
-                                    .and_then(|rows| rows.get(index))
-                            })
-                        else {
-                            return false;
-                        };
-                        let command = declaration["command"].as_str().unwrap_or_default();
-                        catalogue.definitions().iter().any(|entry| {
-                            entry.command().trim_start_matches('\\') == command
-                                && matches!(
-                                    entry.spec().kind(),
-                                    ftoo_manifest::DefinitionKind::Inherited { .. }
-                                )
-                        })
-                    })
+            if !display_rows && row["display"] == true {
+                continue;
+            }
+            let source = row["source"]
+                .as_str()
+                .ok_or("diagnostic formula source missing")?
+                .to_owned();
+            let body = source
+                .strip_prefix('$')
+                .and_then(|rest| rest.strip_suffix('$'))
+                .unwrap_or(&source);
+            let corpus = if display_rows || row["parent_context"] == "display" {
+                ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, body)
+            } else {
+                ftoo_manifest::ParsedAssemblyMath::parse_corpus(&catalogue, body)
+            };
+            row["current_corpus_context"] = json!(if corpus.is_ok() {
+                "syntax-admitted"
+            } else {
+                "refused"
             });
-        if !checked_sources {
-            continue;
-        }
-        let Some(rendering) = &rendering else {
-            row["strict_expansion"] = json!("support-unavailable");
-            continue;
-        };
-        if let Some(&(native, screen, complete)) = rendered_bodies.get(body) {
-            row["typed_native_spelling"] = json!(if native { "passed" } else { "refused" });
-            row["strict_screen_spelling"] = json!(if screen { "passed" } else { "refused" });
+            if corpus.is_ok() {
+                corpus_context_parsed += 1;
+            }
+            if row["existing_typed_vocabulary"] != "parsed"
+                || row["declaration_closure_incomplete"] == true
+            {
+                continue;
+            }
+            let checked_sources =
+                row["transitive_declaration_rows"]
+                    .as_array()
+                    .is_none_or(|rows| {
+                        retained_sources_match
+                            && rows.iter().all(|index| {
+                                let Some(declaration) = index
+                                    .as_u64()
+                                    .and_then(|index| usize::try_from(index).ok())
+                                    .and_then(|index| {
+                                        declarations["declarations"]
+                                            .as_array()
+                                            .and_then(|rows| rows.get(index))
+                                    })
+                                else {
+                                    return false;
+                                };
+                                let command = declaration["command"].as_str().unwrap_or_default();
+                                catalogue.definitions().iter().any(|entry| {
+                                    entry.command().trim_start_matches('\\') == command
+                                        && matches!(
+                                            entry.spec().kind(),
+                                            ftoo_manifest::DefinitionKind::Inherited { .. }
+                                        )
+                                })
+                            })
+                    });
+            if !checked_sources {
+                continue;
+            }
+            let Some(rendering) = &rendering else {
+                row["strict_expansion"] = json!("support-unavailable");
+                continue;
+            };
+            if let Some(&(native, screen, complete)) = rendered_bodies.get(body) {
+                row["typed_native_spelling"] = json!(if native { "passed" } else { "refused" });
+                row["strict_screen_spelling"] = json!(if screen { "passed" } else { "refused" });
+                row["strict_expansion"] = json!(if complete {
+                    "passed"
+                } else {
+                    "refused-or-pending"
+                });
+                if complete {
+                    row["collision"] = json!("retained-catalogue-checked");
+                    row["would_pass_checked_mathematics"] = json!(true);
+                    strict_checked += 1;
+                }
+                continue;
+            }
+            let Ok(parsed) = ftoo_manifest::parse_assembly_math(&catalogue, body) else {
+                continue;
+            };
+            let Ok(checked) = rendering.check_document_expression(parsed.into_draft()) else {
+                row["strict_expansion"] = json!("semantic-refusal");
+                continue;
+            };
+            let native = checked.render(ftoo_manifest::RenderTarget::Macro);
+            let screen = checked.render(ftoo_manifest::RenderTarget::Unicode);
+            let complete = native
+                .as_ref()
+                .is_ok_and(|result| result.pending_entries().is_empty())
+                && screen
+                    .as_ref()
+                    .is_ok_and(|result| result.pending_entries().is_empty());
+            rendered_bodies.insert(body.to_owned(), (native.is_ok(), screen.is_ok(), complete));
+            row["typed_native_spelling"] = json!(if native.is_ok() { "passed" } else { "refused" });
+            row["strict_screen_spelling"] =
+                json!(if screen.is_ok() { "passed" } else { "refused" });
             row["strict_expansion"] = json!(if complete {
                 "passed"
             } else {
@@ -975,36 +1018,15 @@ fn diagnostic_existing_renderings(
                 row["would_pass_checked_mathematics"] = json!(true);
                 strict_checked += 1;
             }
-            continue;
         }
-        let Ok(parsed) = ftoo_manifest::parse_assembly_math(&catalogue, body) else {
-            continue;
-        };
-        let Ok(checked) = rendering.check_document_expression(parsed.into_draft()) else {
-            row["strict_expansion"] = json!("semantic-refusal");
-            continue;
-        };
-        let native = checked.render(ftoo_manifest::RenderTarget::Macro);
-        let screen = checked.render(ftoo_manifest::RenderTarget::Unicode);
-        let complete = native
-            .as_ref()
-            .is_ok_and(|result| result.pending_entries().is_empty())
-            && screen
-                .as_ref()
-                .is_ok_and(|result| result.pending_entries().is_empty());
-        rendered_bodies.insert(body.to_owned(), (native.is_ok(), screen.is_ok(), complete));
-        row["typed_native_spelling"] = json!(if native.is_ok() { "passed" } else { "refused" });
-        row["strict_screen_spelling"] = json!(if screen.is_ok() { "passed" } else { "refused" });
-        row["strict_expansion"] = json!(if complete {
-            "passed"
-        } else {
-            "refused-or-pending"
-        });
-        if complete {
-            row["collision"] = json!("retained-catalogue-checked");
-            row["would_pass_checked_mathematics"] = json!(true);
-            strict_checked += 1;
-        }
+        Ok(())
+    };
+    if let Some(rendering) = &rendering {
+        rendering
+            .with_support_scope(|| Ok::<_, Box<crate::notation::NotationAdapterFault>>(run()))
+            .map_err(|error| format!("diagnostic strict support: {error:?}"))??;
+    } else {
+        run()?;
     }
     Ok((strict_checked, corpus_context_parsed))
 }

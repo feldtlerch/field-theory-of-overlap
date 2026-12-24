@@ -691,8 +691,8 @@ pub(crate) fn prepare_context(
         .map_err(|error| DocumentError::Retention(Box::new(error)))?;
     drop(admission);
     crate::notation::with_preparation(effective.as_ref(), &catalogue, |notation| {
-        let bibliography =
-            std::str::from_utf8(&inputs["documents/paper/references.bib"]).map_err(|_| {
+        let bibliography = std::str::from_utf8(&inputs["documents/paper/references.bib"])
+            .map_err(|_| {
                 failure(
                     RuleId::M055,
                     AssemblyStage::Source,
@@ -704,170 +704,176 @@ pub(crate) fn prepare_context(
                         expected: vec!["UTF-8 bibliography".into()],
                     },
                 )
-            })?;
-        let mut plans = plan::build_with_slots(
-            &skeletons,
-            &corpus_slots,
-            &welded,
-            notation,
-            &metadata,
-            &displays,
-            bibliography,
-            paper_lookup.as_ref(),
-            &inputs,
-            &paper_documents,
-        )?;
-        plan::plan_screens_with_slots(
-            &mut plans,
-            &selected,
-            &book,
-            &skeletons,
-            &document_sites,
-            &inclusions,
-            &corpus_slots,
-            &inputs,
-            registry_joint.mints(),
-            paper_lookup.as_ref(),
-        )?;
-        let gap_rows = html_gap_rows(&plans, &selected);
-        let known_labels: Vec<_> = registry_joint.mints().keys().map(String::as_str).collect();
-        let (mut artifacts, prepared_html) = render_artifacts_with_slots(
-            root,
-            &support,
-            &book,
-            &selected,
-            &plans,
-            &corpus_slots,
-            paper_lookup.as_ref(),
-            notation,
-            &inputs,
-            &known_labels,
-        )?;
-        let mut slot_recovered = BTreeMap::new();
-        for slot in corpus_slots.values() {
-            let inclusion = inclusions
-                .iter()
-                .find(|row| row.unit == slot.id() && row.role == "corpus-slot")
-                .expect("checked physical slot occurrence");
-            let plan = plans
-                .iter()
-                .find(|plan| plan.document == slot.document())
-                .expect("admitted corpus slot document");
-            for (medium, extension) in [("markdown", "labels.md"), ("html", "html")] {
-                let path = format!(
-                    "generated/documents/{}/{}.{}",
-                    slot.document(),
-                    slot.language(),
-                    extension
-                );
-                let artifact = artifacts
+            })?
+            .to_owned();
+        let prepare = || {
+            let mut plans = plan::build_with_slots(
+                &skeletons,
+                &corpus_slots,
+                &welded,
+                notation,
+                &metadata,
+                &displays,
+                &bibliography,
+                paper_lookup.as_ref(),
+                &inputs,
+                &paper_documents,
+            )?;
+            plan::plan_screens_with_slots(
+                &mut plans,
+                &selected,
+                &book,
+                &skeletons,
+                &document_sites,
+                &inclusions,
+                &corpus_slots,
+                &inputs,
+                registry_joint.mints(),
+                paper_lookup.as_ref(),
+            )?;
+            let gap_rows = html_gap_rows(&plans, &selected);
+            let known_labels: Vec<_> = registry_joint.mints().keys().map(String::as_str).collect();
+            let (mut artifacts, prepared_html) = render_artifacts_with_slots(
+                root,
+                &support,
+                &book,
+                &selected,
+                &plans,
+                &corpus_slots,
+                paper_lookup.as_ref(),
+                notation,
+                &inputs,
+                &known_labels,
+            )?;
+            let mut slot_recovered = BTreeMap::new();
+            for slot in corpus_slots.values() {
+                let inclusion = inclusions
                     .iter()
-                    .find(|artifact| artifact.path == path)
-                    .expect("selected corpus slot screen");
-                let source = std::str::from_utf8(&artifact.bytes).expect("checked screen UTF-8");
-                let text = if medium == "markdown" {
-                    plan::slot_markdown_text(plan, slot, source)?
-                } else {
-                    html_recovery::slot_html_text(
-                        plan,
-                        slot,
-                        source,
-                        prepared_html
-                            .get(slot.document())
-                            .map_or(&[][..], Vec::as_slice),
-                    )?
-                };
-                slot_recovered.insert(
-                    (slot.id().into(), medium.into()),
-                    SlotRecovery {
-                        source: inclusion.source.clone(),
-                        document: slot.document().into(),
-                        language: slot.language().into(),
-                        text,
-                    },
-                );
-            }
-        }
-        let mut inclusion_text = String::new();
-        {
-            use std::fmt::Write as _;
-            for inclusion in &inclusions {
-                writeln!(
-                    inclusion_text,
-                    "{}\t{}\t{}\t{}\t{}",
-                    inclusion.source,
-                    inclusion.unit,
-                    inclusion.fragment,
-                    inclusion.role,
-                    inclusion.line
-                )
-                .expect("string write");
-            }
-        }
-        artifacts.push(DocumentArtifact {
-            path: "generated/documents/inclusions.tsv".into(),
-            bytes: inclusion_text.into_bytes(),
-            origins: Vec::new(),
-            emissions: Vec::new(),
-            html_gap_sites: Vec::new(),
-        });
-        let mut prepared = finish_snapshot(
-            root,
-            inputs,
-            &markdown,
-            sources.into_iter(),
-            [
-                ("units/statements", statement_files, false),
-                ("units/skeletons", skeleton_files, false),
-                ("units/scopes", scope_files, false),
-                ("units/displays", display_files, true),
-            ],
-            artifacts,
-        )?;
-        prepared.unavailable = plans
-            .iter()
-            .flat_map(|plan| {
-                plan.screen
+                    .find(|row| row.unit == slot.id() && row.role == "corpus-slot")
+                    .expect("checked physical slot occurrence");
+                let plan = plans
                     .iter()
-                    .flat_map(|screen| screen.index.iter().cloned())
-            })
-            .collect();
-        prepared.screen_gap_rows = plans
-            .iter()
-            .flat_map(|plan| {
-                plan.screen.iter().flat_map(|screen| {
-                    screen
-                        .gaps
+                    .find(|plan| plan.document == slot.document())
+                    .expect("admitted corpus slot document");
+                for (medium, extension) in [("markdown", "labels.md"), ("html", "html")] {
+                    let path = format!(
+                        "generated/documents/{}/{}.{}",
+                        slot.document(),
+                        slot.language(),
+                        extension
+                    );
+                    let artifact = artifacts
                         .iter()
-                        .enumerate()
-                        .filter(|(_, gap)| !gap.message.is_empty())
-                        .map(|(position, gap)| ScreenGapRow {
-                            document: plan.document.clone(),
-                            language: plan.language.clone(),
-                            position,
-                            before_unit: (position > 0).then(|| plan.blocks[position].unit.clone()),
-                            after_unit: plan
-                                .blocks
-                                .get(position + 1)
-                                .map(|block| block.unit.clone()),
-                            message: gap.message.clone(),
-                        })
+                        .find(|artifact| artifact.path == path)
+                        .expect("selected corpus slot screen");
+                    let source =
+                        std::str::from_utf8(&artifact.bytes).expect("checked screen UTF-8");
+                    let text = if medium == "markdown" {
+                        plan::slot_markdown_text(plan, slot, source)?
+                    } else {
+                        html_recovery::slot_html_text(
+                            plan,
+                            slot,
+                            source,
+                            prepared_html
+                                .get(slot.document())
+                                .map_or(&[][..], Vec::as_slice),
+                        )?
+                    };
+                    slot_recovered.insert(
+                        (slot.id().into(), medium.into()),
+                        SlotRecovery {
+                            source: inclusion.source.clone(),
+                            document: slot.document().into(),
+                            language: slot.language().into(),
+                            text,
+                        },
+                    );
+                }
+            }
+            let mut inclusion_text = String::new();
+            {
+                use std::fmt::Write as _;
+                for inclusion in &inclusions {
+                    writeln!(
+                        inclusion_text,
+                        "{}\t{}\t{}\t{}\t{}",
+                        inclusion.source,
+                        inclusion.unit,
+                        inclusion.fragment,
+                        inclusion.role,
+                        inclusion.line
+                    )
+                    .expect("string write");
+                }
+            }
+            artifacts.push(DocumentArtifact {
+                path: "generated/documents/inclusions.tsv".into(),
+                bytes: inclusion_text.into_bytes(),
+                origins: Vec::new(),
+                emissions: Vec::new(),
+                html_gap_sites: Vec::new(),
+            });
+            let mut prepared = finish_snapshot(
+                root,
+                inputs,
+                &markdown,
+                sources.into_iter(),
+                [
+                    ("units/statements", statement_files, false),
+                    ("units/skeletons", skeleton_files, false),
+                    ("units/scopes", scope_files, false),
+                    ("units/displays", display_files, true),
+                ],
+                artifacts,
+            )?;
+            prepared.unavailable = plans
+                .iter()
+                .flat_map(|plan| {
+                    plan.screen
+                        .iter()
+                        .flat_map(|screen| screen.index.iter().cloned())
                 })
-            })
-            .collect();
-        prepared.html_gap_rows = gap_rows;
-        prepared.slot_recovered = slot_recovered;
-        prepared.equation_targets = plans
-            .iter()
-            .flat_map(plan::DocumentPlan::planned_equation_targets)
-            .collect();
-        if let Some(snapshot) = snapshot {
-            snapshot
-                .recheck(root)
-                .map_err(|error| DocumentError::Retention(Box::new(error)))?;
-            prepared.snapshot = Some(snapshot.without_outputs());
-        }
-        Ok(prepared)
+                .collect();
+            prepared.screen_gap_rows = plans
+                .iter()
+                .flat_map(|plan| {
+                    plan.screen.iter().flat_map(|screen| {
+                        screen
+                            .gaps
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, gap)| !gap.message.is_empty())
+                            .map(|(position, gap)| ScreenGapRow {
+                                document: plan.document.clone(),
+                                language: plan.language.clone(),
+                                position,
+                                before_unit: (position > 0)
+                                    .then(|| plan.blocks[position].unit.clone()),
+                                after_unit: plan
+                                    .blocks
+                                    .get(position + 1)
+                                    .map(|block| block.unit.clone()),
+                                message: gap.message.clone(),
+                            })
+                    })
+                })
+                .collect();
+            prepared.html_gap_rows = gap_rows;
+            prepared.slot_recovered = slot_recovered;
+            prepared.equation_targets = plans
+                .iter()
+                .flat_map(plan::DocumentPlan::planned_equation_targets)
+                .collect();
+            if let Some(snapshot) = snapshot {
+                snapshot
+                    .recheck(root)
+                    .map_err(|error| DocumentError::Retention(Box::new(error)))?;
+                prepared.snapshot = Some(snapshot.without_outputs());
+            }
+            Ok(prepared)
+        };
+        notation.with_support_scope(prepare)
     })
 }
 fn finish_snapshot(

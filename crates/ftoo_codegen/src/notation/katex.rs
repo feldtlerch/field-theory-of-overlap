@@ -3,12 +3,12 @@ use super::{
     support::{self, Support},
 };
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs::{self, File, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
     os::unix::process::ExitStatusExt,
     path::{Path, PathBuf},
-    process::{Command, Output, Stdio},
+    process::{ChildStdin, ChildStdout, Command, Output, Stdio},
     sync::{
         Mutex,
         atomic::{AtomicU64, AtomicUsize, Ordering},
@@ -19,6 +19,303 @@ use super::BatchReason;
 
 pub(super) const BATCH_LIMIT: usize = 4096;
 static NEXT_SPOOL: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Default)]
+pub(super) struct SessionState {
+    pub enabled: bool,
+    memo: HashMap<(u8, String), Result<String, String>>,
+    child: Option<SessionChild>,
+    poison: Option<NotationAdapterFault>,
+}
+
+struct SessionChild {
+    child: ChildGuard,
+    input: Option<ChildStdin>,
+    output: ChildStdout,
+    stdout_spool: Spool,
+    stderr_spool: Spool,
+    drain: Option<std::thread::JoinHandle<io::Result<()>>>,
+    _consumer: crate::support_bracket::Consumer,
+    submitted: usize,
+}
+
+impl SessionState {
+    pub(super) fn close(&mut self) -> Result<(), NotationAdapterFault> {
+        if let Some(mut child) = self.child.take() {
+            child.close()?;
+        }
+        self.poison.clone().map_or(Ok(()), Err)
+    }
+
+    fn request(
+        &mut self,
+        support: &Support,
+        mode: u8,
+        source: &str,
+    ) -> Result<Result<String, String>, NotationAdapterFault> {
+        support.observe()?;
+        if let Some(fault) = &self.poison {
+            return Err(fault.clone());
+        }
+        let key = (mode, source.to_owned());
+        if let Some(value) = self.memo.get(&key) {
+            support.observe()?;
+            return Ok(value.clone());
+        }
+        if self
+            .child
+            .as_ref()
+            .is_some_and(|child| child.submitted == BATCH_LIMIT)
+        {
+            self.close()?;
+        }
+        if self.child.is_none() {
+            self.child = Some(SessionChild::start(support)?);
+        }
+        let result = self
+            .child
+            .as_mut()
+            .expect("session child")
+            .exchange(support, mode, source);
+        support.observe()?;
+        let result = result.inspect_err(|fault| {
+            self.poison = Some(fault.clone());
+        })?;
+        self.memo.insert(key, result.clone());
+        Ok(result)
+    }
+}
+
+impl SessionChild {
+    /// # Panics
+    /// Panics only if a requested pipe is absent, which a source expression cannot arrange.
+    fn start(support: &Support) -> Result<Self, NotationAdapterFault> {
+        let scratch = support.scratch();
+        let mut stdout_spool = Spool::new(&scratch)?;
+        let stderr_spool = Spool::new(&scratch)?;
+        let startup = crate::telemetry::Phase::new("notation.process_start");
+        let consumer = crate::support_bracket::consumer_started();
+        let child = Command::new(&support.runtime)
+            .arg(support::repository().join("tools/notation/check.cjs"))
+            .arg("--session")
+            .arg(&support.entry)
+            .env_remove("NODE_PATH")
+            .env_remove("NODE_OPTIONS")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| NotationAdapterFault::Io {
+                operation: AdapterOperation::Spawn,
+                kind: error.kind(),
+            })?;
+        let mut child = ChildGuard(child);
+        drop(startup);
+        crate::telemetry::counter("notation.process_starts", 1);
+        crate::telemetry::counter("notation.version_probes", 1);
+        let mut output = child.stdout.take().expect("piped stdout");
+        let mut version = vec![];
+        let mut lines = 0;
+        let version_phase = crate::telemetry::Phase::new("notation.version_probe");
+        while lines < 2 {
+            let mut byte = [0];
+            if read_frame(&mut output, &mut stdout_spool.file, &mut byte)? == 0 {
+                return Err(protocol(
+                    Output {
+                        status: std::process::ExitStatus::from_raw(0),
+                        stdout: version,
+                        stderr: vec![],
+                    },
+                    ProtocolReason::InvalidVersionResponse,
+                ));
+            }
+            version.push(byte[0]);
+            lines += usize::from(byte[0] == b'\n');
+        }
+        drop(version_phase);
+        let _ = classify(
+            Output {
+                status: std::process::ExitStatus::from_raw(0),
+                stdout: version,
+                stderr: vec![],
+            },
+            true,
+        )?;
+        support.observe()?;
+        let mut stderr = child.stderr.take().expect("piped stderr");
+        let mut stderr_file = stderr_spool.file.try_clone().map_err(batch_io)?;
+        let drain = std::thread::spawn(move || {
+            let mut failed = None;
+            let mut buffer = vec![0; 65_536];
+            loop {
+                match stderr.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        if let Err(error) = stderr_file.write_all(&buffer[..n]) {
+                            failed.get_or_insert(error);
+                        }
+                    }
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                    Err(error) => {
+                        failed.get_or_insert(error);
+                        break;
+                    }
+                }
+            }
+            failed.map_or(Ok(()), Err)
+        });
+        Ok(Self {
+            input: child.stdin.take(),
+            child,
+            output,
+            stdout_spool,
+            stderr_spool,
+            drain: Some(drain),
+            _consumer: consumer,
+            submitted: 0,
+        })
+    }
+
+    fn exchange(
+        &mut self,
+        support: &Support,
+        mode: u8,
+        source: &str,
+    ) -> Result<Result<String, String>, NotationAdapterFault> {
+        let index = self.submitted;
+        let length = u32::try_from(source.len())
+            .map_err(|_| batch_io(io::Error::from(io::ErrorKind::InvalidInput)))?;
+        if source.len() > super::MAX_NOTATION_OUTPUT_BYTES {
+            return Err(batch_io(io::Error::from(io::ErrorKind::InvalidInput)));
+        }
+        let input = self.input.as_mut().expect("open session input");
+        input
+            .write_all(&(index as u64).to_be_bytes())
+            .and_then(|()| input.write_all(&[mode]))
+            .and_then(|()| input.write_all(&length.to_be_bytes()))
+            .and_then(|()| input.write_all(source.as_bytes()))
+            .and_then(|()| input.flush())
+            .map_err(|error| NotationAdapterFault::Io {
+                operation: AdapterOperation::WriteInput,
+                kind: error.kind(),
+            })?;
+        self.submitted += 1;
+        crate::telemetry::counter("notation.submitted_requests", 1);
+        #[cfg(test)]
+        support.count_submission();
+        #[cfg(not(test))]
+        let _ = support;
+        let mut header = [0; 17];
+        let count = read_frame(&mut self.output, &mut self.stdout_spool.file, &mut header)?;
+        let (status, length) = response_header(index, &header[..count]).map_err(|reason| {
+            NotationAdapterFault::Protocol {
+                status: None,
+                stdout: header[..count].to_vec(),
+                stderr: vec![],
+                reason,
+            }
+        })?;
+        let payload_len = usize::try_from(length)
+            .map_err(|_| batch_io(io::Error::from(io::ErrorKind::FileTooLarge)))?;
+        let mut inline = (payload_len <= super::MAX_NOTATION_OUTPUT_BYTES)
+            .then(|| Vec::with_capacity(payload_len));
+        let mut spill = if inline.is_some() {
+            None
+        } else {
+            Some(Spool::new(&support.scratch())?)
+        };
+        let mut remaining = length;
+        let mut buffer = vec![0; 65_536];
+        while remaining > 0 {
+            let wanted = usize::try_from(remaining.min(buffer.len() as u64)).expect("buffer bound");
+            let count = read_frame(
+                &mut self.output,
+                &mut self.stdout_spool.file,
+                &mut buffer[..wanted],
+            )?;
+            if let Some(bytes) = &mut inline {
+                bytes.extend_from_slice(&buffer[..count]);
+            } else if let Some(spool) = &mut spill {
+                spool.file.write_all(&buffer[..count]).map_err(batch_io)?;
+            }
+            remaining -= count as u64;
+            if count != wanted {
+                return Err(NotationAdapterFault::Protocol {
+                    status: None,
+                    stdout: self.stdout_spool.bytes()?,
+                    stderr: vec![],
+                    reason: frame_reason(index, BatchReason::TruncatedPayload),
+                });
+            }
+        }
+        let payload = if let Some(bytes) = inline {
+            bytes
+        } else {
+            spill
+                .ok_or_else(|| batch_io(io::Error::from(io::ErrorKind::InvalidData)))?
+                .bytes()?
+        };
+        classify(
+            Output {
+                status: std::process::ExitStatus::from_raw(i32::from(status) << 8),
+                stdout: payload,
+                stderr: vec![],
+            },
+            false,
+        )
+    }
+
+    fn close(&mut self) -> Result<(), NotationAdapterFault> {
+        drop(self.input.take());
+        let mut trailing = vec![];
+        let mut buffer = vec![0; 65_536];
+        let rest = (|| {
+            loop {
+                match self.output.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        trailing.extend_from_slice(&buffer[..n]);
+                        let _ = self.child.kill();
+                        self.stdout_spool
+                            .file
+                            .write_all(&buffer[..n])
+                            .map_err(batch_io)?;
+                    }
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                    Err(error) => return Err(batch_io(error)),
+                }
+            }
+            Ok::<(), NotationAdapterFault>(())
+        })();
+        if rest.is_err() {
+            let _ = self.child.kill();
+        }
+        let status = self.child.wait().map_err(batch_io);
+        let drain = self.drain.take().expect("stderr drain");
+        let drained = drain
+            .join()
+            .map_err(|_| batch_io(io::Error::other("stderr reader panicked")))?
+            .map_err(batch_io);
+        rest?;
+        drained?;
+        let status = status?;
+        let stderr = self.stderr_spool.bytes()?;
+        if !status.success() || !stderr.is_empty() || !trailing.is_empty() {
+            let reason = if stderr.is_empty() {
+                ProtocolReason::UnexpectedStatus
+            } else {
+                ProtocolReason::UnexpectedStderr
+            };
+            return Err(NotationAdapterFault::Protocol {
+                status: status.code(),
+                stdout: self.stdout_spool.bytes()?,
+                stderr,
+                reason,
+            });
+        }
+        Ok(())
+    }
+}
 
 pub(super) struct ChildGuard(pub(super) std::process::Child);
 impl std::ops::Deref for ChildGuard {
@@ -742,6 +1039,11 @@ pub(super) fn invoke(
     if source.is_some() {
         crate::telemetry::counter("notation.logical_requests", 1);
     }
+    if let Some(source) = source
+        && let Some(session) = support.session()
+    {
+        return session.borrow_mut().request(support, 0, source);
+    }
     invoke_with(support, source.is_none(), || {
         run(support, source.map(str::as_bytes), false, false)
     })
@@ -759,6 +1061,9 @@ pub(super) fn invoke_mathml(
     source: &str,
 ) -> Result<Result<String, String>, NotationAdapterFault> {
     crate::telemetry::counter("notation.logical_requests", 1);
+    if let Some(session) = support.session() {
+        return session.borrow_mut().request(support, 2, source);
+    }
     invoke_with(support, false, || {
         run(support, Some(source.as_bytes()), true, false)
     })
@@ -768,6 +1073,9 @@ pub(super) fn invoke_mathml_display(
     source: &str,
 ) -> Result<Result<String, String>, NotationAdapterFault> {
     crate::telemetry::counter("notation.logical_requests", 1);
+    if let Some(session) = support.session() {
+        return session.borrow_mut().request(support, 3, source);
+    }
     invoke_with(support, false, || {
         run(support, Some(source.as_bytes()), true, true)
     })
@@ -777,6 +1085,9 @@ pub(super) fn invoke_display(
     source: &str,
 ) -> Result<Result<String, String>, NotationAdapterFault> {
     crate::telemetry::counter("notation.logical_requests", 1);
+    if let Some(session) = support.session() {
+        return session.borrow_mut().request(support, 1, source);
+    }
     invoke_with(support, false, || {
         run(support, Some(source.as_bytes()), false, true)
     })
