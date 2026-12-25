@@ -206,7 +206,8 @@ def real_documents_record(parent, adapter):
     )
     values = {
         'units/documents.toml': b'documents',
-        'units/statements/one.toml': b'statement',
+        # The trailing comment keeps the byte-change probe valid TOML.
+        'units/statements/one.toml': b'[unit]\nid = "one"\n#',
         'units/skeletons/one.toml': b'skeleton',
         'units/displays/one.toml': b'display',
         'registry/documentary-tags.toml': b'events',
@@ -232,10 +233,15 @@ def real_documents_record(parent, adapter):
         'tools/notation/.node-version': b'node',
         'tools/notation/check.cjs': b'notation check',
         'tools/paper/identities.py': b'checker',
+        'tools/paper/bibroute.py': b'bibliography route',
         'tools/paper/common.py': b'common',
+        'tools/paper/native_coverage.py': b'coverage checker',
+        'tools/paper/native_coverage_capabilities.tsv': b'coverage capabilities',
+        'tools/paper/native_coverage_slot_census.json': b'coverage census',
         '.hidden/deeper/mint.md': b'markdown mint',
     }
     values.update({name: b'source' for name in source_names})
+    (repo / 'units/corpus').mkdir(parents=True)
     for name, data in values.items():
         path = repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -286,7 +292,7 @@ def real_documents_record(parent, adapter):
     assert output.read_bytes() == original
     added_unit = repo / 'units/statements/added.toml'
     unit_directory_stamp = added_unit.parent.stat()
-    added_unit.write_bytes(b'new statement')
+    added_unit.write_bytes(b'[unit]\nid = "added"\n')
     os.utime(added_unit.parent, ns=(unit_directory_stamp.st_atime_ns,
                                     unit_directory_stamp.st_mtime_ns))
     refresh()
