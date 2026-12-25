@@ -55,7 +55,7 @@ class CapturedInputs:
                     'M063: checked input changed: '+name)
 
 
-def input_paths(repo, captured=None):
+def input_paths(repo, captured=None, requests=None):
     """Enumerate every declared validity read without adding PDF byte inputs."""
     read_text = captured.read if captured else read
     sources = read_text(repo/'documents/paper-build/sources.tsv').splitlines()
@@ -65,12 +65,15 @@ def input_paths(repo, captured=None):
                              for path in (repo/'units/statements').glob('*.toml'))
     read_unit = captured.read if captured else lambda file: read(repo/file)
     load_unit = captured.toml if captured else None
-    native = native_target_requests(
-        statement_files + corpus_files, read_unit, load_toml=load_unit)
-    results = result_header_requests(
-        corpus_files, read_unit, load_toml=load_unit)
-    equations = equation_target_requests(
-        corpus_files, read_unit, load_toml=load_unit)
+    if requests is None:
+        native = native_target_requests(
+            statement_files + corpus_files, read_unit, load_toml=load_unit)
+        results = result_header_requests(
+            corpus_files, read_unit, load_toml=load_unit)
+        equations = equation_target_requests(
+            corpus_files, read_unit, load_toml=load_unit)
+    else:
+        native, results, equations = requests
     return sorted(set(INPUTS + CHECK_INPUTS + bibroute.INPUTS + sources) |
                   {file for file, _, _ in native.values()} |
                   {file for file, _ in results.values()} |
@@ -209,11 +212,12 @@ def label_mints(repo, read_text=read):
     return rows
 
 
-def bindings(repo, release=False, captured=None):
+def bindings(repo, release=False, captured=None, mint_rows=None):
     root = repo/'documents/paper-build'
     read_text = captured.read if captured else read
     paper_bytes = captured.read_bytes(root/'paper-tags.tsv') if captured else (root/'paper-tags.tsv').read_bytes()
-    label_mints(repo, read_text)
+    if mint_rows is None:
+        label_mints(repo, read_text)
     paper = {}
     for line in paper_bytes.decode('utf-8').splitlines():
         if line.startswith('#'): continue
@@ -365,8 +369,8 @@ def assembly_json(repo):
                           for path in (repo/'units/corpus').glob('*.toml'))
     statement_files = sorted(path.relative_to(repo).as_posix()
                              for path in (repo/'units/statements').glob('*.toml'))
-    rows = bindings(repo, captured=captured)
     mint_owners = dict(label_mints(repo, captured.read))
+    rows = bindings(repo, captured=captured, mint_rows=mint_owners)
     equations = equation_target_requests(
         corpus_files, captured.read, load_toml=captured.toml)
     for file in {file for file, _ in equations.values()}:
@@ -382,16 +386,23 @@ def assembly_json(repo):
                         require(rows[key]['source_status'] == 'paper' and
                                 rows[key]['spelling'] == key,
                                 'M063: equation tag paper binding differs: '+key)
-    paths = input_paths(repo, captured)
+    all_econ = native_target_requests(
+        statement_files + corpus_files, captured.read, load_toml=captured.toml)
+    requests = result_header_requests(
+        corpus_files, captured.read, load_toml=captured.toml)
+    paths = input_paths(repo, captured, (all_econ, requests, equations))
     for path in paths:
         captured.read_bytes(repo/path)
     virtues = virtue_roster(repo, rows, captured)
     paper_file = 'documents/paper-build/paper-tags.tsv'
     source_file = 'documents/paper/data/ftoo_manifest.tex'
     paper_lines = {}
+    paper_kinds = {}
     for number, line in enumerate(captured.read(repo/paper_file).splitlines(), 1):
         if not line.startswith('#'):
-            paper_lines[line.split('\t')[0]] = number
+            tag, _, kind = line.split('\t')
+            paper_lines[tag] = number
+            paper_kinds[tag] = kind
     declarations = {}
     source = captured.read(repo/source_file)
     pattern = re.compile(r'\\prop_gput:Nnn \\g_ftoo_(evidence_)?tag_to_id_prop \{ ([^{}]+) \} \{ ([^{}]+) \}')
@@ -403,6 +414,16 @@ def assembly_json(repo):
         declarations.setdefault(match[2], []).append(_site(source_file, line))
     alias_file = 'documents/paper-build/reader-tags.toml'
     candidate_file = 'documents/paper-build/provisional-tags.toml'
+    assignment_sites = {}
+    for file in (alias_file, candidate_file):
+        for number, line in enumerate(captured.read(repo/file).split('\n'), 1):
+            match = re.fullmatch(r'[ \t]*key[ \t]*=[ \t]*"([^"]+)"[ \t]*', line)
+            if match:
+                assignment_sites.setdefault((file, match[1]), []).append(number)
+    def assignment_site(file, key):
+        sites = assignment_sites.get((file, key), [])
+        require(len(sites) == 1, 'M063: key evidence differs: '+key+' at '+file)
+        return _site(file, sites[0])
     wire = []
     for key, row in sorted(rows.items()):
         status = row['source_status']
@@ -410,16 +431,15 @@ def assembly_json(repo):
         canonical = spelling if status == 'alias' else key
         if status in ('paper', 'alias'):
             target = row['target']
-            kind = next(line.split('\t')[2] for line in captured.read(repo/paper_file).splitlines()
-                        if not line.startswith('#') and line.split('\t')[0] == canonical)
+            kind = paper_kinds[canonical]
             lookup = _site(paper_file, paper_lines[canonical])
-            alias = _assignment_line(captured.read(repo/alias_file), key, alias_file) if status == 'alias' else None
+            alias = assignment_site(alias_file, key) if status == 'alias' else None
             evidence = sorted(declarations[canonical], key=lambda site: (site['file'], site['line']))
         else:
             target = key if status == 'admitted' else None
             kind = 'documentary' if status == 'admitted' else None
             file = alias_file if status == 'admitted' else candidate_file
-            lookup = _assignment_line(captured.read(repo/file), key, file)
+            lookup = assignment_site(file, key)
             alias = None
             evidence = []
         wire.append({'key': key, 'spelling': spelling, 'status': status, 'target': target,
@@ -452,8 +472,6 @@ def assembly_json(repo):
     require(len({row['slug'] for row in departure_rows}) == len(departure_rows),
             'M063: duplicate departure slug')
     targets = []
-    all_econ = native_target_requests(
-        statement_files + corpus_files, captured.read, load_toml=captured.toml)
     require(not (set(equations) & (set(mint_owners) | set(all_econ))),
             'M063: equation target duplicates an existing mint')
     for key, (file, unit_id, selector) in all_econ.items():
@@ -469,8 +487,6 @@ def assembly_json(repo):
     require({row['key'] for row in targets} == set(all_econ),
             'M063: native target inventory differs')
     result_headers = []
-    requests = result_header_requests(
-        corpus_files, captured.read, load_toml=captured.toml)
     require(not (set(equations) & set(requests)),
             'M063: equation target duplicates a result header')
     heading_pattern = re.compile(r'\\prop_gput:Nnn \\g_ftoo_id_to_heading_prop \{ ([^{}]+) \} \{ ([^{}]+) \}')

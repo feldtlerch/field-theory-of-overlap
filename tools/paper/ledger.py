@@ -301,6 +301,10 @@ def check_corpus_slot_tag_modes(repo, rows, lookup, targets, pdf):
     """Pair each corpus reference with its own captured identity and locator rows."""
     fixture = json.loads((repo / 'tools/paper/fixtures/tag-print-real.json').read_text(
         encoding='utf-8'))
+    corpus_by_id = collections.defaultdict(list)
+    for path in (repo / 'units/corpus').glob('*.toml'):
+        owner = tomllib.loads(path.read_text(encoding='utf-8'))['unit']
+        corpus_by_id[owner['id']].append(owner)
     for line in (repo / 'generated/documents/inclusions.tsv').read_text(
             encoding='utf-8').splitlines():
         source, unit, fragment, role, marker = line.split('\t')
@@ -311,11 +315,10 @@ def check_corpus_slot_tag_modes(repo, rows, lookup, targets, pdf):
             r'\\ftag(\*)?\{([A-Za-z][A-Za-z0-9_:-]*)\}', body)]
         if not printed:
             continue
-        owners = [path for path in (repo / 'units/corpus').glob('*.toml')
-                  if tomllib.loads(path.read_text(encoding='utf-8'))['unit']['id'] == unit]
+        owners = corpus_by_id[unit]
         require(len(owners) == 1, 'M055: Corpus tag owner differs: ' + unit)
         native = []
-        for block in tomllib.loads(owners[0].read_text(encoding='utf-8'))['unit']['blocks']:
+        for block in owners[0]['blocks']:
             paragraphs = ([block] if block['kind'] == 'paragraph' else
                           block['children'] if block['kind'] == 'result' else [])
             for paragraph in paragraphs:
@@ -363,6 +366,10 @@ def check_corpus_slot_tag_modes(repo, rows, lookup, targets, pdf):
 
 def check_paragraph_tag_modes(repo, rows):
     """Bind converted tags and handle placements to their authored source and shipped mode."""
+    statements_by_id = collections.defaultdict(list)
+    for path in (repo/'units/statements').glob('*.toml'):
+        owner = tomllib.loads(path.read_text(encoding='utf-8'))['unit']
+        statements_by_id[owner['id']].append((path, owner))
     for source, unit, fragment, role, prepared_line in prepared_inclusion_lines(repo):
         if role != 'paragraph':
             continue
@@ -371,10 +378,9 @@ def check_paragraph_tag_modes(repo, rows):
         handles = [key.decode('ascii') for key in re.findall(rb'\\handle\{([^{}]+)\}', body)]
         if not tags and not handles:
             continue
-        candidates = list((repo/'units/statements').glob('*.toml'))
-        owners = [path for path in candidates if tomllib.loads(path.read_text(encoding='utf-8'))['unit']['id'] == unit]
+        owners = statements_by_id[unit]
         require(len(owners) == 1, 'M055: Paragraph tag owner differs: '+unit)
-        owner = tomllib.loads(owners[0].read_text(encoding='utf-8'))['unit']
+        owner = owners[0][1]
         authored = owner['texts']['en']
         targets = owner.get('documentary-targets', {})
         selectors = re.findall(r'@handle\{([^{}]+)\}', authored)
@@ -397,7 +403,7 @@ def check_paragraph_tag_modes(repo, rows):
                     'M055: Paragraph tag shipped association differs: '+unit+':'+key)
             legacy = unit == 'sec:log:andreoni-joint' and key == 'J:occ' and index == 0
             if legacy:
-                raw = owners[0].read_bytes()
+                raw = owners[0][0].read_bytes()
                 blob = b'blob '+str(len(raw)).encode()+b'\0'+raw
                 require(hashlib.sha1(blob).hexdigest() == 'e0707ffeb20702a77341af79505cc1732997303f',
                         'M055: Located paragraph tag owner changed: '+unit)

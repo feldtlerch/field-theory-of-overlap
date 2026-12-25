@@ -13,6 +13,17 @@ from common import require, read, write, timed, runtime
 
 INPUTS = ["tools/paper/prepare.py", "tools/paper/bibroute.py", "tools/paper/identities.py", "tools/paper/common.py", "documents/paper-build/sources.tsv", "documents/paper-build/compat.tex", "documents/paper-build/fontconfig.conf", "documents/paper-build/templates.toml", "documents/paper-build/runtime.toml", "generated/documents/inclusions.tsv"]
 SOURCES = 'documents/paper/'
+PARAGRAPH_PATTERNS = {
+    corpus_reference: re.compile(
+        rb'(?:[^{}\\]|'+
+        (rb'\\ftag\*?\{[A-Za-z][A-Za-z0-9_:-]*\}' if corpus_reference else
+         rb'\\ftag\{[A-Za-z][A-Za-z0-9_:-]*\}')+
+        rb'|\\handle\{[A-Za-z][A-Za-z0-9_:-]*\}|\\(?:paper)?virtue\{[a-z]+\}|'
+        rb'\\see\{[A-Za-z][A-Za-z0-9_:-]*\}|\\emph\{[^{}\\]+\}|'
+        rb'\\(?:paren|text)cite\{a:[A-Za-z0-9-]+(?:,a:[A-Za-z0-9-]+)*\}|'
+        rb'\\\(\\(?:comovfield|willvirtue|gensym)\{\}\\\))+')
+    for corpus_reference in (False, True)
+}
 
 
 def scope_fragments(repository):
@@ -64,14 +75,10 @@ def refuse_duplicate_equations(data, equation_bodies, source):
 
 
 def checked_paragraph_body(body, fragment, source, repository, auxiliary_keys,
-                           corpus_reference=False, get_bindings=None):
+                           corpus_reference=False, get_bindings=None,
+                           get_mints=None, get_virtue_words=None):
     """Apply the existing paragraph-role checks to a complete emitted body."""
-    checked_math = rb'\\\(\\(?:comovfield|willvirtue|gensym)\{\}\\\)'
-    tag_form = rb'\\ftag\*?\{[A-Za-z][A-Za-z0-9_:-]*\}' if corpus_reference else rb'\\ftag\{[A-Za-z][A-Za-z0-9_:-]*\}'
-    allowed = (rb'(?:[^{}\\]|'+tag_form+rb'|\\handle\{[A-Za-z][A-Za-z0-9_:-]*\}|\\(?:paper)?virtue\{[a-z]+\}|'
-               rb'\\see\{[A-Za-z][A-Za-z0-9_:-]*\}|\\emph\{[^{}\\]+\}|\\(?:paren|text)cite\{a:[A-Za-z0-9-]+(?:,a:[A-Za-z0-9-]+)*\}|'
-               + checked_math + rb')+')
-    require(body and re.fullmatch(allowed, body),
+    require(body and PARAGRAPH_PATTERNS[corpus_reference].fullmatch(body),
             'M055: Fragment body differs: '+fragment)
     tag_keys = re.findall(rb'\\ftag\*?\{([^{}]+)\}', body)
     get_bindings = get_bindings or (lambda: bindings(repository))
@@ -90,14 +97,18 @@ def checked_paragraph_body(body, fragment, source, repository, auxiliary_keys,
         require(name not in auxiliary_keys, 'M055: Duplicate auxiliary handle: '+name)
         auxiliary_keys.add(name)
     for key in re.findall(rb'\\see\{([^{}]+)\}', body):
-        require(key.decode('ascii') in {label for label, _ in label_mints(repository)},
+        mints = get_mints() if get_mints else {label for label, _ in label_mints(repository)}
+        require(key.decode('ascii') in mints,
                 'M055: Fragment reference binding differs: '+fragment)
     virtue_calls = re.findall(rb'\\(papervirtue|virtue)\{([a-z]+)\}', body)
     if virtue_calls:
-        captured = CapturedInputs(repository)
-        roster = {row['word'] for row in virtue_roster(repository,
-                  get_bindings(), captured)}
-        captured.verify()
+        if get_virtue_words:
+            roster = get_virtue_words()
+        else:
+            captured = CapturedInputs(repository)
+            roster = {row['word'] for row in virtue_roster(repository,
+                      get_bindings(), captured)}
+            captured.verify()
         expected = b'papervirtue' if source.startswith('documents/paper/explainer/') else b'virtue'
         require(all(command == expected and word.decode('ascii') in roster
                     for command, word in virtue_calls),
@@ -106,7 +117,7 @@ def checked_paragraph_body(body, fragment, source, repository, auxiliary_keys,
 
 
 def checked_econ_fragment(data, unit, fragment, repository, native_targets, ordered,
-                          load_unit=None, statement_units=None):
+                          load_unit=None, statement_units=None, statement_by_id=None):
     if ordered:
         require(data.endswith(b'\\end{econ}\n\\par\n'),
                 'M055: Econ fragment body differs: '+fragment)
@@ -115,7 +126,8 @@ def checked_econ_fragment(data, unit, fragment, repository, native_targets, orde
             'M055: Econ fragment body differs: '+fragment)
     load_unit = load_unit or (lambda path: tomllib.loads(read(path))['unit'])
     unit_paths = statement_units or (repository/'units/statements').glob('*.toml')
-    matches = [owner for path in unit_paths if (owner := load_unit(path))['id'] == unit]
+    matches = (statement_by_id.get(unit, []) if statement_by_id is not None else
+               [owner for path in unit_paths if (owner := load_unit(path))['id'] == unit])
     require(len(matches) == 1, 'M055: Econ target ownership differs: '+fragment)
     owner = matches[0]
     econ = owner['econ']
@@ -164,7 +176,9 @@ def checked_equation_body(data, block, fragment, auxiliary_keys):
 
 def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                        result_headers, native_targets=(), get_bindings=None,
-                       load_unit=None, corpus_units=None, statement_units=None):
+                       load_unit=None, corpus_units=None, statement_units=None,
+                       corpus_by_id=None, statement_by_id=None,
+                       get_mints=None, get_virtue_words=None):
     """Check each ordered slot part and reuse paragraph checks for every child use."""
     get_bindings = get_bindings or (lambda: bindings(repository))
     load_unit = load_unit or (lambda path: tomllib.loads(read(path))['unit'])
@@ -230,11 +244,12 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
             if child['kind'] == 'paragraph':
                 checked_paragraph_body(text.encode(), fragment, source, repository,
                                        auxiliary_keys, corpus_reference=True,
-                                       get_bindings=get_bindings)
+                                       get_bindings=get_bindings, get_mints=get_mints,
+                                       get_virtue_words=get_virtue_words)
         return [b' '.join(text.encode().split()) for text in printed], set()
     if data.startswith(b'\\begin{econ}['):
-        owners = [load_unit(path) for path in corpus_units]
-        matches = [owner for owner in owners if owner['id'] == unit]
+        matches = (corpus_by_id.get(unit, []) if corpus_by_id is not None else
+                   [owner for path in corpus_units if (owner := load_unit(path))['id'] == unit])
         require(len(matches) == 1 and len(matches[0]['blocks']) == 1,
                 'M055: Corpus econ child differs: '+fragment)
         child = matches[0]['blocks'][0]
@@ -243,11 +258,11 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                 'M055: Corpus econ child differs: '+fragment)
         body, _ = checked_econ_fragment(data, child['unit'], fragment, repository,
                                         {row['unit']: row['key'] for row in native_targets}, True,
-                                        load_unit, statement_units)
+                                        load_unit, statement_units, statement_by_id)
         return [body], {child['unit']}
     if re.match(rb'\\begin\{(?:equation|align)\*?\}', data):
-        owners = [owner for path in corpus_units
-                  if (owner := load_unit(path))['id'] == unit]
+        owners = (corpus_by_id.get(unit, []) if corpus_by_id is not None else
+                  [owner for path in corpus_units if (owner := load_unit(path))['id'] == unit])
         require(len(owners) == 1 and len(owners[0]['blocks']) == 1
                 and owners[0]['blocks'][0]['kind'] == 'equation',
                 'M055: Corpus equation owner differs: '+fragment)
@@ -268,8 +283,8 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                     'M055: Corpus heading identity differs: '+fragment)
         return [], set()
     if unit.startswith('block:'):
-        owners = [owner for path in corpus_units
-                  if (owner := load_unit(path))['id'] == unit]
+        owners = (corpus_by_id.get(unit, []) if corpus_by_id is not None else
+                  [owner for path in corpus_units if (owner := load_unit(path))['id'] == unit])
         require(len(owners) == 1 and len(owners[0]['blocks']) == 1,
                 'M055: Plain block owner differs: '+fragment)
         owner = owners[0]
@@ -303,8 +318,9 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                     and not block['quoted'] and owner['document'] == 'paper-pilot',
                     'M055: Plain refrain owner differs: '+fragment)
             native_id = block['unit']
-            natives = [owner for path in statement_units
-                       if (owner := load_unit(path))['id'] == native_id]
+            natives = (statement_by_id.get(native_id, []) if statement_by_id is not None else
+                       [owner for path in statement_units
+                        if (owner := load_unit(path))['id'] == native_id])
             require(len(natives) == 1 and native_id.startswith('sec:refrain:')
                     and natives[0]['document'] == 'paper-pilot'
                     and set(natives[0]['texts']) == {'en'}
@@ -368,7 +384,8 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
             children.add(child)
             bodies.append(checked_paragraph_body(
                 match[2], fragment, source, repository, auxiliary_keys,
-                corpus_reference=True, get_bindings=get_bindings))
+                corpus_reference=True, get_bindings=get_bindings,
+                get_mints=get_mints, get_virtue_words=get_virtue_words))
         else:
             prefix = re.match(rb'(?:\\handle\*\{[A-Za-z][A-Za-z0-9_:-]*\})*', body).group()
             found_mints = [key.decode('ascii') for key in re.findall(rb'\\handle\*\{([^{}]+)\}', prefix)]
@@ -402,6 +419,8 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
 def declared_fragments(repository, rows, *, ownership=None):
     """Validate unique source markers and return their replacement lines."""
     binding_cache = []
+    mint_cache = []
+    virtue_cache = []
     parsed_units = {}
     corpus_units = tuple((repository/'units/corpus').glob('*.toml'))
     statement_units = tuple((repository/'units/statements').glob('*.toml'))
@@ -409,6 +428,17 @@ def declared_fragments(repository, rows, *, ownership=None):
         if not binding_cache:
             binding_cache.append(bindings(repository))
         return binding_cache[0]
+    def get_mints():
+        if not mint_cache:
+            mint_cache.append({key for key, _ in label_mints(repository)})
+        return mint_cache[0]
+    def get_virtue_words():
+        if not virtue_cache:
+            captured = CapturedInputs(repository)
+            virtue_cache.append({row['word'] for row in virtue_roster(
+                repository, get_bindings(), captured)})
+            captured.verify()
+        return virtue_cache[0]
     def load_unit(path):
         name = path.relative_to(repository).as_posix()
         if name not in parsed_units:
@@ -417,6 +447,18 @@ def declared_fragments(repository, rows, *, ownership=None):
     def load_toml(file):
         load_unit(repository/file)
         return parsed_units[file]
+    corpus_by_id = {}
+    statement_by_id = {}
+    for paths, index in ((corpus_units, corpus_by_id), (statement_units, statement_by_id)):
+        for path in paths:
+            owner = load_unit(path)
+            index.setdefault(owner['id'], []).append(owner)
+    equations = equation_target_requests(
+        (path.relative_to(repository).as_posix() for path in corpus_units),
+        lambda file: read(repository/file), load_toml=load_toml)
+    equations_by_unit = {}
+    for key, (_, owner) in equations.items():
+        equations_by_unit.setdefault(owner, set()).add(key)
     replacements = {}
     marker_at = {}
     bodies = set()
@@ -430,11 +472,13 @@ def declared_fragments(repository, rows, *, ownership=None):
     declared = {(source, unit) for source, unit, _, _, _ in fragments}
     require(len(declared) == len(fragments), 'Duplicate fragment slot')
     source_lines = {}
+    source_bytes = {}
     marker_positions = {}
     for source, unit, fragment, role, line in fragments:
         require(source in rows, 'Fragment source declaration differs: '+source)
         if source not in source_lines:
-            source_lines[source] = (repository/source).read_bytes().splitlines(keepends=True)
+            source_bytes[source] = (repository/source).read_bytes()
+            source_lines[source] = source_bytes[source].splitlines(keepends=True)
         lines = source_lines[source]
         marker = ('% generated: '+unit+'\n').encode()
         positions = [number for number, content in enumerate(lines, 1) if content == marker]
@@ -451,15 +495,10 @@ def declared_fragments(repository, rows, *, ownership=None):
             slot_bodies, child_labels = corpus_slot_bodies(
                 data, unit, fragment, source, repository, auxiliary_keys,
                 bridge['result_headers'], bridge['native_targets'], get_bindings,
-                load_unit, corpus_units, statement_units)
+                load_unit, corpus_units, statement_units, corpus_by_id,
+                statement_by_id, get_mints, get_virtue_words)
             if b'\\begin{equation' in data or b'\\begin{align' in data:
-                equations = equation_target_requests(
-                    (path.relative_to(repository).as_posix()
-                     for path in corpus_units),
-                    lambda file: read(repository/file),
-                    load_toml=load_toml)
-                declared_equations = {key for key, (_, owner) in equations.items()
-                                      if owner == unit}
+                declared_equations = equations_by_unit.get(unit, set())
                 require(declared_equations <= auxiliary_keys,
                         'M055: Corpus equation target absent: '+fragment)
             if data.startswith(b'\\begin{econ}['):
@@ -481,7 +520,8 @@ def declared_fragments(repository, rows, *, ownership=None):
             continue
         if role == 'econ':
             body, _ = checked_econ_fragment(data, unit, fragment, repository,
-                                            native_targets, False, load_unit, statement_units)
+                                            native_targets, False, load_unit, statement_units,
+                                            statement_by_id)
             econ_bodies.append(body)
             replacements[(source, position)] = data
             marker_at[(source, position)] = marker.rstrip(b'\n')
@@ -500,7 +540,8 @@ def declared_fragments(repository, rows, *, ownership=None):
         if role == 'paragraph':
             paragraph_bodies.append(checked_paragraph_body(
                 body, fragment, source, repository, auxiliary_keys,
-                get_bindings=get_bindings))
+                get_bindings=get_bindings, get_mints=get_mints,
+                get_virtue_words=get_virtue_words))
         elif role == 'equation':
             require(body.startswith(b'\\[') and body.endswith(b'.\\]')
                     and body.count(b'\\[') == 1 and body.count(b'\\]') == 1,
@@ -513,6 +554,8 @@ def declared_fragments(repository, rows, *, ownership=None):
         replacements[(source, position)] = data
         marker_at[(source, position)] = marker.rstrip(b'\n')
     auxiliary_patterns = {}
+    declared_units = {unit.encode() for _, unit, _, _, _ in fragments}
+    minted_units = declared_units | {unit.encode() for unit in child_use_labels}
     for key in auxiliary_keys:
         raw_key = key.encode('ascii')
         encoded = re.escape(raw_key)
@@ -520,7 +563,9 @@ def declared_fragments(repository, rows, *, ownership=None):
         occurrence = rb'(?<![A-Za-z0-9_:-])'+encoded+rb'(?![A-Za-z0-9_:-])'
         auxiliary_patterns[key] = (raw_key, re.compile(references), re.compile(occurrence))
     for source in rows:
-        data = (repository/source).read_bytes()
+        if source not in source_bytes:
+            source_bytes[source] = (repository/source).read_bytes()
+        data = source_bytes[source]
         stripped_source = re.sub(
             rb'(?m)^\\prop_gput:Nnn \\g_ftoo_[A-Za-z_]+_prop \{ [^{}]+ \} \{ [^{}]+ \}$',
             b'', re.sub(rb'\\ftaglist\{[^{}]*\}', b'', data))
@@ -535,21 +580,22 @@ def declared_fragments(repository, rows, *, ownership=None):
                     'M055: Retained authored auxiliary target outside a reference: '+source+':'+key)
         for match in re.finditer(rb'\\(?:paper)?refrain\{([^}]*)\}\{([^}]*)\}', data, re.S):
             label, body = match.groups()
-            require(label not in {unit.encode() for _, unit, _, _, _ in fragments}
+            require(label not in declared_units
                     and b' '.join(body.split()) not in bodies,
                     'Authored refrain duplicates a declared fragment: '+source)
-        for unit in sorted({unit for _, unit, _, _, _ in fragments} | child_use_labels):
-            require(not re.search(rb'\\label\{'+re.escape(unit.encode())+rb'\}', data),
+        if b'\\label{' in data:
+            require(not minted_units.intersection(re.findall(rb'\\label\{([^{}]*)\}', data)),
                     'Authored mint duplicates a declared fragment: '+source)
-        for _, unit, fragment, role, _ in fragments:
-            if role == 'econ':
-                key = native_targets[unit].encode()
-                require(not re.search(rb'\\begin\{econ\}\[[^\]]*label\s*=\s*\{?'+re.escape(key)+rb'(?:\}|[,\]])', data),
-                        'M055: Authored econ duplicates a declared fragment: '+source)
-        for key in econ_targets:
-            require(not re.search(rb'\\begin\{econ\}\[[^\]]*label\s*=\s*\{?'+
-                                  re.escape(key.encode())+rb'(?:\}|[,\]])', data),
-                    'M055: Authored econ duplicates a corpus slot: '+source)
+        if b'\\begin{econ}' in data:
+            for _, unit, fragment, role, _ in fragments:
+                if role == 'econ':
+                    key = native_targets[unit].encode()
+                    require(not re.search(rb'\\begin\{econ\}\[[^\]]*label\s*=\s*\{?'+re.escape(key)+rb'(?:\}|[,\]])', data),
+                            'M055: Authored econ duplicates a declared fragment: '+source)
+            for key in econ_targets:
+                require(not re.search(rb'\\begin\{econ\}\[[^\]]*label\s*=\s*\{?'+
+                                      re.escape(key.encode())+rb'(?:\}|[,\]])', data),
+                        'M055: Authored econ duplicates a corpus slot: '+source)
         normalized = b' '.join(data.split())
         for paragraph_body in paragraph_bodies:
             require(paragraph_body not in normalized,
@@ -559,7 +605,7 @@ def declared_fragments(repository, rows, *, ownership=None):
                     'M055: Authored econ body duplicates a declared fragment: '+source)
         refuse_duplicate_equations(data, equation_bodies, source)
     for source in rows:
-        for number, line in enumerate((repository/source).read_bytes().splitlines(), 1):
+        for number, line in enumerate(source_bytes[source].splitlines(), 1):
             marker = re.match(rb'\s*%\s*generated\s*:', line)
             require(not marker or marker_at.get((source, number)) == line,
                     'Undeclared fragment marker: '+source+':'+str(number))
