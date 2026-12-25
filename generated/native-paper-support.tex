@@ -21,248 +21,2016 @@
 \RequirePackage{zref-clever}
 \RequirePackage{zref-titleref}
 \ExplSyntaxOn
-\NewDocumentCommand{\grade}{m}
-  { {\normalfont\footnotesize\textsc{#1}}\quad }
-\NewCommandCopy{\secgrade}{\grade}
-\NewDocumentCommand{\gradeword}{m}{ \textsc{#1} }
-\input{ftoo_typed_tools.tex}
+
+\ExplSyntaxOn
+
+
+\NewDocumentCommand
+  { \edgeto }
+  { m m }
+  {
+    #1\!\to\!#2
+  }
+
+
+\NewDocumentCommand
+  { \currencyto }
+  { m m }
+  {
+    \ensuremath{#1\!\leftarrow\!#2}
+  }
+
+
+\NewDocumentCommand
+  { \pairindex }
+  { m m }
+  {
+    #1#2
+  }
+
+
+\NewDocumentCommand
+  { \tripleindex }
+  { m m m }
+  {
+    \ensuremath{#1#2#3}
+  }
+
+
+\NewDocumentCommand
+  { \positivepart }
+  { m }
+  {
+    \ensuremath{\left(#1\right)\sb{+}}
+  }
+
+
+\NewDocumentCommand
+  { \transpose }
+  {  }
+  {
+    \ensuremath{\sp{\mathsf{T}}}
+  }
+
+
 \NewDocumentCommand
   { \comovfield }
   {  }
   {
     \ensuremath{S}
   }
+
+
 \NewDocumentCommand
-  { \readout }
+  { \standingalignment }
+  { m m }
+  {
+    \ensuremath{\sigma\sb{\edgeto{#1}{#2}}}
+  }
+
+
+\NewDocumentCommand
+  { \comov }
+  { m m }
+  {
+    \ensuremath{S\sb{\edgeto{#1}{#2}}}
+  }
+
+
+\NewDocumentCommand
+  { \caringcovector }
+  { m m }
+  {
+    \ensuremath{\mathbf{m}\sb{\pairindex{#1}{#2}}}
+  }
+
+
+\NewDocumentCommand
+  { \normGvec }
+  { m }
+  {
+    \ensuremath{\left\lVert #1 \right\rVert\sb{\anchormetric}}
+  }
+
+
+\NewDocumentCommand
+  { \normGcov }
+  { m }
+  {
+    \ensuremath{\left\lVert #1 \right\rVert\sb{\anchormetric\sp{-1}}}
+  }
+
+
+\NewDocumentCommand
+  { \ipGvec }
+  { m m }
+  {
+    \ensuremath{\ip{#1}{#2}\sb{\anchormetric}}
+  }
+
+
+\NewDocumentCommand
+  { \ipGcov }
+  { m m }
+  {
+    \ensuremath{\ip{#1}{#2}\sb{\anchormetric\sp{-1}}}
+  }
+
+
+\NewDocumentCommand
+  { \ip }
+  { m m }
+  {
+    \ensuremath{\langle #1 , #2 \rangle}
+  }
+
+
+\NewDocumentCommand
+  { \willright }
   {  }
   {
-    \ensuremath{\symcal{M}}
+    \ensuremath{\omega\sp{\mathrm{right}}}
   }
+
+
 \NewDocumentCommand
-  { \willvirtue }
+  { \willrotate }
   {  }
   {
-    \ensuremath{\omega\sp{\mathrm{vir}}}
+    \ensuremath{\omega\sp{\mathrm{rot}}}
   }
-\DeclareQuantity{\gensym}{0}{ dim={\Time[-1]}, variance=operator, spends={} }
-  { A\sb{\mathrm S} }
+
+
 \NewDocumentCommand
-  { \alignrate }
+  { \willdeepen }
   {  }
   {
-    \ensuremath{\dot{\sigma}}
+    \ensuremath{\omega\sp{\mathrm{deep}}}
   }
-\NewDocumentCommand
-  { \willnet }
-  {  }
-  {
-    \ensuremath{\omega\sb{\mathrm{net}}}
-  }
-\NewDocumentCommand
-  { \willdecay }
-  {  }
-  {
-    \ensuremath{\gamma\sigma}
-  }
+
+
 \NewDocumentCommand
   { \decayrate }
   {  }
   {
     \ensuremath{\gamma}
   }
+
+
+\NewDocumentCommand
+  { \nuconv }
+  { m }
+  {
+    \ensuremath{\nu\sb{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \framepull }
+  {  }
+  {
+    \ensuremath{\dot{\sigma}\sp{\mathrm{fund}}}
+  }
+
+
 \NewDocumentCommand
   { \moralvel }
   {  }
   {
     \ensuremath{s}
   }
+
+
+\NewDocumentCommand
+  { \goodunit }
+  { m }
+  {
+    \ensuremath{W\sb{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \nodewelfareunit }
+  { m }
+  {
+    \ensuremath{W\sb{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \publicwelfareunit }
+  {  }
+  {
+    \ensuremath{W\sb{\bullet}}
+  }
+
+
+\NewDocumentCommand
+  { \countunit }
+  {  }
+  {
+    \ensuremath{\#}
+  }
+
+
+\NewDocumentCommand
+  { \timeunit }
+  {  }
+  {
+    \ensuremath{T}
+  }
+
+
+\NewDocumentCommand
+  { \dimratio }
+  {  }
+  {
+    \ensuremath{[1]}
+  }
+
+
+\NewDocumentCommand
+  { \dimtime }
+  {  }
+  {
+    \ensuremath{[\timeunit]}
+  }
+
+
+\NewDocumentCommand
+  { \dimrate }
+  {  }
+  {
+    \ensuremath{[\timeunit\sp{-1}]}
+  }
+
+
+\NewDocumentCommand
+  { \dimcount }
+  {  }
+  {
+    \ensuremath{[\countunit]}
+  }
+
+
+\NewDocumentCommand
+  { \dimcountinverse }
+  {  }
+  {
+    \ensuremath{[\countunit\sp{-1}]}
+  }
+
+
+\NewDocumentCommand
+  { \dimcountrate }
+  {  }
+  {
+    \ensuremath{[\countunit\,\timeunit\sp{-1}]}
+  }
+
+
+\NewDocumentCommand
+  { \dimspace }
+  {  }
+  {
+    \ensuremath{\symbb{D}}
+  }
+
+
+\NewDocumentCommand
+  { \dimwelfare }
+  {  }
+  {
+    \ensuremath{[\publicwelfareunit]}
+  }
+
+
+\NewDocumentCommand
+  { \dimgood }
+  { m }
+  {
+    \ensuremath{[\goodunit{#1}]}
+  }
+
+
+\NewDocumentCommand
+  { \dimgoodratio }
+  { m m }
+  {
+    \ensuremath{[\,\goodunit{#1}/\goodunit{#2}\,]}
+  }
+
+
+\NewDocumentCommand
+  { \dimnodewelfare }
+  { m }
+  {
+    \ensuremath{[\nodewelfareunit{#1}]}
+  }
+
+
+\NewDocumentCommand
+  { \dimnodewelfareratio }
+  { m m }
+  {
+    \ensuremath{[\,\nodewelfareunit{#1}/\nodewelfareunit{#2}\,]}
+  }
+
+
+\NewDocumentCommand
+  { \dimnodewelfaresq }
+  { m }
+  {
+    \ensuremath{[\,\nodewelfareunit{#1}\sp{2}\,]}
+  }
+
+
+\NewDocumentCommand
+  { \dimnodepergood }
+  { m m }
+  {
+    \ensuremath{[\,\nodewelfareunit{#1}/\goodunit{#2}\,]}
+  }
+
+
+\NewDocumentCommand
+  { \dimnodeperpublic }
+  { m }
+  {
+    \ensuremath{[\,\nodewelfareunit{#1}/\publicwelfareunit\,]}
+  }
+
+
+\NewDocumentCommand
+  { \dimpublicpercount }
+  {  }
+  {
+    \ensuremath{[\,\publicwelfareunit/\countunit\,]}
+  }
+
+
+\NewDocumentCommand
+  { \dimpublicwelfaresq }
+  {  }
+  {
+    \ensuremath{[\,\publicwelfareunit\sp{2}\,]}
+  }
+
+
+\NewDocumentCommand
+  { \dimpublicwelfareinvsq }
+  {  }
+  {
+    \ensuremath{[\,\publicwelfareunit\sp{-2}\,]}
+  }
+
+
+\NewDocumentCommand
+  { \dimpublicwelfarerate }
+  {  }
+  {
+    \ensuremath{[\,\publicwelfareunit\,\timeunit\sp{-1}\,]}
+  }
+
+
+\NewDocumentCommand
+  { \dimhingeA }
+  {  }
+  {
+    \ensuremath{[\,\publicwelfareunit\sp{-1}\timeunit\sp{-1}\,]}
+  }
+
+
+\NewDocumentCommand
+  { \countgrade }
+  {  }
+  {
+    \ensuremath{[1]\sb{1}}
+  }
+
+
+\NewDocumentCommand
+  { \intensivegrade }
+  {  }
+  {
+    \ensuremath{[1]\sb{0}}
+  }
+
+
+\NewDocumentCommand
+  { \alignrateactual }
+  {  }
+  {
+    \ensuremath{\dot{\sigma}\sp{\mathrm{actual}}}
+  }
+
+
+\NewDocumentCommand
+  { \alignrateself }
+  {  }
+  {
+    \ensuremath{\dot{\sigma}\sp{\mathrm{self}}}
+  }
+
+
+\NewDocumentCommand
+  { \normof }
+  { m }
+  {
+    \ensuremath{\left\lVert #1 \right\rVert}
+  }
+
+
+\NewDocumentCommand
+  { \normG }
+  { m }
+  {
+    \ensuremath{\left\lVert #1 \right\rVert\sb{\anchormetric}}
+  }
+
+
+\NewDocumentCommand
+  { \opnormG }
+  { m }
+  {
+    \ensuremath{\left\lVert #1 \right\rVert\sb{\mathrm{op},\anchormetric}}
+  }
+
+
+\NewDocumentCommand
+  { \stake }
+  {  }
+  {
+    \ensuremath{\operatorname{stake}}
+  }
+
+
+\NewDocumentCommand
+  { \willresid }
+  { o }
+  {
+    \ensuremath{\hat{\omega}\IfValueT{#1}{\sb{#1}}}
+  }
+
+
 \NewDocumentCommand
   { \fielddrift }
   {  }
   {
     \ensuremath{F}
   }
+
+
+\NewDocumentCommand
+  { \projone }
+  {  }
+  {
+    \ensuremath{\Pi\sb{\mathbf{1}}}
+  }
+
+
+\NewDocumentCommand
+  { \projim }
+  {  }
+  {
+    \ensuremath{\Pi\sb{\operatorname{im}}}
+  }
+
+
+\NewDocumentCommand
+  { \projker }
+  {  }
+  {
+    \ensuremath{\Pi\sb{\ker}}
+  }
+
+
+\NewDocumentCommand
+  { \pinv }
+  { m }
+  {
+    \ensuremath{\left(#1\right)\sp{+}}
+  }
+
+
+\NewDocumentCommand
+  { \colourspanof }
+  { m }
+  {
+    \ensuremath{\Xi(#1)}
+  }
+
+
+\NewDocumentCommand
+  { \onesvector }
+  {  }
+  {
+    \ensuremath{\mathbf{1}}
+  }
+
+
+\ExplSyntaxOff
+
+\ExplSyntaxOn
+
+
+\NewDocumentCommand
+  { \outcomespace }
+  {  }
+  {
+    \ensuremath{\symcal{W}}
+  }
+
+
+\NewDocumentCommand
+  { \dualspace }
+  {  }
+  {
+    \ensuremath{\outcomespace\sp{\ast}}
+  }
+
+
+\NewDocumentCommand
+  { \readout }
+  {  }
+  {
+    \ensuremath{\symcal{M}}
+  }
+
+
+\NewDocumentCommand
+  { \falsereadout }
+  {  }
+  {
+    \ensuremath{\widetilde{\readout}}
+  }
+
+
+\NewDocumentCommand
+  { \outcomevector }
+  { m }
+  {
+    \ensuremath{\mathbf{u}\sb{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \outcomechange }
+  { m }
+  {
+    \ensuremath{\Delta\mathbf{u}\sb{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \selfweight }
+  { m }
+  {
+    \ensuremath{\lambda\sb{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \coupling }
+  { m m }
+  {
+    \ensuremath{\kappa\sb{\pairindex{#1}{#2}}}
+  }
+
+
+\NewDocumentCommand
+  { \anchormetric }
+  {  }
+  {
+    \ensuremath{G\sb{\star}}
+  }
+
+
+\NewDocumentCommand
+  { \holding }
+  { m m }
+  {
+    \ensuremath{h\sb{\pairindex{#1}{#2}}}
+  }
+
+
+\NewDocumentCommand
+  { \holdingdef }
+  { m m }
+  {
+    \ensuremath{\frac{\positivepart{\ipGcov{\caringcovector{#1}{#2}}{\feelingcovector{#2}}}}{\normGcov{\feelingcovector{#2}}\,\belongingradiusof{#1}}}
+  }
+
+
+\NewDocumentCommand
+  { \holdingcosform }
+  { m m }
+  {
+    \ensuremath{\alignment{#1}{#2}\sp{+}\,\frac{\coupling{#1}{#2}}{\belongingradiusof{#1}}}
+  }
+
+
+\NewDocumentCommand
+  { \belongingradiusof }
+  { m }
+  {
+    \ensuremath{\kappa\sb{0,#1}}
+  }
+
+
+\NewDocumentCommand
+  { \currency }
+  { m m }
+  {
+    \ensuremath{e\sb{\currencyto{#1}{#2}}}
+  }
+
+
+\NewDocumentCommand
+  { \parconverter }
+  { m m }
+  {
+    \ensuremath{\mathbf{1}\sb{\currencyto{#1}{#2}}}
+  }
+
+
+\NewDocumentCommand
+  { \holonomy }
+  { m m m }
+  {
+    \ensuremath{H\sb{\tripleindex{#1}{#2}{#3}}}
+  }
+
+
+\NewDocumentCommand
+  { \extself }
+  { m }
+  {
+    \ensuremath{u\sb{#1}\sp{\mathrm{self}}}
+  }
+
+
+\NewDocumentCommand
+  { \foldterm }
+  { m m }
+  {
+    \ensuremath{\holding{#1}{#2}\,\currency{#1}{#2}\,\privatewelfare{#2}}
+  }
+
+
+\NewDocumentCommand
+  { \foldchangeterm }
+  { m m }
+  {
+    \ensuremath{\holding{#1}{#2}\,\currency{#1}{#2}\,\selfweight{#2}\transpose\outcomechange{#2}}
+  }
+
+
+\NewDocumentCommand
+  { \effdensity }
+  { o }
+  {
+    \ensuremath{\delta\sp{\mathrm{eff}}\IfValueT{#1}{\sb{#1}}}
+  }
+
+
+\NewDocumentCommand
+  { \countanch }
+  {  }
+  {
+    \ensuremath{N\sb{\mathrm{anch}}}
+  }
+
+
+\NewDocumentCommand
+  { \countauth }
+  {  }
+  {
+    \ensuremath{N\sb{\mathrm{auth}}}
+  }
+
+
+\NewDocumentCommand
+  { \countpool }
+  {  }
+  {
+    \ensuremath{N\sb{\mathrm{pool}}}
+  }
+
+
+\NewDocumentCommand
+  { \willnet }
+  {  }
+  {
+    \ensuremath{\omega\sb{\mathrm{net}}}
+  }
+
+
+\NewDocumentCommand
+  { \willrec }
+  {  }
+  {
+    \ensuremath{\omega\sp{\mathrm{rec}}}
+  }
+
+
+\NewDocumentCommand
+  { \willanti }
+  {  }
+  {
+    \ensuremath{\omega\sp{-}}
+  }
+
+
+\NewDocumentCommand
+  { \willsever }
+  {  }
+  {
+    \ensuremath{\omega\sp{\mathrm{sev}}}
+  }
+
+
+\NewDocumentCommand
+  { \willeff }
+  {  }
+  {
+    \ensuremath{\omega\sb{\mathrm{eff}}}
+  }
+
+
+\NewDocumentCommand
+  { \alignrate }
+  {  }
+  {
+    \ensuremath{\dot{\sigma}}
+  }
+
+
+\NewDocumentCommand
+  { \alignfixed }
+  {  }
+  {
+    \ensuremath{\sigma\sp{\star}}
+  }
+
+
+\NewDocumentCommand
+  { \Abessel }
+  {  }
+  {
+    \ensuremath{A\sb{n}}
+  }
+
+
 \NewDocumentCommand
   { \leanbare }
   {  }
   {
     \ensuremath{\sigma}
   }
+
+
 \NewDocumentCommand
   { \will }
   {  }
   {
     \ensuremath{\omega}
   }
+
+
+\NewDocumentCommand
+  { \surplus }
+  {  }
+  {
+    \ensuremath{\Delta W}
+  }
+
+
 \NewDocumentCommand
   { \bendfn }
   {  }
   {
     \ensuremath{\phi}
   }
+
+
 \NewDocumentCommand
   { \frameloading }
   {  }
   {
     \ensuremath{Z}
   }
+
+
 \NewDocumentCommand
   { \hingeA }
   {  }
   {
     \ensuremath{a}
   }
+
+
 \NewDocumentCommand
   { \accountability }
   {  }
   {
     \ensuremath{A}
   }
+
+
 \NewDocumentCommand
   { \idcov }
   {  }
   {
     \ensuremath{\Omega}
   }
+
+
 \NewDocumentCommand
   { \rewardfield }
   {  }
   {
     \ensuremath{R}
   }
+
+
+\NewDocumentCommand
+  { \sharedgoods }
+  {  }
+  {
+    \ensuremath{\outcomespace}
+  }
+
+
+\NewDocumentCommand
+  { \outcomechangebare }
+  {  }
+  {
+    \ensuremath{\Delta\mathbf{u}}
+  }
+
+
 \NewDocumentCommand
   { \heldweight }
   {  }
   {
     \ensuremath{\lambda}
   }
+
+
+\NewDocumentCommand
+  { \privatewelfare }
+  { m }
+  {
+    \ensuremath{\selfweight{#1}\transpose\outcomevector{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \ownwelfarechange }
+  { m }
+  {
+    \ensuremath{\Delta w\sb{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \ownwelfarechangedef }
+  { m }
+  {
+    \ensuremath{\selfweight{#1}\transpose\outcomechange{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \comovcomp }
+  { m m m m }
+  {
+    \ensuremath{S\sp{#3#4}\sb{\edgeto{#1}{#2}}}
+  }
+
+
+\NewDocumentCommand
+  { \alignment }
+  { m m }
+  {
+    \ensuremath{\sigma\sb{\edgeto{#1}{#2}}}
+  }
+
+
+\NewDocumentCommand
+  { \lean }
+  { m m }
+  {
+    \ensuremath{\alignment{#1}{#2}}
+  }
+
+
+\NewDocumentCommand
+  { \alignmentbare }
+  {  }
+  {
+    \ensuremath{\leanbare}
+  }
+
+
+\NewDocumentCommand
+  { \alignrateof }
+  { m }
+  {
+    \ensuremath{\dot{\sigma}\sb{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \alignfact }
+  {  }
+  {
+    \ensuremath{\sigma\sp{\mathrm{fact}}}
+  }
+
+
+\NewDocumentCommand
+  { \alignint }
+  {  }
+  {
+    \ensuremath{\sigma\sp{\mathrm{int}}}
+  }
+
+
+\NewDocumentCommand
+  { \alignanch }
+  {  }
+  {
+    \ensuremath{\sigma\sp{\mathrm{anch}}}
+  }
+
+
+\NewDocumentCommand
+  { \alignfactof }
+  { m m }
+  {
+    \ensuremath{\sigma\sp{\mathrm{fact}}\sb{\edgeto{#1}{#2}}}
+  }
+
+
+\NewDocumentCommand
+  { \alignintof }
+  { m m }
+  {
+    \ensuremath{\sigma\sp{\mathrm{int}}\sb{\edgeto{#1}{#2}}}
+  }
+
+
+\NewDocumentCommand
+  { \alignanchof }
+  { m m }
+  {
+    \ensuremath{\sigma\sp{\mathrm{anch}}\sb{\edgeto{#1}{#2}}}
+  }
+
+
+\NewDocumentCommand
+  { \aligndefect }
+  { m }
+  {
+    \ensuremath{\sigma\sb{#1,\mathrm{def}}}
+  }
+
+
+\NewDocumentCommand
+  { \alignall }
+  { m }
+  {
+    \ensuremath{\sigma\sb{\edgeto{#1}{\cdot}}}
+  }
+
+
+\NewDocumentCommand
+  { \alignpair }
+  { m m }
+  {
+    \ensuremath{\sigma\sb{\pairindex{#1}{#2}}}
+  }
+
+
+\NewDocumentCommand
+  { \assignweight }
+  { m m }
+  {
+    \ensuremath{w\sb{\pairindex{#1}{#2}}}
+  }
+
+
+\NewDocumentCommand
+  { \caringdef }
+  { m m }
+  {
+    \ensuremath{\selfweight{#1}\transpose\comov{#1}{#2}}
+  }
+
+
+\NewDocumentCommand
+  { \feelingcovector }
+  { m }
+  {
+    \ensuremath{\selfweight{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \livedreturn }
+  { m m }
+  {
+    \ensuremath{r\sb{\currencyto{#1}{#2}}}
+  }
+
+
+\NewDocumentCommand
+  { \livedreturndef }
+  { m m }
+  {
+    \ensuremath{\ip{\caringcovector{#1}{#2}}{\outcomechange{#2}}}
+  }
+
+
+\NewDocumentCommand
+  { \accountablestake }
+  { m m }
+  {
+    \ensuremath{\normG{\comov{#1}{#2}\,\outcomechange{#2}}}
+  }
+
+
+\NewDocumentCommand
+  { \accountablestakeof }
+  { m m m }
+  {
+    \ensuremath{\normG{\comov{#1}{#2}\,#3}}
+  }
+
+
+\NewDocumentCommand
+  { \enemysurplus }
+  {  }
+  {
+    \ensuremath{\rho\sb{\mathrm{enemy}}}
+  }
+
+
+\NewDocumentCommand
+  { \selfsurplus }
+  {  }
+  {
+    \ensuremath{\surplus\sb{\mathrm{self}}}
+  }
+
+
+\NewDocumentCommand
+  { \refperturbation }
+  {  }
+  {
+    \ensuremath{\bar{\mathbf{u}}}
+  }
+
+
 \NewDocumentCommand
   { \rewardpotential }
   {  }
   {
     \ensuremath{D}
   }
+
+
 \NewDocumentCommand
   { \attenuation }
   {  }
   {
     \ensuremath{\eta}
   }
+
+
+\NewDocumentCommand
+  { \countreader }
+  {  }
+  {
+    \ensuremath{N\sb{\mathrm{rdr}}}
+  }
+
+
+\NewDocumentCommand
+  { \countof }
+  { o }
+  {
+    \ensuremath{N\IfValueT{#1}{\sb{#1}}}
+  }
+
+
+\NewDocumentCommand
+  { \countanchrate }
+  {  }
+  {
+    \ensuremath{\dot{N}\sb{\mathrm{anch}}}
+  }
+
+
+\NewDocumentCommand
+  { \countauthrate }
+  {  }
+  {
+    \ensuremath{\dot{N}\sb{\mathrm{auth}}}
+  }
+
+
+\NewDocumentCommand
+  { \willexpand }
+  {  }
+  {
+    \ensuremath{\omega\sp{\mathrm{exp}}}
+  }
+
+
+\NewDocumentCommand
+  { \willvirtue }
+  {  }
+  {
+    \ensuremath{\omega\sp{\mathrm{vir}}}
+  }
+
+
+\NewDocumentCommand
+  { \willenlarge }
+  {  }
+  {
+    \ensuremath{\omega\sp{\mathrm{enl}}}
+  }
+
+
+\NewDocumentCommand
+  { \willrestrain }
+  {  }
+  {
+    \ensuremath{\omega\sp{\mathrm{res}}}
+  }
+
+
+\NewDocumentCommand
+  { \ambientcoupling }
+  {  }
+  {
+    \ensuremath{\kappa\sb{\infty}}
+  }
+
+
+\NewDocumentCommand
+  { \willdecay }
+  {  }
+  {
+    \ensuremath{\gamma\sigma}
+  }
+
+
+\NewDocumentCommand
+  { \suscept }
+  {  }
+  {
+    \ensuremath{\chi\sb{\omega}}
+  }
+
+
+\NewDocumentCommand
+  { \eigval }
+  { o }
+  {
+    \ensuremath{\lambda\IfValueT{#1}{\sb{#1}}}
+  }
+
+
 \NewDocumentCommand
   { \biforce }
   {  }
   {
     \ensuremath{\beta}
   }
+
+
 \NewDocumentCommand
   { \hingeB }
   {  }
   {
     \ensuremath{b}
   }
+
+
+\NewDocumentCommand
+  { \Wstar }
+  {  }
+  {
+    \ensuremath{W\sp{\star}}
+  }
+
+
 \NewDocumentCommand
   { \horizon }
   {  }
   {
     \ensuremath{\tau}
   }
+
+
+\NewDocumentCommand
+  { \welfarescale }
+  {  }
+  {
+    \ensuremath{W\sb{0}}
+  }
+
+
+\NewDocumentCommand
+  { \biographylength }
+  {  }
+  {
+    \ensuremath{T\sb{\mathrm{bio}}}
+  }
+
+
+\NewDocumentCommand
+  { \fundinggap }
+  {  }
+  {
+    \ensuremath{G\sb{\mathrm{fund}}}
+  }
+
+
 \NewDocumentCommand
   { \nonreprfrac }
   {  }
   {
     \ensuremath{V}
   }
+
+
+\NewDocumentCommand
+  { \reprboundary }
+  {  }
+  {
+    \ensuremath{\symcal{B}\sb{\mathrm{rep}}}
+  }
+
+
 \NewDocumentCommand
   { \edgeload }
   {  }
   {
     \ensuremath{I}
   }
+
+
 \NewDocumentCommand
   { \cyclicshift }
   {  }
   {
     \ensuremath{P}
   }
+
+
 \NewDocumentCommand
   { \rootofunity }
   {  }
   {
     \ensuremath{\zeta}
   }
+
+
 \NewDocumentCommand
   { \jacgrowth }
   {  }
   {
     \ensuremath{\alpha}
   }
+
+
 \NewDocumentCommand
   { \jaccouple }
   {  }
   {
     \ensuremath{\beta}
   }
+
+
+\NewDocumentCommand
+  { \verdictstack }
+  { m }
+  {
+    \ensuremath{\mathbf{v}(#1)}
+  }
+
+
+\NewDocumentCommand
+  { \standing }
+  { m }
+  {
+    \ensuremath{\verdictstack{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \readerverdict }
+  { m m }
+  {
+    \ensuremath{v\sb{#1}(#2)}
+  }
+
+
+\NewDocumentCommand
+  { \meanverdict }
+  { m }
+  {
+    \ensuremath{\bar{v}(#1)}
+  }
+
+
+\NewDocumentCommand
+  { \orthverdict }
+  { m }
+  {
+    \ensuremath{\mathbf{v}\sp{\perp}(#1)}
+  }
+
+
+\NewDocumentCommand
+  { \profile }
+  {  }
+  {
+    \ensuremath{\mathbf{P}}
+  }
+
+
+\NewDocumentCommand
+  { \traitsigma }
+  {  }
+  {
+    \ensuremath{T\sb{\sigma}}
+  }
+
+
+\NewDocumentCommand
+  { \traitdensity }
+  {  }
+  {
+    \ensuremath{T\sb{\delta}}
+  }
+
+
+\NewDocumentCommand
+  { \traitwill }
+  {  }
+  {
+    \ensuremath{T\sb{\omega}}
+  }
+
+
+\NewDocumentCommand
+  { \traitdirection }
+  {  }
+  {
+    \ensuremath{T\sb{\mathrm{dir}}}
+  }
+
+
+\NewDocumentCommand
+  { \traitnarration }
+  {  }
+  {
+    \ensuremath{T\sb{\mathrm{nar}}}
+  }
+
+
+\NewDocumentCommand
+  { \traitbuilding }
+  {  }
+  {
+    \ensuremath{T\sb{\mathrm{bld}}}
+  }
+
+
+\NewDocumentCommand
+  { \traitrestraint }
+  {  }
+  {
+    \ensuremath{T\sb{\mathrm{res}}}
+  }
+
+
 \NewDocumentCommand
   { \recoveryfact }
   {  }
   {
     \ensuremath{\mu}
   }
+
+
+\NewDocumentCommand
+  { \recoveryfactof }
+  { m }
+  {
+    \ensuremath{\mu\sb{#1}}
+  }
+
+
 \NewDocumentCommand
   { \reports }
   {  }
   {
     \ensuremath{x}
   }
+
+
+\NewDocumentCommand
+  { \incidence }
+  {  }
+  {
+    \ensuremath{\mathsf{A}}
+  }
+
+
+\NewDocumentCommand
+  { \reconstruct }
+  { m m }
+  {
+    \ensuremath{\widehat{\Delta u}\sb{#1}\sp{(#2)}}
+  }
+
+
+\NewDocumentCommand
+  { \frameloadingint }
+  {  }
+  {
+    \ensuremath{Z\sb{\mathrm{int}}}
+  }
+
+
 \NewDocumentCommand
   { \frameoffsets }
   {  }
   {
     \ensuremath{\theta}
   }
+
+
+\NewDocumentCommand
+  { \frameoffsetof }
+  { O{\ell} }
+  {
+    \ensuremath{\theta\sb{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \groupoffset }
+  { m m }
+  {
+    \ensuremath{\theta\sb{#1,#2}}
+  }
+
+
 \NewDocumentCommand
   { \residuals }
   {  }
   {
     \ensuremath{\varepsilon}
   }
+
+
+\NewDocumentCommand
+  { \reportcov }
+  {  }
+  {
+    \ensuremath{\widetilde{\Sigma}}
+  }
+
+
 \NewDocumentCommand
   { \anchorprior }
   {  }
   {
     \ensuremath{B}
   }
+
+
+\NewDocumentCommand
+  { \idvariance }
+  {  }
+  {
+    \ensuremath{\sigma\sb{\mathrm{id}}\sp{2}}
+  }
+
+
+\NewDocumentCommand
+  { \anchorvariance }
+  { O{\ell} }
+  {
+    \ensuremath{b\sb{#1}\sp{2}}
+  }
+
+
+\NewDocumentCommand
+  { \precision }
+  { o }
+  {
+    \ensuremath{\symcal{I}\IfValueT{#1}{(#1)}}
+  }
+
+
+\NewDocumentCommand
+  { \precisionof }
+  { m }
+  {
+    \ensuremath{\symcal{I}(#1)}
+  }
+
+
 \NewDocumentCommand
   { \woodburyJ }
   {  }
   {
     \ensuremath{J}
   }
+
+
 \NewDocumentCommand
   { \woodburyd }
   {  }
   {
     \ensuremath{d}
   }
+
+
+\NewDocumentCommand
+  { \framegram }
+  {  }
+  {
+    \ensuremath{\mathsf{G}}
+  }
+
+
+\NewDocumentCommand
+  { \witnessgram }
+  {  }
+  {
+    \ensuremath{K}
+  }
+
+
+\NewDocumentCommand
+  { \coeffvec }
+  {  }
+  {
+    \ensuremath{\mathbf{a}}
+  }
+
+
+\NewDocumentCommand
+  { \cleanreads }
+  { o }
+  {
+    \ensuremath{\symcal{D}\IfValueT{#1}{\sb{#1}}}
+  }
+
+
+\NewDocumentCommand
+  { \infopool }
+  { o }
+  {
+    \ensuremath{N\sb{\mathrm{info}\IfValueT{#1}{,#1}}}
+  }
+
+
+\NewDocumentCommand
+  { \effectivereads }
+  { o }
+  {
+    \ensuremath{N\sp{\mathrm{eff}}\IfValueT{#1}{\sb{#1}}}
+  }
+
+
+\NewDocumentCommand
+  { \inverseinfopool }
+  { o }
+  {
+    \ensuremath{\varrho\IfValueT{#1}{\sb{#1}}}
+  }
+
+
+\NewDocumentCommand
+  { \anchorprecision }
+  { O{\ell} }
+  {
+    \ensuremath{p\sb{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \anchorflux }
+  { O{\ell} }
+  {
+    \ensuremath{\Phi\sb{#1}\sp{\mathrm{anch}}}
+  }
+
+
+\NewDocumentCommand
+  { \anchorlapse }
+  {  }
+  {
+    \ensuremath{\gamma\sb{\mathrm{anch}}}
+  }
+
+
+\NewDocumentCommand
+  { \audiencediversity }
+  {  }
+  {
+    \ensuremath{\widehat{L}}
+  }
+
+
+\NewDocumentCommand
+  { \ncomponents }
+  {  }
+  {
+    \ensuremath{\mathsf{c}}
+  }
+
+
+\NewDocumentCommand
+  { \equiinterest }
+  {  }
+  {
+    \ensuremath{c}
+  }
+
+
+\NewDocumentCommand
+  { \witnessreport }
+  { m }
+  {
+    \ensuremath{\operatorname{report}\sb{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \witnesscolour }
+  { m }
+  {
+    \ensuremath{\operatorname{colour}\sb{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \colourestimate }
+  { m m }
+  {
+    \ensuremath{\widehat{\operatorname{colour}}\sb{#1}\sp{(#2)}}
+  }
+
+
+\NewDocumentCommand
+  { \witnessstake }
+  { m }
+  {
+    \ensuremath{\stake\sb{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \colourreport }
+  { m }
+  {
+    \ensuremath{\operatorname{report}\sb{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \colourgain }
+  { m }
+  {
+    \ensuremath{g\sb{#1}}
+  }
+
+
 \NewDocumentCommand
   { \colourgainfamily }
   {  }
   {
     \ensuremath{g}
   }
+
+
+\NewDocumentCommand
+  { \meancolourgain }
+  {  }
+  {
+    \ensuremath{\bar{g}}
+  }
+
+
+\NewDocumentCommand
+  { \meansqcolourgain }
+  {  }
+  {
+    \ensuremath{\overline{g\sp{2}}}
+  }
+
+
+\NewDocumentCommand
+  { \varcolourgain }
+  {  }
+  {
+    \ensuremath{\operatorname{Var}(g)}
+  }
+
+
 \NewDocumentCommand
   { \colourspan }
   {  }
   {
     \ensuremath{\Xi}
   }
+
+
+\NewDocumentCommand
+  { \colouramplitude }
+  {  }
+  {
+    \ensuremath{C\sb{\mathrm{col}}}
+  }
+
+
+\NewDocumentCommand
+  { \spanregressordesign }
+  {  }
+  {
+    \ensuremath{X\sb{\mathrm{span}}}
+  }
+
+
+\NewDocumentCommand
+  { \spannoise }
+  { m }
+  {
+    \ensuremath{\varepsilon\sb{#1}}
+  }
+
+
+\NewDocumentCommand
+  { \spannoisevariance }
+  {  }
+  {
+    \ensuremath{\sigma\sb{\varepsilon}\sp{2}}
+  }
+
+
+\NewDocumentCommand
+  { \spandensity }
+  {  }
+  {
+    \ensuremath{\delta\sp{\mathrm{eff}}\sb{\mathrm{span}}}
+  }
+
+
+\NewDocumentCommand
+  { \verificationcost }
+  {  }
+  {
+    \ensuremath{c\sb{\mathrm{ver}}}
+  }
+
+
+\NewDocumentCommand
+  { \burncost }
+  {  }
+  {
+    \ensuremath{B\sb{0}}
+  }
+
+
+\NewDocumentCommand
+  { \honestburnrate }
+  {  }
+  {
+    \ensuremath{\dot{B}\sb{\mathrm{hon}}}
+  }
+
+
+\NewDocumentCommand
+  { \fabricationburnrate }
+  {  }
+  {
+    \ensuremath{\dot{B}\sb{\mathrm{fab}}}
+  }
+
+
 \NewDocumentCommand
   { \colourcoordinate }
   {  }
   {
     \ensuremath{\chi}
   }
+
+
+\NewDocumentCommand
+  { \moralvelocity }
+  {  }
+  {
+    \ensuremath{M\sp{\mathrm{vel}}}
+  }
+
+
+\NewDocumentCommand
+  { \moralnull }
+  {  }
+  {
+    \ensuremath{M\sp{\mathrm{null}}}
+  }
+
+
+\NewDocumentCommand
+  { \pairing }
+  { m m }
+  {
+    \ensuremath{\ip{#1}{#2}}
+  }
+
+
+\ExplSyntaxOff
+\NewDocumentCommand{\grade}{m}
+  { {\normalfont\footnotesize\textsc{#1}}\quad }
+\NewCommandCopy{\secgrade}{\grade}
+\NewDocumentCommand{\gradeword}{m}{ \textsc{#1} }
+\ExplSyntaxOn
+\cs_if_exist:NF \tl_put_right:Ne {\cs_generate_variant:Nn \tl_put_right:Nn {Ne}}
+\cs_if_exist:NF \tl_set:Ne {\cs_generate_variant:Nn \tl_set:Nn {Ne}}
+\cs_if_exist:NF \prop_gput:Nne {\cs_generate_variant:Nn \prop_gput:Nnn {Nne}}
+\cs_if_exist:NF \str_compare:eNeTF {\cs_generate_variant:Nn \str_compare:nNnTF {eNe}}
+\DeclareMathOperator{\reach}{reach}
+\DeclareMathOperator{\colour}{colour}
+\DeclareMathOperator{\info}{info}
+\DeclareMathOperator{\verdict}{verdict}
+\DeclareMathOperator{\report}{report}
+\DeclareMathOperator{\diag}{diag}
+\DeclareMathOperator{\rank}{rank}
+\DeclareMathOperator{\col}{col}
+\DeclareMathOperator{\imageop}{im}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\input{ftoo_typed_tools.tex}
+
+
+\FtooBranch{stochastic}
+
+
+
+\PostConstant{c:Gstar}{ \DimTyped }
+  { goods~vectors~to~public~lengths;~the~inverse~face~reads~covectors~---~one~
+    posting,~two~faces.~⚠NO~SCALAR~DIMENSION:~the~metric~is~a~FAMILY~of~
+    linear~maps~and~carries~the~per-sector~conversions~
+    $[\,W\sb{\bullet}\sp{2}/W\sb{a}W\sb{b}\,]$~entry-wise.~The~squared~public~
+    length~is~the~dimension~of~the~scalar~the~metric~YIELDS,~and~posting~it~
+    here~said~the~metric~IS~that~scalar }
+  { J:anchor }
+
+\PostConstant{c:exch}{ \Wnode{i} \Wnode{j}[-1] }
+  { j's~own~welfare~scalar~into~i's;~no~no-arbitrage~imposed }
+  { c:exch }
+
+\PostConstant{c:kappa0}{ \Wpub[-1] \Wnode{i} }
+  { the~belonging~radius:~caring~per~unit~of~anchored~length }
+  { f:couple }
+
+\PostConstant[generate]{c:q}{ \Wpub \Wgood{a}[-1] }
+  { the~log's~own~reading~axis }
+  { B:record~---~published~per~entry,~criticizable }
+
+\PostConstant{c:Wstar}{ \Wpub }
+  { rent~into~surplus:~the~open/seal~threshold,~b/a }
+  { f:opp }
+
+\PostConstant{c:tau}{ \Time }
+  { will~into~connection:~the~forward's~maturity,~the~densification~time }
+  { f:acc~/~P:nonorm }
+
+\PostConstant{c:W0}{ \Wpub }
+  { claim~into~connection:~the~score's~achievement-scale }
+  { P:nonorm }
+
+\PostConstant{c:Npool}{ \Cnt }
+  { witnesses~into~density:~the~pool~normalizer }
+  { f:eff~/~B:salience }
+
+\PostConstant{c:burn}{ \Wpub \Cnt[-1] }
+  { burned~cost~into~anchored~witness:~proof-of-work~as~span~recruitment }
+  { bd:fab-power~/~B:salience }
+
+\PostConstant{c:mu}{ \Time[-1] }
+  { atrophy:~the~coupling's~own~decay~---~the~norm's~posted~law~of~motion }
+  { dyn:polar }
+
+\PostConstant{c:Da}{ \Time[-1] }
+  { ambient~noise:~background~acquaintance~held~against~atrophy~---~the~floor~
+    $\ambientcoupling=\sqrt{\,n\ambientD/\atrophy\,}$~is~derived,~not~posted~
+    (dyn:floor) }
+  { dyn:polar }
+
+\HoldConstant[generate]{c:lam}{ \Wnode{i} \Wgood{a}[-1] }
+  { the~held~weighting }
+  { never~posted }
+
+\DeclareMetricPair{Gstar}
+
+
+\RegisterVariance{\caringcovector}{covector}
+\RegisterVariance{\feelingcovector}{covector}
+\RegisterVariance{\selfweight}{covector}
+\RegisterVariance{\outcomevector}{vector}
+\RegisterVariance{\outcomechange}{vector}
+\RegisterVariance{\outcomechangebare}{vector}
+\RegisterVariance{\surplus}{vector}
+\RegisterVariance{\refperturbation}{vector}
+\RegisterVariance{\comov}{operator}
 \RegisterVariance{\comovfield}{operator}
+
+
+\DeclareQuantity{\alignstand}{2}{ dim={\One}, variance=scalar, spends={c:Gstar}, dynamics-forbidden-under={scalar} }
+  { \sigma\sb{\edgeto{#1}{#2}} }
+
+\DeclareQuantity{\alignevent}{2}{ dim={\One}, variance=scalar, spends={c:Gstar} }
+  { \sigma\sp{\mathrm{ev}}\sb{\edgeto{#1}{#2}} }
+
+\DeclareQuantity{\felttotal}{2}{ dim={\Wnode{@1}}, variance=scalar, spends={} }
+  { r\sb{\currencyto{#1}{#2}} }
+
+\DeclareQuantity{\feltstake}{2}{ dim={\Wnode{@1}}, variance=scalar, spends={} }
+  { \lvert r\sb{\currencyto{#1}{#2}} \rvert }
+
+\DeclareQuantity{\capgate}{2}{ dim={\One}, variance=scalar, spends={c:Gstar} }
+  { \lVert \comov{#1}{#2} \rVert\sb{\mathrm{op},G\sb{\star}} }
+
+\DeclareQuantity{\realizedstake}{2}{ dim={\Wpub}, variance=scalar, spends={c:Gstar} }
+  { \lVert \applyop{\comov{#1}{#2}}{\outcomechange{#2}} \rVert\sb{G\sb{\star}} }
+
+\DeclareQuantity{\feltsign}{2}{ dim={\One}, variance=scalar, spends={} }
+  { \operatorname{sign} r\sb{\currencyto{#1}{#2}} }
+
+\DeclareQuantity{\holdingtyped}{2}{ dim={\One}, variance=scalar, spends={c:Gstar,c:kappa0} }
+  { h\sb{\pairindex{#1}{#2}} }
+
+\DeclareQuantity{\logaxis}{1}{ dim={\Wpub \Wgood{@1}[-1]}, variance=covector, spends={c:q} }
+  { \mathbf q\sb{#1} }
+
+\DeclareQuantity{\settlement}{1}{ dim={\Wpub}, variance=scalar, spends={c:q} }
+  { \mathbf q\transpose \outcomechange{#1} }
+
+\DeclareQuantity{\gensym}{0}{ dim={\Time[-1]}, variance=operator, spends={} }
+  { A\sb{\mathrm S} }
+
+\DeclareQuantity{\genskew}{0}{ dim={\Time[-1]}, variance=operator, spends={} }
+  { A\sb{\mathrm K} }
+
+\DeclareQuantity{\noisediff}{0}{ dim={\Time[-1]}, variance=scalar, spends={} }
+  { D }
+
+\DeclareQuantity{\spiralpitch}{0}{ dim={\One}, variance=scalar, spends={} }
+  { \varpi }
+
+\DeclareQuantity{\boundaryfactor}{0}{ dim={\One}, variance=scalar, spends={} }
+  { \phi\sb{\partial} }
+
+\DeclareQuantity{\bendslope}{0}{ dim={\One}, variance=scalar, spends={} }
+  { m\sb{\phi} }
+
+\DeclareQuantity{\loopcurrent}{0}{ dim={\Time[-1]}, variance=scalar, spends={c:Gstar}, branches={stochastic} }
+  { \symcal{J}\sb{\mathrm{loop}} }
+
+\DeclareQuantity{\decayderived}{0}{ dim={\Time[-1]}, variance=scalar, spends={}, branches={stochastic} }
+  { \noisediff\,(n-1) }
+
+\DeclareQuantity{\respderived}{0}{ dim={\Time[-1]}, variance=scalar, spends={}, branches={stochastic} }
+  { \noisediff\,n }
+
+\DeclareQuantity{\atrophy}{0}{ dim={\Time[-1]}, variance=scalar, spends={}, branches={stochastic} }
+  { \mu\sb{\kappa} }
+
+\DeclareQuantity{\ambientD}{0}{ dim={\Time[-1]}, variance=scalar, spends={}, branches={stochastic} }
+  { D\sb{\mathrm a} }
+
+\DeclareQuantity{\willvec}{0}{ dim={\Time[-1]}, variance=vector, spends={}, branches={stochastic} }
+  { \mathbf c }
+
+\DeclareQuantity{\edgeprice}{2}{ dim={\Wnode{@1}}, variance=scalar, spends={c:exch,c:kappa0,c:lam} }
+  { \pi\sb{\pairindex{#1}{#2}} }
+
+
+
   \cs_if_exist:NF \tl_set:Ne {\cs_generate_variant:Nn \tl_set:Nn {Ne}}
 \NewDocumentCommand{\ftoolabel}{m}{ \label{#1} }
 

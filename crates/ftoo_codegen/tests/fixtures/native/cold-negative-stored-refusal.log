@@ -360,6 +360,33 @@ Package: gettitlestring 2019/12/15 v1.6 Cleanup title references (HO)
 )
 Package zref Info: New property: title on input line 59.
 ) (ftoo_typed_tools.tex
+
+LaTeX cmd Warning: The command '\normGvec' was undefined but not the
+(cmd)              associated commands '\normGvec code' and/or '\normGvec
+(cmd)              defaults'. Maybe you tried using \let. This may lead to an
+(cmd)              infinite loop.
+
+
+LaTeX cmd Warning: The command '\normGcov' was undefined but not the
+(cmd)              associated commands '\normGcov code' and/or '\normGcov
+(cmd)              defaults'. Maybe you tried using \let. This may lead to an
+(cmd)              infinite loop.
+
+
+LaTeX cmd Warning: The command '\ipGvec' was undefined but not the associated
+(cmd)              commands '\ipGvec code' and/or '\ipGvec defaults'. Maybe
+(cmd)              you tried using \let. This may lead to an infinite loop.
+
+
+LaTeX cmd Warning: The command '\ipGcov' was undefined but not the associated
+(cmd)              commands '\ipGcov code' and/or '\ipGcov defaults'. Maybe
+(cmd)              you tried using \let. This may lead to an infinite loop.
+
+
+LaTeX cmd Warning: The command '\pairing' was undefined but not the associated
+(cmd)              commands '\pairing code' and/or '\pairing defaults'. Maybe
+(cmd)              you tried using \let. This may lead to an infinite loop.
+
 \g__ftoo_envdepth_int=\count305
 )
 \c@theorem=\count306

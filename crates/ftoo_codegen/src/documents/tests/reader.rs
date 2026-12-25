@@ -740,6 +740,7 @@ fn inherited_inputs(root: &Path) -> BTreeMap<String, Vec<u8>> {
         .chain([
             super::super::inherited_support::TYPED_PATH,
             super::super::inherited_support::MACROS_PATH,
+            "documents/paper-build/compat.tex",
         ])
         .map(|path| (path.into(), fs::read(root.join(path)).unwrap()))
         .collect()

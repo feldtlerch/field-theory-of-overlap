@@ -458,3 +458,38 @@ fn replace_artifact(
         })?;
     Ok(())
 }
+#[cfg(test)]
+mod inherited_tests {
+    use super::*;
+
+    #[test]
+    fn inherited_generation_and_check_share_bytes() {
+        let root = std::env::temp_dir().join(format!(
+            "ftoo-inherited-support-bytes-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&root).unwrap();
+        let prepared = PreparedDocuments {
+            snapshot: None,
+            artifacts: vec![super::super::DocumentArtifact {
+                path: "generated/notation-status.json".into(),
+                bytes: b"{\"inherited\":[]}".to_vec(),
+                origins: vec![],
+                emissions: vec![],
+                html_gap_sites: vec![],
+            }],
+            html_gap_rows: vec![],
+            inputs: std::collections::BTreeMap::default(),
+            observed_outputs: std::collections::BTreeMap::default(),
+            unavailable: vec![],
+            screen_gap_rows: vec![],
+            slot_recovered: std::collections::BTreeMap::default(),
+        };
+        publish(&root, &prepared, |_, _| Ok(())).unwrap();
+        verify(&root, &prepared).unwrap();
+        fs::write(root.join("generated/notation-status.json"), b"{}").unwrap();
+        assert!(verify(&root, &prepared).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+}

@@ -79,6 +79,37 @@ fn support_required_diagnostic_candidate_uses_both_strict_consumers() {
 }
 
 #[test]
+fn support_required_inherited_native_names_and_temporary_names_differ() {
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let source = r"\NewDocumentCommand{\Goptional}{o}{\ensuremath{N\IfValueT{#1}{\sb{#1}}}}";
+    let keys = ["absent", "present-populated"].map(|variant| ftoo_manifest::CandidateKey {
+        command: "Goptional".into(),
+        signature: "o".into(),
+        variant: variant.into(),
+        source_path: "fixture.tex".into(),
+        source_declaration: source.into(),
+    });
+    let catalogue =
+        ftoo_manifest::diagnostic_notation(&book, &[("fixture.tex", source)], &keys).unwrap();
+    let candidate = catalogue.definitions().iter().find(|item| matches!(item.spec().id(), DefinitionId::Generated(id) if id.variant() == "present-populated")).unwrap();
+    let native = candidate.command();
+    let temporary = candidate.spec().temporary_command();
+    assert_eq!(native, r"\Goptional");
+    assert_ne!(native, temporary);
+    let renderable = prepare_diagnostic_notation(&catalogue).unwrap();
+    let expression = renderable
+        .check_expression(ExprDraft::Call {
+            callee: Callee::Definition(candidate.spec().id()),
+            arguments: vec![ExprDraft::Literal { value: "z".into() }],
+        })
+        .unwrap();
+    let emitted = expression.render(RenderTarget::Macro).unwrap();
+    assert!(emitted.source().starts_with(&temporary));
+    assert!(!emitted.source().contains(native));
+}
+
+#[test]
 fn support_required_math_text_display_spelling_and_layout() {
     let graph = ftoo_manifest::seed().unwrap();
     let book = ftoo_manifest::addressing(&graph).unwrap();
@@ -351,12 +382,13 @@ fn support_required_inherited_sweep_status_and_mark_policy() {
     let graph = ftoo_manifest::seed().unwrap();
     let book = ftoo_manifest::addressing(&graph).unwrap();
     let catalogue = ftoo_manifest::notation(&book).unwrap();
+    assert_eq!(catalogue.definitions().len(), 285);
     let prepared = prepare_notation(&catalogue).unwrap();
     assert!(!prepared.declarations().contains(r"\comovfield"));
     assert!(!prepared.declarations().contains(r"\gensym"));
     let artifact: serde_json::Value = serde_json::from_slice(&prepared.status_artifact()).unwrap();
     let inherited = artifact["inherited"].as_array().unwrap();
-    assert_eq!(inherited.len(), 40);
+    assert_eq!(inherited.len(), 278);
     for id in [
         DefinitionId::Comovfield,
         DefinitionId::Readout,
@@ -2742,6 +2774,13 @@ fn incomplete_and_output_boundaries_have_exact_sites() {
         printer_subtract: vec![],
     };
     render::complete(&candidate, RenderOwner::Expression, "mutation").unwrap();
+    let escaped_number_sign = render::Candidate {
+        source: r"\#".into(),
+        origins: vec![origin.clone()],
+        printer_group: vec![],
+        printer_subtract: vec![],
+    };
+    render::complete(&escaped_number_sign, RenderOwner::Expression, "mutation").unwrap();
     let prefix = "0".repeat(262_143);
     let site = NotationSite::Rendered {
         owner: RenderOwner::Expression,
@@ -2813,7 +2852,77 @@ fn incomplete_and_output_boundaries_have_exact_sites() {
 
 // This oracle has no descriptor, declaration or writer reads. Its closed input
 // inventory and exact strings deliberately duplicate the reviewed specification.
-const PRIMITIVES: [(PrimitiveId, &str, usize); 37] = [
+const PRIMITIVES: [(PrimitiveId, &str, usize); 187] = [
+    (PrimitiveId::UprightActual, "upright-actual", 0),
+    (PrimitiveId::UprightAnch, "upright-anch", 0),
+    (PrimitiveId::UprightAuth, "upright-auth", 0),
+    (PrimitiveId::UprightAuthor, "upright-author", 0),
+    (PrimitiveId::UprightBio, "upright-bio", 0),
+    (PrimitiveId::UprightBld, "upright-bld", 0),
+    (PrimitiveId::UprightCap, "upright-cap", 0),
+    (PrimitiveId::UprightCertificate, "upright-certificate", 0),
+    (PrimitiveId::UprightCol, "upright-col", 0),
+    (PrimitiveId::UprightCrit, "upright-crit", 0),
+    (PrimitiveId::UprightDeep, "upright-deep", 0),
+    (PrimitiveId::UprightDef, "upright-def", 0),
+    (PrimitiveId::UprightDir, "upright-dir", 0),
+    (PrimitiveId::UprightEff, "upright-eff", 0),
+    (PrimitiveId::UprightEnemy, "upright-enemy", 0),
+    (PrimitiveId::UprightEnl, "upright-enl", 0),
+    (PrimitiveId::UprightEv, "upright-ev", 0),
+    (PrimitiveId::UprightExp, "upright-exp", 0),
+    (PrimitiveId::UprightFab, "upright-fab", 0),
+    (PrimitiveId::UprightFact, "upright-fact", 0),
+    (PrimitiveId::UprightFund, "upright-fund", 0),
+    (PrimitiveId::UprightHon, "upright-hon", 0),
+    (PrimitiveId::UprightId, "upright-id", 0),
+    (PrimitiveId::UprightIm, "upright-im", 0),
+    (PrimitiveId::UprightInfo, "upright-info", 0),
+    (PrimitiveId::UprightInt, "upright-int", 0),
+    (PrimitiveId::UprightLoop, "upright-loop", 0),
+    (PrimitiveId::UprightMaint, "upright-maint", 0),
+    (PrimitiveId::UprightNar, "upright-nar", 0),
+    (PrimitiveId::UprightNull, "upright-null", 0),
+    (PrimitiveId::UprightOp, "upright-op", 0),
+    (PrimitiveId::UprightPool, "upright-pool", 0),
+    (PrimitiveId::UprightRate, "upright-rate", 0),
+    (PrimitiveId::UprightRdr, "upright-rdr", 0),
+    (PrimitiveId::UprightRec, "upright-rec", 0),
+    (PrimitiveId::UprightRelease, "upright-release", 0),
+    (PrimitiveId::UprightRep, "upright-rep", 0),
+    (PrimitiveId::UprightRes, "upright-res", 0),
+    (PrimitiveId::UprightRight, "upright-right", 0),
+    (PrimitiveId::UprightRot, "upright-rot", 0),
+    (PrimitiveId::UprightSelf, "upright-self", 0),
+    (PrimitiveId::UprightSev, "upright-sev", 0),
+    (PrimitiveId::UprightSn, "upright-sn", 0),
+    (PrimitiveId::UprightSpan, "upright-span", 0),
+    (PrimitiveId::UprightStock, "upright-stock", 0),
+    (PrimitiveId::UprightTremor, "upright-tremor", 0),
+    (PrimitiveId::UprightVel, "upright-vel", 0),
+    (PrimitiveId::UprightVer, "upright-ver", 0),
+    (PrimitiveId::UprightWedge, "upright-wedge", 0),
+    (PrimitiveId::OperatorUpperIm, "operator-upper-im", 0),
+    (PrimitiveId::OperatorRealPart, "operator-real-part", 0),
+    (PrimitiveId::OperatorVar, "operator-var", 0),
+    (PrimitiveId::OperatorCol, "operator-col", 0),
+    (PrimitiveId::OperatorColour, "operator-colour", 0),
+    (PrimitiveId::OperatorLowerIm, "operator-lower-im", 0),
+    (PrimitiveId::OperatorIntegrity, "operator-integrity", 0),
+    (PrimitiveId::OperatorReport, "operator-report", 0),
+    (PrimitiveId::OperatorSign, "operator-sign", 0),
+    (PrimitiveId::OperatorStake, "operator-stake", 0),
+    (PrimitiveId::OperatorSupp, "operator-supp", 0),
+    (PrimitiveId::OperatorReach, "operator-reach", 0),
+    (PrimitiveId::OperatorInfo, "operator-info", 0),
+    (PrimitiveId::OperatorVerdict, "operator-verdict", 0),
+    (PrimitiveId::OperatorDiag, "operator-diag", 0),
+    (PrimitiveId::OperatorRank, "operator-rank", 0),
+    (PrimitiveId::OperatorArgMax, "operator-arg-max", 0),
+    (PrimitiveId::OperatorArgMin, "operator-arg-min", 0),
+    (PrimitiveId::Bold, "bold", 1),
+    (PrimitiveId::SansSerif, "sans-serif", 1),
+    (PrimitiveId::Blackboard, "blackboard", 1),
     (PrimitiveId::Alpha, "alpha", 0),
     (PrimitiveId::Beta, "beta", 0),
     (PrimitiveId::Fraction, "fraction", 2),
@@ -2851,7 +2960,143 @@ const PRIMITIVES: [(PrimitiveId, &str, usize); 37] = [
     (PrimitiveId::Zeta, "zeta", 0),
     (PrimitiveId::Nabla, "nabla", 0),
     (PrimitiveId::LessEqual, "less-equal", 2),
+    (PrimitiveId::NumberSign, "number-sign", 0),
+    (PrimitiveId::Nu, "nu", 0),
+    (PrimitiveId::VariantRho, "variant-rho", 0),
+    (PrimitiveId::UprightK, "upright-k", 0),
+    (PrimitiveId::UprightLowerA, "upright-lower-a", 0),
+    (PrimitiveId::Slash, "slash", 2),
+    (PrimitiveId::PlusMark, "plus-mark", 0),
+    (PrimitiveId::MinusMark, "minus-mark", 0),
+    (PrimitiveId::PerpendicularMark, "perpendicular-mark", 0),
+    (PrimitiveId::CenteredDotMark, "centered-dot-mark", 0),
+    (PrimitiveId::ForAll, "for-all", 0),
+    (PrimitiveId::Exists, "exists", 0),
+    (PrimitiveId::CapitalDelta, "capital-delta", 0),
+    (PrimitiveId::CapitalPhi, "capital-phi", 0),
+    (PrimitiveId::CapitalPi, "capital-pi", 0),
+    (PrimitiveId::CapitalSigma, "capital-sigma", 0),
+    (PrimitiveId::Angle, "angle", 0),
+    (PrimitiveId::Asterisk, "asterisk", 0),
+    (PrimitiveId::Bullet, "bullet", 0),
+    (PrimitiveId::Delta, "delta", 0),
+    (PrimitiveId::Dots, "dots", 0),
+    (PrimitiveId::Ell, "ell", 0),
+    (PrimitiveId::Infinity, "infinity", 0),
+    (PrimitiveId::Kappa, "kappa", 0),
+    (PrimitiveId::Partial, "partial", 0),
+    (PrimitiveId::Pi, "pi", 0),
+    (PrimitiveId::Psi, "psi", 0),
+    (PrimitiveId::Rho, "rho", 0),
+    (PrimitiveId::Star, "star", 0),
+    (PrimitiveId::VariantPi, "variant-pi", 0),
+    (PrimitiveId::MediumBlackSquare, "medium-black-square", 0),
+    (PrimitiveId::ArcTan, "arc-tan", 0),
+    (PrimitiveId::Cos, "cos", 0),
+    (PrimitiveId::Kernel, "kernel", 0),
+    (PrimitiveId::Maximum, "maximum", 0),
+    (PrimitiveId::Minimum, "minimum", 0),
+    (PrimitiveId::Limit, "limit", 0),
+    (PrimitiveId::Integral, "integral", 0),
+    (PrimitiveId::Sin, "sin", 0),
+    (PrimitiveId::Sum, "sum", 0),
+    (PrimitiveId::BigDirectSum, "big-direct-sum", 0),
+    (PrimitiveId::LongDoubleArrow, "long-double-arrow", 2),
+    (PrimitiveId::LongImplies, "long-implies", 2),
+    (PrimitiveId::Implies, "implies", 2),
+    (PrimitiveId::Approximate, "approximate", 2),
+    (PrimitiveId::Equivalent, "equivalent", 2),
+    (PrimitiveId::GreaterEqual, "greater-equal", 2),
+    (PrimitiveId::MuchGreater, "much-greater", 2),
+    (PrimitiveId::Iff, "iff", 2),
+    (PrimitiveId::Member, "member", 2),
+    (PrimitiveId::LeftArrow, "left-arrow", 2),
+    (PrimitiveId::DoubleArrow, "double-arrow", 2),
+    (PrimitiveId::LessSimilar, "less-similar", 2),
+    (PrimitiveId::MuchLess, "much-less", 2),
+    (PrimitiveId::LongMapsTo, "long-maps-to", 2),
+    (PrimitiveId::MapsTo, "maps-to", 2),
+    (PrimitiveId::NotEqual, "not-equal", 2),
+    (PrimitiveId::NotMember, "not-member", 2),
+    (PrimitiveId::Parallel, "parallel", 2),
+    (PrimitiveId::Perpendicular, "perpendicular", 2),
+    (PrimitiveId::Proportional, "proportional", 2),
+    (PrimitiveId::Similar, "similar", 2),
+    (PrimitiveId::StrictSubset, "strict-subset", 2),
+    (PrimitiveId::StrictSuperset, "strict-superset", 2),
+    (PrimitiveId::RightArrow, "right-arrow", 2),
+    (PrimitiveId::Wedge, "wedge", 2),
+    (PrimitiveId::PlusMinus, "plus-minus", 2),
+    (PrimitiveId::Root, "root", 2),
+    (PrimitiveId::Comma, "comma", 2),
+    (PrimitiveId::Bar, "bar", 1),
+    (PrimitiveId::Hat, "hat", 1),
+    (PrimitiveId::Overline, "overline", 1),
+    (PrimitiveId::WideHat, "wide-hat", 1),
+    (PrimitiveId::WideTilde, "wide-tilde", 1),
+    (PrimitiveId::SquareRoot, "square-root", 1),
+    (PrimitiveId::PlusMinusPrefix, "plus-minus-prefix", 1),
+    (PrimitiveId::Braces, "braces", 1),
+    (PrimitiveId::Absolute, "absolute", 1),
+    (PrimitiveId::Norm, "norm", 1),
+    (PrimitiveId::AngleBrackets, "angle-brackets", 1),
 ];
+#[test]
+fn support_required_scalar_grammar_scalar_spellings_pass_strict_adapter() {
+    let fixture = Fixture::new();
+    let support = fixture.support();
+    let rows: Vec<_> = PRIMITIVES
+        .into_iter()
+        .filter_map(|(id, _, _)| id.operation().unicode_scalar().map(|scalar| (id, scalar)))
+        .collect();
+    let sources: Vec<_> = rows.iter().map(|(_, scalar)| (*scalar).into()).collect();
+    let results = katex::batch(&support, &sources, |_, _| {}).unwrap();
+    let refused: Vec<_> = rows
+        .into_iter()
+        .zip(results)
+        .filter_map(|((id, scalar), result)| result.err().map(|reason| (id, scalar, reason)))
+        .collect();
+    assert!(refused.is_empty(), "{refused:?}");
+}
+#[test]
+fn support_required_scalar_grammar_source_spellings_reparse_with_presentation() {
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let prepared = prepare_notation(&catalogue).unwrap();
+    for source in [
+        r"\frac12",
+        r"\tfrac{1}{2}",
+        r"\sqrt[3]{x}",
+        r"\left(x\right)",
+        r"\left\langle x\right\rangle",
+        r"\Bigl\lVert x\Bigr\rVert",
+        r"\langle x\rangle",
+        r"\lVert x\rVert",
+        r"a\!b",
+        "x^23",
+        "x_{+}",
+        r"a\approx b",
+        r"\mathrm{im}",
+        r"\operatorname{im}",
+        r"\operatorname*{arg\,max}",
+        r"\mathbf{1}",
+        r"\mathsf{T}",
+        r"\mathcal{M}",
+        r"\mathbb{R}",
+    ] {
+        let parsed = ftoo_manifest::ParsedAssemblyMath::parse_corpus(&catalogue, source)
+            .unwrap_or_else(|error| panic!("{source}: {error:?}"));
+        let checked = parsed.check_corpus().unwrap();
+        let bound = prepared.bind_corpus(checked).unwrap();
+        for target in [RenderTarget::Macro, RenderTarget::Unicode] {
+            let rendered = bound
+                .render_source(target)
+                .unwrap_or_else(|error| panic!("{source}/{target:?}: {error:?}"));
+            assert_ne!(rendered.source(), "");
+        }
+    }
+}
 const DEFINITIONS: [(DefinitionId, &str, usize); 47] = [
     (DefinitionId::CoefficientOne, "coefficient-one", 0),
     (DefinitionId::CoefficientThree, "coefficient-three", 0),
@@ -2918,11 +3163,37 @@ fn test_binding(id: PrimitiveId) -> u8 {
         TightJoin, Times,
     };
     match id {
-        Equal | LessEqual => 1,
-        Add | Subtract => 2,
-        Multiply | Times => 3,
+        Equal
+        | LessEqual
+        | PrimitiveId::Approximate
+        | PrimitiveId::Equivalent
+        | PrimitiveId::GreaterEqual
+        | PrimitiveId::MuchGreater
+        | PrimitiveId::Iff
+        | PrimitiveId::Member
+        | PrimitiveId::LeftArrow
+        | PrimitiveId::DoubleArrow
+        | PrimitiveId::LessSimilar
+        | PrimitiveId::MuchLess
+        | PrimitiveId::LongMapsTo
+        | PrimitiveId::MapsTo
+        | PrimitiveId::NotEqual
+        | PrimitiveId::NotMember
+        | PrimitiveId::Parallel
+        | PrimitiveId::Perpendicular
+        | PrimitiveId::Proportional
+        | PrimitiveId::Similar
+        | PrimitiveId::StrictSubset
+        | PrimitiveId::StrictSuperset
+        | PrimitiveId::RightArrow
+        | PrimitiveId::LongDoubleArrow
+        | PrimitiveId::LongImplies
+        | PrimitiveId::Implies => 1,
+        Add | Subtract | PrimitiveId::PlusMinus => 2,
+        Multiply | Times | PrimitiveId::Slash | PrimitiveId::Wedge => 3,
+        PrimitiveId::Comma => 0,
         TightJoin | Juxtapose => 4,
-        Negate => 5,
+        Negate | PrimitiveId::PlusMinusPrefix => 5,
         Subscript | Superscript => 6,
         _ => 7,
     }
@@ -2950,6 +3221,181 @@ fn oracle_in(expr: &ExprDraft, unicode: bool, parent: Option<(PrimitiveId, usize
         .collect();
     let bare = match callee {
         Callee::Primitive(id) => match id {
+            PrimitiveId::CapitalDelta => if unicode { "Δ" } else { r"\Delta{}" }.into(),
+            PrimitiveId::CapitalPhi => if unicode { "Φ" } else { r"\Phi{}" }.into(),
+            PrimitiveId::CapitalPi => if unicode { "Π" } else { r"\Pi{}" }.into(),
+            PrimitiveId::CapitalSigma => if unicode { "Σ" } else { r"\Sigma{}" }.into(),
+            PrimitiveId::Angle => if unicode { "∠" } else { r"\angle{}" }.into(),
+            PrimitiveId::Asterisk => if unicode { "∗" } else { r"\ast{}" }.into(),
+            PrimitiveId::Bullet => if unicode { "∙" } else { r"\bullet{}" }.into(),
+            PrimitiveId::Delta => if unicode { "δ" } else { r"\delta{}" }.into(),
+            PrimitiveId::Dots => if unicode { "…" } else { r"\dots{}" }.into(),
+            PrimitiveId::Ell => if unicode { "ℓ" } else { r"\ell{}" }.into(),
+            PrimitiveId::Infinity => if unicode { "∞" } else { r"\infty{}" }.into(),
+            PrimitiveId::Kappa => if unicode { "κ" } else { r"\kappa{}" }.into(),
+            PrimitiveId::Partial => if unicode { "∂" } else { r"\partial{}" }.into(),
+            PrimitiveId::Pi => if unicode { "π" } else { r"\pi{}" }.into(),
+            PrimitiveId::Psi => if unicode { "ψ" } else { r"\psi{}" }.into(),
+            PrimitiveId::Rho => if unicode { "ρ" } else { r"\rho{}" }.into(),
+            PrimitiveId::Star => r"\star{}".into(),
+            PrimitiveId::VariantPi => if unicode { "ϖ" } else { r"\varpi{}" }.into(),
+            PrimitiveId::MediumBlackSquare => r"\blacksquare{}".into(),
+            PrimitiveId::ArcTan => r"\arctan{}".into(),
+            PrimitiveId::Cos => r"\cos{}".into(),
+            PrimitiveId::Kernel => r"\ker{}".into(),
+            PrimitiveId::Maximum => r"\max{}".into(),
+            PrimitiveId::Minimum => r"\min{}".into(),
+            PrimitiveId::Limit => r"\lim{}".into(),
+            PrimitiveId::Integral => r"\int{}".into(),
+            PrimitiveId::Sin => r"\sin{}".into(),
+            PrimitiveId::Sum => r"\sum{}".into(),
+            PrimitiveId::BigDirectSum => r"\bigoplus{}".into(),
+            PrimitiveId::LongDoubleArrow => format!(
+                "{}{}{}",
+                a[0],
+                if unicode {
+                    "⟺"
+                } else {
+                    r"\Longleftrightarrow{}"
+                },
+                a[1]
+            ),
+            PrimitiveId::LongImplies => format!(
+                "{}{}{}",
+                a[0],
+                if unicode { "⟹" } else { r"\Longrightarrow{}" },
+                a[1]
+            ),
+            PrimitiveId::Implies => format!(
+                "{}{}{}",
+                a[0],
+                if unicode { "⇒" } else { r"\Rightarrow{}" },
+                a[1]
+            ),
+            PrimitiveId::Approximate => {
+                format!(
+                    "{}{}{}",
+                    a[0],
+                    if unicode { "≈" } else { r"\approx{}" },
+                    a[1]
+                )
+            }
+            PrimitiveId::Equivalent => {
+                format!(
+                    "{}{}{}",
+                    a[0],
+                    if unicode { "≡" } else { r"\equiv{}" },
+                    a[1]
+                )
+            }
+            PrimitiveId::GreaterEqual => {
+                format!("{}{}{}", a[0], if unicode { "≥" } else { r"\ge{}" }, a[1])
+            }
+            PrimitiveId::MuchGreater => {
+                format!("{}{}{}", a[0], if unicode { "≫" } else { r"\gg{}" }, a[1])
+            }
+            PrimitiveId::Iff => {
+                format!("{}{}{}", a[0], if unicode { "⟺" } else { r"\iff{}" }, a[1])
+            }
+            PrimitiveId::Member => {
+                format!("{}{}{}", a[0], if unicode { "∈" } else { r"\in{}" }, a[1])
+            }
+            PrimitiveId::LeftArrow => format!(
+                "{}{}{}",
+                a[0],
+                if unicode { "←" } else { r"\leftarrow{}" },
+                a[1]
+            ),
+            PrimitiveId::DoubleArrow => format!(
+                "{}{}{}",
+                a[0],
+                if unicode { "↔" } else { r"\leftrightarrow{}" },
+                a[1]
+            ),
+            PrimitiveId::LessSimilar => format!(
+                "{}{}{}",
+                a[0],
+                if unicode { "≲" } else { r"\lesssim{}" },
+                a[1]
+            ),
+            PrimitiveId::MuchLess => {
+                format!("{}{}{}", a[0], if unicode { "≪" } else { r"\ll{}" }, a[1])
+            }
+            PrimitiveId::LongMapsTo => format!(
+                "{}{}{}",
+                a[0],
+                if unicode { "⟼" } else { r"\longmapsto{}" },
+                a[1]
+            ),
+            PrimitiveId::MapsTo => {
+                format!(
+                    "{}{}{}",
+                    a[0],
+                    if unicode { "↦" } else { r"\mapsto{}" },
+                    a[1]
+                )
+            }
+            PrimitiveId::NotEqual => {
+                format!("{}{}{}", a[0], if unicode { "≠" } else { r"\ne{}" }, a[1])
+            }
+            PrimitiveId::NotMember => {
+                format!(
+                    "{}{}{}",
+                    a[0],
+                    if unicode { "∉" } else { r"\notin{}" },
+                    a[1]
+                )
+            }
+            PrimitiveId::Parallel => format!("{}\\parallel{{}}{}", a[0], a[1]),
+            PrimitiveId::Perpendicular => format!("{}\\perp{{}}{}", a[0], a[1]),
+            PrimitiveId::Proportional => {
+                format!(
+                    "{}{}{}",
+                    a[0],
+                    if unicode { "∝" } else { r"\propto{}" },
+                    a[1]
+                )
+            }
+            PrimitiveId::Similar => {
+                format!("{}{}{}", a[0], if unicode { "∼" } else { r"\sim{}" }, a[1])
+            }
+            PrimitiveId::StrictSubset => format!(
+                "{}{}{}",
+                a[0],
+                if unicode { "⊊" } else { r"\subsetneq{}" },
+                a[1]
+            ),
+            PrimitiveId::StrictSuperset => format!(
+                "{}{}{}",
+                a[0],
+                if unicode { "⊋" } else { r"\supsetneq{}" },
+                a[1]
+            ),
+            PrimitiveId::RightArrow => {
+                format!("{}{}{}", a[0], if unicode { "→" } else { r"\to{}" }, a[1])
+            }
+            PrimitiveId::Wedge => format!(
+                "{}{}{}",
+                a[0],
+                if unicode { "∧" } else { r"\wedge{}" },
+                a[1]
+            ),
+            PrimitiveId::PlusMinus => {
+                format!("{}{}{}", a[0], if unicode { "±" } else { r"\pm{}" }, a[1])
+            }
+            PrimitiveId::Bar => format!("\\bar{{{}}}", a[0]),
+            PrimitiveId::Hat => format!("\\hat{{{}}}", a[0]),
+            PrimitiveId::Overline => format!("\\overline{{{}}}", a[0]),
+            PrimitiveId::WideHat => format!("\\widehat{{{}}}", a[0]),
+            PrimitiveId::WideTilde => format!("\\widetilde{{{}}}", a[0]),
+            PrimitiveId::SquareRoot => format!("\\sqrt{{{}}}", a[0]),
+            PrimitiveId::PlusMinusPrefix => format!("\\pm{{}}{}", a[0]),
+            PrimitiveId::Braces => format!("{}{}{}", r"\{", a[0], r"\}"),
+            PrimitiveId::Absolute => format!("{}{}{}", r"|", a[0], r"|"),
+            PrimitiveId::Norm => format!("{}{}{}", r"\lVert ", a[0], r"\rVert{}"),
+            PrimitiveId::AngleBrackets => format!("{}{}{}", r"\langle ", a[0], r"\rangle{}"),
+            PrimitiveId::Root => format!("\\sqrt[{{{}}}]{{{}}}", a[0], a[1]),
+            PrimitiveId::Comma => format!("{},{}", a[0], a[1]),
             PrimitiveId::Alpha => if unicode { "α" } else { r"\alpha{}" }.into(),
             PrimitiveId::Beta => if unicode { "β" } else { r"\beta{}" }.into(),
             PrimitiveId::Omega => if unicode { "ω" } else { r"\omega{}" }.into(),
@@ -2968,6 +3414,76 @@ fn oracle_in(expr: &ExprDraft, unicode: bool, parent: Option<(PrimitiveId, usize
             PrimitiveId::LessEqual => {
                 format!("{}{}{}", a[0], if unicode { "≤" } else { r"\le{}" }, a[1])
             }
+            PrimitiveId::UprightActual => r"\mathrm{actual}".into(),
+            PrimitiveId::UprightAnch => r"\mathrm{anch}".into(),
+            PrimitiveId::UprightAuth => r"\mathrm{auth}".into(),
+            PrimitiveId::UprightAuthor => r"\mathrm{author}".into(),
+            PrimitiveId::UprightBio => r"\mathrm{bio}".into(),
+            PrimitiveId::UprightBld => r"\mathrm{bld}".into(),
+            PrimitiveId::UprightCap => r"\mathrm{cap}".into(),
+            PrimitiveId::UprightCertificate => r"\mathrm{certificate}".into(),
+            PrimitiveId::UprightCol => r"\mathrm{col}".into(),
+            PrimitiveId::UprightCrit => r"\mathrm{crit}".into(),
+            PrimitiveId::UprightDeep => r"\mathrm{deep}".into(),
+            PrimitiveId::UprightDef => r"\mathrm{def}".into(),
+            PrimitiveId::UprightDir => r"\mathrm{dir}".into(),
+            PrimitiveId::UprightEff => r"\mathrm{eff}".into(),
+            PrimitiveId::UprightEnemy => r"\mathrm{enemy}".into(),
+            PrimitiveId::UprightEnl => r"\mathrm{enl}".into(),
+            PrimitiveId::UprightEv => r"\mathrm{ev}".into(),
+            PrimitiveId::UprightExp => r"\mathrm{exp}".into(),
+            PrimitiveId::UprightFab => r"\mathrm{fab}".into(),
+            PrimitiveId::UprightFact => r"\mathrm{fact}".into(),
+            PrimitiveId::UprightFund => r"\mathrm{fund}".into(),
+            PrimitiveId::UprightHon => r"\mathrm{hon}".into(),
+            PrimitiveId::UprightId => r"\mathrm{id}".into(),
+            PrimitiveId::UprightIm => r"\mathrm{im}".into(),
+            PrimitiveId::UprightInfo => r"\mathrm{info}".into(),
+            PrimitiveId::UprightInt => r"\mathrm{int}".into(),
+            PrimitiveId::UprightLoop => r"\mathrm{loop}".into(),
+            PrimitiveId::UprightMaint => r"\mathrm{maint}".into(),
+            PrimitiveId::UprightNar => r"\mathrm{nar}".into(),
+            PrimitiveId::UprightNull => r"\mathrm{null}".into(),
+            PrimitiveId::UprightOp => r"\mathrm{op}".into(),
+            PrimitiveId::UprightPool => r"\mathrm{pool}".into(),
+            PrimitiveId::UprightRate => r"\mathrm{rate}".into(),
+            PrimitiveId::UprightRdr => r"\mathrm{rdr}".into(),
+            PrimitiveId::UprightRec => r"\mathrm{rec}".into(),
+            PrimitiveId::UprightRelease => r"\mathrm{release}".into(),
+            PrimitiveId::UprightRep => r"\mathrm{rep}".into(),
+            PrimitiveId::UprightRes => r"\mathrm{res}".into(),
+            PrimitiveId::UprightRight => r"\mathrm{right}".into(),
+            PrimitiveId::UprightRot => r"\mathrm{rot}".into(),
+            PrimitiveId::UprightSelf => r"\mathrm{self}".into(),
+            PrimitiveId::UprightSev => r"\mathrm{sev}".into(),
+            PrimitiveId::UprightSn => r"\mathrm{sn}".into(),
+            PrimitiveId::UprightSpan => r"\mathrm{span}".into(),
+            PrimitiveId::UprightStock => r"\mathrm{stock}".into(),
+            PrimitiveId::UprightTremor => r"\mathrm{tremor}".into(),
+            PrimitiveId::UprightVel => r"\mathrm{vel}".into(),
+            PrimitiveId::UprightVer => r"\mathrm{ver}".into(),
+            PrimitiveId::UprightWedge => r"\mathrm{wedge}".into(),
+            PrimitiveId::OperatorUpperIm => r"\operatorname{Im}".into(),
+            PrimitiveId::OperatorRealPart => r"\operatorname{Re}".into(),
+            PrimitiveId::OperatorVar => r"\operatorname{Var}".into(),
+            PrimitiveId::OperatorCol => r"\operatorname{col}".into(),
+            PrimitiveId::OperatorColour => r"\operatorname{colour}".into(),
+            PrimitiveId::OperatorLowerIm => r"\operatorname{im}".into(),
+            PrimitiveId::OperatorIntegrity => r"\operatorname{integrity}".into(),
+            PrimitiveId::OperatorReport => r"\operatorname{report}".into(),
+            PrimitiveId::OperatorSign => r"\operatorname{sign}".into(),
+            PrimitiveId::OperatorStake => r"\operatorname{stake}".into(),
+            PrimitiveId::OperatorSupp => r"\operatorname{supp}".into(),
+            PrimitiveId::OperatorReach => r"\operatorname{reach}".into(),
+            PrimitiveId::OperatorInfo => r"\operatorname{info}".into(),
+            PrimitiveId::OperatorVerdict => r"\operatorname{verdict}".into(),
+            PrimitiveId::OperatorDiag => r"\operatorname{diag}".into(),
+            PrimitiveId::OperatorRank => r"\operatorname{rank}".into(),
+            PrimitiveId::OperatorArgMax => r"\operatorname*{arg\,max}".into(),
+            PrimitiveId::OperatorArgMin => r"\operatorname*{arg\,min}".into(),
+            PrimitiveId::Bold => format!("\\mathbf{{{}}}", a[0]),
+            PrimitiveId::SansSerif => format!("\\mathsf{{{}}}", a[0]),
+            PrimitiveId::Blackboard => format!("\\mathbb{{{}}}", a[0]),
             PrimitiveId::Calligraphic => format!("{}{{{}}}", r"\mathcal", a[0]),
             PrimitiveId::UprightVir => r"\mathrm{vir}".into(),
             PrimitiveId::UprightS => r"\mathrm{S}".into(),
@@ -3010,6 +3526,18 @@ fn oracle_in(expr: &ExprDraft, unicode: bool, parent: Option<(PrimitiveId, usize
             PrimitiveId::Juxtapose => format!("{{{}}}\\,{{{}}}", a[0], a[1]),
             PrimitiveId::Parentheses => format!("({})", a[0]),
             PrimitiveId::Dimension => format!("[{}]", a[0]),
+            PrimitiveId::NumberSign => r"\#".into(),
+            PrimitiveId::Nu => if unicode { "ν" } else { r"\nu{}" }.into(),
+            PrimitiveId::VariantRho => if unicode { "ϱ" } else { r"\varrho{}" }.into(),
+            PrimitiveId::ForAll => if unicode { "∀" } else { r"\forall{}" }.into(),
+            PrimitiveId::Exists => if unicode { "∃" } else { r"\exists{}" }.into(),
+            PrimitiveId::UprightK => r"\mathrm{K}".into(),
+            PrimitiveId::UprightLowerA => r"\mathrm{a}".into(),
+            PrimitiveId::Slash => format!("{}/{}", a[0], a[1]),
+            PrimitiveId::PlusMark => "{+}".into(),
+            PrimitiveId::MinusMark => "{-}".into(),
+            PrimitiveId::PerpendicularMark => r"{\perp}".into(),
+            PrimitiveId::CenteredDotMark => r"{\cdot}".into(),
         },
         Callee::Definition(id) if !unicode => {
             let command = match id {
@@ -3157,7 +3685,7 @@ fn complete_row_key_invocation_and_both_form_inventory() {
     use std::collections::BTreeMap;
     let graph = ftoo_manifest::seed().unwrap();
     let book = ftoo_manifest::addressing(&graph).unwrap();
-    let n = ftoo_manifest::notation(&book).unwrap();
+    let n = ftoo_manifest::retained_notation(&book).unwrap();
     let ground = |arity: usize| {
         ["x", "y"][..arity]
             .iter()
@@ -3214,6 +3742,15 @@ fn complete_row_key_invocation_and_both_form_inventory() {
             (format!("primitive:{token}"), "base".into()),
             primitive(id, ground(arity)),
         );
+        if id == PrimitiveId::Bold {
+            expected.insert(
+                (format!("primitive:{token}"), "digit-1".into()),
+                primitive(id, vec![literal("1")]),
+            );
+        }
+        if id.operation().font_role().is_some() {
+            continue;
+        }
         for index in 0..arity {
             for (inner, name, inner_arity) in PRIMITIVES {
                 let mut args = ground(arity);
@@ -3240,7 +3777,7 @@ fn complete_row_key_invocation_and_both_form_inventory() {
         })
         .collect();
     assert_eq!(actual, expected);
-    assert_eq!(actual.len(), 1171);
+    assert_eq!(actual.len(), 18_388);
     for (owner, case, expr) in sweep::cases(&n) {
         let checked = ftoo_manifest::check_expression(&n, expr).unwrap();
         for target in [RenderTarget::Macro, RenderTarget::Unicode] {
@@ -3259,7 +3796,7 @@ fn complete_row_key_invocation_and_both_form_inventory() {
 fn nullary_boundaries_operators_and_nested_contexts() {
     let graph = ftoo_manifest::seed().unwrap();
     let book = ftoo_manifest::addressing(&graph).unwrap();
-    let n = ftoo_manifest::notation(&book).unwrap();
+    let n = ftoo_manifest::retained_notation(&book).unwrap();
     let mut operands = vec![
         primitive(PrimitiveId::Alpha, vec![]),
         primitive(PrimitiveId::Beta, vec![]),
@@ -3980,7 +4517,7 @@ fn support_required_retained_quantity_examples_and_adversarial_atom_concatenatio
     let support = prepared();
     let seed = ftoo_manifest::seed().unwrap();
     let seed_book = ftoo_manifest::addressing(&seed).unwrap();
-    let n = ftoo_manifest::notation(&seed_book).unwrap();
+    let n = ftoo_manifest::retained_notation(&seed_book).unwrap();
     let declarations = render::declarations(None, &n)
         .unwrap()
         .iter()
@@ -4175,6 +4712,23 @@ fn support_required_external_markdown_and_links_do_not_change_either_source_inve
 
 #[test]
 fn committed_adapter_and_ci_pins_are_fixed() {
+    for source in [
+        include_str!("tests.rs"),
+        include_str!("../documents/plan.rs"),
+    ] {
+        for test in source.split("#[test]\n").skip(1) {
+            let Some((_, function)) = test.split_once("fn ") else {
+                continue;
+            };
+            let body = function.split("\n    }").next().unwrap();
+            if ["prepare_notation(", "prepared(", "prepare_diagnostic_notation("]
+                .iter()
+                .any(|call| body.contains(call))
+            {
+                assert!(function.starts_with("support_required_"), "{body}");
+            }
+        }
+    }
     assert_eq!(support::NODE_PIN.as_bytes(), b"22.16.0\n");
     let ci = include_str!("../../../../.github/workflows/ci.yml");
     assert!(ci.contains("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"));
@@ -4604,9 +5158,9 @@ fn retained_sweep_controls(support: &support::Support) {
                     .map(|row| row.source.as_str())
                     .collect::<String>()
             );
-            assert_eq!(pending.len(), 45);
+            assert_eq!(pending.len(), 283);
         } else {
-            assert_eq!(pending.len(), 40);
+            assert_eq!(pending.len(), 278);
             let expression = ftoo_manifest::check_expression(
                 &catalogue,
                 ftoo_manifest::ExprDraft::Call {

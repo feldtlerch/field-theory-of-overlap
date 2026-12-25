@@ -6,6 +6,496 @@ use crate::{ParsedAssemblyMath, RuleId, addressing, seed};
 use catalogue::{call, literal, primitive};
 
 #[test]
+fn inherited_font_arguments_are_atoms_after_binding() {
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let n = notation(&book).unwrap();
+    for arg in [
+        primitive(PrimitiveId::Bar, vec![literal("x")]),
+        literal("12"),
+    ] {
+        let error = check_expression(&n, primitive(PrimitiveId::Bold, vec![arg])).unwrap_err();
+        assert_eq!(error.diagnostics()[0].rule, RuleId::M047);
+        assert_eq!(error.diagnostics()[0].stage, NotationStage::Ast);
+        assert!(matches!(
+            error.diagnostics()[0].fault,
+            NotationFault::SourcePresentation { .. }
+        ));
+    }
+    let mut definitions = catalogue::catalogue();
+    *body_mut(&mut definitions[5]) =
+        primitive(PrimitiveId::Bold, vec![ExprDraft::Slot { index: 0 }]);
+    let n = construct(&book, primitives::catalogue(), definitions).unwrap();
+    for arg in [
+        primitive(PrimitiveId::Bar, vec![literal("x")]),
+        literal("12"),
+    ] {
+        let error = check_expression(&n, call(DefinitionId::Dimension, vec![arg])).unwrap_err();
+        assert_eq!(error.diagnostics()[0].rule, RuleId::M047);
+        assert_eq!(error.diagnostics()[0].stage, NotationStage::Dependencies);
+    }
+    for arg in [literal("x"), literal("1")] {
+        check_expression(&n, call(DefinitionId::Dimension, vec![arg])).unwrap();
+    }
+}
+
+fn inherited_captured() -> [(&'static str, &'static str); 5] {
+    [
+        (
+            "data/ftoo_symbols.tex",
+            include_str!("../../../../documents/paper/data/ftoo_symbols.tex"),
+        ),
+        (
+            "data/ftoo_symbols_historical.tex",
+            include_str!("../../../../documents/paper/data/ftoo_symbols_historical.tex"),
+        ),
+        (
+            "macros_overlap.tex",
+            include_str!("../../../../documents/paper/macros_overlap.tex"),
+        ),
+        (
+            "ftoo_typed_tools.tex",
+            include_str!("../../../../documents/paper/ftoo_typed_tools.tex"),
+        ),
+        (
+            "data/ftoo_registers.tex",
+            include_str!("../../../../documents/paper/data/ftoo_registers.tex"),
+        ),
+    ]
+}
+
+#[test]
+fn inherited_238_keys_are_complete() {
+    let keys = inherited::production_keys();
+    assert_eq!(keys.len(), 238);
+    assert_eq!(
+        keys.iter()
+            .filter(|key| key.variant == "present-populated")
+            .count(),
+        13
+    );
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let captured = inherited_captured();
+    diagnostic_notation(&book, &captured, &keys).unwrap();
+}
+
+#[test]
+fn inherited_production_inventory_is_exact() {
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let catalogue = notation(&book).unwrap();
+    assert!(!catalogue.diagnostic_only());
+    assert_eq!(catalogue.definitions().len(), 285);
+    assert_eq!(catalogue.generated_sources().len(), 238);
+    assert_eq!(
+        catalogue
+            .definitions()
+            .iter()
+            .filter(|definition| matches!(
+                definition.spec().kind(),
+                DefinitionKind::Inherited { .. }
+            ))
+            .count(),
+        278
+    );
+    for key in inherited::production_keys() {
+        assert!(catalogue.generated_sources().keys().any(|id| matches!(id, DefinitionId::Generated(generated) if generated.command() == key.command && generated.signature() == key.signature && generated.variant() == key.variant)));
+    }
+}
+
+#[test]
+fn inherited_diagnostic_catalogue_cannot_supply_production() {
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let diagnostic =
+        diagnostic_notation(&book, &inherited_captured(), &inherited::production_keys()).unwrap();
+    assert!(diagnostic.diagnostic_only());
+    assert_eq!(diagnostic.definitions().len(), 285);
+}
+
+#[test]
+fn inherited_generated_status_covers_all_variants() {
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let catalogue = notation(&book).unwrap();
+    for id in catalogue.generated_sources().keys() {
+        let definition = catalogue.definition(id.clone()).unwrap();
+        assert!(matches!(
+            definition.spec().kind(),
+            DefinitionKind::Inherited { .. }
+        ));
+        assert!(definition.status().is_some());
+    }
+}
+
+#[test]
+fn inherited_load_order_and_undefines_are_checked() {
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let keys = inherited::production_keys();
+    let mut reversed = inherited_captured();
+    reversed.swap(0, 1);
+    assert!(
+        diagnostic_notation(&book, &reversed, &keys)
+            .unwrap_err()
+            .contains("load order")
+    );
+    let captured = inherited_captured();
+    let changed = captured[3].1.replacen(r"\cs_undefine:N \normGvec", "", 1);
+    let inputs = [
+        captured[0],
+        captured[1],
+        captured[2],
+        (captured[3].0, changed.as_str()),
+        captured[4],
+    ];
+    assert!(
+        diagnostic_notation(&book, &inputs, &keys)
+            .unwrap_err()
+            .contains("typed redeclarations")
+    );
+}
+
+#[test]
+fn inherited_all_quantity_visuals_and_effects() {
+    let captured = inherited_captured();
+    let rows = DefinitionSpec::diagnostic_declarations(&captured).unwrap();
+    let quantities: Vec<_> = rows["declarations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["family"] == "declare-quantity" && row["effective"] == true)
+        .collect();
+    assert_eq!(quantities.len(), 23);
+    assert!(
+        quantities
+            .iter()
+            .all(|row| row["visual"].as_str().is_some_and(|body| !body.is_empty()))
+    );
+    let keys = inherited::production_keys();
+    assert_eq!(
+        keys.iter()
+            .filter(|key| key.source_path == "data/ftoo_registers.tex")
+            .count(),
+        22
+    );
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let changed = captured[4].1.replacen("variance=scalar", "alien=scalar", 1);
+    let inputs = [
+        captured[0],
+        captured[1],
+        captured[2],
+        captured[3],
+        (captured[4].0, changed.as_str()),
+    ];
+    assert!(
+        diagnostic_notation(&book, &inputs, &keys)
+            .unwrap_err()
+            .contains("effective source pairing changed")
+    );
+}
+
+#[test]
+fn inherited_all_metric_prefixes_are_compared() {
+    let captured = inherited_captured();
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let keys = inherited::production_keys();
+    for (command, old, new) in [
+        ("normGvec", "{vector}", "{covector}"),
+        ("normGcov", "{covector}", "{vector}"),
+        ("ipGvec", "{vector}", "{covector}"),
+        ("ipGcov", "{covector}", "{vector}"),
+        ("pairing", "{covector}", "{operator}"),
+        ("applyop", "{operator}", "{scalar}"),
+        ("applycovop", "{covector}", "{scalar}"),
+    ] {
+        let changed = captured[3].1.replacen(old, new, 1);
+        let inputs = [
+            captured[0],
+            captured[1],
+            captured[2],
+            (captured[3].0, changed.as_str()),
+            captured[4],
+        ];
+        assert!(
+            diagnostic_notation(&book, &inputs, &keys).is_err(),
+            "{command}"
+        );
+    }
+}
+
+#[test]
+fn inherited_331_rows_have_reviewed_dispositions() {
+    let rows = DefinitionSpec::diagnostic_declarations(&inherited_captured()).unwrap();
+    let declarations = rows["declarations"].as_array().unwrap();
+    assert_eq!(declarations.len(), 331);
+    let malformed = declarations
+        .iter()
+        .filter(|row| row["refusal"] == "target group missing")
+        .count();
+    let shadowed = declarations
+        .iter()
+        .filter(|row| row["effective"] == false)
+        .count();
+    // The scanner's effective flag also marks the eleven operator rows false.
+    assert_eq!((malformed, shadowed), (2, 16));
+    for command in [
+        "normGvec",
+        "normGcov",
+        "ipGvec",
+        "ipGcov",
+        "pairing",
+        "grade",
+        "gradeword",
+    ] {
+        assert!(
+            declarations
+                .iter()
+                .filter(|row| row["command"] == command)
+                .count()
+                >= 2
+        );
+    }
+    let keys = inherited::production_keys();
+    assert_eq!(keys.len(), 238);
+}
+
+#[test]
+fn inherited_unobserved_template_collision_refuses() {
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let source = r"\NewDocumentCommand{\Gunobserved}{m}{\ensuremath{#1}}";
+    let key = fixture_key("Gunobserved", "m", "required", source);
+    assert!(
+        diagnostic_notation(&book, &[("fixture.tex", source)], &[key])
+            .unwrap_err()
+            .contains("InheritedBodyConflict")
+    );
+}
+
+#[test]
+fn inherited_checked_wrappers_refuse_when_reached() {
+    let captured = inherited_captured();
+    let rows = DefinitionSpec::diagnostic_declarations(&captured).unwrap();
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    for command in ["CheckedSum", "proptoconst", "dimof"] {
+        let row = rows["declarations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["command"] == command && row["effective"] == true)
+            .unwrap();
+        let path = row["path"].as_str().unwrap();
+        let source = captured.iter().find(|(name, _)| *name == path).unwrap().1;
+        let start = usize::try_from(row["declaration_bytes"][0].as_u64().unwrap()).unwrap();
+        let end = usize::try_from(row["declaration_bytes"][1].as_u64().unwrap()).unwrap();
+        let key = CandidateKey {
+            command: command.into(),
+            signature: row["signature"]
+                .as_str()
+                .unwrap()
+                .split_whitespace()
+                .collect(),
+            variant: "required".into(),
+            source_path: path.into(),
+            source_declaration: source[start..end].into(),
+        };
+        assert!(
+            diagnostic_notation(&book, &captured, &[key]).is_err(),
+            "{command}"
+        );
+    }
+}
+
+fn fixture_key(command: &str, signature: &str, variant: &str, source: &str) -> CandidateKey {
+    CandidateKey {
+        command: command.into(),
+        signature: signature.into(),
+        variant: variant.into(),
+        source_path: "fixture.tex".into(),
+        source_declaration: source.into(),
+    }
+}
+
+#[test]
+fn inherited_all_thirteen_optional_families() {
+    let rows = [
+        ("o", r"\hat{\omega}\IfValueT{#1}{\sb{#1}}"),
+        ("o", r"\delta\sp{\mathrm{eff}}\IfValueT{#1}{\sb{#1}}"),
+        ("o", r"N\IfValueT{#1}{\sb{#1}}"),
+        ("o", r"\lambda\IfValueT{#1}{\sb{#1}}"),
+        ("o", r"\symcal{I}\IfValueT{#1}{(#1)}"),
+        ("o", r"\symcal{D}\IfValueT{#1}{\sb{#1}}"),
+        ("o", r"N\sb{\mathrm{info}\IfValueT{#1}{,#1}}"),
+        ("o", r"N\sp{\mathrm{eff}}\IfValueT{#1}{\sb{#1}}"),
+        ("o", r"\varrho\IfValueT{#1}{\sb{#1}}"),
+        (r"O{\ell}", r"\theta\sb{#1}"),
+        (r"O{\ell}", r"b\sb{#1}\sp{2}"),
+        (r"O{\ell}", r"p\sb{#1}"),
+        (r"O{\ell}", r"\Phi\sb{#1}\sp{\mathrm{anch}}"),
+    ];
+    let primitives = primitives::catalogue();
+    let definitions = catalogue::try_catalogue().unwrap();
+    for (signature, visual) in rows {
+        let omitted = if signature == "o" {
+            "absent"
+        } else {
+            "default"
+        };
+        for (variant, expected_arity) in [(omitted, 0), ("present-populated", 1)] {
+            let (body, arity) =
+                inherited::lower_optional_visual(visual, signature, variant, 1).unwrap();
+            assert_eq!(arity, expected_arity);
+            ParsedAssemblyMath::diagnostic_template(&primitives, &definitions, &body, arity)
+                .unwrap_or_else(|error| panic!("{signature}/{variant}/{visual}: {error:?}"));
+        }
+    }
+}
+
+#[test]
+fn inherited_empty_optional_refuses() {
+    for signature in ["o", r"O{\ell}"] {
+        assert!(
+            inherited::lower_optional_visual("#1", signature, "present-empty", 1)
+                .unwrap_err()
+                .contains("present-empty")
+        );
+    }
+}
+
+#[test]
+fn inherited_default_is_not_explicit_ell() {
+    let visual = r"p\sb{#1}";
+    let (default, default_arity) =
+        inherited::lower_optional_visual(visual, r"O{\ell}", "default", 1).unwrap();
+    let (populated, populated_arity) =
+        inherited::lower_optional_visual(visual, r"O{\ell}", "present-populated", 1).unwrap();
+    assert_eq!((default.as_str(), default_arity), (r"p\sb{\ell}", 0));
+    assert_eq!((populated.as_str(), populated_arity), (visual, 1));
+}
+
+#[test]
+fn inherited_optional_expected_set_is_independent() {
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let source = r"\NewDocumentCommand{\Goptional}{o}{\ensuremath{N\IfValueT{#1}{\sb{#1}}}}";
+    let absent = fixture_key("Goptional", "o", "absent", source);
+    let populated = fixture_key("Goptional", "o", "present-populated", source);
+    let empty = fixture_key("Goptional", "o", "present-empty", source);
+    assert!(
+        diagnostic_notation(
+            &book,
+            &[("fixture.tex", source)],
+            std::slice::from_ref(&absent)
+        )
+        .unwrap_err()
+        .contains("missing or extra optional variant")
+    );
+    assert!(
+        diagnostic_notation(
+            &book,
+            &[("fixture.tex", source)],
+            &[absent.clone(), populated.clone(), empty]
+        )
+        .unwrap_err()
+        .contains("missing or extra optional variant")
+    );
+    assert!(diagnostic_notation(&book, &[("fixture.tex", source)], &[absent, populated]).is_ok());
+    let changed = r"\NewDocumentCommand{\Gdefault}{O{x}}{\ensuremath{p\sb{#1}}}";
+    let keys = [
+        fixture_key("Gdefault", r"O{\ell}", "default", changed),
+        fixture_key("Gdefault", r"O{\ell}", "present-populated", changed),
+    ];
+    assert!(
+        diagnostic_notation(&book, &[("fixture.tex", changed)], &keys)
+            .unwrap_err()
+            .contains("candidate source pairing is not unique")
+    );
+}
+
+#[test]
+fn inherited_optional_dependency_resolution() {
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let source = r"\NewDocumentCommand{\Goptional}{o}{\ensuremath{N\IfValueT{#1}{\sb{#1}}}}
+\NewDocumentCommand{\Guse}{}{\ensuremath{\Goptional[z]}}";
+    let lines: Vec<_> = source.lines().collect();
+    let keys = [
+        fixture_key("Goptional", "o", "absent", lines[0]),
+        fixture_key("Goptional", "o", "present-populated", lines[0]),
+        fixture_key("Guse", "", "required", lines[1]),
+    ];
+    let checked = diagnostic_notation(&book, &[("fixture.tex", source)], &keys).unwrap();
+    let definitions: Vec<_> = checked
+        .definitions()
+        .iter()
+        .map(|item| item.spec().clone())
+        .collect();
+    let parse = |source| {
+        ParsedAssemblyMath::diagnostic_template(checked.primitives(), &definitions, source, 0)
+            .map_err(Box::new)
+    };
+    let use_id =
+        DefinitionId::Generated(GeneratedDefinitionId::new("Guse", "", "required").unwrap());
+    assert!(checked.expanded_definition_template(use_id).is_some());
+    let parsed = parse(r"\Goptional[z]").unwrap();
+    let populated_id = DefinitionId::Generated(
+        GeneratedDefinitionId::new("Goptional", "o", "present-populated").unwrap(),
+    );
+    assert!(
+        matches!(&parsed.into_draft(), ExprDraft::Call { callee: Callee::Definition(id), .. } if *id == populated_id)
+    );
+    let absent = parse(r"\Goptional").unwrap();
+    assert!(
+        matches!(&absent.into_draft(), ExprDraft::Call { callee: Callee::Definition(DefinitionId::Generated(id)), .. } if id.variant() == "absent")
+    );
+    assert!(parse(r"\Goptional[ ]").is_err());
+    assert!(parse(r"\Goptional[z").is_err());
+}
+
+#[test]
+fn inherited_transpose_receiver_is_explicit() {
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let source = r"\NewDocumentCommand{\transpose}{}{\ensuremath{\sp{\mathsf{T}}}}";
+    let key = fixture_key("transpose", "", "required", source);
+    let checked = diagnostic_notation(&book, &[("fixture.tex", source)], &[key]).unwrap();
+    let definitions: Vec<_> = checked
+        .definitions()
+        .iter()
+        .map(|item| item.spec().clone())
+        .collect();
+    let parse = |source| {
+        ParsedAssemblyMath::diagnostic_template(checked.primitives(), &definitions, source, 0)
+            .map_err(Box::new)
+    };
+    let id =
+        DefinitionId::Generated(GeneratedDefinitionId::new("transpose", "", "required").unwrap());
+    assert_eq!(
+        checked
+            .definition(id.clone())
+            .unwrap()
+            .spec()
+            .signature()
+            .arity,
+        1
+    );
+    assert_eq!(
+        checked.generated_sources()[&id].invocation_shape,
+        inherited::InvocationShape::PostfixReceiver
+    );
+    let parsed = parse(r"x\transpose").unwrap();
+    assert!(
+        matches!(&parsed.into_draft(), ExprDraft::Call { callee: Callee::Definition(found), arguments } if *found == id && arguments.len() == 1)
+    );
+    assert!(parse(r"\transpose").is_err());
+}
+
+#[test]
 fn generated_diagnostic_catalogue_uses_source_paired_full_keys() {
     let graph = seed().unwrap();
     let book = addressing(&graph).unwrap();
@@ -192,7 +682,7 @@ fn generated_candidate_refusals_reach_shared_catalogue_guards() {
     let refusal =
         diagnostic_notation(&book, &[("fixture.tex", optional)], &optional_keys).unwrap_err();
     assert!(
-        refusal.contains("optional-state lowering to checked trees unresolved"),
+        refusal.contains("missing or extra optional variant"),
         "{refusal}"
     );
     assert!(!refusal.contains("candidate reuses retained command"));
@@ -422,7 +912,7 @@ fn diagnostic_recognizes_the_two_unwrapped_bodies_and_operator_family() {
     let source = "\\NewDocumentCommand{\\edgeto}{m m}{#1\\!\\to\\!#2}\n\\NewDocumentCommand{\\pairindex}{m m}{#1#2}\n\\DeclareMathOperator{\\mathprobe}{probe}\n\\DeclareMathOperator*{\\mathlimprobe}{limit}\n";
     let rows = DefinitionSpec::diagnostic_declarations(&[("fixture.tex", source)]).unwrap();
     let rows = rows["declarations"].as_array().unwrap();
-    for name in ["edgeto", "pairindex", "mathprobe"] {
+    for name in ["edgeto", "pairindex"] {
         let row = rows.iter().find(|row| row["command"] == name).unwrap();
         assert_ne!(
             row["typed_parse"], "unresolved-wrapper-or-signature",
@@ -430,11 +920,42 @@ fn diagnostic_recognizes_the_two_unwrapped_bodies_and_operator_family() {
         );
     }
     assert_eq!(rows[2]["family"], "declare-math-operator");
-    assert_eq!(rows[2]["refusals"][0], "operator word role unresolved");
+    assert_eq!(rows[2]["typed_parse"], "unresolved-wrapper-or-signature");
+    assert_eq!(rows[2]["refusals"][0], "unresolved-wrapper-or-signature");
+    assert_eq!(rows[2]["refusals"][1], "operator word role unresolved");
     assert_eq!(rows[3]["starred"], true);
     assert_eq!(
-        rows[3]["refusals"][1],
+        rows[3]["refusals"][2],
         "operator limits behavior unresolved"
+    );
+}
+
+#[test]
+fn inherited_compared_operator_declarations_keep_name_body_and_limits() {
+    let source = r"\DeclareMathOperator{\reach}{reach}
+\DeclareMathOperator{\colour}{colour}
+\DeclareMathOperator{\info}{info}
+\DeclareMathOperator{\verdict}{verdict}
+\DeclareMathOperator{\report}{report}
+\DeclareMathOperator{\diag}{diag}
+\DeclareMathOperator{\rank}{rank}
+\DeclareMathOperator{\col}{col}
+\DeclareMathOperator{\imageop}{im}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}";
+    let rows = DefinitionSpec::diagnostic_declarations(&[("fixture.tex", source)]).unwrap();
+    let rows = rows["declarations"].as_array().unwrap();
+    assert_eq!(rows.len(), 11);
+    for (index, row) in rows.iter().enumerate() {
+        assert_eq!(row["typed_parse"], "parsed-existing-vocabulary", "{row}");
+        assert_eq!(row["starred"], index >= 9);
+        assert!(row["refusals"].as_array().unwrap().is_empty(), "{row}");
+    }
+    let changed = r"\DeclareMathOperator*{\argmax}{argmax}";
+    let rows = DefinitionSpec::diagnostic_declarations(&[("fixture.tex", changed)]).unwrap();
+    assert_eq!(
+        rows["declarations"][0]["typed_parse"],
+        "unresolved-wrapper-or-signature"
     );
 }
 
@@ -1762,11 +2283,11 @@ fn inherited_source_rule_is_pinned() {
         .unwrap();
     assert_eq!(
         rule.statement,
-        "Each inherited source declaration has the admitted signature, decoded visual body and complete dependency closure, with named quantity, metric and registered-variance interfaces unchanged. A source/expression pairing is reviewed individually or established by an admitted closed declaration decoder. Each inherited definition is compared at its effective declaration in the captured load order, with its complete source and dependency closure and every intervening definition, removal and redeclaration in a recognised definition form accounted for. A typed-tooling redeclaration is compared as an explicitly admitted source case, including its checking calls, or refuses; an earlier body alone cannot satisfy the comparison. Registered-variance declaration sites for each inherited name across that effective closure equal its recorded count."
+        "Each inherited source declaration has the admitted signature, decoded visual body and complete dependency closure, with named quantity, metric and registered-variance interfaces unchanged. A source/expression pairing is reviewed individually or established by an admitted closed declaration decoder. Each inherited definition is compared at its effective declaration in the captured load order, with its complete source and dependency closure and every intervening definition, removal and redeclaration in a recognised definition form accounted for. A typed-tooling redeclaration is compared as an explicitly admitted source case, including its checking calls, or refuses; an earlier body alone cannot satisfy the comparison. Registered-variance declaration sites for each inherited name across that effective closure equal its recorded count. For admitted quantity declarations and the seven compared metric or variance wrappers, extracted visual bodies are checked separately from the complete ordered source checking interface. Every admitted optional or postfix lowering remains paired with its complete effective source declaration."
     );
     assert_eq!(
         rule.scope,
-        "The three named source files and the explicitly admitted typed-tooling/predecessor inputs that determine an inherited name's effective declaration, bytes, signature, dependencies and checking interface. A dynamic-target definition site in a recognised form other than the admitted template, a quantity-store operation outside the admitted typed-tooling sites, and a changed sequence of recognised load commands refuse."
+        "The three named source files and the explicitly admitted typed-tooling/predecessor inputs that determine an inherited name's effective declaration, bytes, signature, dependencies and checking interface. A dynamic-target definition site in a recognised form other than the admitted template, a quantity-store operation outside the admitted typed-tooling sites, and a changed sequence of recognised load commands refuse. The admitted generated selection uses the captured symbols, historical symbols, macro, typed-tooling and register load sequence; generated declaration templates remain the only admitted dynamic-target cases."
     );
 }
 
@@ -1817,6 +2338,156 @@ fn n01_primitive_inventory_and_signatures() -> TestResult {
         (PrimitiveId::Zeta, "zeta", 0),
         (PrimitiveId::Nabla, "nabla", 0),
         (PrimitiveId::LessEqual, "less-equal", 2),
+        (PrimitiveId::NumberSign, "number-sign", 0),
+        (PrimitiveId::Nu, "nu", 0),
+        (PrimitiveId::VariantRho, "variant-rho", 0),
+        (PrimitiveId::UprightK, "upright-k", 0),
+        (PrimitiveId::UprightLowerA, "upright-lower-a", 0),
+        (PrimitiveId::Slash, "slash", 2),
+        (PrimitiveId::PlusMark, "plus-mark", 0),
+        (PrimitiveId::MinusMark, "minus-mark", 0),
+        (PrimitiveId::PerpendicularMark, "perpendicular-mark", 0),
+        (PrimitiveId::CenteredDotMark, "centered-dot-mark", 0),
+        (PrimitiveId::ForAll, "for-all", 0),
+        (PrimitiveId::Exists, "exists", 0),
+        (PrimitiveId::CapitalDelta, "capital-delta", 0),
+        (PrimitiveId::CapitalPhi, "capital-phi", 0),
+        (PrimitiveId::CapitalPi, "capital-pi", 0),
+        (PrimitiveId::CapitalSigma, "capital-sigma", 0),
+        (PrimitiveId::Angle, "angle", 0),
+        (PrimitiveId::Asterisk, "asterisk", 0),
+        (PrimitiveId::Bullet, "bullet", 0),
+        (PrimitiveId::Delta, "delta", 0),
+        (PrimitiveId::Dots, "dots", 0),
+        (PrimitiveId::Ell, "ell", 0),
+        (PrimitiveId::Infinity, "infinity", 0),
+        (PrimitiveId::Kappa, "kappa", 0),
+        (PrimitiveId::Partial, "partial", 0),
+        (PrimitiveId::Pi, "pi", 0),
+        (PrimitiveId::Psi, "psi", 0),
+        (PrimitiveId::Rho, "rho", 0),
+        (PrimitiveId::Star, "star", 0),
+        (PrimitiveId::VariantPi, "variant-pi", 0),
+        (PrimitiveId::MediumBlackSquare, "medium-black-square", 0),
+        (PrimitiveId::ArcTan, "arc-tan", 0),
+        (PrimitiveId::Cos, "cos", 0),
+        (PrimitiveId::Kernel, "kernel", 0),
+        (PrimitiveId::Maximum, "maximum", 0),
+        (PrimitiveId::Minimum, "minimum", 0),
+        (PrimitiveId::Limit, "limit", 0),
+        (PrimitiveId::Integral, "integral", 0),
+        (PrimitiveId::Sin, "sin", 0),
+        (PrimitiveId::Sum, "sum", 0),
+        (PrimitiveId::BigDirectSum, "big-direct-sum", 0),
+        (PrimitiveId::LongDoubleArrow, "long-double-arrow", 2),
+        (PrimitiveId::LongImplies, "long-implies", 2),
+        (PrimitiveId::Implies, "implies", 2),
+        (PrimitiveId::Approximate, "approximate", 2),
+        (PrimitiveId::Equivalent, "equivalent", 2),
+        (PrimitiveId::GreaterEqual, "greater-equal", 2),
+        (PrimitiveId::MuchGreater, "much-greater", 2),
+        (PrimitiveId::Iff, "iff", 2),
+        (PrimitiveId::Member, "member", 2),
+        (PrimitiveId::LeftArrow, "left-arrow", 2),
+        (PrimitiveId::DoubleArrow, "double-arrow", 2),
+        (PrimitiveId::LessSimilar, "less-similar", 2),
+        (PrimitiveId::MuchLess, "much-less", 2),
+        (PrimitiveId::LongMapsTo, "long-maps-to", 2),
+        (PrimitiveId::MapsTo, "maps-to", 2),
+        (PrimitiveId::NotEqual, "not-equal", 2),
+        (PrimitiveId::NotMember, "not-member", 2),
+        (PrimitiveId::Parallel, "parallel", 2),
+        (PrimitiveId::Perpendicular, "perpendicular", 2),
+        (PrimitiveId::Proportional, "proportional", 2),
+        (PrimitiveId::Similar, "similar", 2),
+        (PrimitiveId::StrictSubset, "strict-subset", 2),
+        (PrimitiveId::StrictSuperset, "strict-superset", 2),
+        (PrimitiveId::RightArrow, "right-arrow", 2),
+        (PrimitiveId::Wedge, "wedge", 2),
+        (PrimitiveId::PlusMinus, "plus-minus", 2),
+        (PrimitiveId::Root, "root", 2),
+        (PrimitiveId::Comma, "comma", 2),
+        (PrimitiveId::Bar, "bar", 1),
+        (PrimitiveId::Hat, "hat", 1),
+        (PrimitiveId::Overline, "overline", 1),
+        (PrimitiveId::WideHat, "wide-hat", 1),
+        (PrimitiveId::WideTilde, "wide-tilde", 1),
+        (PrimitiveId::SquareRoot, "square-root", 1),
+        (PrimitiveId::PlusMinusPrefix, "plus-minus-prefix", 1),
+        (PrimitiveId::Braces, "braces", 1),
+        (PrimitiveId::Absolute, "absolute", 1),
+        (PrimitiveId::Norm, "norm", 1),
+        (PrimitiveId::AngleBrackets, "angle-brackets", 1),
+        (PrimitiveId::UprightActual, "upright-actual", 0),
+        (PrimitiveId::UprightAnch, "upright-anch", 0),
+        (PrimitiveId::UprightAuth, "upright-auth", 0),
+        (PrimitiveId::UprightAuthor, "upright-author", 0),
+        (PrimitiveId::UprightBio, "upright-bio", 0),
+        (PrimitiveId::UprightBld, "upright-bld", 0),
+        (PrimitiveId::UprightCap, "upright-cap", 0),
+        (PrimitiveId::UprightCertificate, "upright-certificate", 0),
+        (PrimitiveId::UprightCol, "upright-col", 0),
+        (PrimitiveId::UprightCrit, "upright-crit", 0),
+        (PrimitiveId::UprightDeep, "upright-deep", 0),
+        (PrimitiveId::UprightDef, "upright-def", 0),
+        (PrimitiveId::UprightDir, "upright-dir", 0),
+        (PrimitiveId::UprightEff, "upright-eff", 0),
+        (PrimitiveId::UprightEnemy, "upright-enemy", 0),
+        (PrimitiveId::UprightEnl, "upright-enl", 0),
+        (PrimitiveId::UprightEv, "upright-ev", 0),
+        (PrimitiveId::UprightExp, "upright-exp", 0),
+        (PrimitiveId::UprightFab, "upright-fab", 0),
+        (PrimitiveId::UprightFact, "upright-fact", 0),
+        (PrimitiveId::UprightFund, "upright-fund", 0),
+        (PrimitiveId::UprightHon, "upright-hon", 0),
+        (PrimitiveId::UprightId, "upright-id", 0),
+        (PrimitiveId::UprightIm, "upright-im", 0),
+        (PrimitiveId::UprightInfo, "upright-info", 0),
+        (PrimitiveId::UprightInt, "upright-int", 0),
+        (PrimitiveId::UprightLoop, "upright-loop", 0),
+        (PrimitiveId::UprightMaint, "upright-maint", 0),
+        (PrimitiveId::UprightNar, "upright-nar", 0),
+        (PrimitiveId::UprightNull, "upright-null", 0),
+        (PrimitiveId::UprightOp, "upright-op", 0),
+        (PrimitiveId::UprightPool, "upright-pool", 0),
+        (PrimitiveId::UprightRate, "upright-rate", 0),
+        (PrimitiveId::UprightRdr, "upright-rdr", 0),
+        (PrimitiveId::UprightRec, "upright-rec", 0),
+        (PrimitiveId::UprightRelease, "upright-release", 0),
+        (PrimitiveId::UprightRep, "upright-rep", 0),
+        (PrimitiveId::UprightRes, "upright-res", 0),
+        (PrimitiveId::UprightRight, "upright-right", 0),
+        (PrimitiveId::UprightRot, "upright-rot", 0),
+        (PrimitiveId::UprightSelf, "upright-self", 0),
+        (PrimitiveId::UprightSev, "upright-sev", 0),
+        (PrimitiveId::UprightSn, "upright-sn", 0),
+        (PrimitiveId::UprightSpan, "upright-span", 0),
+        (PrimitiveId::UprightStock, "upright-stock", 0),
+        (PrimitiveId::UprightTremor, "upright-tremor", 0),
+        (PrimitiveId::UprightVel, "upright-vel", 0),
+        (PrimitiveId::UprightVer, "upright-ver", 0),
+        (PrimitiveId::UprightWedge, "upright-wedge", 0),
+        (PrimitiveId::OperatorUpperIm, "operator-upper-im", 0),
+        (PrimitiveId::OperatorRealPart, "operator-real-part", 0),
+        (PrimitiveId::OperatorVar, "operator-var", 0),
+        (PrimitiveId::OperatorCol, "operator-col", 0),
+        (PrimitiveId::OperatorColour, "operator-colour", 0),
+        (PrimitiveId::OperatorLowerIm, "operator-lower-im", 0),
+        (PrimitiveId::OperatorIntegrity, "operator-integrity", 0),
+        (PrimitiveId::OperatorReport, "operator-report", 0),
+        (PrimitiveId::OperatorSign, "operator-sign", 0),
+        (PrimitiveId::OperatorStake, "operator-stake", 0),
+        (PrimitiveId::OperatorSupp, "operator-supp", 0),
+        (PrimitiveId::OperatorReach, "operator-reach", 0),
+        (PrimitiveId::OperatorInfo, "operator-info", 0),
+        (PrimitiveId::OperatorVerdict, "operator-verdict", 0),
+        (PrimitiveId::OperatorDiag, "operator-diag", 0),
+        (PrimitiveId::OperatorRank, "operator-rank", 0),
+        (PrimitiveId::OperatorArgMax, "operator-arg-max", 0),
+        (PrimitiveId::OperatorArgMin, "operator-arg-min", 0),
+        (PrimitiveId::Bold, "bold", 1),
+        (PrimitiveId::SansSerif, "sans-serif", 1),
+        (PrimitiveId::Blackboard, "blackboard", 1),
     ];
     let n = notation(&book)?;
     assert_eq!(
@@ -1867,7 +2538,7 @@ fn n01_primitive_inventory_and_signatures() -> TestResult {
         &[diag(
             RuleId::M047,
             NotationStage::Catalogue,
-            primitive_site(Alpha, 36, &["id"]),
+            primitive_site(Alpha, 186, &["id"]),
             NotationFault::CatalogMultiplicity {
                 entry: RegistryEntry::Primitive(Alpha),
                 expected: 1,
@@ -1875,7 +2546,7 @@ fn n01_primitive_inventory_and_signatures() -> TestResult {
                 positions: vec![],
             },
         )],
-        "M047 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/primitives.rs\", entry: Primitive(Alpha), index: 36, path: [Field(\"id\")] }: CatalogMultiplicity { entry: Primitive(Alpha), expected: 1, actual: 0, positions: [] }\n",
+        "M047 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/primitives.rs\", entry: Primitive(Alpha), index: 186, path: [Field(\"id\")] }: CatalogMultiplicity { entry: Primitive(Alpha), expected: 1, actual: 0, positions: [] }\n",
     );
     let mut p = primitives::catalogue();
     let mut duplicate = p[0].clone();
@@ -1891,10 +2562,10 @@ fn n01_primitive_inventory_and_signatures() -> TestResult {
                 entry: RegistryEntry::Primitive(Alpha),
                 expected: 1,
                 actual: 2,
-                positions: vec![0, 37],
+                positions: vec![0, 187],
             },
         )],
-        "M047 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/primitives.rs\", entry: Primitive(Alpha), index: 0, path: [Field(\"id\")] }: CatalogMultiplicity { entry: Primitive(Alpha), expected: 1, actual: 2, positions: [0, 37] }\n",
+        "M047 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/primitives.rs\", entry: Primitive(Alpha), index: 0, path: [Field(\"id\")] }: CatalogMultiplicity { entry: Primitive(Alpha), expected: 1, actual: 2, positions: [0, 187] }\n",
     );
     let mut p = primitives::catalogue();
     p[1].token = "alpha";
@@ -3005,7 +3676,7 @@ fn n16_exact_appended_register() {
         [
             (
                 RuleId::M047,
-                "Notation expressions use only the closed registry, exact signatures, bounded literal grammar and scoped constructor parameters, and every formal is used, within declared notation limits. Inherited signatures and decoded bodies obey the same grammar and limits, with no checking-effect fields. Mathematics-text nodes contain bounded decoded plain runs in submitted document expressions; text nodes in catalogue bodies and tag runs refuse. An authored underbrace annotation whose decoded text, after trimming ASCII spaces, is pending refuses to preserve the derived status marker's distinction. Generated inherited definitions may have required arguments and finite optional-invocation variants, each with exact arity and complete formal-use checking.",
+                "Notation expressions use only the closed registry, exact signatures, bounded literal grammar and scoped constructor parameters, and every formal is used, within declared notation limits. Inherited signatures and decoded bodies obey the same grammar and limits, with no checking-effect fields. Mathematics-text nodes contain bounded decoded plain runs in submitted document expressions; text nodes in catalogue bodies and tag runs refuse. An authored underbrace annotation whose decoded text, after trimming ASCII spaces, is pending refuses to preserve the derived status marker's distinction. Generated inherited definitions may have required arguments and finite optional-invocation variants, each with exact arity and complete formal-use checking. Reviewed mathematical words and font roles use closed primitive identities. Optional states are lowered through a closed source decoder with exact admitted or refused dispositions. The compared transpose source modifier has one explicit expression receiver in its lowered signature and no source argument; the decoder accounts for that receiver separately from source formals.",
                 "Every primitive descriptor, definition body and submitted notation expression.",
                 RuleState::Enforced,
                 None
@@ -3079,15 +3750,15 @@ fn n16_renderer_register_has_no_existing_transitions() {
             ),
             (
                 RuleId::M051,
-                "Both notation forms derive from the same checked AST with explicit token boundaries and within the output limit; full Unicode expansion contains no project commands and every returned expression passes the pinned KaTeX grammar. For inherited definitions instead, the paper form invokes the existing checked source declaration by name, whose body is source-compared with the admitted AST, and the strict screen form derives from that AST; pending marks and visible pending explanations are omitted only when every pending reason is an inherited missing binding. Rendering uses parent precedence and operand position rather than unconditional visible wrappers. For source-backed corpus expressions in an admitted grammar, both visual spellings preserve the decoded source's ordered mathematical symbol choices under the compared declaration and admitted symbol mappings and authored visible delimiters, using checked nonprinting groups and operator intent where the expression tree alone is insufficient. Missing or inconsistent presentation intent refuses that form. This preservation concerns admitted symbol mappings and grouping, not PDF extraction code points, glyph outlines, spacing or page layout; it does not waive observed screen profiles or final reading.",
-                "Generated declaration bodies, macro invocations, fully expanded notation expressions and admitted source-backed corpus expressions in their checked contexts, including named inherited paper invocations and their checked source-comparison exception.",
+                "Both notation forms derive from the same checked AST with explicit token boundaries and within the output limit; full Unicode expansion contains no project commands and every returned expression passes the pinned KaTeX grammar. For inherited definitions instead, the paper form invokes the existing checked source declaration by name, whose body is source-compared with the admitted AST, and the strict screen form derives from that AST; pending marks and visible pending explanations are omitted only when every pending reason is an inherited missing binding. Rendering uses parent precedence and operand position rather than unconditional visible wrappers. For source-backed corpus expressions in an admitted grammar, both visual spellings preserve the decoded source's ordered mathematical symbol choices under the compared declaration and admitted symbol mappings and authored visible delimiters, using checked nonprinting groups and operator intent where the expression tree alone is insufficient. Missing or inconsistent presentation intent refuses that form. This preservation concerns admitted symbol mappings and grouping, not PDF extraction code points, glyph outlines, spacing or page layout; it does not waive observed screen profiles or final reading. Generated inherited native invocations retain their source name and optional-state spelling; temporary strict invocations use distinct internal names and lowered fixed arities. A compared postfix source modifier emits its checked receiver before its native source name.",
+                "Generated declaration bodies, macro invocations, fully expanded notation expressions and admitted source-backed corpus expressions in their checked contexts, including named inherited paper invocations and their checked source-comparison exception. This includes required, absent, default and populated optional invocations and the compared postfix receiver form.",
                 RuleState::Enforced,
                 None
             ),
             (
                 RuleId::M052,
-                "A generated sweep typesets every emitted notation command with its declared arguments and checks its fully expanded counterpart. The KaTeX sweep includes temporary declarations and fully expanded strict screen forms for inherited definitions.",
-                "The complete emitted command inventory, including aliases, constructors, pending symbols and temporary inherited declarations in KaTeX. Generated inherited entries are included, with required-argument cases and every finite optional-invocation state represented; concrete corpus uses also pass the same typed expansion and strict checks.",
+                "A generated sweep typesets every emitted notation command with its declared arguments and checks its fully expanded counterpart. The KaTeX sweep includes temporary declarations and fully expanded strict screen forms for inherited definitions. Sweeps cover each admitted lowered variant and verify refusal of excluded optional states; native checked invocations and temporary pure visual declarations are exercised separately.",
+                "The complete emitted command inventory, including aliases, constructors, pending symbols and temporary inherited declarations in KaTeX. Generated inherited entries are included, with required-argument cases and every finite optional-invocation state represented; concrete corpus uses also pass the same typed expansion and strict checks. Present-empty states are refusal cases, not emitted definitions; the compared postfix receiver is exercised with a nonempty operand.",
                 RuleState::Enforced,
                 None
             ),
@@ -3209,7 +3880,7 @@ fn n01_definition_multiplicity_tokens_and_every_call_arity() -> TestResult {
             diag(
                 RuleId::M047,
                 NotationStage::Catalogue,
-                primitive_site(PrimitiveId::Beta, 37, &["operation"]),
+                primitive_site(PrimitiveId::Beta, 187, &["operation"]),
                 NotationFault::CatalogMultiplicity {
                     entry: RegistryEntry::Primitive(PrimitiveId::Beta),
                     expected: 1,
@@ -3218,7 +3889,7 @@ fn n01_definition_multiplicity_tokens_and_every_call_arity() -> TestResult {
                 },
             ),
         ],
-        "M047 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/primitives.rs\", entry: Primitive(Alpha), index: 0, path: [Field(\"operation\")] }: CatalogMultiplicity { entry: Primitive(Alpha), expected: 1, actual: 2, positions: [0, 1] }\nM047 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/primitives.rs\", entry: Primitive(Beta), index: 37, path: [Field(\"operation\")] }: CatalogMultiplicity { entry: Primitive(Beta), expected: 1, actual: 0, positions: [] }\n",
+        "M047 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/primitives.rs\", entry: Primitive(Alpha), index: 0, path: [Field(\"operation\")] }: CatalogMultiplicity { entry: Primitive(Alpha), expected: 1, actual: 2, positions: [0, 1] }\nM047 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/primitives.rs\", entry: Primitive(Beta), index: 187, path: [Field(\"operation\")] }: CatalogMultiplicity { entry: Primitive(Beta), expected: 1, actual: 0, positions: [] }\n",
     );
     notation(&book)?;
     Ok(())
@@ -3690,9 +4361,9 @@ fn n02_constructor_body_expansion_boundary() -> TestResult {
 fn complete_seed_consumer() {
     let graph = seed().unwrap();
     let book = addressing(&graph).unwrap();
-    let n = notation(&book).unwrap();
+    let n = retained_notation(&book).unwrap();
     assert_eq!(n.definitions().len(), 47);
-    assert_eq!(n.primitives().len(), 37);
+    assert_eq!(n.primitives().len(), 187);
     assert_eq!(
         n.definitions()
             .iter()

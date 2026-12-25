@@ -23,10 +23,25 @@ pub struct MathSourceRange {
 pub enum MathSpacingIntent {
     Ordinary,
     Thin,
+    NegativeThin,
+    ExplicitSpace,
     Medium,
     Thick,
     Quad,
     DoubleQuad,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FractionStyle {
+    Automatic,
+    Text,
+    Display,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DelimiterSize {
+    Natural,
+    Automatic,
+    Big1,
+    Big2,
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum MathSurfaceEvent {
@@ -48,6 +63,15 @@ pub enum MathSurfaceEvent {
 pub enum MathPrintKind {
     InvisibleGroup,
     BinaryMinus,
+    FractionStyle(FractionStyle),
+    DelimiterStyle {
+        left: DelimiterSize,
+        right: DelimiterSize,
+    },
+    Spacing {
+        boundary: u8,
+        intent: MathSpacingIntent,
+    },
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MathPrintEvent {
@@ -282,10 +306,21 @@ impl Vocabulary<'_, '_, '_> {
             Self::Construction(primitives, _) => primitives,
         }
     }
-    fn definition(&self, token: &str) -> Option<(DefinitionId, u8, bool)> {
+    fn definition(&self, token: &str, has_option: bool) -> Option<(DefinitionId, u8, bool)> {
+        let matches_variant = |id: &DefinitionId| match id {
+            DefinitionId::Generated(generated) => {
+                let variant = generated.variant();
+                if has_option {
+                    variant == "present-populated"
+                } else {
+                    matches!(variant, "absent" | "default" | "required" | "none")
+                }
+            }
+            _ => !has_option,
+        };
         match self {
             Self::Checked(catalogue) => catalogue.definitions().iter().find_map(|entry| {
-                (entry.command() == token).then(|| {
+                (entry.command() == token && matches_variant(&entry.spec().id())).then(|| {
                     let spec = entry.spec();
                     (
                         spec.id(),
@@ -295,7 +330,7 @@ impl Vocabulary<'_, '_, '_> {
                 })
             }),
             Self::Construction(_, definitions) => definitions.iter().find_map(|spec| {
-                (spec.command() == token).then(|| {
+                (spec.command() == token && matches_variant(&spec.id())).then(|| {
                     (
                         spec.id(),
                         spec.signature().arity,
@@ -323,15 +358,7 @@ impl Vocabulary<'_, '_, '_> {
 }
 fn corpus_admits(callee: Callee) -> bool {
     match callee {
-        Callee::Primitive(id) => matches!(
-            id,
-            PrimitiveId::Nabla
-                | PrimitiveId::LessEqual
-                | PrimitiveId::Subscript
-                | PrimitiveId::Superscript
-                | PrimitiveId::Multiply
-                | PrimitiveId::Juxtapose
-        ),
+        Callee::Primitive(_) => true,
         Callee::Definition(id) => matches!(
             id,
             DefinitionId::Comovfield | DefinitionId::Rewardfield | DefinitionId::Accountability
@@ -340,6 +367,7 @@ fn corpus_admits(callee: Callee) -> bool {
 }
 struct Parser<'a, 'b, 'g> {
     vocabulary: Vocabulary<'a, 'b, 'g>,
+    source: String,
     tokens: Vec<Token>,
     at: usize,
     eof: usize,
@@ -498,6 +526,36 @@ impl Parser<'_, '_, '_> {
         self.at += usize::from(self.at < self.tokens.len());
         token
     }
+    fn one_token_atom(&mut self) -> Result<Node> {
+        if self.is("{") {
+            return self.group("}", false);
+        }
+        let token = self.token();
+        if token.text.len() > 1 && token.text.bytes().all(|b| b.is_ascii_digit()) {
+            let first = Token {
+                text: token.text[..1].into(),
+                bytes: token.bytes.start..token.bytes.start + 1,
+                decoded_text: None,
+            };
+            self.tokens[self.at].text.remove(0);
+            self.tokens[self.at].bytes.start += 1;
+            return self.literal_one(first);
+        }
+        self.atom()
+    }
+    fn literal_one(&mut self, token: Token) -> Result<Node> {
+        if self.nodes == 4096 {
+            return Err(limit(token.bytes, Resource::MathNodes, 4096));
+        }
+        self.nodes += 1;
+        let index = self.arena.len();
+        self.arena.push((token.bytes.clone(), Vec::new()));
+        Ok(Node {
+            draft: ExprDraft::Literal { value: token.text },
+            bytes: token.bytes,
+            index,
+        })
+    }
     fn command_boundary(&mut self, operator: &Token) {
         if operator.text.starts_with('\\')
             && self.is("{")
@@ -554,20 +612,17 @@ impl Parser<'_, '_, '_> {
         self.call(Callee::Primitive(id), args, bytes)
     }
     fn equality(&mut self) -> Result<Node> {
-        self.equality_inner()
+        let mut left = self.equality_inner()?;
+        while self.is(",") && !(self.corpus && self.at + 1 == self.tokens.len()) {
+            self.take();
+            let right = self.equality_inner()?;
+            let bytes = left.bytes.start..right.bytes.end;
+            left = self.primitive(PrimitiveId::Comma, vec![left, right], bytes)?;
+        }
+        Ok(left)
     }
     fn equality_inner(&mut self) -> Result<Node> {
-        let left = self.sum()?;
-        if self.corpus && (self.is("\\le") || self.is("≤")) {
-            if self.depth > 0 {
-                return Err(self.syntax(Reason::UnexpectedToken, &["top-level relation"]));
-            }
-            let operator = self.take();
-            self.command_boundary(&operator);
-            let right = self.sum()?;
-            let bytes = left.bytes.start..right.bytes.end;
-            return self.primitive(PrimitiveId::LessEqual, vec![left, right], bytes);
-        }
+        let mut left = self.sum()?;
         if self.display
             && self.is("\\;")
             && self.tokens.get(self.at + 1).is_some_and(|t| t.text == "=")
@@ -576,44 +631,81 @@ impl Parser<'_, '_, '_> {
         } else if self.display && self.is("=") {
             return Err(self.syntax(Reason::UnexpectedToken, &["\\;"]));
         }
-        if self.corpus && self.is("=") {
-            return Err(self.syntax(Reason::UnexpectedToken, &["\\le"]));
+        while let Some(id) = self.relation() {
+            let operator = self.take();
+            self.command_boundary(&operator);
+            if self.display && id == PrimitiveId::Equal && !self.is("\\;") {
+                return Err(Box::new((
+                    operator.bytes,
+                    Fault::MathSyntax {
+                        reason: Reason::UnexpectedToken,
+                        token: operator.text,
+                        expected: vec!["\\;".into()],
+                    },
+                )));
+            }
+            if self.display && id == PrimitiveId::Equal {
+                self.take();
+            }
+            let right = self.sum()?;
+            if !self.corpus && self.relation().is_some() {
+                return Err(self.syntax(Reason::ChainedEquality, &["end of expression"]));
+            }
+            let bytes = left.bytes.start..right.bytes.end;
+            left = self.primitive(id, vec![left, right], bytes)?;
         }
-        if !self.is("=") {
-            return Ok(left);
+        Ok(left)
+    }
+    fn relation(&self) -> Option<PrimitiveId> {
+        let text = self.token().text;
+        if text == "=" {
+            return Some(PrimitiveId::Equal);
         }
-        let operator = self.take();
-        if self.display && !self.is("\\;") {
-            return Err(Box::new((
-                operator.bytes,
-                Fault::MathSyntax {
-                    reason: Reason::UnexpectedToken,
-                    token: operator.text,
-                    expected: vec!["\\;".into()],
-                },
-            )));
-        }
-        if self.display {
-            self.take();
-        }
-        let right = self.sum()?;
-        let bytes = left.bytes.start..right.bytes.end;
-        let result = self.primitive(PrimitiveId::Equal, vec![left, right], bytes)?;
-        if self.is("=") {
-            return Err(self.syntax(Reason::ChainedEquality, &["end of expression"]));
-        }
-        Ok(result)
+        self.vocabulary
+            .primitives()
+            .iter()
+            .find(|p| {
+                matches!(
+                    p.id(),
+                    PrimitiveId::LessEqual
+                        | PrimitiveId::LongDoubleArrow
+                        | PrimitiveId::LongImplies
+                        | PrimitiveId::Implies
+                        | PrimitiveId::Approximate
+                        | PrimitiveId::Equivalent
+                        | PrimitiveId::GreaterEqual
+                        | PrimitiveId::MuchGreater
+                        | PrimitiveId::Iff
+                        | PrimitiveId::Member
+                        | PrimitiveId::LeftArrow
+                        | PrimitiveId::DoubleArrow
+                        | PrimitiveId::LessSimilar
+                        | PrimitiveId::MuchLess
+                        | PrimitiveId::LongMapsTo
+                        | PrimitiveId::MapsTo
+                        | PrimitiveId::NotEqual
+                        | PrimitiveId::NotMember
+                        | PrimitiveId::Parallel
+                        | PrimitiveId::Perpendicular
+                        | PrimitiveId::Proportional
+                        | PrimitiveId::Similar
+                        | PrimitiveId::StrictSubset
+                        | PrimitiveId::StrictSuperset
+                        | PrimitiveId::RightArrow
+                ) && (p.operation().host_tokens().contains(&text.as_str())
+                    || p.operation().unicode_scalar() == Some(text.as_str()))
+            })
+            .map(PrimitiveSpec::id)
     }
     fn minus(&self) -> bool {
         self.is("-") || self.is("−")
     }
     fn sum(&mut self) -> Result<Node> {
         let mut left = self.product()?;
-        if self.corpus && (self.is("+") || self.minus()) {
-            return Err(self.syntax(Reason::UnexpectedToken, &["\\le", "\\cdot"]));
-        }
         while self.is("+")
             || self.minus()
+            || self.is("\\pm")
+            || self.is("±")
             || (self.display
                 && self.is("\\;")
                 && self
@@ -628,6 +720,7 @@ impl Parser<'_, '_, '_> {
                 self.take();
             }
             let negate = self.minus();
+            let plus_minus = self.is("\\pm") || self.is("±");
             let sign = self.take();
             if self.display && !self.is("\\;") {
                 return Err(Box::new((
@@ -649,7 +742,9 @@ impl Parser<'_, '_, '_> {
             }
             let bytes = left.bytes.start..right.bytes.end;
             left = self.primitive(
-                if negate && self.display {
+                if plus_minus {
+                    PrimitiveId::PlusMinus
+                } else if negate && self.display {
                     PrimitiveId::Subtract
                 } else {
                     PrimitiveId::Add
@@ -666,6 +761,12 @@ impl Parser<'_, '_, '_> {
     }
     fn infix(&self) -> Option<PrimitiveId> {
         let text = self.token().text;
+        if text == "/" {
+            return Some(PrimitiveId::Slash);
+        }
+        if text == "\\wedge" || text == "∧" {
+            return Some(PrimitiveId::Wedge);
+        }
         self.vocabulary
             .primitives()
             .iter()
@@ -683,7 +784,28 @@ impl Parser<'_, '_, '_> {
         if token.text == "#" && self.template_arity.is_some() {
             return true;
         }
-        if self.corpus && matches!(token.text.as_str(), "\\le" | "≤") {
+        if self.relation().is_some()
+            || matches!(
+                token.text.as_str(),
+                "," | "+"
+                    | "-"
+                    | "−"
+                    | "\\pm"
+                    | "±"
+                    | "\\right"
+                    | "\\bigr"
+                    | "\\Bigr"
+                    | "\\big"
+                    | "\\Big"
+                    | "\\rangle"
+                    | "\\rVert"
+                    | "\\rvert"
+                    | "\\}"
+                    | ")"
+                    | "]"
+                    | "}"
+            )
+        {
             return false;
         }
         token
@@ -732,20 +854,26 @@ impl Parser<'_, '_, '_> {
         Ok(left)
     }
     fn unary(&mut self) -> Result<Node> {
-        if self.corpus && self.minus() {
-            return Err(self.syntax(Reason::UnexpectedToken, &["corpus atom"]));
-        }
         let mut signs = Vec::new();
-        while self.minus() {
+        while self.minus() || self.is("\\pm") || self.is("±") {
             if signs.len() == 64 {
                 return Err(limit(self.token().bytes, Resource::MathDepth, 64));
             }
-            signs.push(self.take().bytes);
+            let token = self.take();
+            signs.push((token.bytes, token.text == "\\pm" || token.text == "±"));
         }
         let mut node = self.scripted()?;
-        for sign in signs.into_iter().rev() {
+        for (sign, plus_minus) in signs.into_iter().rev() {
             let bytes = sign.start..node.bytes.end;
-            node = self.primitive(PrimitiveId::Negate, vec![node], bytes)?;
+            node = self.primitive(
+                if plus_minus {
+                    PrimitiveId::PlusMinusPrefix
+                } else {
+                    PrimitiveId::Negate
+                },
+                vec![node],
+                bytes,
+            )?;
         }
         Ok(node)
     }
@@ -769,19 +897,38 @@ impl Parser<'_, '_, '_> {
                 ));
             }
             self.take();
-            if self.corpus {
-                let argument = self.token();
-                if argument.text != "{"
-                    && !(argument.text.len() == 1
-                        && argument.text.as_bytes()[0].is_ascii_alphanumeric())
-                {
-                    return Err(self.syntax(Reason::UnexpectedToken, &["{...}", "one character"]));
-                }
-            }
-            let argument = if self.is("{") {
+            let braced_mark = self.is("{")
+                && self.tokens.get(self.at + 1).is_some_and(|next| {
+                    matches!(next.text.as_str(), "+" | "-" | "\\perp" | "\\cdot")
+                })
+                && self
+                    .tokens
+                    .get(self.at + 2)
+                    .is_some_and(|next| next.text == "}");
+            let argument = if braced_mark {
+                self.take();
+                let mark = self.take();
+                let close = self.take();
+                let id = match mark.text.as_str() {
+                    "+" => PrimitiveId::PlusMark,
+                    "-" => PrimitiveId::MinusMark,
+                    "\\perp" => PrimitiveId::PerpendicularMark,
+                    _ => PrimitiveId::CenteredDotMark,
+                };
+                self.primitive(id, Vec::new(), mark.bytes.start..close.bytes.end)?
+            } else if matches!(self.token().text.as_str(), "+" | "-" | "\\perp" | "\\cdot") {
+                let mark = self.take();
+                let id = match mark.text.as_str() {
+                    "+" => PrimitiveId::PlusMark,
+                    "-" => PrimitiveId::MinusMark,
+                    "\\perp" => PrimitiveId::PerpendicularMark,
+                    _ => PrimitiveId::CenteredDotMark,
+                };
+                self.primitive(id, Vec::new(), mark.bytes)?
+            } else if self.is("{") {
                 self.group("}", false)?
             } else {
-                self.atom()?
+                self.one_token_atom()?
             };
             if is_sub {
                 sub = Some(argument);
@@ -796,6 +943,19 @@ impl Parser<'_, '_, '_> {
         if let Some(arg) = sup {
             let bytes = node.bytes.start..node.bytes.end.max(arg.bytes.end);
             node = self.primitive(PrimitiveId::Superscript, vec![node, arg], bytes)?;
+        }
+        while self.is("\\transpose") {
+            let modifier = self.take();
+            let Some((id, 1, _)) = self.vocabulary.definition("\\transpose", false) else {
+                return Err(self.syntax(Reason::UnexpectedToken, &["compared transpose"]));
+            };
+            let bytes = node.bytes.start..modifier.bytes.end;
+            self.commands.push(MathCommandUse {
+                definition: id.clone(),
+                bytes: modifier.bytes,
+                arguments: vec![node.bytes.clone()],
+            });
+            node = self.call(Callee::Definition(id), vec![node], bytes)?;
         }
         Ok(node)
     }
@@ -835,9 +995,78 @@ impl Parser<'_, '_, '_> {
         }
         Ok(node)
     }
+    fn delimiter(&mut self) -> Result<Node> {
+        let prefix = self.token();
+        let (left_size, right_prefix) = match prefix.text.as_str() {
+            "\\left" => (DelimiterSize::Automatic, "\\right"),
+            "\\big" | "\\bigl" => (DelimiterSize::Big1, "\\bigr"),
+            "\\Big" | "\\Bigl" => (DelimiterSize::Big2, "\\Bigr"),
+            _ => (DelimiterSize::Natural, ""),
+        };
+        if left_size != DelimiterSize::Natural {
+            self.take();
+        }
+        let opening = self.token();
+        let (closer, id) = match opening.text.as_str() {
+            "(" => (")", PrimitiveId::Parentheses),
+            "[" => ("]", PrimitiveId::Dimension),
+            "\\{" => ("\\}", PrimitiveId::Braces),
+            "\\langle" => ("\\rangle", PrimitiveId::AngleBrackets),
+            "|" | "\\lvert" => ("|", PrimitiveId::Absolute),
+            "\\lVert" => ("\\rVert", PrimitiveId::Norm),
+            _ => return Err(self.syntax(Reason::UnexpectedToken, &["opening delimiter"])),
+        };
+        self.take();
+        if self.depth == 64 {
+            return Err(limit(opening.bytes, Resource::MathDepth, 64));
+        }
+        self.depth += 1;
+        let body = self.equality();
+        self.depth -= 1;
+        let body = body?;
+        let right_size = if left_size == DelimiterSize::Natural {
+            DelimiterSize::Natural
+        } else {
+            let actual = self.token();
+            if actual.text != right_prefix
+                && !(left_size == DelimiterSize::Big1 && actual.text == "\\big")
+                && !(left_size == DelimiterSize::Big2 && actual.text == "\\Big")
+            {
+                return Err(self.syntax(Reason::UnclosedGroup, &[right_prefix]));
+            }
+            self.take();
+            left_size
+        };
+        if !(self.is(closer) || closer == "|" && self.is("\\rvert")) {
+            return Err(self.syntax(
+                if self.at == self.tokens.len() {
+                    Reason::UnclosedGroup
+                } else {
+                    Reason::MismatchedCloser
+                },
+                &[closer],
+            ));
+        }
+        let close = self.take();
+        self.command_boundary(&close);
+        let bytes = prefix.bytes.start..close.bytes.end;
+        let node = self.primitive(id, vec![body], bytes)?;
+        self.print_nodes.push((
+            node.index,
+            MathPrintKind::DelimiterStyle {
+                left: left_size,
+                right: right_size,
+            },
+            prefix.bytes.start..close.bytes.end,
+        ));
+        Ok(node)
+    }
     #[allow(clippy::too_many_lines)] // Every display-only atom checks its original token site.
     fn atom(&mut self) -> Result<Node> {
         let token = self.token();
+        if token.text == "\\transpose" {
+            return Err(self.syntax(Reason::ExpectedAtom, &["transpose receiver"]));
+        }
         if token.text == "#"
             && let Some(arity) = self.template_arity
         {
@@ -889,21 +1118,72 @@ impl Parser<'_, '_, '_> {
             });
         }
         match token.text.as_str() {
-            "{" => return self.group("}", true),
-            "(" | "[" => {
-                if self.corpus {
-                    return Err(self.syntax(Reason::UnexpectedToken, &["corpus atom"]));
+            "{" => {
+                if self.tokens.get(self.at + 2).is_some_and(|t| t.text == "}") {
+                    let mark = self.tokens.get(self.at + 1).map(|t| t.text.as_str());
+                    let id = match mark {
+                        Some("+") => Some(PrimitiveId::PlusMark),
+                        Some("-") => Some(PrimitiveId::MinusMark),
+                        Some("\\perp") => Some(PrimitiveId::PerpendicularMark),
+                        Some("\\cdot") => Some(PrimitiveId::CenteredDotMark),
+                        _ => None,
+                    };
+                    if let Some(id) = id {
+                        let start = self.take().bytes.start;
+                        self.take();
+                        let end = self.take().bytes.end;
+                        return self.primitive(id, Vec::new(), start..end);
+                    }
                 }
-                let (closer, id) = if token.text == "(" {
-                    (")", PrimitiveId::Parentheses)
-                } else {
-                    ("]", PrimitiveId::Dimension)
-                };
-                let node = self.group(closer, false)?;
-                let bytes = node.bytes.clone();
-                return self.primitive(id, vec![node], bytes);
+                return self.group("}", true);
             }
+            "(" | "[" | "\\{" | "\\langle" | "\\lVert" | "|" | "\\lvert" | "\\left" | "\\big"
+            | "\\Big" | "\\bigl" | "\\Bigl" => return self.delimiter(),
             _ => {}
+        }
+        if token.text == "\\mathrm" || token.text == "\\operatorname" {
+            let operator = token.text == "\\operatorname";
+            self.take();
+            let starred = operator && self.is("*");
+            if starred {
+                self.take();
+            }
+            if !operator && !self.is("{") {
+                let id = match self.token().text.as_str() {
+                    "S" => Some(PrimitiveId::UprightS),
+                    "K" => Some(PrimitiveId::UprightK),
+                    "a" => Some(PrimitiveId::UprightLowerA),
+                    _ => None,
+                };
+                if let Some(id) = id {
+                    let end = self.take().bytes.end;
+                    return self.primitive(id, Vec::new(), token.bytes.start..end);
+                }
+            }
+            if !self.is("{") {
+                return Err(self.syntax(Reason::UnexpectedToken, &["{"]));
+            }
+            let body_start = self.take().bytes.end;
+            while !self.is("}") && !self.token().text.is_empty() {
+                self.take();
+            }
+            let raw_word = &self.source[body_start..self.token().bytes.start];
+            let Some(id) = PrimitiveId::ALL.iter().copied().find(|id| {
+                id.operation().word_spelling() == Some(raw_word)
+                    && (id.operation().operator_limits().is_some() == operator)
+                    && (starred
+                        == matches!(
+                            id,
+                            PrimitiveId::OperatorArgMax | PrimitiveId::OperatorArgMin
+                        ))
+            }) else {
+                return Err(self.syntax(Reason::UnexpectedToken, &["reviewed mathematical word"]));
+            };
+            if !self.is("}") {
+                return Err(self.syntax(Reason::UnexpectedToken, &["}"]));
+            }
+            let close = self.take();
+            return self.primitive(id, Vec::new(), token.bytes.start..close.bytes.end);
         }
         if token.text == "\\underbrace" {
             if !self.display {
@@ -941,19 +1221,54 @@ impl Parser<'_, '_, '_> {
         }
         let primitive = self.vocabulary.primitives().iter().find(|p| {
             (p.operation().is_symbol()
-                || matches!(p.id(), PrimitiveId::Fraction | PrimitiveId::Dot))
+                || p.signature().arity == 0
+                || p.operation().font_role().is_some()
+                || matches!(
+                    p.id(),
+                    PrimitiveId::Fraction
+                        | PrimitiveId::Dot
+                        | PrimitiveId::Bar
+                        | PrimitiveId::Hat
+                        | PrimitiveId::Overline
+                        | PrimitiveId::WideHat
+                        | PrimitiveId::WideTilde
+                        | PrimitiveId::SquareRoot
+                ))
                 && (p.operation().host_tokens().contains(&token.text.as_str())
                     || p.operation().unicode_scalar() == Some(token.text.as_str()))
         });
-        let definition = self.vocabulary.definition(&token.text);
+        let definition = self.vocabulary.definition(
+            &token.text,
+            self.tokens
+                .get(self.at + 1)
+                .is_some_and(|next| next.text == "["),
+        );
         let signature = primitive
             .map(|p| (Callee::Primitive(p.id()), p.signature().arity))
+            .or(match token.text.as_str() {
+                "\\mathcal" => Some((Callee::Primitive(PrimitiveId::Calligraphic), 1)),
+                "\\mathbb" => Some((Callee::Primitive(PrimitiveId::Blackboard), 1)),
+                _ => None,
+            })
+            .or_else(|| {
+                matches!(token.text.as_str(), "\\tfrac" | "\\dfrac")
+                    .then_some((Callee::Primitive(PrimitiveId::Fraction), 2))
+            })
             .or_else(|| definition.map(|(id, arity, _)| (Callee::Definition(id), arity)));
         if let Some((callee, arity)) = signature {
+            if token.text == "\\sqrt" && self.tokens.get(self.at + 1).is_some_and(|t| t.text == "[")
+            {
+                self.take();
+                let index = self.group("]", false)?;
+                let body = self.one_token_atom()?;
+                let bytes = token.bytes.start..body.bytes.end;
+                return self.primitive(PrimitiveId::Root, vec![index, body], bytes);
+            }
             return self.command(token, callee, arity);
         }
         self.literal(token)
     }
+    #[allow(clippy::too_many_lines)] // Optional state admission and ordinary argument parsing share one command boundary.
     fn command(&mut self, token: Token, callee: Callee, arity: u8) -> Result<Node> {
         if self.corpus && !corpus_admits(callee.clone()) {
             return Err(Box::new((
@@ -966,6 +1281,43 @@ impl Parser<'_, '_, '_> {
             )));
         }
         self.take();
+        if let Callee::Definition(DefinitionId::Generated(generated)) = &callee
+            && matches!(
+                generated.variant(),
+                "absent" | "default" | "present-populated"
+            )
+        {
+            if generated.variant() == "present-populated" {
+                if !self.is("[") {
+                    return Err(self.syntax(Reason::UnexpectedToken, &["["]));
+                }
+                if self
+                    .tokens
+                    .get(self.at + 1)
+                    .is_some_and(|next| next.text == "]")
+                {
+                    let start = self.token().bytes.start;
+                    let end = self.tokens[self.at + 1].bytes.end;
+                    return Err(Box::new((
+                        start..end,
+                        Fault::MathSyntax {
+                            reason: Reason::EmptyGroup,
+                            token: "[]".into(),
+                            expected: vec!["populated optional expression".into()],
+                        },
+                    )));
+                }
+                let argument = self.group("]", false)?;
+                let bytes = token.bytes.start..argument.bytes.end;
+                self.commands.push(MathCommandUse {
+                    definition: DefinitionId::Generated(generated.clone()),
+                    bytes: token.bytes.clone(),
+                    arguments: vec![argument.bytes.clone()],
+                });
+                return self.call(callee, vec![argument], bytes);
+            }
+            return self.call(callee, Vec::new(), token.bytes);
+        }
         if let Callee::Definition(ref id) = callee
             && self.vocabulary.inherited(id.clone())
             && arity == 0
@@ -988,7 +1340,7 @@ impl Parser<'_, '_, '_> {
         let mut arguments = Vec::new();
         let mut ranges = Vec::new();
         for argument in 0..arity {
-            if !self.is("{") {
+            if self.token().text.is_empty() {
                 return Err(Box::new((
                     self.token().bytes,
                     Fault::MathArguments {
@@ -999,7 +1351,14 @@ impl Parser<'_, '_, '_> {
                     },
                 )));
             }
-            let node = self.group("}", false)?;
+            let node = self.one_token_atom()?;
+            if let Callee::Primitive(id) = &callee
+                && id.operation().font_role().is_some()
+                && !matches!(&node.draft, ExprDraft::Literal { value } if value.len() == 1 && value.as_bytes()[0].is_ascii_alphanumeric())
+                && !matches!(&node.draft, ExprDraft::Slot { .. })
+            {
+                return Err(self.syntax(Reason::UnexpectedToken, &["one ASCII letter or digit"]));
+            }
             ranges.push(node.bytes.clone());
             arguments.push(node);
         }
@@ -1019,7 +1378,18 @@ impl Parser<'_, '_, '_> {
                 arguments: ranges,
             });
         }
-        self.call(callee, arguments, token.bytes.start..end)
+        let node = self.call(callee, arguments, token.bytes.start..end)?;
+        let style = match token.text.as_str() {
+            "\\tfrac" => Some(FractionStyle::Text),
+            "\\dfrac" => Some(FractionStyle::Display),
+            "\\frac" => Some(FractionStyle::Automatic),
+            _ => None,
+        };
+        if let Some(style) = style {
+            self.print_nodes
+                .push((node.index, MathPrintKind::FractionStyle(style), token.bytes));
+        }
+        Ok(node)
     }
     fn literal(&mut self, token: Token) -> Result<Node> {
         if self
@@ -1140,6 +1510,38 @@ fn parse_inner(
         }
     }
     let mut surface = Vec::new();
+    let mut retained_spacing = Vec::new();
+    for (index, token) in tokens.iter().cloned().enumerate() {
+        let intent = match token.text.as_str() {
+            "\\," => Some(MathSpacingIntent::Thin),
+            "\\!" => Some(MathSpacingIntent::NegativeThin),
+            "\\ " | "\\\n" => Some(MathSpacingIntent::ExplicitSpace),
+            _ => None,
+        };
+        if let Some(intent) = intent {
+            if (index > 0 && matches!(tokens[index - 1].text.as_str(), "_" | "^"))
+                || tokens
+                    .get(index + 1)
+                    .is_some_and(|next| matches!(next.text.as_str(), "_" | "^"))
+            {
+                return Err(Box::new((
+                    token.bytes,
+                    Fault::MathSyntax {
+                        reason: Reason::UnexpectedToken,
+                        token: token.text,
+                        expected: vec!["spacing away from scripts".into()],
+                    },
+                )));
+            }
+            surface.push(MathSurfaceEvent::Spacing {
+                intent,
+                bytes: token.bytes,
+            });
+        } else {
+            retained_spacing.push(token);
+        }
+    }
+    let mut tokens = retained_spacing;
     if corpus {
         let mut retained = Vec::new();
         let mut previous_end = 0;
@@ -1203,6 +1605,7 @@ fn parse_inner(
     }
     let mut parser = Parser {
         vocabulary,
+        source: source.into(),
         tokens,
         at: 0,
         eof: source.len(),
@@ -1267,6 +1670,48 @@ fn parse_inner(
             path.push(index);
             stack.push((*child, path));
         }
+    }
+    for event in &surface {
+        let MathSurfaceEvent::Spacing { intent, bytes } = event else {
+            continue;
+        };
+        if !matches!(
+            intent,
+            MathSpacingIntent::Thin
+                | MathSpacingIntent::NegativeThin
+                | MathSpacingIntent::ExplicitSpace
+        ) {
+            continue;
+        }
+        let owner = ranges
+            .iter()
+            .filter(|range| range.bytes.start <= bytes.start && range.bytes.end >= bytes.end)
+            .max_by_key(|range| range.path.len())
+            .unwrap_or(&ranges[0]);
+        let arity = parser
+            .arena
+            .iter()
+            .find(|(span, _)| *span == owner.bytes)
+            .map_or(0, |(_, children)| children.len());
+        let boundary = ranges
+            .iter()
+            .filter(|range| {
+                range.path.len() == owner.path.len() + 1
+                    && range.path.starts_with(&owner.path)
+                    && range.bytes.end <= bytes.start
+            })
+            .count()
+            .min(arity);
+        let boundary =
+            u8::try_from(boundary).map_err(|_| limit(bytes.clone(), Resource::MathNodes, 4096))?;
+        print.push(MathPrintEvent {
+            path: owner.path.clone(),
+            kind: MathPrintKind::Spacing {
+                boundary,
+                intent: *intent,
+            },
+            bytes: bytes.clone(),
+        });
     }
     parser.commands.sort_by_key(|c| c.bytes.start);
     Ok(ParsedAssemblyMath {
@@ -1398,32 +1843,12 @@ mod inherited_tests {
                 .surface()
         );
         for (source, token, reason) in [
-            (r"\nabla\!\rewardfield", r"\!", Some(Reason::ExpectedAtom)),
-            (r"\sqrt{0}", r"\sqrt", None),
-            (r"\nabla\ge0", r"\ge", None),
             (r"\readout", r"\readout", Some(Reason::UnexpectedToken)),
-            (r"\nabla+0", "+", Some(Reason::UnexpectedToken)),
-            (r"\nabla=0", "=", Some(Reason::UnexpectedToken)),
             (r"\DisplayClass{dynamics}", r"\DisplayClass", None),
             (r"\nabla\label{eq:f:opp}", r"\label", None),
-            (
-                r"\nabla\times\rewardfield",
-                r"\times",
-                Some(Reason::UnexpectedToken),
-            ),
-            (r"\alpha", r"\alpha", Some(Reason::UnexpectedToken)),
-            (r"(\nabla)", "(", Some(Reason::UnexpectedToken)),
-            (r"{\nabla\le0}", r"\le", Some(Reason::UnexpectedToken)),
-            (r"\nabla^23", "23", Some(Reason::UnexpectedToken)),
             (r"\nabla\,_{c}", r"\,", Some(Reason::UnexpectedToken)),
             (r"\nabla_\,{c}", r"\,", Some(Reason::UnexpectedToken)),
             (r"\nabla{}_{c}", "_", Some(Reason::UnexpectedToken)),
-            (r"\nabla_{c}^{2}", "^", Some(Reason::UnexpectedToken)),
-            (
-                r"\nabla_\comovfield",
-                r"\comovfield",
-                Some(Reason::UnexpectedToken),
-            ),
         ] {
             let (range, fault) = ParsedAssemblyMath::parse_corpus(&catalogue, source).unwrap_err();
             assert_eq!(&source[range], token, "{source}");

@@ -1,7 +1,7 @@
 //! Decoded single-symbol inherited declarations.
 use super::{
-    CandidateKey, DefinitionId, DefinitionKind, DefinitionSpec, ExprDraft, GeneratedDefinitionId,
-    PrimitiveSpec, Signature,
+    Callee, CandidateKey, DefinitionId, DefinitionKind, DefinitionSpec, ExprDraft,
+    GeneratedDefinitionId, PrimitiveSpec, Signature,
 };
 use crate::assembly::ParsedAssemblyMath;
 use crate::assembly::parse_catalogue_body;
@@ -18,6 +18,7 @@ pub struct GeneratedSourceEvidence {
     pub signature: String,
     pub variant: String,
     pub checking_interfaces: Vec<String>,
+    pub invocation_shape: InvocationShape,
 }
 
 type CandidateSpecs = (
@@ -25,6 +26,55 @@ type CandidateSpecs = (
     Vec<DefinitionId>,
     BTreeMap<DefinitionId, GeneratedSourceEvidence>,
 );
+
+const TYPED_REDECLARATIONS: &str = "\\cs_undefine:N \\normGvec\n\\cs_undefine:N \\normGcov\n\\cs_undefine:N \\ipGvec\n\\cs_undefine:N \\ipGcov\n\\cs_undefine:N \\pairing";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum OptionalState {
+    Absent,
+    Default,
+    PresentPopulated,
+    PresentEmpty,
+}
+
+impl OptionalState {
+    fn token(self) -> &'static str {
+        match self {
+            Self::Absent => "absent",
+            Self::Default => "default",
+            Self::PresentPopulated => "present-populated",
+            Self::PresentEmpty => "present-empty",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum OptionalPolicy {
+    NoDefault,
+    EllDefault,
+}
+
+impl OptionalPolicy {
+    fn from_signature(signature: &str) -> Option<Self> {
+        match signature {
+            "o" => Some(Self::NoDefault),
+            "O{\\ell}" => Some(Self::EllDefault),
+            _ => None,
+        }
+    }
+    fn admitted(self) -> [OptionalState; 2] {
+        match self {
+            Self::NoDefault => [OptionalState::Absent, OptionalState::PresentPopulated],
+            Self::EllDefault => [OptionalState::Default, OptionalState::PresentPopulated],
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InvocationShape {
+    Ordinary,
+    PostfixReceiver,
+}
 
 /// Decode all selected keys from captured effective declarations before checking bodies.
 /// The expected list is supplied separately from the decoded rows; an omitted row refuses.
@@ -34,6 +84,39 @@ pub(super) fn candidate_specs(
     expected: &[CandidateKey],
     primitives: &[PrimitiveSpec],
 ) -> Result<CandidateSpecs, String> {
+    let production_paths = [
+        "data/ftoo_symbols.tex",
+        "data/ftoo_symbols_historical.tex",
+        "macros_overlap.tex",
+        "ftoo_typed_tools.tex",
+        "data/ftoo_registers.tex",
+    ];
+    if captured
+        .iter()
+        .any(|(path, _)| production_paths.contains(path))
+    {
+        if captured.iter().map(|(path, _)| *path).collect::<Vec<_>>() != production_paths {
+            return Err("generated source load order changed".into());
+        }
+        let typed = captured[3].1;
+        let Some(at) = typed.find(TYPED_REDECLARATIONS) else {
+            return Err("typed redeclarations changed".into());
+        };
+        let replacements = ["normGvec", "normGcov", "ipGvec", "ipGcov", "pairing"];
+        let mut tail = &typed[at + TYPED_REDECLARATIONS.len()..];
+        let ordered = replacements.iter().all(|name| {
+            let needle = format!("\\NewDocumentCommand{{\\{name}}}");
+            if let Some(position) = tail.find(&needle) {
+                tail = &tail[position + needle.len()..];
+                true
+            } else {
+                false
+            }
+        });
+        if typed.matches("\\cs_undefine:N").count() != 5 || !ordered {
+            return Err("typed redeclarations changed".into());
+        }
+    }
     let mut report = DefinitionSpec::diagnostic_declarations(captured)?;
     let rows = report["declarations"]
         .as_array_mut()
@@ -47,6 +130,7 @@ pub(super) fn candidate_specs(
     let mut selected = Vec::new();
     let mut ids = BTreeSet::new();
     let mut evidence = BTreeMap::new();
+    let frozen_keys = production_keys();
     for key in expected {
         let normalized: String = key
             .signature
@@ -75,10 +159,17 @@ pub(super) fn candidate_specs(
                 row["effective"] == true
                     && row["command"].as_str() == Some(key.command.as_str())
                     && row["signature"].as_str().is_some_and(|text| {
-                        text.chars()
-                            .filter(|ch| !ch.is_whitespace())
-                            .collect::<String>()
-                            == key.signature
+                        if row["family"] == "declare-quantity" {
+                            text.parse::<usize>()
+                                .ok()
+                                .filter(|arity| *arity <= 4)
+                                .is_some_and(|arity| "m".repeat(arity) == key.signature)
+                        } else {
+                            text.chars()
+                                .filter(|ch| !ch.is_whitespace())
+                                .collect::<String>()
+                                == key.signature
+                        }
                     })
             })
             .collect();
@@ -118,10 +209,12 @@ pub(super) fn candidate_specs(
         let states = row["optional_states"]
             .as_array()
             .ok_or_else(|| format!("signature unresolved: {}", key.command))?;
-        if !states
-            .iter()
-            .any(|state| state.as_str() == Some(key.variant.as_str()))
-        {
+        if !states.iter().any(|state| {
+            state.as_str() == Some(key.variant.as_str())
+                || (key.signature.is_empty()
+                    && key.variant == "required"
+                    && state.as_str() == Some("none"))
+        }) {
             return Err(format!(
                 "optional variant unresolved: {} / {}",
                 key.command, key.variant
@@ -131,24 +224,81 @@ pub(super) fn candidate_specs(
         let expected_states: BTreeSet<_> = expected
             .iter()
             .filter(|other| other.command == key.command)
-            .map(|other| other.variant.as_str())
+            .map(|other| {
+                if other.signature.is_empty() && other.variant == "none" {
+                    "required"
+                } else {
+                    other.variant.as_str()
+                }
+            })
             .collect();
-        if source_states != expected_states {
+        let normalized_source_states: BTreeSet<_> = source_states
+            .iter()
+            .map(|state| {
+                if key.signature.is_empty() && *state == "none" {
+                    "required"
+                } else {
+                    *state
+                }
+            })
+            .collect();
+        let admitted_states: BTreeSet<_> = OptionalPolicy::from_signature(&key.signature)
+            .map_or_else(
+                || normalized_source_states.clone(),
+                |policy| {
+                    policy
+                        .admitted()
+                        .into_iter()
+                        .map(OptionalState::token)
+                        .collect()
+                },
+            );
+        let accounted_states: BTreeSet<_> = OptionalPolicy::from_signature(&key.signature)
+            .map_or_else(
+                || admitted_states.clone(),
+                |_| {
+                    admitted_states
+                        .union(&BTreeSet::from([OptionalState::PresentEmpty.token()]))
+                        .copied()
+                        .collect()
+                },
+            );
+        if normalized_source_states != accounted_states || admitted_states != expected_states {
             return Err(format!(
                 "missing or extra optional variant: {}",
                 key.command
             ));
         }
-        if row["checking_interfaces"]
-            .as_array()
-            .is_some_and(|items| !items.is_empty())
-        {
+        let recognized_optional_test = OptionalPolicy::from_signature(&key.signature)
+            == Some(OptionalPolicy::NoDefault)
+            && row["checking_interfaces"].as_array().is_some_and(|items| {
+                !items.is_empty() && items.iter().all(|item| item["command"] == "\\IfValueT")
+            });
+        let recognized_checked_prefix = row["body"]
+            .as_str()
+            .is_some_and(|body| compared_checked_visual(&key.command, body).is_some());
+        let recognized_quantity = row["family"] == "declare-quantity"
+            && frozen_keys.iter().any(|frozen| {
+                frozen.command == key.command
+                    && frozen.signature == key.signature
+                    && frozen.source_path == key.source_path
+                    && frozen.source_declaration == key.source_declaration
+            });
+        if row["checking_interfaces"].as_array().is_some_and(|items| {
+            !items.is_empty() && !recognized_optional_test && !recognized_checked_prefix
+        }) {
             return Err(format!("checking interface unresolved: {}", key.command));
         }
         if let Some(fault) = row["refusals"].as_array().and_then(|items| {
             items.iter().find_map(|item| {
                 let text = item.as_str()?;
-                (text != "unresolved-typed-body" && text != "optional-state variants unresolved")
+                (text != "unresolved-typed-body"
+                    && text != "optional-state variants unresolved"
+                    && !(recognized_optional_test
+                        && text == "checking or conditional edge unresolved")
+                    && !(recognized_checked_prefix
+                        && text == "checking or conditional edge unresolved")
+                    && !(recognized_quantity && text == "quantity checking semantics unresolved"))
                     .then_some(text)
             })
         }) {
@@ -162,8 +312,25 @@ pub(super) fn candidate_specs(
         let visual = row["visual"]
             .as_str()
             .ok_or_else(|| format!("visual body unresolved: {}", key.command))?;
-        let (visual, arity) =
+        let (mut visual, mut arity) =
             lower_optional_visual(visual, &key.signature, &key.variant, signature.0)?;
+        if row["family"] == "declare-math-operator" {
+            visual = if row["starred"] == true {
+                format!("\\operatorname*{{{visual}}}")
+            } else {
+                format!("\\operatorname{{{visual}}}")
+            };
+        }
+        let invocation_shape = if key.command == "transpose" {
+            if !key.signature.is_empty() || visual != "\\sp{\\mathsf{T}}" {
+                return Err("transpose source modifier changed".into());
+            }
+            visual = format!("#1{visual}");
+            arity = 1;
+            InvocationShape::PostfixReceiver
+        } else {
+            InvocationShape::Ordinary
+        };
         evidence.insert(
             id.clone(),
             GeneratedSourceEvidence {
@@ -178,6 +345,7 @@ pub(super) fn candidate_specs(
                     .flatten()
                     .filter_map(|site| site["command"].as_str().map(str::to_owned))
                     .collect(),
+                invocation_shape,
             },
         );
         let DefinitionId::Generated(generated) = &id else {
@@ -195,15 +363,6 @@ pub(super) fn candidate_specs(
         selected.push((definitions.len() - 1, visual));
     }
     for (index, visual) in selected {
-        for id in &ids {
-            let DefinitionId::Generated(generated) = id else {
-                continue;
-            };
-            if ids.iter().filter(|other| matches!(other, DefinitionId::Generated(other) if other.command() == generated.command())).count() > 1
-                && visual.contains(&format!("\\{}", generated.command())) {
-                return Err(format!("optional dependency resolver is ambiguous: {}", generated.command()));
-            }
-        }
         let arity = definitions[index].signature.arity;
         let parsed =
             ParsedAssemblyMath::diagnostic_template(primitives, &definitions, &visual, arity)
@@ -217,26 +376,105 @@ pub(super) fn candidate_specs(
             body: parsed.into_draft(),
         };
     }
+    for id in &ids {
+        let arity = definitions
+            .iter()
+            .find(|definition| definition.id == *id)
+            .ok_or("generated definition missing")?
+            .signature
+            .arity;
+        let slots: Vec<_> = (0..arity).map(|index| ExprDraft::Slot { index }).collect();
+        let call = ExprDraft::Call {
+            callee: Callee::Definition(id.clone()),
+            arguments: slots.clone(),
+        };
+        if let Some(expanded) =
+            super::catalogue::fully_expanded(&call, &definitions, &slots, &mut 128)
+            && !fonts_are_single_atoms(&expanded)
+        {
+            return Err(format!(
+                "font argument after substitution refused: {}",
+                id.token()
+            ));
+        }
+    }
     Ok((definitions, ids.into_iter().collect(), evidence))
 }
 
-fn lower_optional_visual(
+fn fonts_are_single_atoms(expr: &ExprDraft) -> bool {
+    let mut pending = vec![expr];
+    while let Some(node) = pending.pop() {
+        if let ExprDraft::Call { callee, arguments } = node {
+            if matches!(callee, Callee::Primitive(id) if id.operation().font_role().is_some())
+                && !matches!(&arguments[0], ExprDraft::Literal { value } if value.len() == 1 && value.as_bytes()[0].is_ascii_alphanumeric())
+                && !matches!(&arguments[0], ExprDraft::Slot { .. })
+            {
+                return false;
+            }
+            pending.extend(arguments);
+        }
+    }
+    true
+}
+
+pub(super) fn lower_optional_visual(
     visual: &str,
     signature: &str,
     variant: &str,
     arity: u8,
 ) -> Result<(String, u8), String> {
-    if signature != "o" {
-        if signature.starts_with("O{") {
-            return Err(format!(
-                "optional default decoding unresolved: {signature} / {variant}"
-            ));
-        }
-        return Ok((visual.into(), arity));
+    let Some(policy) = OptionalPolicy::from_signature(signature) else {
+        return (variant == "required" || (signature.is_empty() && variant == "none"))
+            .then(|| (visual.into(), arity))
+            .ok_or_else(|| format!("required variant unresolved: {signature} / {variant}"));
+    };
+    if variant == OptionalState::PresentEmpty.token() {
+        return Err("present-empty optional argument refuses".into());
     }
-    Err(format!(
-        "optional-state lowering to checked trees unresolved: {signature} / {variant}"
-    ))
+    if !policy
+        .admitted()
+        .iter()
+        .any(|state| state.token() == variant)
+    {
+        return Err(format!(
+            "optional variant unresolved: {signature} / {variant}"
+        ));
+    }
+    match policy {
+        OptionalPolicy::NoDefault => {
+            let marker = "\\IfValueT";
+            let at = visual.find(marker).ok_or("optional conditional missing")?;
+            let (formal, after_formal) =
+                group(visual, at + marker.len()).ok_or("optional formal test missing")?;
+            if &visual[formal] != "#1" {
+                return Err("optional formal test changed".into());
+            }
+            let (branch, after_branch) =
+                group(visual, after_formal).ok_or("optional branch missing")?;
+            if visual[after_branch..].contains(marker) || visual[..at].contains("#1") {
+                return Err("optional conditional shape changed".into());
+            }
+            let retained = if variant == OptionalState::PresentPopulated.token() {
+                &visual[branch]
+            } else {
+                ""
+            };
+            Ok((
+                format!("{}{}{}", &visual[..at], retained, &visual[after_branch..]),
+                u8::from(variant == OptionalState::PresentPopulated.token()),
+            ))
+        }
+        OptionalPolicy::EllDefault => {
+            if !visual.contains("#1") || visual.contains("\\IfValueT") {
+                return Err("optional default body changed".into());
+            }
+            if variant == OptionalState::Default.token() {
+                Ok((visual.replace("#1", "\\ell"), 0))
+            } else {
+                Ok((visual.into(), 1))
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -397,6 +635,69 @@ fn diagnostic_signature(signature: &str) -> Option<(u8, Vec<&'static str>)> {
         "O{\\ell}" => Some((1, vec!["default", "present-empty", "present-populated"])),
         _ => None,
     }
+}
+
+fn compared_checked_visual(command: &str, body: &str) -> Option<String> {
+    let checks: &[(&str, &[&str])] = match command {
+        "normGvec" => &[
+            ("\\__ftoo_var_assert:nn", &["#1", "vector"]),
+            ("\\__ftoo_metric_spend:n", &["normGvec"]),
+        ],
+        "normGcov" => &[
+            ("\\__ftoo_var_assert:nn", &["#1", "covector"]),
+            ("\\__ftoo_metric_spend:n", &["normGcov"]),
+        ],
+        "ipGvec" => &[
+            ("\\__ftoo_var_assert:nn", &["#1", "vector"]),
+            ("\\__ftoo_var_assert:nn", &["#2", "vector"]),
+            ("\\__ftoo_metric_spend:n", &["ipGvec"]),
+        ],
+        "ipGcov" => &[
+            ("\\__ftoo_var_assert:nn", &["#1", "covector"]),
+            ("\\__ftoo_var_assert:nn", &["#2", "covector"]),
+            ("\\__ftoo_metric_spend:n", &["ipGcov"]),
+        ],
+        "pairing" => &[
+            ("\\__ftoo_var_assert:nn", &["#1", "covector"]),
+            ("\\__ftoo_var_assert:nn", &["#2", "vector"]),
+        ],
+        "applyop" => &[
+            ("\\__ftoo_var_assert:nn", &["#1", "operator"]),
+            ("\\__ftoo_var_assert:nn", &["#2", "vector"]),
+        ],
+        "applycovop" => &[
+            ("\\__ftoo_var_assert:nn", &["#1", "covector"]),
+            ("\\__ftoo_var_assert:nn", &["#2", "operator"]),
+        ],
+        _ => return None,
+    };
+    let mut at = 0;
+    for (name, arguments) in checks {
+        at += body[at..].len() - body[at..].trim_start().len();
+        if !body[at..].starts_with(name) {
+            return None;
+        }
+        at += name.len();
+        for expected in *arguments {
+            let (argument, after) = group(body, at)?;
+            if body[argument].trim() != *expected {
+                return None;
+            }
+            at = after;
+        }
+    }
+    at += body[at..].len() - body[at..].trim_start().len();
+    if command == "applyop" || command == "applycovop" {
+        return (body[at..].trim() == "#1\\,#2").then(|| "#1\\,#2".into());
+    }
+    if !body[at..].starts_with("\\ensuremath") {
+        return None;
+    }
+    let (visual, after) = group(body, at + "\\ensuremath".len())?;
+    body[after..]
+        .trim()
+        .is_empty()
+        .then(|| body[visual].trim().into())
 }
 
 fn diagnostic_tooling_calls(command: &str) -> &'static [(&'static str, usize)] {
@@ -1014,10 +1315,12 @@ impl DefinitionSpec {
                                     .then(|| rest[range].trim().to_owned())
                             })
                         });
-                        wrapped.or_else(|| {
-                            matches!(command_name.as_str(), "edgeto" | "pairindex")
-                                .then(|| body.clone())
-                        })
+                        wrapped
+                            .or_else(|| compared_checked_visual(&command_name, &body))
+                            .or_else(|| {
+                                matches!(command_name.as_str(), "edgeto" | "pairindex")
+                                    .then(|| body.clone())
+                            })
                     } else if matches!(family, "declare-quantity" | "declare-math-operator") {
                         Some(body.clone())
                     } else {
@@ -1033,14 +1336,36 @@ impl DefinitionSpec {
                             .ok()
                             .filter(|arity| *arity <= 4)
                             .map(|arity| (arity, vec!["required"])),
+                        "declare-math-operator" => Some((0, vec!["required"])),
                         _ => None,
                     };
                     let typed = visual.as_deref().and_then(|visual| {
                         if family == "declare-math-operator" {
-                            Some(
-                                parse_catalogue_body(&primitives, &definitions, visual)
-                                    .map_err(Box::new),
-                            )
+                            let expected = match command_name.as_str() {
+                                "reach" => Some(("reach", false)),
+                                "colour" => Some(("colour", false)),
+                                "info" => Some(("info", false)),
+                                "verdict" => Some(("verdict", false)),
+                                "report" => Some(("report", false)),
+                                "diag" => Some(("diag", false)),
+                                "rank" => Some(("rank", false)),
+                                "col" => Some(("col", false)),
+                                "imageop" => Some(("im", false)),
+                                "argmax" => Some(("arg\\,max", true)),
+                                "argmin" => Some(("arg\\,min", true)),
+                                _ => None,
+                            };
+                            expected.and_then(|(word, limits)| {
+                                (visual == word && starred == limits).then(|| {
+                                    let source = if starred {
+                                        format!("\\operatorname*{{{word}}}")
+                                    } else {
+                                        format!("\\operatorname{{{word}}}")
+                                    };
+                                    parse_catalogue_body(&primitives, &definitions, &source)
+                                        .map_err(Box::new)
+                                })
+                            })
                         } else {
                             signature_shape.as_ref().map(|(arity, _)| {
                                 ParsedAssemblyMath::diagnostic_template(
@@ -1141,7 +1466,9 @@ impl DefinitionSpec {
                             }
                         }
                     }
-                    if family == "declare-math-operator" {
+                    if family == "declare-math-operator"
+                        && typed_result != "parsed-existing-vocabulary"
+                    {
                         refusals.push("operator word role unresolved");
                         if starred {
                             refusals.push("operator limits behavior unresolved");
@@ -1259,4 +1586,247 @@ impl DefinitionSpec {
         }
         Ok(json!({"formulas":rows,"existing_typed_vocabulary_parsed":parsed}))
     }
+}
+#[allow(clippy::too_many_lines)]
+pub(super) fn production_keys() -> Vec<CandidateKey> {
+    vec![
+        CandidateKey { command: "edgeto".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\edgeto }\n  { m m }\n  {\n    #1\\!\\to\\!#2\n  }".into() },
+        CandidateKey { command: "currencyto".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\currencyto }\n  { m m }\n  {\n    \\ensuremath{#1\\!\\leftarrow\\!#2}\n  }".into() },
+        CandidateKey { command: "pairindex".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\pairindex }\n  { m m }\n  {\n    #1#2\n  }".into() },
+        CandidateKey { command: "tripleindex".into(), signature: "mmm".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\tripleindex }\n  { m m m }\n  {\n    \\ensuremath{#1#2#3}\n  }".into() },
+        CandidateKey { command: "positivepart".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\positivepart }\n  { m }\n  {\n    \\ensuremath{\\left(#1\\right)\\sb{+}}\n  }".into() },
+        CandidateKey { command: "transpose".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\transpose }\n  {  }\n  {\n    \\ensuremath{\\sp{\\mathsf{T}}}\n  }".into() },
+        CandidateKey { command: "standingalignment".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\standingalignment }\n  { m m }\n  {\n    \\ensuremath{\\sigma\\sb{\\edgeto{#1}{#2}}}\n  }".into() },
+        CandidateKey { command: "comov".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\comov }\n  { m m }\n  {\n    \\ensuremath{S\\sb{\\edgeto{#1}{#2}}}\n  }".into() },
+        CandidateKey { command: "caringcovector".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\caringcovector }\n  { m m }\n  {\n    \\ensuremath{\\mathbf{m}\\sb{\\pairindex{#1}{#2}}}\n  }".into() },
+        CandidateKey { command: "ip".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\ip }\n  { m m }\n  {\n    \\ensuremath{\\langle #1 , #2 \\rangle}\n  }".into() },
+        CandidateKey { command: "willright".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\willright }\n  {  }\n  {\n    \\ensuremath{\\omega\\sp{\\mathrm{right}}}\n  }".into() },
+        CandidateKey { command: "willrotate".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\willrotate }\n  {  }\n  {\n    \\ensuremath{\\omega\\sp{\\mathrm{rot}}}\n  }".into() },
+        CandidateKey { command: "willdeepen".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\willdeepen }\n  {  }\n  {\n    \\ensuremath{\\omega\\sp{\\mathrm{deep}}}\n  }".into() },
+        CandidateKey { command: "nuconv".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\nuconv }\n  { m }\n  {\n    \\ensuremath{\\nu\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "framepull".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\framepull }\n  {  }\n  {\n    \\ensuremath{\\dot{\\sigma}\\sp{\\mathrm{fund}}}\n  }".into() },
+        CandidateKey { command: "goodunit".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\goodunit }\n  { m }\n  {\n    \\ensuremath{W\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "nodewelfareunit".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\nodewelfareunit }\n  { m }\n  {\n    \\ensuremath{W\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "publicwelfareunit".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\publicwelfareunit }\n  {  }\n  {\n    \\ensuremath{W\\sb{\\bullet}}\n  }".into() },
+        CandidateKey { command: "countunit".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\countunit }\n  {  }\n  {\n    \\ensuremath{\\#}\n  }".into() },
+        CandidateKey { command: "timeunit".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\timeunit }\n  {  }\n  {\n    \\ensuremath{T}\n  }".into() },
+        CandidateKey { command: "dimratio".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimratio }\n  {  }\n  {\n    \\ensuremath{[1]}\n  }".into() },
+        CandidateKey { command: "dimtime".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimtime }\n  {  }\n  {\n    \\ensuremath{[\\timeunit]}\n  }".into() },
+        CandidateKey { command: "dimrate".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimrate }\n  {  }\n  {\n    \\ensuremath{[\\timeunit\\sp{-1}]}\n  }".into() },
+        CandidateKey { command: "dimcount".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimcount }\n  {  }\n  {\n    \\ensuremath{[\\countunit]}\n  }".into() },
+        CandidateKey { command: "dimcountinverse".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimcountinverse }\n  {  }\n  {\n    \\ensuremath{[\\countunit\\sp{-1}]}\n  }".into() },
+        CandidateKey { command: "dimcountrate".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimcountrate }\n  {  }\n  {\n    \\ensuremath{[\\countunit\\,\\timeunit\\sp{-1}]}\n  }".into() },
+        CandidateKey { command: "dimspace".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimspace }\n  {  }\n  {\n    \\ensuremath{\\symbb{D}}\n  }".into() },
+        CandidateKey { command: "dimwelfare".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimwelfare }\n  {  }\n  {\n    \\ensuremath{[\\publicwelfareunit]}\n  }".into() },
+        CandidateKey { command: "dimgood".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimgood }\n  { m }\n  {\n    \\ensuremath{[\\goodunit{#1}]}\n  }".into() },
+        CandidateKey { command: "dimgoodratio".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimgoodratio }\n  { m m }\n  {\n    \\ensuremath{[\\,\\goodunit{#1}/\\goodunit{#2}\\,]}\n  }".into() },
+        CandidateKey { command: "dimnodewelfare".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimnodewelfare }\n  { m }\n  {\n    \\ensuremath{[\\nodewelfareunit{#1}]}\n  }".into() },
+        CandidateKey { command: "dimnodewelfareratio".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimnodewelfareratio }\n  { m m }\n  {\n    \\ensuremath{[\\,\\nodewelfareunit{#1}/\\nodewelfareunit{#2}\\,]}\n  }".into() },
+        CandidateKey { command: "dimnodewelfaresq".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimnodewelfaresq }\n  { m }\n  {\n    \\ensuremath{[\\,\\nodewelfareunit{#1}\\sp{2}\\,]}\n  }".into() },
+        CandidateKey { command: "dimnodepergood".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimnodepergood }\n  { m m }\n  {\n    \\ensuremath{[\\,\\nodewelfareunit{#1}/\\goodunit{#2}\\,]}\n  }".into() },
+        CandidateKey { command: "dimnodeperpublic".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimnodeperpublic }\n  { m }\n  {\n    \\ensuremath{[\\,\\nodewelfareunit{#1}/\\publicwelfareunit\\,]}\n  }".into() },
+        CandidateKey { command: "dimpublicpercount".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimpublicpercount }\n  {  }\n  {\n    \\ensuremath{[\\,\\publicwelfareunit/\\countunit\\,]}\n  }".into() },
+        CandidateKey { command: "dimpublicwelfaresq".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimpublicwelfaresq }\n  {  }\n  {\n    \\ensuremath{[\\,\\publicwelfareunit\\sp{2}\\,]}\n  }".into() },
+        CandidateKey { command: "dimpublicwelfareinvsq".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimpublicwelfareinvsq }\n  {  }\n  {\n    \\ensuremath{[\\,\\publicwelfareunit\\sp{-2}\\,]}\n  }".into() },
+        CandidateKey { command: "dimpublicwelfarerate".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimpublicwelfarerate }\n  {  }\n  {\n    \\ensuremath{[\\,\\publicwelfareunit\\,\\timeunit\\sp{-1}\\,]}\n  }".into() },
+        CandidateKey { command: "dimhingeA".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dimhingeA }\n  {  }\n  {\n    \\ensuremath{[\\,\\publicwelfareunit\\sp{-1}\\timeunit\\sp{-1}\\,]}\n  }".into() },
+        CandidateKey { command: "countgrade".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\countgrade }\n  {  }\n  {\n    \\ensuremath{[1]\\sb{1}}\n  }".into() },
+        CandidateKey { command: "intensivegrade".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\intensivegrade }\n  {  }\n  {\n    \\ensuremath{[1]\\sb{0}}\n  }".into() },
+        CandidateKey { command: "alignrateactual".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\alignrateactual }\n  {  }\n  {\n    \\ensuremath{\\dot{\\sigma}\\sp{\\mathrm{actual}}}\n  }".into() },
+        CandidateKey { command: "alignrateself".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\alignrateself }\n  {  }\n  {\n    \\ensuremath{\\dot{\\sigma}\\sp{\\mathrm{self}}}\n  }".into() },
+        CandidateKey { command: "normof".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\normof }\n  { m }\n  {\n    \\ensuremath{\\left\\lVert #1 \\right\\rVert}\n  }".into() },
+        CandidateKey { command: "normG".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\normG }\n  { m }\n  {\n    \\ensuremath{\\left\\lVert #1 \\right\\rVert\\sb{\\anchormetric}}\n  }".into() },
+        CandidateKey { command: "opnormG".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\opnormG }\n  { m }\n  {\n    \\ensuremath{\\left\\lVert #1 \\right\\rVert\\sb{\\mathrm{op},\\anchormetric}}\n  }".into() },
+        CandidateKey { command: "stake".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\stake }\n  {  }\n  {\n    \\ensuremath{\\operatorname{stake}}\n  }".into() },
+        CandidateKey { command: "willresid".into(), signature: "o".into(), variant: "absent".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\willresid }\n  { o }\n  {\n    \\ensuremath{\\hat{\\omega}\\IfValueT{#1}{\\sb{#1}}}\n  }".into() },
+        CandidateKey { command: "willresid".into(), signature: "o".into(), variant: "present-populated".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\willresid }\n  { o }\n  {\n    \\ensuremath{\\hat{\\omega}\\IfValueT{#1}{\\sb{#1}}}\n  }".into() },
+        CandidateKey { command: "projone".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\projone }\n  {  }\n  {\n    \\ensuremath{\\Pi\\sb{\\mathbf{1}}}\n  }".into() },
+        CandidateKey { command: "projim".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\projim }\n  {  }\n  {\n    \\ensuremath{\\Pi\\sb{\\operatorname{im}}}\n  }".into() },
+        CandidateKey { command: "projker".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\projker }\n  {  }\n  {\n    \\ensuremath{\\Pi\\sb{\\ker}}\n  }".into() },
+        CandidateKey { command: "pinv".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\pinv }\n  { m }\n  {\n    \\ensuremath{\\left(#1\\right)\\sp{+}}\n  }".into() },
+        CandidateKey { command: "colourspanof".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\colourspanof }\n  { m }\n  {\n    \\ensuremath{\\Xi(#1)}\n  }".into() },
+        CandidateKey { command: "onesvector".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\onesvector }\n  {  }\n  {\n    \\ensuremath{\\mathbf{1}}\n  }".into() },
+        CandidateKey { command: "outcomespace".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\outcomespace }\n  {  }\n  {\n    \\ensuremath{\\symcal{W}}\n  }".into() },
+        CandidateKey { command: "dualspace".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\dualspace }\n  {  }\n  {\n    \\ensuremath{\\outcomespace\\sp{\\ast}}\n  }".into() },
+        CandidateKey { command: "falsereadout".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\falsereadout }\n  {  }\n  {\n    \\ensuremath{\\widetilde{\\readout}}\n  }".into() },
+        CandidateKey { command: "outcomevector".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\outcomevector }\n  { m }\n  {\n    \\ensuremath{\\mathbf{u}\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "outcomechange".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\outcomechange }\n  { m }\n  {\n    \\ensuremath{\\Delta\\mathbf{u}\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "selfweight".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\selfweight }\n  { m }\n  {\n    \\ensuremath{\\lambda\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "coupling".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\coupling }\n  { m m }\n  {\n    \\ensuremath{\\kappa\\sb{\\pairindex{#1}{#2}}}\n  }".into() },
+        CandidateKey { command: "anchormetric".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\anchormetric }\n  {  }\n  {\n    \\ensuremath{G\\sb{\\star}}\n  }".into() },
+        CandidateKey { command: "holding".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\holding }\n  { m m }\n  {\n    \\ensuremath{h\\sb{\\pairindex{#1}{#2}}}\n  }".into() },
+        CandidateKey { command: "holdingdef".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\holdingdef }\n  { m m }\n  {\n    \\ensuremath{\\frac{\\positivepart{\\ipGcov{\\caringcovector{#1}{#2}}{\\feelingcovector{#2}}}}{\\normGcov{\\feelingcovector{#2}}\\,\\belongingradiusof{#1}}}\n  }".into() },
+        CandidateKey { command: "holdingcosform".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\holdingcosform }\n  { m m }\n  {\n    \\ensuremath{\\alignment{#1}{#2}\\sp{+}\\,\\frac{\\coupling{#1}{#2}}{\\belongingradiusof{#1}}}\n  }".into() },
+        CandidateKey { command: "belongingradiusof".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\belongingradiusof }\n  { m }\n  {\n    \\ensuremath{\\kappa\\sb{0,#1}}\n  }".into() },
+        CandidateKey { command: "currency".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\currency }\n  { m m }\n  {\n    \\ensuremath{e\\sb{\\currencyto{#1}{#2}}}\n  }".into() },
+        CandidateKey { command: "parconverter".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\parconverter }\n  { m m }\n  {\n    \\ensuremath{\\mathbf{1}\\sb{\\currencyto{#1}{#2}}}\n  }".into() },
+        CandidateKey { command: "holonomy".into(), signature: "mmm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\holonomy }\n  { m m m }\n  {\n    \\ensuremath{H\\sb{\\tripleindex{#1}{#2}{#3}}}\n  }".into() },
+        CandidateKey { command: "extself".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\extself }\n  { m }\n  {\n    \\ensuremath{u\\sb{#1}\\sp{\\mathrm{self}}}\n  }".into() },
+        CandidateKey { command: "foldterm".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\foldterm }\n  { m m }\n  {\n    \\ensuremath{\\holding{#1}{#2}\\,\\currency{#1}{#2}\\,\\privatewelfare{#2}}\n  }".into() },
+        CandidateKey { command: "foldchangeterm".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\foldchangeterm }\n  { m m }\n  {\n    \\ensuremath{\\holding{#1}{#2}\\,\\currency{#1}{#2}\\,\\selfweight{#2}\\transpose\\outcomechange{#2}}\n  }".into() },
+        CandidateKey { command: "effdensity".into(), signature: "o".into(), variant: "absent".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\effdensity }\n  { o }\n  {\n    \\ensuremath{\\delta\\sp{\\mathrm{eff}}\\IfValueT{#1}{\\sb{#1}}}\n  }".into() },
+        CandidateKey { command: "effdensity".into(), signature: "o".into(), variant: "present-populated".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\effdensity }\n  { o }\n  {\n    \\ensuremath{\\delta\\sp{\\mathrm{eff}}\\IfValueT{#1}{\\sb{#1}}}\n  }".into() },
+        CandidateKey { command: "countanch".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\countanch }\n  {  }\n  {\n    \\ensuremath{N\\sb{\\mathrm{anch}}}\n  }".into() },
+        CandidateKey { command: "countauth".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\countauth }\n  {  }\n  {\n    \\ensuremath{N\\sb{\\mathrm{auth}}}\n  }".into() },
+        CandidateKey { command: "countpool".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\countpool }\n  {  }\n  {\n    \\ensuremath{N\\sb{\\mathrm{pool}}}\n  }".into() },
+        CandidateKey { command: "willrec".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\willrec }\n  {  }\n  {\n    \\ensuremath{\\omega\\sp{\\mathrm{rec}}}\n  }".into() },
+        CandidateKey { command: "willanti".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\willanti }\n  {  }\n  {\n    \\ensuremath{\\omega\\sp{-}}\n  }".into() },
+        CandidateKey { command: "willsever".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\willsever }\n  {  }\n  {\n    \\ensuremath{\\omega\\sp{\\mathrm{sev}}}\n  }".into() },
+        CandidateKey { command: "willeff".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\willeff }\n  {  }\n  {\n    \\ensuremath{\\omega\\sb{\\mathrm{eff}}}\n  }".into() },
+        CandidateKey { command: "alignfixed".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\alignfixed }\n  {  }\n  {\n    \\ensuremath{\\sigma\\sp{\\star}}\n  }".into() },
+        CandidateKey { command: "Abessel".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\Abessel }\n  {  }\n  {\n    \\ensuremath{A\\sb{n}}\n  }".into() },
+        CandidateKey { command: "surplus".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\surplus }\n  {  }\n  {\n    \\ensuremath{\\Delta W}\n  }".into() },
+        CandidateKey { command: "sharedgoods".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\sharedgoods }\n  {  }\n  {\n    \\ensuremath{\\outcomespace}\n  }".into() },
+        CandidateKey { command: "outcomechangebare".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\outcomechangebare }\n  {  }\n  {\n    \\ensuremath{\\Delta\\mathbf{u}}\n  }".into() },
+        CandidateKey { command: "privatewelfare".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\privatewelfare }\n  { m }\n  {\n    \\ensuremath{\\selfweight{#1}\\transpose\\outcomevector{#1}}\n  }".into() },
+        CandidateKey { command: "ownwelfarechange".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\ownwelfarechange }\n  { m }\n  {\n    \\ensuremath{\\Delta w\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "ownwelfarechangedef".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\ownwelfarechangedef }\n  { m }\n  {\n    \\ensuremath{\\selfweight{#1}\\transpose\\outcomechange{#1}}\n  }".into() },
+        CandidateKey { command: "comovcomp".into(), signature: "mmmm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\comovcomp }\n  { m m m m }\n  {\n    \\ensuremath{S\\sp{#3#4}\\sb{\\edgeto{#1}{#2}}}\n  }".into() },
+        CandidateKey { command: "alignment".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\alignment }\n  { m m }\n  {\n    \\ensuremath{\\sigma\\sb{\\edgeto{#1}{#2}}}\n  }".into() },
+        CandidateKey { command: "lean".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\lean }\n  { m m }\n  {\n    \\ensuremath{\\alignment{#1}{#2}}\n  }".into() },
+        CandidateKey { command: "alignmentbare".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\alignmentbare }\n  {  }\n  {\n    \\ensuremath{\\leanbare}\n  }".into() },
+        CandidateKey { command: "alignrateof".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\alignrateof }\n  { m }\n  {\n    \\ensuremath{\\dot{\\sigma}\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "alignfact".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\alignfact }\n  {  }\n  {\n    \\ensuremath{\\sigma\\sp{\\mathrm{fact}}}\n  }".into() },
+        CandidateKey { command: "alignint".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\alignint }\n  {  }\n  {\n    \\ensuremath{\\sigma\\sp{\\mathrm{int}}}\n  }".into() },
+        CandidateKey { command: "alignanch".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\alignanch }\n  {  }\n  {\n    \\ensuremath{\\sigma\\sp{\\mathrm{anch}}}\n  }".into() },
+        CandidateKey { command: "alignfactof".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\alignfactof }\n  { m m }\n  {\n    \\ensuremath{\\sigma\\sp{\\mathrm{fact}}\\sb{\\edgeto{#1}{#2}}}\n  }".into() },
+        CandidateKey { command: "alignintof".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\alignintof }\n  { m m }\n  {\n    \\ensuremath{\\sigma\\sp{\\mathrm{int}}\\sb{\\edgeto{#1}{#2}}}\n  }".into() },
+        CandidateKey { command: "alignanchof".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\alignanchof }\n  { m m }\n  {\n    \\ensuremath{\\sigma\\sp{\\mathrm{anch}}\\sb{\\edgeto{#1}{#2}}}\n  }".into() },
+        CandidateKey { command: "aligndefect".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\aligndefect }\n  { m }\n  {\n    \\ensuremath{\\sigma\\sb{#1,\\mathrm{def}}}\n  }".into() },
+        CandidateKey { command: "alignall".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\alignall }\n  { m }\n  {\n    \\ensuremath{\\sigma\\sb{\\edgeto{#1}{\\cdot}}}\n  }".into() },
+        CandidateKey { command: "alignpair".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\alignpair }\n  { m m }\n  {\n    \\ensuremath{\\sigma\\sb{\\pairindex{#1}{#2}}}\n  }".into() },
+        CandidateKey { command: "assignweight".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\assignweight }\n  { m m }\n  {\n    \\ensuremath{w\\sb{\\pairindex{#1}{#2}}}\n  }".into() },
+        CandidateKey { command: "caringdef".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\caringdef }\n  { m m }\n  {\n    \\ensuremath{\\selfweight{#1}\\transpose\\comov{#1}{#2}}\n  }".into() },
+        CandidateKey { command: "feelingcovector".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\feelingcovector }\n  { m }\n  {\n    \\ensuremath{\\selfweight{#1}}\n  }".into() },
+        CandidateKey { command: "livedreturn".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\livedreturn }\n  { m m }\n  {\n    \\ensuremath{r\\sb{\\currencyto{#1}{#2}}}\n  }".into() },
+        CandidateKey { command: "livedreturndef".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\livedreturndef }\n  { m m }\n  {\n    \\ensuremath{\\ip{\\caringcovector{#1}{#2}}{\\outcomechange{#2}}}\n  }".into() },
+        CandidateKey { command: "accountablestake".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\accountablestake }\n  { m m }\n  {\n    \\ensuremath{\\normG{\\comov{#1}{#2}\\,\\outcomechange{#2}}}\n  }".into() },
+        CandidateKey { command: "accountablestakeof".into(), signature: "mmm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\accountablestakeof }\n  { m m m }\n  {\n    \\ensuremath{\\normG{\\comov{#1}{#2}\\,#3}}\n  }".into() },
+        CandidateKey { command: "enemysurplus".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\enemysurplus }\n  {  }\n  {\n    \\ensuremath{\\rho\\sb{\\mathrm{enemy}}}\n  }".into() },
+        CandidateKey { command: "selfsurplus".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\selfsurplus }\n  {  }\n  {\n    \\ensuremath{\\surplus\\sb{\\mathrm{self}}}\n  }".into() },
+        CandidateKey { command: "refperturbation".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\refperturbation }\n  {  }\n  {\n    \\ensuremath{\\bar{\\mathbf{u}}}\n  }".into() },
+        CandidateKey { command: "countreader".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\countreader }\n  {  }\n  {\n    \\ensuremath{N\\sb{\\mathrm{rdr}}}\n  }".into() },
+        CandidateKey { command: "countof".into(), signature: "o".into(), variant: "absent".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\countof }\n  { o }\n  {\n    \\ensuremath{N\\IfValueT{#1}{\\sb{#1}}}\n  }".into() },
+        CandidateKey { command: "countof".into(), signature: "o".into(), variant: "present-populated".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\countof }\n  { o }\n  {\n    \\ensuremath{N\\IfValueT{#1}{\\sb{#1}}}\n  }".into() },
+        CandidateKey { command: "countanchrate".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\countanchrate }\n  {  }\n  {\n    \\ensuremath{\\dot{N}\\sb{\\mathrm{anch}}}\n  }".into() },
+        CandidateKey { command: "countauthrate".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\countauthrate }\n  {  }\n  {\n    \\ensuremath{\\dot{N}\\sb{\\mathrm{auth}}}\n  }".into() },
+        CandidateKey { command: "willexpand".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\willexpand }\n  {  }\n  {\n    \\ensuremath{\\omega\\sp{\\mathrm{exp}}}\n  }".into() },
+        CandidateKey { command: "willenlarge".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\willenlarge }\n  {  }\n  {\n    \\ensuremath{\\omega\\sp{\\mathrm{enl}}}\n  }".into() },
+        CandidateKey { command: "willrestrain".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\willrestrain }\n  {  }\n  {\n    \\ensuremath{\\omega\\sp{\\mathrm{res}}}\n  }".into() },
+        CandidateKey { command: "ambientcoupling".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\ambientcoupling }\n  {  }\n  {\n    \\ensuremath{\\kappa\\sb{\\infty}}\n  }".into() },
+        CandidateKey { command: "suscept".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\suscept }\n  {  }\n  {\n    \\ensuremath{\\chi\\sb{\\omega}}\n  }".into() },
+        CandidateKey { command: "eigval".into(), signature: "o".into(), variant: "absent".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\eigval }\n  { o }\n  {\n    \\ensuremath{\\lambda\\IfValueT{#1}{\\sb{#1}}}\n  }".into() },
+        CandidateKey { command: "eigval".into(), signature: "o".into(), variant: "present-populated".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\eigval }\n  { o }\n  {\n    \\ensuremath{\\lambda\\IfValueT{#1}{\\sb{#1}}}\n  }".into() },
+        CandidateKey { command: "Wstar".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\Wstar }\n  {  }\n  {\n    \\ensuremath{W\\sp{\\star}}\n  }".into() },
+        CandidateKey { command: "welfarescale".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\welfarescale }\n  {  }\n  {\n    \\ensuremath{W\\sb{0}}\n  }".into() },
+        CandidateKey { command: "biographylength".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\biographylength }\n  {  }\n  {\n    \\ensuremath{T\\sb{\\mathrm{bio}}}\n  }".into() },
+        CandidateKey { command: "fundinggap".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\fundinggap }\n  {  }\n  {\n    \\ensuremath{G\\sb{\\mathrm{fund}}}\n  }".into() },
+        CandidateKey { command: "reprboundary".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\reprboundary }\n  {  }\n  {\n    \\ensuremath{\\symcal{B}\\sb{\\mathrm{rep}}}\n  }".into() },
+        CandidateKey { command: "verdictstack".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\verdictstack }\n  { m }\n  {\n    \\ensuremath{\\mathbf{v}(#1)}\n  }".into() },
+        CandidateKey { command: "standing".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\standing }\n  { m }\n  {\n    \\ensuremath{\\verdictstack{#1}}\n  }".into() },
+        CandidateKey { command: "readerverdict".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\readerverdict }\n  { m m }\n  {\n    \\ensuremath{v\\sb{#1}(#2)}\n  }".into() },
+        CandidateKey { command: "meanverdict".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\meanverdict }\n  { m }\n  {\n    \\ensuremath{\\bar{v}(#1)}\n  }".into() },
+        CandidateKey { command: "orthverdict".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\orthverdict }\n  { m }\n  {\n    \\ensuremath{\\mathbf{v}\\sp{\\perp}(#1)}\n  }".into() },
+        CandidateKey { command: "profile".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\profile }\n  {  }\n  {\n    \\ensuremath{\\mathbf{P}}\n  }".into() },
+        CandidateKey { command: "traitsigma".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\traitsigma }\n  {  }\n  {\n    \\ensuremath{T\\sb{\\sigma}}\n  }".into() },
+        CandidateKey { command: "traitdensity".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\traitdensity }\n  {  }\n  {\n    \\ensuremath{T\\sb{\\delta}}\n  }".into() },
+        CandidateKey { command: "traitwill".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\traitwill }\n  {  }\n  {\n    \\ensuremath{T\\sb{\\omega}}\n  }".into() },
+        CandidateKey { command: "traitdirection".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\traitdirection }\n  {  }\n  {\n    \\ensuremath{T\\sb{\\mathrm{dir}}}\n  }".into() },
+        CandidateKey { command: "traitnarration".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\traitnarration }\n  {  }\n  {\n    \\ensuremath{T\\sb{\\mathrm{nar}}}\n  }".into() },
+        CandidateKey { command: "traitbuilding".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\traitbuilding }\n  {  }\n  {\n    \\ensuremath{T\\sb{\\mathrm{bld}}}\n  }".into() },
+        CandidateKey { command: "traitrestraint".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\traitrestraint }\n  {  }\n  {\n    \\ensuremath{T\\sb{\\mathrm{res}}}\n  }".into() },
+        CandidateKey { command: "recoveryfactof".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\recoveryfactof }\n  { m }\n  {\n    \\ensuremath{\\mu\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "incidence".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\incidence }\n  {  }\n  {\n    \\ensuremath{\\mathsf{A}}\n  }".into() },
+        CandidateKey { command: "reconstruct".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\reconstruct }\n  { m m }\n  {\n    \\ensuremath{\\widehat{\\Delta u}\\sb{#1}\\sp{(#2)}}\n  }".into() },
+        CandidateKey { command: "frameloadingint".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\frameloadingint }\n  {  }\n  {\n    \\ensuremath{Z\\sb{\\mathrm{int}}}\n  }".into() },
+        CandidateKey { command: "frameoffsetof".into(), signature: "O{\\ell}".into(), variant: "default".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\frameoffsetof }\n  { O{\\ell} }\n  {\n    \\ensuremath{\\theta\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "frameoffsetof".into(), signature: "O{\\ell}".into(), variant: "present-populated".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\frameoffsetof }\n  { O{\\ell} }\n  {\n    \\ensuremath{\\theta\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "groupoffset".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\groupoffset }\n  { m m }\n  {\n    \\ensuremath{\\theta\\sb{#1,#2}}\n  }".into() },
+        CandidateKey { command: "reportcov".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\reportcov }\n  {  }\n  {\n    \\ensuremath{\\widetilde{\\Sigma}}\n  }".into() },
+        CandidateKey { command: "idvariance".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\idvariance }\n  {  }\n  {\n    \\ensuremath{\\sigma\\sb{\\mathrm{id}}\\sp{2}}\n  }".into() },
+        CandidateKey { command: "anchorvariance".into(), signature: "O{\\ell}".into(), variant: "default".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\anchorvariance }\n  { O{\\ell} }\n  {\n    \\ensuremath{b\\sb{#1}\\sp{2}}\n  }".into() },
+        CandidateKey { command: "anchorvariance".into(), signature: "O{\\ell}".into(), variant: "present-populated".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\anchorvariance }\n  { O{\\ell} }\n  {\n    \\ensuremath{b\\sb{#1}\\sp{2}}\n  }".into() },
+        CandidateKey { command: "precision".into(), signature: "o".into(), variant: "absent".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\precision }\n  { o }\n  {\n    \\ensuremath{\\symcal{I}\\IfValueT{#1}{(#1)}}\n  }".into() },
+        CandidateKey { command: "precision".into(), signature: "o".into(), variant: "present-populated".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\precision }\n  { o }\n  {\n    \\ensuremath{\\symcal{I}\\IfValueT{#1}{(#1)}}\n  }".into() },
+        CandidateKey { command: "precisionof".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\precisionof }\n  { m }\n  {\n    \\ensuremath{\\symcal{I}(#1)}\n  }".into() },
+        CandidateKey { command: "framegram".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\framegram }\n  {  }\n  {\n    \\ensuremath{\\mathsf{G}}\n  }".into() },
+        CandidateKey { command: "witnessgram".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\witnessgram }\n  {  }\n  {\n    \\ensuremath{K}\n  }".into() },
+        CandidateKey { command: "coeffvec".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\coeffvec }\n  {  }\n  {\n    \\ensuremath{\\mathbf{a}}\n  }".into() },
+        CandidateKey { command: "cleanreads".into(), signature: "o".into(), variant: "absent".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\cleanreads }\n  { o }\n  {\n    \\ensuremath{\\symcal{D}\\IfValueT{#1}{\\sb{#1}}}\n  }".into() },
+        CandidateKey { command: "cleanreads".into(), signature: "o".into(), variant: "present-populated".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\cleanreads }\n  { o }\n  {\n    \\ensuremath{\\symcal{D}\\IfValueT{#1}{\\sb{#1}}}\n  }".into() },
+        CandidateKey { command: "infopool".into(), signature: "o".into(), variant: "absent".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\infopool }\n  { o }\n  {\n    \\ensuremath{N\\sb{\\mathrm{info}\\IfValueT{#1}{,#1}}}\n  }".into() },
+        CandidateKey { command: "infopool".into(), signature: "o".into(), variant: "present-populated".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\infopool }\n  { o }\n  {\n    \\ensuremath{N\\sb{\\mathrm{info}\\IfValueT{#1}{,#1}}}\n  }".into() },
+        CandidateKey { command: "effectivereads".into(), signature: "o".into(), variant: "absent".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\effectivereads }\n  { o }\n  {\n    \\ensuremath{N\\sp{\\mathrm{eff}}\\IfValueT{#1}{\\sb{#1}}}\n  }".into() },
+        CandidateKey { command: "effectivereads".into(), signature: "o".into(), variant: "present-populated".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\effectivereads }\n  { o }\n  {\n    \\ensuremath{N\\sp{\\mathrm{eff}}\\IfValueT{#1}{\\sb{#1}}}\n  }".into() },
+        CandidateKey { command: "inverseinfopool".into(), signature: "o".into(), variant: "absent".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\inverseinfopool }\n  { o }\n  {\n    \\ensuremath{\\varrho\\IfValueT{#1}{\\sb{#1}}}\n  }".into() },
+        CandidateKey { command: "inverseinfopool".into(), signature: "o".into(), variant: "present-populated".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\inverseinfopool }\n  { o }\n  {\n    \\ensuremath{\\varrho\\IfValueT{#1}{\\sb{#1}}}\n  }".into() },
+        CandidateKey { command: "anchorprecision".into(), signature: "O{\\ell}".into(), variant: "default".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\anchorprecision }\n  { O{\\ell} }\n  {\n    \\ensuremath{p\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "anchorprecision".into(), signature: "O{\\ell}".into(), variant: "present-populated".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\anchorprecision }\n  { O{\\ell} }\n  {\n    \\ensuremath{p\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "anchorflux".into(), signature: "O{\\ell}".into(), variant: "default".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\anchorflux }\n  { O{\\ell} }\n  {\n    \\ensuremath{\\Phi\\sb{#1}\\sp{\\mathrm{anch}}}\n  }".into() },
+        CandidateKey { command: "anchorflux".into(), signature: "O{\\ell}".into(), variant: "present-populated".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\anchorflux }\n  { O{\\ell} }\n  {\n    \\ensuremath{\\Phi\\sb{#1}\\sp{\\mathrm{anch}}}\n  }".into() },
+        CandidateKey { command: "anchorlapse".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\anchorlapse }\n  {  }\n  {\n    \\ensuremath{\\gamma\\sb{\\mathrm{anch}}}\n  }".into() },
+        CandidateKey { command: "audiencediversity".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\audiencediversity }\n  {  }\n  {\n    \\ensuremath{\\widehat{L}}\n  }".into() },
+        CandidateKey { command: "ncomponents".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\ncomponents }\n  {  }\n  {\n    \\ensuremath{\\mathsf{c}}\n  }".into() },
+        CandidateKey { command: "equiinterest".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\equiinterest }\n  {  }\n  {\n    \\ensuremath{c}\n  }".into() },
+        CandidateKey { command: "witnessreport".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\witnessreport }\n  { m }\n  {\n    \\ensuremath{\\operatorname{report}\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "witnesscolour".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\witnesscolour }\n  { m }\n  {\n    \\ensuremath{\\operatorname{colour}\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "colourestimate".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\colourestimate }\n  { m m }\n  {\n    \\ensuremath{\\widehat{\\operatorname{colour}}\\sb{#1}\\sp{(#2)}}\n  }".into() },
+        CandidateKey { command: "witnessstake".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\witnessstake }\n  { m }\n  {\n    \\ensuremath{\\stake\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "colourreport".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\colourreport }\n  { m }\n  {\n    \\ensuremath{\\operatorname{report}\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "colourgain".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\colourgain }\n  { m }\n  {\n    \\ensuremath{g\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "meancolourgain".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\meancolourgain }\n  {  }\n  {\n    \\ensuremath{\\bar{g}}\n  }".into() },
+        CandidateKey { command: "meansqcolourgain".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\meansqcolourgain }\n  {  }\n  {\n    \\ensuremath{\\overline{g\\sp{2}}}\n  }".into() },
+        CandidateKey { command: "varcolourgain".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\varcolourgain }\n  {  }\n  {\n    \\ensuremath{\\operatorname{Var}(g)}\n  }".into() },
+        CandidateKey { command: "colouramplitude".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\colouramplitude }\n  {  }\n  {\n    \\ensuremath{C\\sb{\\mathrm{col}}}\n  }".into() },
+        CandidateKey { command: "spanregressordesign".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\spanregressordesign }\n  {  }\n  {\n    \\ensuremath{X\\sb{\\mathrm{span}}}\n  }".into() },
+        CandidateKey { command: "spannoise".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\spannoise }\n  { m }\n  {\n    \\ensuremath{\\varepsilon\\sb{#1}}\n  }".into() },
+        CandidateKey { command: "spannoisevariance".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\spannoisevariance }\n  {  }\n  {\n    \\ensuremath{\\sigma\\sb{\\varepsilon}\\sp{2}}\n  }".into() },
+        CandidateKey { command: "spandensity".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\spandensity }\n  {  }\n  {\n    \\ensuremath{\\delta\\sp{\\mathrm{eff}}\\sb{\\mathrm{span}}}\n  }".into() },
+        CandidateKey { command: "verificationcost".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\verificationcost }\n  {  }\n  {\n    \\ensuremath{c\\sb{\\mathrm{ver}}}\n  }".into() },
+        CandidateKey { command: "burncost".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\burncost }\n  {  }\n  {\n    \\ensuremath{B\\sb{0}}\n  }".into() },
+        CandidateKey { command: "honestburnrate".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\honestburnrate }\n  {  }\n  {\n    \\ensuremath{\\dot{B}\\sb{\\mathrm{hon}}}\n  }".into() },
+        CandidateKey { command: "fabricationburnrate".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\fabricationburnrate }\n  {  }\n  {\n    \\ensuremath{\\dot{B}\\sb{\\mathrm{fab}}}\n  }".into() },
+        CandidateKey { command: "moralvelocity".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\moralvelocity }\n  {  }\n  {\n    \\ensuremath{M\\sp{\\mathrm{vel}}}\n  }".into() },
+        CandidateKey { command: "moralnull".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_symbols_historical.tex".into(), source_declaration: "\\NewDocumentCommand\n  { \\moralnull }\n  {  }\n  {\n    \\ensuremath{M\\sp{\\mathrm{null}}}\n  }".into() },
+        CandidateKey { command: "reach".into(), signature: String::new(), variant: "required".into(), source_path: "macros_overlap.tex".into(), source_declaration: "\\DeclareMathOperator{\\reach}{reach}".into() },
+        CandidateKey { command: "colour".into(), signature: String::new(), variant: "required".into(), source_path: "macros_overlap.tex".into(), source_declaration: "\\DeclareMathOperator{\\colour}{colour}".into() },
+        CandidateKey { command: "info".into(), signature: String::new(), variant: "required".into(), source_path: "macros_overlap.tex".into(), source_declaration: "\\DeclareMathOperator{\\info}{info}".into() },
+        CandidateKey { command: "verdict".into(), signature: String::new(), variant: "required".into(), source_path: "macros_overlap.tex".into(), source_declaration: "\\DeclareMathOperator{\\verdict}{verdict}".into() },
+        CandidateKey { command: "report".into(), signature: String::new(), variant: "required".into(), source_path: "macros_overlap.tex".into(), source_declaration: "\\DeclareMathOperator{\\report}{report}".into() },
+        CandidateKey { command: "diag".into(), signature: String::new(), variant: "required".into(), source_path: "macros_overlap.tex".into(), source_declaration: "\\DeclareMathOperator{\\diag}{diag}".into() },
+        CandidateKey { command: "rank".into(), signature: String::new(), variant: "required".into(), source_path: "macros_overlap.tex".into(), source_declaration: "\\DeclareMathOperator{\\rank}{rank}".into() },
+        CandidateKey { command: "col".into(), signature: String::new(), variant: "required".into(), source_path: "macros_overlap.tex".into(), source_declaration: "\\DeclareMathOperator{\\col}{col}".into() },
+        CandidateKey { command: "imageop".into(), signature: String::new(), variant: "required".into(), source_path: "macros_overlap.tex".into(), source_declaration: "\\DeclareMathOperator{\\imageop}{im}".into() },
+        CandidateKey { command: "argmax".into(), signature: String::new(), variant: "required".into(), source_path: "macros_overlap.tex".into(), source_declaration: "\\DeclareMathOperator*{\\argmax}{arg\\,max}".into() },
+        CandidateKey { command: "argmin".into(), signature: String::new(), variant: "required".into(), source_path: "macros_overlap.tex".into(), source_declaration: "\\DeclareMathOperator*{\\argmin}{arg\\,min}".into() },
+        CandidateKey { command: "normGvec".into(), signature: "m".into(), variant: "required".into(), source_path: "ftoo_typed_tools.tex".into(), source_declaration: "\\NewDocumentCommand{\\normGvec}{m}\n  {\n    \\__ftoo_var_assert:nn {#1} {vector}\n    \\__ftoo_metric_spend:n {normGvec}\n    \\ensuremath{ \\left\\lVert #1 \\right\\rVert \\sb{ G\\sb{\\star} } }\n  }".into() },
+        CandidateKey { command: "normGcov".into(), signature: "m".into(), variant: "required".into(), source_path: "ftoo_typed_tools.tex".into(), source_declaration: "\\NewDocumentCommand{\\normGcov}{m}\n  {\n    \\__ftoo_var_assert:nn {#1} {covector}\n    \\__ftoo_metric_spend:n {normGcov}\n    \\ensuremath{ \\left\\lVert #1 \\right\\rVert \\sb{ G\\sb{\\star}\\sp{-1} } }\n  }".into() },
+        CandidateKey { command: "ipGvec".into(), signature: "mm".into(), variant: "required".into(), source_path: "ftoo_typed_tools.tex".into(), source_declaration: "\\NewDocumentCommand{\\ipGvec}{m m}\n  {\n    \\__ftoo_var_assert:nn {#1} {vector}\n    \\__ftoo_var_assert:nn {#2} {vector}\n    \\__ftoo_metric_spend:n {ipGvec}\n    \\ensuremath{ \\langle #1 , #2 \\rangle \\sb{ G\\sb{\\star} } }\n  }".into() },
+        CandidateKey { command: "ipGcov".into(), signature: "mm".into(), variant: "required".into(), source_path: "ftoo_typed_tools.tex".into(), source_declaration: "\\NewDocumentCommand{\\ipGcov}{m m}\n  {\n    \\__ftoo_var_assert:nn {#1} {covector}\n    \\__ftoo_var_assert:nn {#2} {covector}\n    \\__ftoo_metric_spend:n {ipGcov}\n    \\ensuremath{ \\langle #1 , #2 \\rangle \\sb{ G\\sb{\\star}\\sp{-1} } }\n  }".into() },
+        CandidateKey { command: "pairing".into(), signature: "mm".into(), variant: "required".into(), source_path: "ftoo_typed_tools.tex".into(), source_declaration: "\\NewDocumentCommand{\\pairing}{m m}\n  {\n    \\__ftoo_var_assert:nn {#1} {covector}\n    \\__ftoo_var_assert:nn {#2} {vector}\n    \\ensuremath{ \\langle #1 , #2 \\rangle }\n  }".into() },
+        CandidateKey { command: "applyop".into(), signature: "mm".into(), variant: "required".into(), source_path: "ftoo_typed_tools.tex".into(), source_declaration: "\\NewDocumentCommand{\\applyop}{m m}\n  {\n    \\__ftoo_var_assert:nn {#1} {operator}\n    \\__ftoo_var_assert:nn {#2} {vector}\n    #1\\,#2\n  }".into() },
+        CandidateKey { command: "applycovop".into(), signature: "mm".into(), variant: "required".into(), source_path: "ftoo_typed_tools.tex".into(), source_declaration: "\\NewDocumentCommand{\\applycovop}{m m}\n  {\n    \\__ftoo_var_assert:nn {#1} {covector}\n    \\__ftoo_var_assert:nn {#2} {operator}\n    #1\\,#2\n  }".into() },
+        CandidateKey { command: "alignstand".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\alignstand}{2}{ dim={\\One}, variance=scalar, spends={c:Gstar}, dynamics-forbidden-under={scalar} }\n  { \\sigma\\sb{\\edgeto{#1}{#2}} }".into() },
+        CandidateKey { command: "alignevent".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\alignevent}{2}{ dim={\\One}, variance=scalar, spends={c:Gstar} }\n  { \\sigma\\sp{\\mathrm{ev}}\\sb{\\edgeto{#1}{#2}} }".into() },
+        CandidateKey { command: "felttotal".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\felttotal}{2}{ dim={\\Wnode{@1}}, variance=scalar, spends={} }\n  { r\\sb{\\currencyto{#1}{#2}} }".into() },
+        CandidateKey { command: "feltstake".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\feltstake}{2}{ dim={\\Wnode{@1}}, variance=scalar, spends={} }\n  { \\lvert r\\sb{\\currencyto{#1}{#2}} \\rvert }".into() },
+        CandidateKey { command: "capgate".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\capgate}{2}{ dim={\\One}, variance=scalar, spends={c:Gstar} }\n  { \\lVert \\comov{#1}{#2} \\rVert\\sb{\\mathrm{op},G\\sb{\\star}} }".into() },
+        CandidateKey { command: "realizedstake".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\realizedstake}{2}{ dim={\\Wpub}, variance=scalar, spends={c:Gstar} }\n  { \\lVert \\applyop{\\comov{#1}{#2}}{\\outcomechange{#2}} \\rVert\\sb{G\\sb{\\star}} }".into() },
+        CandidateKey { command: "feltsign".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\feltsign}{2}{ dim={\\One}, variance=scalar, spends={} }\n  { \\operatorname{sign} r\\sb{\\currencyto{#1}{#2}} }".into() },
+        CandidateKey { command: "holdingtyped".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\holdingtyped}{2}{ dim={\\One}, variance=scalar, spends={c:Gstar,c:kappa0} }\n  { h\\sb{\\pairindex{#1}{#2}} }".into() },
+        CandidateKey { command: "logaxis".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\logaxis}{1}{ dim={\\Wpub \\Wgood{@1}[-1]}, variance=covector, spends={c:q} }\n  { \\mathbf q\\sb{#1} }".into() },
+        CandidateKey { command: "settlement".into(), signature: "m".into(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\settlement}{1}{ dim={\\Wpub}, variance=scalar, spends={c:q} }\n  { \\mathbf q\\transpose \\outcomechange{#1} }".into() },
+        CandidateKey { command: "genskew".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\genskew}{0}{ dim={\\Time[-1]}, variance=operator, spends={} }\n  { A\\sb{\\mathrm K} }".into() },
+        CandidateKey { command: "noisediff".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\noisediff}{0}{ dim={\\Time[-1]}, variance=scalar, spends={} }\n  { D }".into() },
+        CandidateKey { command: "spiralpitch".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\spiralpitch}{0}{ dim={\\One}, variance=scalar, spends={} }\n  { \\varpi }".into() },
+        CandidateKey { command: "boundaryfactor".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\boundaryfactor}{0}{ dim={\\One}, variance=scalar, spends={} }\n  { \\phi\\sb{\\partial} }".into() },
+        CandidateKey { command: "bendslope".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\bendslope}{0}{ dim={\\One}, variance=scalar, spends={} }\n  { m\\sb{\\phi} }".into() },
+        CandidateKey { command: "loopcurrent".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\loopcurrent}{0}{ dim={\\Time[-1]}, variance=scalar, spends={c:Gstar}, branches={stochastic} }\n  { \\symcal{J}\\sb{\\mathrm{loop}} }".into() },
+        CandidateKey { command: "decayderived".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\decayderived}{0}{ dim={\\Time[-1]}, variance=scalar, spends={}, branches={stochastic} }\n  { \\noisediff\\,(n-1) }".into() },
+        CandidateKey { command: "respderived".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\respderived}{0}{ dim={\\Time[-1]}, variance=scalar, spends={}, branches={stochastic} }\n  { \\noisediff\\,n }".into() },
+        CandidateKey { command: "atrophy".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\atrophy}{0}{ dim={\\Time[-1]}, variance=scalar, spends={}, branches={stochastic} }\n  { \\mu\\sb{\\kappa} }".into() },
+        CandidateKey { command: "ambientD".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\ambientD}{0}{ dim={\\Time[-1]}, variance=scalar, spends={}, branches={stochastic} }\n  { D\\sb{\\mathrm a} }".into() },
+        CandidateKey { command: "willvec".into(), signature: String::new(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\willvec}{0}{ dim={\\Time[-1]}, variance=vector, spends={}, branches={stochastic} }\n  { \\mathbf c }".into() },
+        CandidateKey { command: "edgeprice".into(), signature: "mm".into(), variant: "required".into(), source_path: "data/ftoo_registers.tex".into(), source_declaration: "\\DeclareQuantity{\\edgeprice}{2}{ dim={\\Wnode{@1}}, variance=scalar, spends={c:exch,c:kappa0,c:lam} }\n  { \\pi\\sb{\\pairindex{#1}{#2}} }".into() },
+    ]
 }

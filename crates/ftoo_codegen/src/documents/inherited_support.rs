@@ -1,8 +1,5 @@
 //! Native support from the source declarations admitted under M078.
-use ftoo_manifest::{
-    CheckedNotation, INHERITED_SOURCE_DECLARATIONS, INHERITED_SOURCE_FILES,
-    INHERITED_VARIANCE_DECLARATION, inherited_decoded_declarations,
-};
+use ftoo_manifest::{CheckedNotation, INHERITED_SOURCE_FILES};
 
 const TYPED_TOOLS: &str = include_str!("../../../../documents/paper/ftoo_typed_tools.tex");
 const MACROS_OVERLAP: &str = include_str!("../../../../documents/paper/macros_overlap.tex");
@@ -166,11 +163,11 @@ pub(super) fn generate(
             return Err(Refusal::ChangedSource(path));
         }
     }
+    if sources.compat != COMPAT {
+        return Err(Refusal::ChangedSource("compat.tex"));
+    }
     let mut output = String::new();
     if !headers.is_empty() {
-        if sources.compat != COMPAT {
-            return Err(Refusal::ChangedSource("compat.tex"));
-        }
         if sources.layout != LAYOUT {
             return Err(Refusal::ChangedSource("reader-hooks.tex"));
         }
@@ -178,15 +175,45 @@ pub(super) fn generate(
         output.push_str("\\RequirePackage{amsthm}\n\\RequirePackage{hyperref}\n\\RequirePackage{zref-clever}\n\\RequirePackage{zref-titleref}\n");
     }
     output.push_str("\\ExplSyntaxOn\n");
+    output.push_str(sources.symbols);
+    output.push_str(sources.historical);
     output.push_str(PREDECESSORS);
+    output.push_str("\\ExplSyntaxOn\n");
+    for prefix in [
+        "\\cs_if_exist:NF \\tl_put_right:Ne ",
+        "\\cs_if_exist:NF \\tl_set:Ne ",
+        "\\cs_if_exist:NF \\prop_gput:Nne ",
+        "\\cs_if_exist:NF \\str_compare:eNeTF ",
+    ] {
+        let line = COMPAT
+            .lines()
+            .find(|line| line.trim_start().starts_with(prefix))
+            .ok_or(Refusal::MissingPrecondition("typed compatibility variants"))?;
+        output.push_str(line.trim_start());
+        output.push('\n');
+    }
+    for line in sources
+        .macros_overlap
+        .lines()
+        .filter(|line| line.starts_with("\\DeclareMathOperator"))
+    {
+        output.push_str(line);
+        output.push('\n');
+    }
     output.push_str("\\input{ftoo_typed_tools.tex}\n");
-    for (_, declaration) in INHERITED_SOURCE_DECLARATIONS {
-        output.push_str(declaration);
-    }
-    for (_, declaration) in inherited_decoded_declarations() {
-        output.push_str(&declaration);
-    }
-    output.push_str(INHERITED_VARIANCE_DECLARATION);
+    let (declarations, _) = sources
+        .registers
+        .split_once("\\PostEvidence")
+        .ok_or(Refusal::MissingPrecondition("register ledger boundary"))?;
+    let (prefix, passage) = declarations
+        .split_once(r"\PostConstant[generate]{c:nu}")
+        .ok_or(Refusal::MissingPrecondition("passage 19"))?;
+    let (_, suffix) = passage
+        .split_once(r"\DeclareMetricPair{Gstar}")
+        .ok_or(Refusal::MissingPrecondition("metric pair"))?;
+    output.push_str(prefix);
+    output.push_str(r"\DeclareMetricPair{Gstar}");
+    output.push_str(suffix);
     if !headers.is_empty() {
         output.push_str(&result_support(
             sources.macros_overlap,
@@ -261,7 +288,7 @@ mod tests {
             typed_tools: TYPED_TOOLS,
             macros_overlap: MACROS_OVERLAP,
             manifest: "",
-            compat: "",
+            compat: COMPAT,
             layout: "",
         }
     }
@@ -272,31 +299,54 @@ mod tests {
         let book = ftoo_manifest::addressing(&graph).unwrap();
         let notation = ftoo_manifest::notation(&book).unwrap();
         let output = generate(&notation, sources(), &[]).unwrap();
-        let mut expected = String::from(concat!(
-            "\\ExplSyntaxOn\n",
-            "\\NewDocumentCommand{\\grade}{m}\n  { {\\normalfont\\footnotesize\\textsc{#1}}\\quad }\n",
-            "\\NewCommandCopy{\\secgrade}{\\grade}\n",
-            "\\NewDocumentCommand{\\gradeword}{m}{ \\textsc{#1} }\n",
-            "\\input{ftoo_typed_tools.tex}\n",
-            "\\NewDocumentCommand\n  { \\comovfield }\n  {  }\n  {\n    \\ensuremath{S}\n  }\n",
-            "\\NewDocumentCommand\n  { \\readout }\n  {  }\n  {\n    \\ensuremath{\\symcal{M}}\n  }\n",
-            "\\NewDocumentCommand\n  { \\willvirtue }\n  {  }\n  {\n    \\ensuremath{\\omega\\sp{\\mathrm{vir}}}\n  }\n",
-            "\\DeclareQuantity{\\gensym}{0}{ dim={\\Time[-1]}, variance=operator, spends={} }\n  { A\\sb{\\mathrm S} }\n",
-            "\\NewDocumentCommand\n  { \\alignrate }\n  {  }\n  {\n    \\ensuremath{\\dot{\\sigma}}\n  }\n",
-            "\\NewDocumentCommand\n  { \\willnet }\n  {  }\n  {\n    \\ensuremath{\\omega\\sb{\\mathrm{net}}}\n  }\n",
-            "\\NewDocumentCommand\n  { \\willdecay }\n  {  }\n  {\n    \\ensuremath{\\gamma\\sigma}\n  }\n",
-            "\\RegisterVariance{\\comovfield}{operator}\n",
-            "\\ExplSyntaxOff\n"
-        ));
-        let decoded = inherited_decoded_declarations();
-        let ending = "\\RegisterVariance{\\comovfield}{operator}\n\\ExplSyntaxOff\n";
-        let position = expected.find(ending).expect("fixed ending");
-        let additional = decoded
-            .iter()
-            .map(|(_, source)| source.as_str())
-            .collect::<String>();
-        expected.insert_str(position, &additional);
-        assert_eq!(output, expected);
+        let symbols = output.find(sources().symbols).unwrap();
+        let historical = output.find(sources().historical).unwrap();
+        let grade = output.find(PREDECESSORS).unwrap();
+        let operators = output
+            .find("\\DeclareMathOperator{\\reach}{reach}")
+            .unwrap();
+        let typed = output.find("\\input{ftoo_typed_tools.tex}").unwrap();
+        let registers = output.find(r"\DeclareQuantity{\edgeprice}").unwrap();
+        assert!(symbols < historical && historical < grade && grade < operators);
+        assert!(operators < typed && typed < registers);
+        assert_eq!(output.matches("\\input{ftoo_typed_tools.tex}").count(), 1);
+        assert_eq!(output.matches(r"\DeclareQuantity{\edgeprice}").count(), 1);
+    }
+
+    #[test]
+    fn inherited_native_support_preserves_checked_interfaces() {
+        let graph = ftoo_manifest::seed().unwrap();
+        let book = ftoo_manifest::addressing(&graph).unwrap();
+        let notation = ftoo_manifest::notation(&book).unwrap();
+        let output = generate(&notation, sources(), &[]).unwrap();
+        assert!(!output.contains("{c:nu}"));
+        assert!(!output.contains("CALIBRATION"));
+        assert!(!output.contains(r"\PostEvidence"));
+        assert!(!output.contains(r"\PostBranchBreakage"));
+        for source in [
+            sources().symbols,
+            sources().historical,
+            r"\DeclareQuantity{\edgeprice}",
+        ] {
+            assert_eq!(output.matches(source).count(), 1);
+        }
+        assert_eq!(output.matches("\\input{ftoo_typed_tools.tex}").count(), 1);
+        assert_eq!(
+            output
+                .matches("\\DeclareMathOperator{\\reach}{reach}")
+                .count(),
+            1
+        );
+        assert_eq!(
+            output.matches("\\NewDocumentCommand{\\grade}{m}").count(),
+            1
+        );
+        assert!(TYPED_TOOLS.contains("\\__ftoo_var_assert:nn"));
+        assert!(
+            INHERITED_SOURCE_FILES[2]
+                .1
+                .contains("\\DeclareMetricPair{Gstar}")
+        );
     }
 
     #[test]

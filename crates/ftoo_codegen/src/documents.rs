@@ -1030,7 +1030,11 @@ fn render_artifacts_with_slots(
                     .into_iter()
                     .find(|path| path.ends_with(short))
                     .unwrap_or_else(|| {
-                        if *short == "ftoo_typed_tools.tex" {
+                        if *short == "compat.tex" {
+                            "documents/paper-build/compat.tex"
+                        } else if *short == "reader-hooks.tex" {
+                            "documents/paper-build/reader-hooks.tex"
+                        } else if *short == "ftoo_typed_tools.tex" {
                             inherited_support::TYPED_PATH
                         } else {
                             inherited_support::MACROS_PATH
@@ -1717,22 +1721,7 @@ fn consume_sweep(
         origin.origin.site.anchor = SourceAnchor::Bytes(origin.bytes.start, origin.bytes.end);
         rows.push(origin);
     }
-    let cases = sweep
-        .lines()
-        .filter_map(|line| line.strip_prefix("% sweep "))
-        .filter_map(|record| record.split_once(' '))
-        .map(|(owner, case)| NativeCase::Sweep {
-            owner: notation
-                .sweep_rows()
-                .iter()
-                .find(|row| format!("{:?}", row.owner()) == owner)
-                .map_or(
-                    ftoo_manifest::RenderOwner::Expression,
-                    crate::SweepRow::owner,
-                ),
-            case: case.into(),
-        })
-        .collect::<Vec<_>>();
+    let cases = rows.iter().map(|row| row.case.clone()).collect::<Vec<_>>();
     native::sweep_inventory(notation.catalogue(), &cases)?;
     sweep.push_str("\\end{document}\n");
     native::consume(

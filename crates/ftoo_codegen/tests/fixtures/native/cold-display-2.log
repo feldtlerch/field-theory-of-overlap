@@ -360,6 +360,33 @@ Package: gettitlestring 2019/12/15 v1.6 Cleanup title references (HO)
 )
 Package zref Info: New property: title on input line 59.
 ) (ftoo_typed_tools.tex
+
+LaTeX cmd Warning: The command '\normGvec' was undefined but not the
+(cmd)              associated commands '\normGvec code' and/or '\normGvec
+(cmd)              defaults'. Maybe you tried using \let. This may lead to an
+(cmd)              infinite loop.
+
+
+LaTeX cmd Warning: The command '\normGcov' was undefined but not the
+(cmd)              associated commands '\normGcov code' and/or '\normGcov
+(cmd)              defaults'. Maybe you tried using \let. This may lead to an
+(cmd)              infinite loop.
+
+
+LaTeX cmd Warning: The command '\ipGvec' was undefined but not the associated
+(cmd)              commands '\ipGvec code' and/or '\ipGvec defaults'. Maybe
+(cmd)              you tried using \let. This may lead to an infinite loop.
+
+
+LaTeX cmd Warning: The command '\ipGcov' was undefined but not the associated
+(cmd)              commands '\ipGcov code' and/or '\ipGcov defaults'. Maybe
+(cmd)              you tried using \let. This may lead to an infinite loop.
+
+
+LaTeX cmd Warning: The command '\pairing' was undefined but not the associated
+(cmd)              commands '\pairing code' and/or '\pairing defaults'. Maybe
+(cmd)              you tried using \let. This may lead to an infinite loop.
+
 \g__ftoo_envdepth_int=\count305
 )
 \c@theorem=\count306
@@ -456,7 +483,8 @@ LaTeX Font Info:    Overwriting math alphabet `\mathtt' in version `bold'
 Package hyperref Info: Link coloring OFF on input line 14.
  (nameref.sty
 Package: nameref 2021-04-02 v2.47 Cross-referencing by name of section
- (refcount.sty
+
+(refcount.sty
 Package: refcount 2019/12/15 v3.6 Data extraction from label references (HO)
 )
 \c@section@level=\count308
@@ -464,15 +492,15 @@ Package: refcount 2019/12/15 v3.6 Data extraction from label references (HO)
 LaTeX Info: Redefining \ref on input line 14.
 LaTeX Info: Redefining \pageref on input line 14.
 LaTeX Info: Redefining \nameref on input line 14.
-
-(document.out) (document.out)
+ (document.out) (document.out)
 \@outlinefile=\write3
 \openout3 = `document.out'.
 
  (zref-hyperref.sty
 Package: zref-hyperref 2020-07-03 v2.32 Module hyperref for zref (HO)
 Package zref Info: New property: anchor on input line 57.
-) (zref-clever-english.lang)
+)
+(zref-clever-english.lang)
 
 Package zref-clever Info: Loaded 'english' language file.
 
@@ -482,8 +510,7 @@ Package zref-clever Info: Loaded support for 'amsmath' package.
 
 LaTeX Font Info:    Trying to load font information for U+msa on input line 20.
 
-
-(umsa.fd
+ (umsa.fd
 File: umsa.fd 2013/01/14 v3.01 AMS symbols A
 )
 LaTeX Font Info:    Trying to load font information for U+msb on input line 20.

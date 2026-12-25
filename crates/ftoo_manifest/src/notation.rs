@@ -234,7 +234,62 @@ impl<Use> CheckedNotation<'_, '_, Use> {
 /// Validate the compiled authority and derive status solely from this book.
 /// # Errors
 /// Returns complete, ordered diagnostics without a partially admitted catalogue.
+/// # Panics
+/// Panics only if the internal one-fault diagnostic constructor rejects a nonempty vector, which callers cannot arrange.
 pub fn notation<'book, 'graph>(
+    book: &'book AddressBook<'graph>,
+) -> Result<CheckedNotation<'book, 'graph>, NotationErrors> {
+    let primitives = primitives::catalogue();
+    let captured = [
+        (
+            "data/ftoo_symbols.tex",
+            catalogue::INHERITED_SOURCE_FILES[0].1,
+        ),
+        (
+            "data/ftoo_symbols_historical.tex",
+            catalogue::INHERITED_SOURCE_FILES[1].1,
+        ),
+        (
+            "macros_overlap.tex",
+            include_str!("../../../documents/paper/macros_overlap.tex"),
+        ),
+        (
+            "ftoo_typed_tools.tex",
+            include_str!("../../../documents/paper/ftoo_typed_tools.tex"),
+        ),
+        (
+            "data/ftoo_registers.tex",
+            catalogue::INHERITED_SOURCE_FILES[2].1,
+        ),
+    ];
+    let (definitions, generated_ids, sources) =
+        inherited::candidate_specs(&captured, &inherited::production_keys(), &primitives).map_err(
+            |reason| {
+                NotationErrors::from_diagnostics(vec![NotationDiagnostic {
+                    rule: crate::RuleId::M078,
+                    stage: NotationStage::Catalogue,
+                    site: NotationSite::Expression { path: vec![] },
+                    fault: NotationFault::SourcePresentation { reason },
+                }])
+                .expect("one candidate diagnostic")
+            },
+        )?;
+    let mut inventory = DefinitionId::ALL.to_vec();
+    inventory.extend(generated_ids.iter().cloned());
+    let edges = catalogue::admit_selected(&primitives, &definitions, &inventory, &generated_ids)?;
+    Ok(from_admitted(
+        book,
+        primitives,
+        definitions,
+        &edges,
+        false,
+        sources,
+    ))
+}
+/// Construct only the original retained identities for explicit fixtures.
+/// # Errors
+/// Returns the retained catalogue's admission diagnostics.
+pub fn retained_notation<'book, 'graph>(
     book: &'book AddressBook<'graph>,
 ) -> Result<CheckedNotation<'book, 'graph>, NotationErrors> {
     construct(book, primitives::catalogue(), catalogue::try_catalogue()?)

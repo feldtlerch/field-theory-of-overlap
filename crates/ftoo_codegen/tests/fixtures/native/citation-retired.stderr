@@ -22,8 +22,35 @@ For additional information on amsmath, use the `?' option.
 ) (atbegshi-ltx.sty)) (hxetex.def (stringenc.sty) (rerunfilecheck.sty
 (atveryend-ltx.sty) (uniquecounter.sty))) (zref-clever.sty (zref-base.sty)
 (zref-user.sty) (zref-abspage.sty) (l3keys2e.sty) (ifdraft.sty))
-(zref-titleref.sty (gettitlestring.sty)) (ftoo_typed_tools.tex)) (notation.tex)
- (addressing.tex)
+(zref-titleref.sty (gettitlestring.sty)) (ftoo_typed_tools.tex
+
+LaTeX cmd Warning: The command '\normGvec' was undefined but not the
+(cmd)              associated commands '\normGvec code' and/or '\normGvec
+(cmd)              defaults'. Maybe you tried using \let. This may lead to an
+(cmd)              infinite loop.
+
+
+LaTeX cmd Warning: The command '\normGcov' was undefined but not the
+(cmd)              associated commands '\normGcov code' and/or '\normGcov
+(cmd)              defaults'. Maybe you tried using \let. This may lead to an
+(cmd)              infinite loop.
+
+
+LaTeX cmd Warning: The command '\ipGvec' was undefined but not the associated
+(cmd)              commands '\ipGvec code' and/or '\ipGvec defaults'. Maybe
+(cmd)              you tried using \let. This may lead to an infinite loop.
+
+
+LaTeX cmd Warning: The command '\ipGcov' was undefined but not the associated
+(cmd)              commands '\ipGcov code' and/or '\ipGcov defaults'. Maybe
+(cmd)              you tried using \let. This may lead to an infinite loop.
+
+
+LaTeX cmd Warning: The command '\pairing' was undefined but not the associated
+(cmd)              commands '\pairing code' and/or '\pairing defaults'. Maybe
+(cmd)              you tried using \let. This may lead to an infinite loop.
+
+)) (notation.tex) (addressing.tex)
 No file document.aux.
 (ts1cmr.fd) (nameref.sty (refcount.sty))
 

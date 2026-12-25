@@ -240,10 +240,16 @@ fn candidates<Use>(
             owner.clone(),
             &case,
         )?;
+        let temporary =
+            render::temporary_expression(effective, n, checked.draft(), owner.clone(), &case)?;
         let combined = render::combine(
-            &context,
-            &macro_form.source,
-            macro_form.site(owner.clone(), &case),
+            if checked.uses().is_empty() && matches!(owner, RenderOwner::Primitive(_)) {
+                ""
+            } else {
+                &context
+            },
+            &temporary.source,
+            temporary.site(owner.clone(), &case),
         )?;
         key.push(owner.token().as_bytes().to_vec());
         key.push(case.as_bytes().to_vec());
@@ -556,6 +562,7 @@ fn literals(arity: u8) -> Vec<ExprDraft> {
 fn call(callee: Callee, arguments: Vec<ExprDraft>) -> ExprDraft {
     ExprDraft::Call { callee, arguments }
 }
+#[allow(clippy::too_many_lines)] // Keep nested primitive cases with their inventory keys.
 pub(super) fn cases<Use>(
     n: &CheckedNotation<'_, '_, Use>,
 ) -> Vec<(RenderOwner, String, ExprDraft)> {
@@ -569,12 +576,22 @@ pub(super) fn cases<Use>(
         let id = d.spec().id();
         let callee = Callee::Definition(id.clone());
         let owner = RenderOwner::Definition(id);
+        if let Some(arguments) = (!n.diagnostic_only())
+            .then(|| typed_fixture(n, d.command()))
+            .flatten()
+        {
+            cases.push((owner, "base".into(), call(callee, arguments)));
+            continue;
+        }
         let base = literals(d.spec().signature().arity);
         cases.push((
             owner.clone(),
             "base".into(),
             call(callee.clone(), base.clone()),
         ));
+        if matches!(d.spec().id(), DefinitionId::Generated(_)) {
+            continue;
+        }
         if base.is_empty() {
             continue;
         }
@@ -632,6 +649,19 @@ pub(super) fn cases<Use>(
             "base".into(),
             call(callee.clone(), base.clone()),
         ));
+        if p.id() == PrimitiveId::Bold {
+            cases.push((
+                owner.clone(),
+                "digit-1".into(),
+                call(
+                    callee.clone(),
+                    vec![ExprDraft::Literal { value: "1".into() }],
+                ),
+            ));
+        }
+        if p.id().operation().font_role().is_some() {
+            continue;
+        }
         for i in 0..base.len() {
             for inner in n.primitives() {
                 let mut args = base.clone();
@@ -649,6 +679,31 @@ pub(super) fn cases<Use>(
     }
     cases.sort_by(|a, b| (a.0.token(), &a.1).cmp(&(b.0.token(), &b.1)));
     cases
+}
+
+fn typed_fixture<Use>(n: &CheckedNotation<'_, '_, Use>, command: &str) -> Option<Vec<ExprDraft>> {
+    let named = |name: &str, arguments: Vec<ExprDraft>| {
+        let definition = n
+            .definitions()
+            .iter()
+            .find(|definition| definition.command() == name)
+            .expect("selected typed fixture dependency");
+        call(Callee::Definition(definition.spec().id()), arguments)
+    };
+    let x = || ExprDraft::Literal { value: "x".into() };
+    let vector = || named("\\willvec", vec![]);
+    let covector = || named("\\selfweight", vec![x()]);
+    let operator = || named("\\comovfield", vec![]);
+    match command {
+        "\\normGvec" => Some(vec![vector()]),
+        "\\normGcov" => Some(vec![covector()]),
+        "\\ipGvec" => Some(vec![vector(), named("\\outcomevector", vec![x()])]),
+        "\\ipGcov" => Some(vec![covector(), named("\\logaxis", vec![x()])]),
+        "\\pairing" => Some(vec![covector(), vector()]),
+        "\\applyop" => Some(vec![operator(), vector()]),
+        "\\applycovop" => Some(vec![covector(), named("\\gensym", vec![])]),
+        _ => None,
+    }
 }
 #[cfg(test)]
 pub(super) fn row<Use>(
@@ -678,10 +733,11 @@ pub(super) fn row<Use>(
         owner.clone(),
         case,
     )?;
+    let temporary = render::temporary_expression(None, n, checked.draft(), owner.clone(), case)?;
     let combined = render::combine(
         declarations,
-        &macro_form.source,
-        macro_form.site(owner.clone(), case),
+        &temporary.source,
+        temporary.site(owner.clone(), case),
     )?;
     for (target, source, origins) in [
         (RenderTarget::Macro, &combined, &unicode.origins),

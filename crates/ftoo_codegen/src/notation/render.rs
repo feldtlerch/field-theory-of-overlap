@@ -1,8 +1,9 @@
 use super::{MAX_NOTATION_OUTPUT_BYTES, Result, admission, rendered_site};
 use ftoo_manifest::{
-    Callee, CheckedNotation, DefinitionId, DefinitionKind, ExprDraft, MathPrintEvent,
-    MathPrintKind, NotationFault, NotationOrigin, NotationPathPart, NotationResource, NotationSite,
-    NotationStage, PendingReason, PrimitiveOperation, RenderOwner, RenderTarget, RuleId,
+    Callee, CheckedNotation, DefinitionId, DefinitionKind, DelimiterSize, ExprDraft, FractionStyle,
+    MathPrintEvent, MathPrintKind, NotationFault, NotationOrigin, NotationPathPart,
+    NotationResource, NotationSite, NotationStage, PendingReason, PrimitiveOperation, RenderOwner,
+    RenderTarget, RuleId,
 };
 use std::{collections::BTreeSet, rc::Rc};
 
@@ -79,16 +80,119 @@ pub(super) enum SpellingMode {
     Inline,
     Display,
 }
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum InvocationContext {
+    Native,
+    Temporary,
+}
+impl InvocationContext {
+    fn for_catalogue<Use>(notation: &CheckedNotation<'_, '_, Use>) -> Self {
+        if notation.diagnostic_only() {
+            Self::Temporary
+        } else {
+            Self::Native
+        }
+    }
+}
 #[allow(clippy::too_many_lines)] // One closed operation table keeps both target spellings together.
 fn parts(operation: PrimitiveOperation, target: RenderTarget, spelling: SpellingMode) -> Vec<Part> {
     use Part::{Argument as A, Fixed as F};
     use PrimitiveOperation::{
-        Add, Alpha, Beta, Calligraphic, CapitalOmega, CapitalXi, Chi, Dimension, Dot, Equal, Eta,
-        Fraction, Gamma, Juxtapose, Lambda, LessEqual, Mu, Multiply, Nabla, Negate, Omega,
-        Parentheses, Phi, Sigma, Subscript, Subtract, Superscript, Tau, Theta, TightJoin, Times,
-        Underbrace, UprightNet, UprightS, UprightVir, VariantEpsilon, Zeta,
+        Add, Alpha, Beta, Calligraphic, CapitalOmega, CapitalXi, CenteredDotMark, Chi, Dimension,
+        Dot, Equal, Eta, Exists, ForAll, Fraction, Gamma, Juxtapose, Lambda, LessEqual, MinusMark,
+        Mu, Multiply, Nabla, Negate, Nu, NumberSign, Omega, Parentheses, PerpendicularMark, Phi,
+        PlusMark, Sigma, Slash, Subscript, Subtract, Superscript, Tau, Theta, TightJoin, Times,
+        Underbrace, UprightK, UprightLowerA, UprightNet, UprightS, UprightVir, VariantEpsilon,
+        VariantRho, Zeta,
     };
     match operation {
+        PrimitiveOperation::UprightActual => vec![F("\\mathrm{actual}")],
+        PrimitiveOperation::UprightAnch => vec![F("\\mathrm{anch}")],
+        PrimitiveOperation::UprightAuth => vec![F("\\mathrm{auth}")],
+        PrimitiveOperation::UprightAuthor => vec![F("\\mathrm{author}")],
+        PrimitiveOperation::UprightBio => vec![F("\\mathrm{bio}")],
+        PrimitiveOperation::UprightBld => vec![F("\\mathrm{bld}")],
+        PrimitiveOperation::UprightCap => vec![F("\\mathrm{cap}")],
+        PrimitiveOperation::UprightCertificate => vec![F("\\mathrm{certificate}")],
+        PrimitiveOperation::UprightCol => vec![F("\\mathrm{col}")],
+        PrimitiveOperation::UprightCrit => vec![F("\\mathrm{crit}")],
+        PrimitiveOperation::UprightDeep => vec![F("\\mathrm{deep}")],
+        PrimitiveOperation::UprightDef => vec![F("\\mathrm{def}")],
+        PrimitiveOperation::UprightDir => vec![F("\\mathrm{dir}")],
+        PrimitiveOperation::UprightEff => vec![F("\\mathrm{eff}")],
+        PrimitiveOperation::UprightEnemy => vec![F("\\mathrm{enemy}")],
+        PrimitiveOperation::UprightEnl => vec![F("\\mathrm{enl}")],
+        PrimitiveOperation::UprightEv => vec![F("\\mathrm{ev}")],
+        PrimitiveOperation::UprightExp => vec![F("\\mathrm{exp}")],
+        PrimitiveOperation::UprightFab => vec![F("\\mathrm{fab}")],
+        PrimitiveOperation::UprightFact => vec![F("\\mathrm{fact}")],
+        PrimitiveOperation::UprightFund => vec![F("\\mathrm{fund}")],
+        PrimitiveOperation::UprightHon => vec![F("\\mathrm{hon}")],
+        PrimitiveOperation::UprightId => vec![F("\\mathrm{id}")],
+        PrimitiveOperation::UprightIm => vec![F("\\mathrm{im}")],
+        PrimitiveOperation::UprightInfo => vec![F("\\mathrm{info}")],
+        PrimitiveOperation::UprightInt => vec![F("\\mathrm{int}")],
+        PrimitiveOperation::UprightLoop => vec![F("\\mathrm{loop}")],
+        PrimitiveOperation::UprightMaint => vec![F("\\mathrm{maint}")],
+        PrimitiveOperation::UprightNar => vec![F("\\mathrm{nar}")],
+        PrimitiveOperation::UprightNull => vec![F("\\mathrm{null}")],
+        PrimitiveOperation::UprightOp => vec![F("\\mathrm{op}")],
+        PrimitiveOperation::UprightPool => vec![F("\\mathrm{pool}")],
+        PrimitiveOperation::UprightRate => vec![F("\\mathrm{rate}")],
+        PrimitiveOperation::UprightRdr => vec![F("\\mathrm{rdr}")],
+        PrimitiveOperation::UprightRec => vec![F("\\mathrm{rec}")],
+        PrimitiveOperation::UprightRelease => vec![F("\\mathrm{release}")],
+        PrimitiveOperation::UprightRep => vec![F("\\mathrm{rep}")],
+        PrimitiveOperation::UprightRes => vec![F("\\mathrm{res}")],
+        PrimitiveOperation::UprightRight => vec![F("\\mathrm{right}")],
+        PrimitiveOperation::UprightRot => vec![F("\\mathrm{rot}")],
+        PrimitiveOperation::UprightSelf => vec![F("\\mathrm{self}")],
+        PrimitiveOperation::UprightSev => vec![F("\\mathrm{sev}")],
+        PrimitiveOperation::UprightSn => vec![F("\\mathrm{sn}")],
+        PrimitiveOperation::UprightSpan => vec![F("\\mathrm{span}")],
+        PrimitiveOperation::UprightStock => vec![F("\\mathrm{stock}")],
+        PrimitiveOperation::UprightTremor => vec![F("\\mathrm{tremor}")],
+        PrimitiveOperation::UprightVel => vec![F("\\mathrm{vel}")],
+        PrimitiveOperation::UprightVer => vec![F("\\mathrm{ver}")],
+        PrimitiveOperation::UprightWedge => vec![F("\\mathrm{wedge}")],
+        PrimitiveOperation::OperatorUpperIm => vec![F("\\operatorname{Im}")],
+        PrimitiveOperation::OperatorRealPart => vec![F("\\operatorname{Re}")],
+        PrimitiveOperation::OperatorVar => vec![F("\\operatorname{Var}")],
+        PrimitiveOperation::OperatorCol => vec![F("\\operatorname{col}")],
+        PrimitiveOperation::OperatorColour => vec![F("\\operatorname{colour}")],
+        PrimitiveOperation::OperatorLowerIm => vec![F("\\operatorname{im}")],
+        PrimitiveOperation::OperatorIntegrity => vec![F("\\operatorname{integrity}")],
+        PrimitiveOperation::OperatorReport => vec![F("\\operatorname{report}")],
+        PrimitiveOperation::OperatorSign => vec![F("\\operatorname{sign}")],
+        PrimitiveOperation::OperatorStake => vec![F("\\operatorname{stake}")],
+        PrimitiveOperation::OperatorSupp => vec![F("\\operatorname{supp}")],
+        PrimitiveOperation::OperatorReach => vec![F("\\operatorname{reach}")],
+        PrimitiveOperation::OperatorInfo => vec![F("\\operatorname{info}")],
+        PrimitiveOperation::OperatorVerdict => vec![F("\\operatorname{verdict}")],
+        PrimitiveOperation::OperatorDiag => vec![F("\\operatorname{diag}")],
+        PrimitiveOperation::OperatorRank => vec![F("\\operatorname{rank}")],
+        PrimitiveOperation::OperatorArgMax => vec![F("\\operatorname*{arg\\,max}")],
+        PrimitiveOperation::OperatorArgMin => vec![F("\\operatorname*{arg\\,min}")],
+        PrimitiveOperation::Bold => vec![F("\\mathbf{"), A(0), F("}")],
+        PrimitiveOperation::SansSerif => vec![F("\\mathsf{"), A(0), F("}")],
+        PrimitiveOperation::Blackboard => vec![F("\\mathbb{"), A(0), F("}")],
+        NumberSign => vec![F("\\#")],
+        UprightK => vec![F("\\mathrm{K}")],
+        UprightLowerA => vec![F("\\mathrm{a}")],
+        PlusMark => vec![F("{+}")],
+        MinusMark => vec![F("{-}")],
+        PerpendicularMark => vec![F("{\\perp}")],
+        CenteredDotMark => vec![F("{\\cdot}")],
+        Slash => vec![A(0), F("/"), A(1)],
+        Nu | VariantRho | ForAll | Exists => {
+            if target == RenderTarget::Macro {
+                vec![F(operation.host_tokens()[0]), F("{}")]
+            } else if let Some(scalar) = operation.unicode_scalar() {
+                vec![F(scalar)]
+            } else {
+                vec![F(operation.host_tokens()[0]), F("{}")]
+            }
+        }
         Alpha | Beta | Omega | CapitalOmega | CapitalXi | Chi | Eta | Lambda | Mu | Phi | Tau
         | Theta | VariantEpsilon | Zeta | Nabla => {
             if target == RenderTarget::Macro {
@@ -182,6 +286,100 @@ fn parts(operation: PrimitiveOperation, target: RenderTarget, spelling: Spelling
         ],
         Parentheses => vec![F("("), A(0), F(")")],
         Dimension => vec![F("["), A(0), F("]")],
+        PrimitiveOperation::Comma => vec![A(0), F(","), A(1)],
+        PrimitiveOperation::Wedge | PrimitiveOperation::PlusMinus => {
+            let middle = if target == RenderTarget::Unicode {
+                operation.unicode_scalar().expect("closed scalar")
+            } else if operation == PrimitiveOperation::Wedge {
+                "\\wedge{}"
+            } else {
+                "\\pm{}"
+            };
+            vec![A(0), F(middle), A(1)]
+        }
+        PrimitiveOperation::PlusMinusPrefix => vec![F("\\pm{}"), A(0)],
+        PrimitiveOperation::Root => vec![F("\\sqrt[{"), A(0), F("}]{"), A(1), F("}")],
+        PrimitiveOperation::SquareRoot => vec![F("\\sqrt{"), A(0), F("}")],
+        PrimitiveOperation::Bar
+        | PrimitiveOperation::Hat
+        | PrimitiveOperation::Overline
+        | PrimitiveOperation::WideHat
+        | PrimitiveOperation::WideTilde => {
+            vec![F(operation.host_tokens()[0]), F("{"), A(0), F("}")]
+        }
+        PrimitiveOperation::Braces => vec![F("\\{"), A(0), F("\\}")],
+        PrimitiveOperation::Absolute => vec![F("|"), A(0), F("|")],
+        PrimitiveOperation::Norm => vec![F("\\lVert "), A(0), F("\\rVert{}")],
+        PrimitiveOperation::AngleBrackets => vec![F("\\langle "), A(0), F("\\rangle{}")],
+        PrimitiveOperation::ArcTan
+        | PrimitiveOperation::Cos
+        | PrimitiveOperation::Kernel
+        | PrimitiveOperation::Maximum
+        | PrimitiveOperation::Minimum
+        | PrimitiveOperation::Limit
+        | PrimitiveOperation::Integral
+        | PrimitiveOperation::Sin
+        | PrimitiveOperation::Sum
+        | PrimitiveOperation::BigDirectSum => vec![F(operation.host_tokens()[0]), F("{}")],
+        PrimitiveOperation::CapitalDelta
+        | PrimitiveOperation::CapitalPhi
+        | PrimitiveOperation::CapitalPi
+        | PrimitiveOperation::CapitalSigma
+        | PrimitiveOperation::Angle
+        | PrimitiveOperation::Asterisk
+        | PrimitiveOperation::Bullet
+        | PrimitiveOperation::Delta
+        | PrimitiveOperation::Dots
+        | PrimitiveOperation::Ell
+        | PrimitiveOperation::Infinity
+        | PrimitiveOperation::Kappa
+        | PrimitiveOperation::Partial
+        | PrimitiveOperation::Pi
+        | PrimitiveOperation::Psi
+        | PrimitiveOperation::Rho
+        | PrimitiveOperation::Star
+        | PrimitiveOperation::VariantPi
+        | PrimitiveOperation::MediumBlackSquare => {
+            if target == RenderTarget::Macro || operation.unicode_scalar().is_none() {
+                vec![F(operation.host_tokens()[0]), F("{}")]
+            } else {
+                vec![F(operation.unicode_scalar().expect("closed scalar"))]
+            }
+        }
+        PrimitiveOperation::LongDoubleArrow
+        | PrimitiveOperation::LongImplies
+        | PrimitiveOperation::Implies
+        | PrimitiveOperation::Approximate
+        | PrimitiveOperation::Equivalent
+        | PrimitiveOperation::GreaterEqual
+        | PrimitiveOperation::MuchGreater
+        | PrimitiveOperation::Iff
+        | PrimitiveOperation::Member
+        | PrimitiveOperation::LeftArrow
+        | PrimitiveOperation::DoubleArrow
+        | PrimitiveOperation::LessSimilar
+        | PrimitiveOperation::MuchLess
+        | PrimitiveOperation::LongMapsTo
+        | PrimitiveOperation::MapsTo
+        | PrimitiveOperation::NotEqual
+        | PrimitiveOperation::NotMember
+        | PrimitiveOperation::Parallel
+        | PrimitiveOperation::Perpendicular
+        | PrimitiveOperation::Proportional
+        | PrimitiveOperation::Similar
+        | PrimitiveOperation::StrictSubset
+        | PrimitiveOperation::StrictSuperset
+        | PrimitiveOperation::RightArrow => {
+            if target == RenderTarget::Macro || operation.unicode_scalar().is_none() {
+                vec![A(0), F(operation.host_tokens()[0]), F("{}"), A(1)]
+            } else {
+                vec![
+                    A(0),
+                    F(operation.unicode_scalar().expect("closed scalar")),
+                    A(1),
+                ]
+            }
+        }
     }
 }
 fn operation_of<Use>(
@@ -220,11 +418,37 @@ fn binding(operation: PrimitiveOperation) -> u8 {
         TightJoin, Times,
     };
     match operation {
-        Equal | LessEqual => 1,
-        Add | Subtract => 2,
-        Multiply | Times => 3,
+        Equal
+        | LessEqual
+        | PrimitiveOperation::Approximate
+        | PrimitiveOperation::Equivalent
+        | PrimitiveOperation::GreaterEqual
+        | PrimitiveOperation::MuchGreater
+        | PrimitiveOperation::Iff
+        | PrimitiveOperation::Member
+        | PrimitiveOperation::LeftArrow
+        | PrimitiveOperation::DoubleArrow
+        | PrimitiveOperation::LessSimilar
+        | PrimitiveOperation::MuchLess
+        | PrimitiveOperation::LongMapsTo
+        | PrimitiveOperation::MapsTo
+        | PrimitiveOperation::NotEqual
+        | PrimitiveOperation::NotMember
+        | PrimitiveOperation::Parallel
+        | PrimitiveOperation::Perpendicular
+        | PrimitiveOperation::Proportional
+        | PrimitiveOperation::Similar
+        | PrimitiveOperation::StrictSubset
+        | PrimitiveOperation::StrictSuperset
+        | PrimitiveOperation::RightArrow
+        | PrimitiveOperation::LongDoubleArrow
+        | PrimitiveOperation::LongImplies
+        | PrimitiveOperation::Implies => 1,
+        Add | Subtract | PrimitiveOperation::PlusMinus => 2,
+        Multiply | Times | PrimitiveOperation::Slash | PrimitiveOperation::Wedge => 3,
+        PrimitiveOperation::Comma => 0,
         TightJoin | Juxtapose => 4,
-        Negate => 5,
+        Negate | PrimitiveOperation::PlusMinusPrefix => 5,
         Subscript | Superscript => 6,
         _ => 7,
     }
@@ -309,6 +533,155 @@ fn print_kind(print: Option<&[MathPrintEvent]>, frame: &Frame<'_>, kind: MathPri
                 .any(|event| event.path == *position && event.kind == kind)
         })
     })
+}
+fn fraction_style(print: Option<&[MathPrintEvent]>, frame: &Frame<'_>) -> FractionStyle {
+    frame
+        .position
+        .as_ref()
+        .and_then(|position| {
+            print.and_then(|events| {
+                events.iter().find_map(|event| {
+                    if event.path == *position
+                        && let MathPrintKind::FractionStyle(style) = event.kind
+                    {
+                        return Some(style);
+                    }
+                    None
+                })
+            })
+        })
+        .unwrap_or(FractionStyle::Automatic)
+}
+fn delimiter_style(
+    print: Option<&[MathPrintEvent]>,
+    frame: &Frame<'_>,
+) -> (DelimiterSize, DelimiterSize) {
+    frame
+        .position
+        .as_ref()
+        .and_then(|position| {
+            print.and_then(|events| {
+                events.iter().find_map(|event| {
+                    if event.path == *position
+                        && let MathPrintKind::DelimiterStyle { left, right } = event.kind
+                    {
+                        return Some((left, right));
+                    }
+                    None
+                })
+            })
+        })
+        .unwrap_or((DelimiterSize::Natural, DelimiterSize::Natural))
+}
+fn styled_delimiter(
+    operation: PrimitiveOperation,
+    sizes: (DelimiterSize, DelimiterSize),
+) -> Option<Vec<Part>> {
+    use Part::{Argument as A, Fixed as F};
+    let (open, close) = match operation {
+        PrimitiveOperation::Parentheses => ("(", ")"),
+        PrimitiveOperation::Dimension => ("[", "]"),
+        PrimitiveOperation::Braces => ("\\{", "\\}"),
+        PrimitiveOperation::Absolute => ("|", "|"),
+        PrimitiveOperation::Norm => ("\\lVert", "\\rVert"),
+        PrimitiveOperation::AngleBrackets => ("\\langle", "\\rangle"),
+        _ => return None,
+    };
+    if sizes == (DelimiterSize::Natural, DelimiterSize::Natural) {
+        return None;
+    }
+    let prefix = |size| match size {
+        DelimiterSize::Natural => "",
+        DelimiterSize::Automatic => "\\left",
+        DelimiterSize::Big1 => "\\bigl",
+        DelimiterSize::Big2 => "\\Bigl",
+    };
+    let suffix = |size| match size {
+        DelimiterSize::Natural => "",
+        DelimiterSize::Automatic => "\\right",
+        DelimiterSize::Big1 => "\\bigr",
+        DelimiterSize::Big2 => "\\Bigr",
+    };
+    let mut pieces = vec![
+        F(prefix(sizes.0)),
+        F(open),
+        A(0),
+        F(suffix(sizes.1)),
+        F(close),
+    ];
+    if open.starts_with('\\') {
+        pieces.insert(2, F(" "));
+    }
+    if close.starts_with('\\') {
+        pieces.push(F("{}"));
+    }
+    Some(pieces)
+}
+fn spacing_parts(
+    pieces: Vec<Part>,
+    print: Option<&[MathPrintEvent]>,
+    frame: &Frame<'_>,
+    operation: PrimitiveOperation,
+) -> Vec<Part> {
+    let Some(position) = &frame.position else {
+        return pieces;
+    };
+    let mut events: Vec<_> = print
+        .into_iter()
+        .flatten()
+        .filter_map(|event| {
+            if event.path != *position {
+                return None;
+            }
+            let MathPrintKind::Spacing { boundary, intent } = event.kind else {
+                return None;
+            };
+            let command = match intent {
+                ftoo_manifest::MathSpacingIntent::Thin => "\\,",
+                ftoo_manifest::MathSpacingIntent::NegativeThin => "\\!",
+                ftoo_manifest::MathSpacingIntent::ExplicitSpace => "\\ ",
+                _ => return None,
+            };
+            Some((boundary, event.bytes.start, command))
+        })
+        .collect();
+    if events.is_empty() {
+        return pieces;
+    }
+    events.sort_by_key(|event| event.1);
+    let mut out = Vec::new();
+    let mut seen = 0;
+    let mut emitted = vec![false; events.len()];
+    for part in pieces {
+        if operation == PrimitiveOperation::Juxtapose
+            && matches!(part, Part::Fixed("\\,"))
+            && events.iter().any(|e| e.0 == 1)
+        {
+            for (index, (boundary, _, command)) in events.iter().enumerate() {
+                if *boundary == 1 {
+                    out.push(Part::Fixed(command));
+                    emitted[index] = true;
+                }
+            }
+            continue;
+        }
+        if matches!(part, Part::Argument(_) | Part::NegatedArgument(_)) {
+            for (index, (boundary, _, command)) in events.iter().enumerate() {
+                if usize::from(*boundary) == seen && !emitted[index] {
+                    out.push(Part::Fixed(command));
+                    emitted[index] = true;
+                }
+            }
+            seen += 1;
+        }
+        out.push(part);
+    }
+    for (index, (_, _, command)) in events.iter().enumerate() {
+        if !emitted[index] {
+            out.push(Part::Fixed(command));
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -552,6 +925,7 @@ fn emit<'a, Use>(
     mode: Mode,
     spelling: SpellingMode,
     print: Option<&[MathPrintEvent]>,
+    invocation: InvocationContext,
 ) -> Result<Candidate> {
     let unmarked = matches!(mode, Mode::PendingBody);
     let mut output = Candidate {
@@ -638,6 +1012,19 @@ fn emit<'a, Use>(
                             output.printer_subtract.push(position.clone());
                         }
                         let mut pieces = parts(operation, target, spelling);
+                        if let Some(styled) =
+                            styled_delimiter(operation, delimiter_style(print, &frame))
+                        {
+                            pieces = styled;
+                        }
+                        if operation == PrimitiveOperation::Fraction {
+                            pieces[0] = Part::Fixed(match fraction_style(print, &frame) {
+                                FractionStyle::Automatic => "\\frac",
+                                FractionStyle::Text => "\\tfrac",
+                                FractionStyle::Display => "\\dfrac",
+                            });
+                        }
+                        pieces = spacing_parts(pieces, print, &frame, operation);
                         if operation == PrimitiveOperation::Negate
                             && print.is_none()
                             && matches!(mode, Mode::Expression)
@@ -750,6 +1137,18 @@ fn emit<'a, Use>(
                         callee: Callee::Definition(id),
                         arguments,
                     } if target == RenderTarget::Macro && !unmarked => {
+                        let context = invocation;
+                        let generated = match id {
+                            DefinitionId::Generated(generated) => Some(generated),
+                            _ => None,
+                        };
+                        if context == InvocationContext::Native
+                            && generated.is_some_and(|generated| generated.command() == "transpose")
+                        {
+                            stack.push(Action::Text("\\transpose".into(), origins.clone()));
+                            stack.push(Action::Visit(frame.child(&arguments[0], 0)));
+                            continue;
+                        }
                         let groups = definition_groups
                             .as_ref()
                             .expect("macro groups computed once");
@@ -760,7 +1159,10 @@ fn emit<'a, Use>(
                                 .kind(),
                             DefinitionKind::Inherited { .. }
                         );
-                        if arguments.is_empty() && spelling != SpellingMode::Display {
+                        if arguments.is_empty()
+                            && spelling != SpellingMode::Display
+                            && !(context == InvocationContext::Native && generated.is_some())
+                        {
                             stack.push(Action::Text("{}".into(), origins.clone()));
                         }
                         for (i, arg) in arguments.iter().enumerate().rev() {
@@ -769,7 +1171,14 @@ fn emit<'a, Use>(
                             if group && let Some(position) = &child.position {
                                 output.printer_group.push(position.clone());
                             }
-                            stack.push(Action::Text("}".into(), origins.clone()));
+                            let optional_bracket = context == InvocationContext::Native
+                                && generated.is_some_and(|generated| {
+                                    generated.variant() == "present-populated"
+                                });
+                            stack.push(Action::Text(
+                                if optional_bracket { "]" } else { "}" }.into(),
+                                origins.clone(),
+                            ));
                             if group {
                                 stack.push(Action::Text(")".into(), origins.clone()));
                             }
@@ -777,10 +1186,13 @@ fn emit<'a, Use>(
                             if group {
                                 stack.push(Action::Text("(".into(), origins.clone()));
                             }
-                            stack.push(Action::Text("{".into(), origins.clone()));
+                            stack.push(Action::Text(
+                                if optional_bracket { "[" } else { "{" }.into(),
+                                origins.clone(),
+                            ));
                         }
                         stack.push(Action::Text(
-                            if n.diagnostic_only() {
+                            if context == InvocationContext::Temporary {
                                 n.definition(id.clone())
                                     .expect("checked render identity")
                                     .spec()
@@ -825,10 +1237,19 @@ fn emit<'a, Use>(
     Ok(output)
 }
 pub(super) fn complete(output: &Candidate, owner: RenderOwner, case: &str) -> Result<()> {
-    let position = output
-        .source
-        .find("\\Ftoo")
-        .or_else(|| output.source.find('#'));
+    let position = output.source.find("\\Ftoo").or_else(|| {
+        output.source.char_indices().find_map(|(index, character)| {
+            (character == '#'
+                && output.source[..index]
+                    .bytes()
+                    .rev()
+                    .take_while(|byte| *byte == b'\\')
+                    .count()
+                    % 2
+                    == 0)
+                .then_some(index)
+        })
+    });
     if let Some(start) = position {
         let remaining = output.source[start..]
             .chars()
@@ -856,6 +1277,28 @@ pub(super) fn expression_with_print<Use>(
     case: &str,
     print: Option<&[MathPrintEvent]>,
 ) -> Result<Candidate> {
+    expression_with_context(
+        effective,
+        n,
+        expr,
+        target,
+        owner,
+        case,
+        print,
+        InvocationContext::for_catalogue(n),
+    )
+}
+#[allow(clippy::too_many_arguments)]
+fn expression_with_context<Use>(
+    effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
+    n: &CheckedNotation<'_, '_, Use>,
+    expr: &ExprDraft,
+    target: RenderTarget,
+    owner: RenderOwner,
+    case: &str,
+    print: Option<&[MathPrintEvent]>,
+    invocation: InvocationContext,
+) -> Result<Candidate> {
     let mut stack = vec![Action::Visit(Frame {
         expr,
         environment: Rc::new(vec![]),
@@ -882,6 +1325,25 @@ pub(super) fn expression_with_print<Use>(
         Mode::Expression,
         SpellingMode::Inline,
         print,
+        invocation,
+    )
+}
+pub(super) fn temporary_expression<Use>(
+    effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
+    n: &CheckedNotation<'_, '_, Use>,
+    expr: &ExprDraft,
+    owner: RenderOwner,
+    case: &str,
+) -> Result<Candidate> {
+    expression_with_context(
+        effective,
+        n,
+        expr,
+        RenderTarget::Macro,
+        owner,
+        case,
+        None,
+        InvocationContext::Temporary,
     )
 }
 pub(super) fn expression<Use>(
@@ -928,6 +1390,7 @@ pub(super) fn display_expression_with_print<Use>(
         Mode::Expression,
         SpellingMode::Display,
         print,
+        InvocationContext::for_catalogue(n),
     )
 }
 fn primitive_call(expr: &ExprDraft, id: ftoo_manifest::PrimitiveId) -> Option<&[ExprDraft]> {
@@ -1031,6 +1494,7 @@ pub(super) fn fixture_body<Use>(
         Mode::Expression,
         SpellingMode::Inline,
         None,
+        InvocationContext::for_catalogue(n),
     )
 }
 pub(super) fn combine(prefix: &str, source: &str, site: NotationSite) -> Result<String> {
@@ -1126,6 +1590,11 @@ pub(super) fn declarations<Use>(
             Mode::Declaration,
             SpellingMode::Inline,
             None,
+            if matches!(&id, DefinitionId::Generated(_)) {
+                InvocationContext::Temporary
+            } else {
+                InvocationContext::for_catalogue(n)
+            },
         )?;
         if marked(effective, n, id.clone()) && !inherited {
             body.source = combine(
@@ -1249,5 +1718,6 @@ pub(super) fn pending_body<Use>(
         Mode::PendingBody,
         SpellingMode::Inline,
         None,
+        InvocationContext::for_catalogue(n),
     )
 }

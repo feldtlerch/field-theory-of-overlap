@@ -1,5 +1,115 @@
 use crate::*;
 #[test]
+fn inherited_words_and_punctuation_buckets() {
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let catalogue = notation(&book).unwrap();
+    for id in PrimitiveId::ALL {
+        let operation = id.operation();
+        let Some(word) = operation.word_spelling() else {
+            continue;
+        };
+        let command = if operation.operator_limits().is_some() {
+            if matches!(
+                id,
+                PrimitiveId::OperatorArgMax | PrimitiveId::OperatorArgMin
+            ) {
+                "\\operatorname*"
+            } else {
+                "\\operatorname"
+            }
+        } else {
+            "\\mathrm"
+        };
+        let source = format!("{command}{{{word}}}");
+        let parsed = parse_assembly_math(&catalogue, &source)
+            .unwrap_or_else(|error| panic!("{source}: {error:?}"));
+        assert!(
+            matches!(parsed.draft(), ExprDraft::Call { callee: Callee::Primitive(actual), .. } if *actual == id),
+            "{source}"
+        );
+    }
+    for source in [
+        r"\mathbf 1",
+        r"\mathbf{a}",
+        r"\mathsf{T}",
+        r"\symcal{M}",
+        r"\mathcal{M}",
+        r"\symbb{R}",
+        r"\mathbb{R}",
+    ] {
+        parse_assembly_math(&catalogue, source).unwrap();
+    }
+    for source in [
+        r"\mathbf{ab}",
+        r"\mathsf{12}",
+        r"\mathcal{\alpha}",
+        r"\mathrm{unknown}",
+        r"\operatorname{unknown}",
+        r"\operatorname*{im}",
+    ] {
+        assert!(parse_assembly_math(&catalogue, source).is_err(), "{source}");
+    }
+    for body in [
+        "non-normable profile",
+        " is ratio-space",
+        " is count-grade",
+        "state moved, recoverable",
+        "continuously,",
+        "reader-indexed",
+        "L-cell",
+        "orthant-good",
+        "self-funds",
+        "will, signed",
+        "reward-fed growth",
+    ] {
+        let source = format!("\\text{{{body}}}");
+        let parsed = parse_assembly_display_math(&catalogue, &source).unwrap();
+        let ExprDraft::Text { runs } = parsed.draft() else {
+            panic!("{source}");
+        };
+        assert_eq!(runs[0].text, body);
+        assert_eq!(&source[runs[0].source.clone()], body);
+    }
+}
+#[test]
+fn scalar_grammar_precedence_arguments_delimiters_and_marks() {
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let catalogue = notation(&book).unwrap();
+    for (source, id) in [
+        ("a,b", PrimitiveId::Comma),
+        (r"a\approx b", PrimitiveId::Approximate),
+        (r"\frac12", PrimitiveId::Fraction),
+        ("x^23", PrimitiveId::Juxtapose),
+        (r"\sqrt[3]{x}", PrimitiveId::Root),
+        (r"\left(x\right)", PrimitiveId::Parentheses),
+        (r"\bigl|x\bigr|", PrimitiveId::Absolute),
+        ("x_{+}", PrimitiveId::Subscript),
+        (r"x^\perp", PrimitiveId::Superscript),
+    ] {
+        let parsed = parse_assembly_math(&catalogue, source)
+            .unwrap_or_else(|error| panic!("{source}: {error:?}"));
+        assert!(
+            matches!(parsed.draft(), ExprDraft::Call { callee: Callee::Primitive(actual), .. } if *actual == id),
+            "{source}"
+        );
+    }
+    let fraction = parse_assembly_math(&catalogue, r"\tfrac12").unwrap();
+    assert!(fraction.print().iter().any(|event| matches!(
+        event.kind,
+        MathPrintKind::FractionStyle(FractionStyle::Text)
+    )));
+    let spaced = parse_assembly_math(&catalogue, r"a\!b").unwrap();
+    assert!(spaced.print().iter().any(|event| matches!(
+        event.kind,
+        MathPrintKind::Spacing {
+            intent: MathSpacingIntent::NegativeThin,
+            ..
+        }
+    )));
+}
+#[test]
 fn native_lifecycle_fixture_tables_come_from_complete_valid_books()
 -> Result<(), Box<dyn std::error::Error>> {
     use NodeId::{LangevinCoefficientOneValue as OneValue, LangevinCoefficientThree as Three};
@@ -365,8 +475,8 @@ fn assembly_register_preserves_prior_rules_and_reader_identity_amendments() {
             ),
             (
                 RuleId::M056,
-                "Every generated LaTeX document and every derived notation sweep case except the readout inherited definition pass the pinned native document context with checked dependency integrity. Readout remains outside that native sweep until its mathematics-alphabet context is decided. Inherited paper commands retain checked source comparison and their screen forms retain the strict KaTeX sweep.",
-                "Prepared LaTeX documents, their actual preamble and support files, including the compared inherited support files, and every derived notation sweep case except the readout inherited definition.",
+                "Every generated LaTeX document and every derived notation sweep case except readout and generated inherited definitions whose expanded template invokes calligraphic or blackboard mathematics-alphabet primitives absent from the native sweep preamble pass the pinned native document context with checked dependency integrity. Inherited paper commands retain checked source comparison and their screen forms retain the strict KaTeX sweep. Admitted generated inherited native cases retain their compared quantity and metric checking interfaces; pure visual temporary cases do not substitute for those native checks.",
+                "Prepared LaTeX documents, their actual preamble and support files, including the compared inherited support files, and every derived notation sweep case except readout and generated inherited definitions whose expanded template invokes calligraphic or blackboard mathematics-alphabet primitives absent from the native sweep preamble. This includes admitted generated inherited invocations and their checked native fixtures, subject to these closed exclusions.",
                 RuleState::Enforced,
                 None
             ),
@@ -432,7 +542,16 @@ fn parser_precedence_scripts_groups_and_unicode() -> Result<(), Box<dyn std::err
                 ],
             ),
         ),
-        ("x_12", call(Subscript, vec![literal("x"), literal("12")])),
+        (
+            "x_12",
+            call(
+                Juxtapose,
+                vec![
+                    call(Subscript, vec![literal("x"), literal("1")]),
+                    literal("2"),
+                ],
+            ),
+        ),
         (
             "x_1y",
             call(
@@ -515,13 +634,6 @@ fn parser_refusals_retain_full_first_decisive_tokens() -> Result<(), Box<dyn std
             vec![")"],
         ),
         (
-            "x=y=z",
-            3..4,
-            MathSyntaxReason::ChainedEquality,
-            "=",
-            vec!["end of expression"],
-        ),
-        (
             "x_1_2",
             3..4,
             MathSyntaxReason::RepeatedSubscript,
@@ -540,13 +652,6 @@ fn parser_refusals_retain_full_first_decisive_tokens() -> Result<(), Box<dyn std
             0..1,
             MathSyntaxReason::ExpectedAtom,
             "+",
-            vec!["letter", "digits", "command", "{", "(", "["],
-        ),
-        (
-            r"\mathrm{S}",
-            0..7,
-            MathSyntaxReason::ExpectedAtom,
-            r"\mathrm",
             vec!["letter", "digits", "command", "{", "(", "["],
         ),
     ] {
@@ -574,18 +679,14 @@ fn parser_refusals_retain_full_first_decisive_tokens() -> Result<(), Box<dyn std
         )
     );
     assert!(parse_assembly_math(&catalogue, "ω").is_ok());
-    assert_eq!(
-        parse_assembly_math(&catalogue, r"\frac{1}x").unwrap_err(),
-        (
-            8..9,
-            AssemblyInputFault::MathArguments {
-                command: r"\frac".into(),
-                expected: 2,
-                actual: 1,
-                argument: 1
-            }
-        )
-    );
+    assert!(matches!(
+        parse_assembly_math(&catalogue, "x=y=z").unwrap_err().1,
+        AssemblyInputFault::MathSyntax {
+            reason: MathSyntaxReason::ChainedEquality,
+            ..
+        }
+    ));
+    assert!(parse_assembly_math(&catalogue, r"\frac{1}x").is_ok());
     Ok(())
 }
 #[test]

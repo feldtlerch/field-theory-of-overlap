@@ -33,7 +33,7 @@ pub use notation::{
     PrimitiveOperation, PrimitiveSpec, ProductionUse, ReasonPart, ReasonRole, RegistryEntry,
     Signature, SymbolLookupFault, SymbolStatus, SymbolTier, SymbolUse, TextRun,
     check_document_expression, check_expression, deferred_parts, diagnostic_notation, notation,
-    verdict_word,
+    retained_notation, verdict_word,
 };
 pub use notation::{
     INHERITED_SOURCE_DECLARATIONS, INHERITED_SOURCE_FILES, INHERITED_VARIANCE_DECLARATION,

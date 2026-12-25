@@ -10,6 +10,7 @@ use super::{
 };
 use ftoo_manifest::{AssemblySite, AssemblyStage, RuleId, SourceOrigin};
 use std::{
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::Path,
     process::Command,
@@ -347,17 +348,37 @@ pub(super) fn tag_range(source: &str, token: &str) -> Option<std::ops::Range<usi
     }
     None
 }
-/// The native sweep includes every definition except readout, whose mathematics context is absent.
+/// Exclude definitions that require mathematics alphabets absent from the sweep preamble.
 #[allow(clippy::needless_pass_by_value)] // Retain the sweep selection API across identity storage changes.
 pub(super) fn sweep_declared(
-    _catalogue: &ftoo_manifest::CheckedNotation<'_, '_>,
+    catalogue: &ftoo_manifest::CheckedNotation<'_, '_>,
     owner: ftoo_manifest::RenderOwner,
 ) -> bool {
-    !matches!(
-        owner,
-        ftoo_manifest::RenderOwner::Definition(ftoo_manifest::DefinitionId::Readout)
-    )
+    use ftoo_manifest::{Callee, DefinitionId, ExprDraft, PrimitiveId, RenderOwner};
+    let RenderOwner::Definition(id) = owner else {
+        return true;
+    };
+    if id == DefinitionId::Readout {
+        return false;
+    }
+    let Some(expanded) = catalogue.expanded_definition_template(id) else {
+        return false;
+    };
+    let mut pending = vec![&expanded];
+    while let Some(expr) = pending.pop() {
+        if let ExprDraft::Call { callee, arguments } = expr {
+            if matches!(
+                callee,
+                Callee::Primitive(PrimitiveId::Calligraphic | PrimitiveId::Blackboard)
+            ) {
+                return false;
+            }
+            pending.extend(arguments);
+        }
+    }
+    true
 }
+#[allow(clippy::too_many_lines)] // Keep expected-row construction and indexed comparison together.
 pub(super) fn sweep_inventory(
     catalogue: &ftoo_manifest::CheckedNotation<'_, '_>,
     actual: &[NativeCase],
@@ -372,6 +393,12 @@ pub(super) fn sweep_inventory(
             owner: owner.clone(),
             case: "base".into(),
         });
+        if matches!(
+            definition.spec().id(),
+            ftoo_manifest::DefinitionId::Generated(_)
+        ) {
+            continue;
+        }
         let arity = definition.spec().signature().arity;
         if arity > 0 {
             expected.push(NativeCase::Sweep {
@@ -404,6 +431,15 @@ pub(super) fn sweep_inventory(
             owner: owner.clone(),
             case: "base".into(),
         });
+        if primitive.id() == ftoo_manifest::PrimitiveId::Bold {
+            expected.push(NativeCase::Sweep {
+                owner: owner.clone(),
+                case: "digit-1".into(),
+            });
+        }
+        if primitive.id().operation().font_role().is_some() {
+            continue;
+        }
         for slot in 0..primitive.signature().arity {
             for inner in catalogue.primitives() {
                 expected.push(NativeCase::Sweep {
@@ -426,21 +462,68 @@ pub(super) fn sweep_inventory(
         ) => (left_owner.token(), left_case).cmp(&(right_owner.token(), right_case)),
         _ => unreachable!("sweep only"),
     });
+    let mut counts = BTreeMap::new();
+    for case in actual {
+        if let NativeCase::Sweep { owner, case } = case {
+            *counts
+                .entry((
+                    matches!(owner, ftoo_manifest::RenderOwner::Primitive(_)),
+                    owner.token(),
+                    case.as_str(),
+                ))
+                .or_insert(0usize) += 1;
+        }
+    }
+    let expected_keys: BTreeSet<_> = expected
+        .iter()
+        .filter_map(|case| match case {
+            NativeCase::Sweep { owner, case } => Some((
+                matches!(owner, ftoo_manifest::RenderOwner::Primitive(_)),
+                owner.token(),
+                case.as_str(),
+            )),
+            _ => None,
+        })
+        .collect();
     let missing = expected
         .iter()
-        .filter(|case| !actual.contains(case))
+        .filter(|case| match case {
+            NativeCase::Sweep { owner, case } => !counts.contains_key(&(
+                matches!(owner, ftoo_manifest::RenderOwner::Primitive(_)),
+                owner.token(),
+                case.as_str(),
+            )),
+            _ => false,
+        })
         .cloned()
         .collect::<Vec<_>>();
     let repeated = expected
         .iter()
         .filter_map(|case| {
-            let count = actual.iter().filter(|value| *value == case).count();
+            let count = match case {
+                NativeCase::Sweep { owner, case } => counts
+                    .get(&(
+                        matches!(owner, ftoo_manifest::RenderOwner::Primitive(_)),
+                        owner.token(),
+                        case.as_str(),
+                    ))
+                    .copied()
+                    .unwrap_or(0),
+                _ => 0,
+            };
             (count > 1).then(|| (case.clone(), count))
         })
         .collect::<Vec<_>>();
     let unexpected = actual
         .iter()
-        .filter(|case| !expected.contains(case))
+        .filter(|case| match case {
+            NativeCase::Sweep { owner, case } => !expected_keys.contains(&(
+                matches!(owner, ftoo_manifest::RenderOwner::Primitive(_)),
+                owner.token(),
+                case.as_str(),
+            )),
+            _ => true,
+        })
         .cloned()
         .collect::<Vec<_>>();
     if missing.is_empty() && repeated.is_empty() && unexpected.is_empty() {
@@ -1126,6 +1209,51 @@ mod inherited_sweep_tests {
     use std::fs;
 
     #[test]
+    fn inherited_native_sweep_excludes_exact_alphabet_closure() {
+        let graph = ftoo_manifest::seed().unwrap();
+        let book = ftoo_manifest::addressing(&graph).unwrap();
+        let catalogue = ftoo_manifest::notation(&book).unwrap();
+        let mut actual = catalogue
+            .definitions()
+            .iter()
+            .filter_map(|definition| {
+                let id = definition.spec().id();
+                if sweep_declared(&catalogue, RenderOwner::Definition(id.clone())) {
+                    return None;
+                }
+                Some(match id {
+                    DefinitionId::Generated(generated) => {
+                        format!("{}:{}", generated.command(), generated.variant())
+                    }
+                    DefinitionId::Readout => "readout:retained".into(),
+                    other => panic!("unexpected excluded retained identity: {other:?}"),
+                })
+            })
+            .collect::<Vec<_>>();
+        actual.sort();
+        let mut expected = [
+            "cleanreads:absent",
+            "cleanreads:present-populated",
+            "dimspace:required",
+            "dualspace:required",
+            "falsereadout:required",
+            "loopcurrent:required",
+            "outcomespace:required",
+            "precision:absent",
+            "precision:present-populated",
+            "precisionof:required",
+            "readout:retained",
+            "reprboundary:required",
+            "sharedgoods:required",
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect::<Vec<_>>();
+        expected.sort();
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
     fn support_required_compared_declarations_enter_native_sweep() {
         let graph = ftoo_manifest::seed().unwrap();
         let book = ftoo_manifest::addressing(&graph).unwrap();
@@ -1315,7 +1443,7 @@ mod inherited_sweep_tests {
                 typed_tools: &typed_tools,
                 macros_overlap: &macros_overlap,
                 manifest: "",
-                compat: "",
+                compat: include_str!("../../../../documents/paper-build/compat.tex"),
                 layout: "",
             },
             &[],

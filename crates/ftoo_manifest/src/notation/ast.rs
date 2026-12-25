@@ -15,6 +15,10 @@ pub const MAX_TEXT_BYTES: usize = 256;
 pub const MAX_TEXT_RUNS: usize = 64;
 pub const MAX_EXPRESSION_TEXT_BYTES: usize = 4_096;
 
+fn font_atom(expr: &ExprDraft) -> bool {
+    matches!(expr, ExprDraft::Literal { value } if value.len() == 1 && value.as_bytes()[0].is_ascii_alphanumeric())
+}
+
 /// Decoded mathematical words and their source and decoded byte ranges.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TextRun {
@@ -404,6 +408,18 @@ pub(super) fn validate(
                 }
             }
             ExprDraft::Call { callee, arguments } => {
+                if matches!(callee, Callee::Primitive(id) if id.operation().font_role().is_some())
+                    && arguments.len() == 1
+                    && !matches!(&arguments[0], ExprDraft::Slot { .. })
+                    && !font_atom(&arguments[0])
+                {
+                    push(
+                        site.field("arguments").child(NotationPathPart::Argument(0)),
+                        NotationFault::SourcePresentation {
+                            reason: "font argument must be one ASCII letter or digit".into(),
+                        },
+                    );
+                }
                 if matches!(callee, Callee::Primitive(super::PrimitiveId::Underbrace))
                     && arguments.get(1).is_some_and(|annotation| {
                         matches!(annotation, ExprDraft::Text { runs } if {
@@ -493,6 +509,7 @@ struct Bound<'a> {
 
 /// Iterative substitution counts visits, including every repeated argument occurrence.
 /// Arguments retain their original binder, preventing capture by a nested constructor.
+#[allow(clippy::too_many_lines)] // Expansion keeps slot provenance and font bounds in one walk.
 pub(super) fn expand(
     expr: &ExprDraft,
     site: NotationSite,
@@ -551,9 +568,28 @@ pub(super) fn expand(
                 stack.push(argument);
             }
             ExprDraft::Call {
-                callee: Callee::Primitive(_),
+                callee: Callee::Primitive(id),
                 arguments,
             } => {
+                if id.operation().font_role().is_some()
+                    && let Some(expr) = arguments.first()
+                {
+                    let mut resolved = Bound {
+                        expr,
+                        environment: bound.environment.clone(),
+                        site: bound
+                            .site
+                            .field("arguments")
+                            .child(NotationPathPart::Argument(0)),
+                        origins: bound.origins.clone(),
+                    };
+                    while let ExprDraft::Slot { index } = resolved.expr {
+                        resolved = resolved.environment[usize::from(*index)].clone();
+                    }
+                    if !font_atom(resolved.expr) {
+                        return Err(Box::new(NotationDiagnostic { rule: RuleId::M047, stage: NotationStage::Dependencies, site: resolved.site, fault: NotationFault::SourcePresentation { reason: "font argument after substitution must be one ASCII letter or digit".into() } }));
+                    }
+                }
                 for (i, expr) in arguments.iter().enumerate().rev() {
                     stack.push(Bound {
                         expr,
