@@ -178,6 +178,532 @@ pub(super) fn equation_math_fragment(fragment: &Node, source: &str) -> Option<No
     .then(|| math.clone())
 }
 
+pub(super) fn observed_display_leaf(source: &str) -> Option<&'static Node> {
+    static LEAVES: std::sync::OnceLock<Option<std::collections::BTreeMap<String, Node>>> =
+        std::sync::OnceLock::new();
+    LEAVES
+        .get_or_init(|| {
+            let page =
+                include_str!("../../../../registry/html-mathematics/adr068-display-matrix.html");
+            if Sha256::digest(page.as_bytes()).as_slice()
+                != [
+                    94, 144, 100, 39, 43, 140, 225, 251, 208, 186, 159, 50, 115, 101, 116, 7, 44,
+                    227, 173, 125, 244, 156, 109, 242, 251, 132, 206, 155, 48, 148, 147, 124,
+                ]
+            {
+                return None;
+            }
+            let mut leaves = std::collections::BTreeMap::new();
+            let start = r#"<math xmlns="http://www.w3.org/1998/Math/MathML">"#;
+            for (offset, _) in page.match_indices(start) {
+                let tail = &page[offset..];
+                let end = tail.find("</math>")? + "</math>".len();
+                let tree = library_fragment(&tail[..end])?;
+                let key = math_annotation(&tree)?.to_owned();
+                if let Some(old) = leaves.insert(key, tree.clone())
+                    && old != tree
+                {
+                    return None;
+                }
+            }
+            Some(leaves)
+        })
+        .as_ref()?
+        .get(source)
+}
+
+pub(super) fn admitted_display_equation_math(fragment: &Node, source: &str) -> Option<Node> {
+    let math = equation_math_fragment(fragment, source)?;
+    (&math == observed_display_leaf(source)?).then_some(math)
+}
+
+#[allow(dead_code)] // Other parent contexts are checked through the candidate-only fixture gate.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CandidateMathParent {
+    Paragraph,
+    ResultBody,
+    Note,
+    ListItem,
+    Heading,
+    TableCell,
+}
+
+fn candidate_parent_allows(source: &str, parent: CandidateMathParent) -> bool {
+    match parent {
+        CandidateMathParent::Paragraph => candidate_fixture_source(source),
+        CandidateMathParent::ResultBody
+        | CandidateMathParent::ListItem
+        | CandidateMathParent::Heading => source == "g=0",
+        CandidateMathParent::Note => false,
+        CandidateMathParent::TableCell => source == r"a\vert b",
+    }
+}
+
+fn candidate_fixture_source(source: &str) -> bool {
+    inline_observation(source).is_some()
+}
+
+fn inline_observation(source: &str) -> Option<&'static Node> {
+    static INLINE: std::sync::OnceLock<Option<std::collections::BTreeMap<String, Node>>> =
+        std::sync::OnceLock::new();
+    INLINE
+        .get_or_init(|| {
+            let page =
+                include_str!("../../../../registry/html-mathematics/adr068-inline-matrix.html");
+            if Sha256::digest(page.as_bytes()).as_slice()
+                != [
+                    147, 155, 193, 243, 90, 216, 81, 55, 15, 118, 163, 113, 24, 146, 163, 95, 104,
+                    238, 125, 220, 43, 219, 57, 42, 2, 3, 83, 99, 166, 81, 7, 169,
+                ]
+            {
+                return None;
+            }
+            let mut cases = std::collections::BTreeMap::new();
+            for segment in page.split("<p data-case=\"").skip(1) {
+                let start = segment.find("<math ")?;
+                let end = segment.find("</math>")? + "</math>".len();
+                let tree = library_fragment(segment.get(start..end)?)?;
+                cases.insert(math_annotation(&tree)?.to_owned(), tree);
+            }
+            Some(cases)
+        })
+        .as_ref()?
+        .get(source)
+}
+
+fn normalize_equation(node: &mut Node) -> Option<()> {
+    let Node::Element {
+        name,
+        attributes,
+        children,
+    } = node
+    else {
+        return Some(());
+    };
+    if name == "span"
+        && attributes
+            .iter()
+            .any(|(key, value)| key == "class" && value == "equation-row")
+    {
+        for (key, value) in attributes {
+            if key == "id" {
+                let suffix = value.strip_prefix("equation-")?;
+                if suffix.is_empty()
+                    || !suffix
+                        .bytes()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+                {
+                    return None;
+                }
+                *value = "equation-*".into();
+            }
+        }
+    } else if name == "span"
+        && attributes
+            .iter()
+            .any(|(key, value)| key == "class" && value == "equation-number")
+    {
+        let [Node::Text(value)] = children.as_mut_slice() else {
+            return None;
+        };
+        let (chapter, index) = value
+            .strip_prefix('(')?
+            .strip_suffix(')')?
+            .split_once('.')?;
+        if !(chapter.parse::<u32>().is_ok()
+            || (chapter.len() == 1 && chapter.as_bytes()[0].is_ascii_uppercase()))
+            || index.parse::<u32>().is_err()
+        {
+            return None;
+        }
+        *value = "(*)".into();
+    }
+    for child in children {
+        normalize_equation(child)?;
+    }
+    Some(())
+}
+
+pub(super) fn observed_equation(mut tree: Node) -> bool {
+    static TREES: std::sync::OnceLock<Option<Vec<Node>>> = std::sync::OnceLock::new();
+    if normalize_equation(&mut tree).is_none() {
+        return false;
+    }
+    TREES
+        .get_or_init(|| {
+            let page =
+                include_str!("../../../../registry/html-mathematics/adr068-display-matrix.html");
+            if Sha256::digest(page.as_bytes()).as_slice()
+                != [
+                    94, 144, 100, 39, 43, 140, 225, 251, 208, 186, 159, 50, 115, 101, 116, 7, 44,
+                    227, 173, 125, 244, 156, 109, 242, 251, 132, 206, 155, 48, 148, 147, 124,
+                ]
+            {
+                return None;
+            }
+            let mut trees = Vec::new();
+            for (offset, _) in page.match_indices(r#"<div class="equation""#) {
+                let tail = &page[offset..];
+                let mut observed = library_fragment(&tail[..tail.find("</div>")? + 6])?;
+                normalize_equation(&mut observed)?;
+                trees.push(observed);
+            }
+            (trees.len() == 10).then_some(trees)
+        })
+        .as_ref()
+        .is_some_and(|trees| trees.contains(&tree))
+}
+
+fn pinned_candidate_fonts() -> Option<&'static (Vec<u8>, Vec<u8>)> {
+    static FONTS: std::sync::OnceLock<Option<(Vec<u8>, Vec<u8>)>> = std::sync::OnceLock::new();
+    FONTS
+        .get_or_init(|| {
+            let page = include_str!("../../../../registry/html-mathematics/h4.html");
+            let mut encoded = page.split("data:font/otf;base64,").skip(1);
+            let regular = decode_font(encoded.next()?.split_once(')')?.0)?;
+            let _bold = encoded.next()?;
+            let math = decode_font(encoded.next()?.split_once(')')?.0)?;
+            let digest = |bytes: &[u8]| {
+                let mut output = String::new();
+                for byte in Sha256::digest(bytes) {
+                    write!(output, "{byte:02x}").ok()?;
+                }
+                Some(output)
+            };
+            if digest(&regular)?.as_str()
+                != "44e64260716d8f2bbe412baa1ee99b7c995190ac4573177c24def0b9200438c7"
+                || digest(&math)?.as_str()
+                    != "1f9e010f60e947d0e925910009b2ea85ad54edc7cefb106f8cdefb9ffd1d5f2f"
+            {
+                return None;
+            }
+            Some((regular, math))
+        })
+        .as_ref()
+}
+
+fn candidate_glyphs(node: &Node) -> bool {
+    fn visit(node: &Node, regular: &[u8], math: &[u8]) -> bool {
+        let Node::Element { name, children, .. } = node else {
+            return true;
+        };
+        if matches!(name.as_str(), "mi" | "mn" | "mo" | "mtext") {
+            let [Node::Text(value)] = children.as_slice() else {
+                return false;
+            };
+            return value.chars().all(|scalar| {
+                if name == "mtext" {
+                    matches!(scalar, ' ' | '\u{a0}') || font_cmap_has(regular, scalar)
+                } else {
+                    font_cmap_has(math, scalar)
+                }
+            });
+        }
+        children.iter().all(|child| visit(child, regular, math))
+    }
+    let Some((regular, math)) = pinned_candidate_fonts() else {
+        return false;
+    };
+    visit(node, regular, math)
+}
+
+pub(super) fn candidate_inline_source(source: &str, parent: CandidateMathParent) -> bool {
+    source.len() <= 4096
+        && !source
+            .chars()
+            .any(|c| matches!(c, '<' | '>' | '`' | '$' | '\n' | '\r'))
+        && candidate_parent_allows(source, parent)
+}
+
+pub(super) fn is_candidate_inline_source(source: &str) -> bool {
+    candidate_fixture_source(source)
+}
+
+type MathScalar = char;
+
+fn mathematical_alphanumeric(c: char, variant: &str) -> Option<MathScalar> {
+    let (upper, lower, digit) = match variant {
+        "bold" => (0x1d400, 0x1d41a, 0x1d7ce),
+        "sans-serif" => (0x1d5a0, 0x1d5ba, 0x1d7e2),
+        "script" => (0x1d49c, 0x1d4b6, 0),
+        "double-struck" => (0x1d538, 0x1d552, 0x1d7d8),
+        _ => return None,
+    };
+    let hole = match (variant, c) {
+        ("script", 'B') => Some('ℬ'),
+        ("script", 'E') => Some('ℰ'),
+        ("script", 'F') => Some('ℱ'),
+        ("script", 'H') => Some('ℋ'),
+        ("script", 'I') => Some('ℐ'),
+        ("script", 'L') => Some('ℒ'),
+        ("script", 'M') => Some('ℳ'),
+        ("script", 'R') => Some('ℛ'),
+        ("script", 'e') => Some('ℯ'),
+        ("script", 'g') => Some('ℊ'),
+        ("script", 'o') => Some('ℴ'),
+        ("double-struck", 'C') => Some('ℂ'),
+        ("double-struck", 'H') => Some('ℍ'),
+        ("double-struck", 'N') => Some('ℕ'),
+        ("double-struck", 'P') => Some('ℙ'),
+        ("double-struck", 'Q') => Some('ℚ'),
+        ("double-struck", 'R') => Some('ℝ'),
+        ("double-struck", 'Z') => Some('ℤ'),
+        _ => None,
+    };
+    if let Some(hole) = hole {
+        return Some(hole);
+    }
+    let code = if c.is_ascii_uppercase() {
+        upper + u32::from(c) - u32::from('A')
+    } else if c.is_ascii_lowercase() {
+        lower + u32::from(c) - u32::from('a')
+    } else if c.is_ascii_digit() && digit != 0 {
+        digit + u32::from(c) - u32::from('0')
+    } else {
+        return None;
+    };
+    char::from_u32(code)
+}
+
+#[allow(clippy::too_many_lines)] // The closed Core grammar and lowering are reviewed together.
+fn candidate_core_math(math: &Node) -> Option<Node> {
+    #[allow(clippy::too_many_lines)] // Each accepted attribute and child shape is explicit.
+    fn lower(node: &Node, depth: usize, count: &mut usize) -> Option<Node> {
+        *count += 1;
+        if depth > 32 || *count > 512 {
+            return None;
+        }
+        let Node::Element {
+            name,
+            attributes,
+            children,
+        } = node
+        else {
+            return None;
+        };
+        let allowed = matches!(
+            name.as_str(),
+            "mrow"
+                | "mfrac"
+                | "msqrt"
+                | "mroot"
+                | "msub"
+                | "msup"
+                | "msubsup"
+                | "munder"
+                | "munderover"
+                | "mtr"
+                | "mtd"
+                | "mover"
+                | "mtable"
+                | "menclose"
+                | "mstyle"
+                | "mi"
+                | "mn"
+                | "mo"
+                | "mtext"
+        );
+        if !allowed {
+            return None;
+        }
+        let mut keys = BTreeSet::new();
+        for (key, value) in attributes {
+            if !keys.insert(key.as_str()) {
+                return None;
+            }
+            let valid = match (name.as_str(), key.as_str()) {
+                ("mi" | "mn", "mathvariant") => matches!(
+                    value.as_str(),
+                    "normal" | "bold" | "script" | "double-struck" | "sans-serif"
+                ),
+                ("mo", "fence" | "stretchy") | ("mover", "accent") | ("mstyle", "displaystyle") => {
+                    matches!(value.as_str(), "true" | "false")
+                }
+                ("mstyle", "scriptlevel") => value == "0" || value == "1" || value == "2",
+                ("menclose", "notation") => value == "box",
+                ("mtable", "columnalign") => value
+                    .split_whitespace()
+                    .all(|v| matches!(v, "left" | "center" | "right")),
+                ("mtable", "rowspacing" | "columnspacing") => {
+                    value.len() <= 40
+                        && value.chars().all(|c| {
+                            c.is_ascii_digit() || matches!(c, '.' | 'e' | 'm' | 'p' | 't' | ' ')
+                        })
+                }
+                _ => false,
+            };
+            if !valid {
+                return None;
+            }
+        }
+        if matches!(name.as_str(), "mi" | "mn" | "mo" | "mtext") {
+            let [Node::Text(value)] = children.as_slice() else {
+                return None;
+            };
+            if value.len() > 256 {
+                return None;
+            }
+            let variant = attributes
+                .iter()
+                .find(|(key, _)| key == "mathvariant")
+                .map(|(_, value)| value.as_str());
+            let lowered =
+                if let Some(variant @ ("bold" | "script" | "double-struck" | "sans-serif")) =
+                    variant
+                {
+                    value
+                        .chars()
+                        .map(|c| mathematical_alphanumeric(c, variant))
+                        .collect::<Option<String>>()?
+                } else {
+                    value.clone()
+                };
+            let mut attrs = attributes.clone();
+            if variant.is_some() {
+                attrs.retain(|(key, _)| key != "mathvariant");
+                attrs.push(("mathvariant".into(), "normal".into()));
+            }
+            return Some(Node::Element {
+                name: name.clone(),
+                attributes: attrs,
+                children: vec![Node::Text(lowered)],
+            });
+        }
+        let mut children = children
+            .iter()
+            .map(|child| lower(child, depth + 1, count))
+            .collect::<Option<Vec<_>>>()?;
+        if name == "mover"
+            && attributes
+                .iter()
+                .any(|(key, value)| key == "accent" && value == "true")
+        {
+            let Some(Node::Element {
+                name: accent_name,
+                attributes: accent_attrs,
+                children: accent_children,
+            }) = children.get_mut(1)
+            else {
+                return None;
+            };
+            if accent_name != "mo" {
+                return None;
+            }
+            let [Node::Text(mark)] = accent_children.as_mut_slice() else {
+                return None;
+            };
+            let combining = match mark.as_str() {
+                "^" | "\u{0302}" => "\u{0302}",
+                "~" | "\u{0303}" => "\u{0303}",
+                "¯" | "\u{0304}" => "\u{0304}",
+                "˙" | "\u{0307}" => "\u{0307}",
+                "¨" | "\u{0308}" => "\u{0308}",
+                "ˇ" | "\u{030c}" => "\u{030c}",
+                _ => return None,
+            };
+            *mark = combining.into();
+            if accent_attrs.is_empty() {
+                accent_attrs.push(("stretchy".into(), "false".into()));
+            } else if accent_attrs != &[("stretchy".into(), "false".into())] {
+                return None;
+            }
+        }
+        let count_ok = match name.as_str() {
+            "mfrac" | "mroot" | "msub" | "msup" | "munder" | "mover" => children.len() == 2,
+            "msubsup" | "munderover" => children.len() == 3,
+            "msqrt" | "mrow" | "mtr" | "mtd" | "mtable" | "menclose" | "mstyle" => {
+                !children.is_empty()
+            }
+            _ => false,
+        };
+        let shape_ok = children.iter().all(|child| {
+            let Node::Element {
+                name: child_name, ..
+            } = child
+            else {
+                return false;
+            };
+            match name.as_str() {
+                "mtable" => child_name == "mtr",
+                "mtr" => child_name == "mtd",
+                _ => !matches!(child_name.as_str(), "mtr" | "mtd"),
+            }
+        });
+        (count_ok && shape_ok).then(|| Node::Element {
+            name: name.clone(),
+            attributes: attributes.clone(),
+            children,
+        })
+    }
+    let Node::Element {
+        name,
+        attributes,
+        children,
+    } = math
+    else {
+        return None;
+    };
+    if name != "math"
+        || attributes != &[("xmlns".into(), "http://www.w3.org/1998/Math/MathML".into())]
+    {
+        return None;
+    }
+    let [
+        Node::Element {
+            name: semantics,
+            attributes: sem_attrs,
+            children: sem_children,
+        },
+    ] = children.as_slice()
+    else {
+        return None;
+    };
+    if semantics != "semantics" || !sem_attrs.is_empty() {
+        return None;
+    }
+    let [presentation, annotation] = sem_children.as_slice() else {
+        return None;
+    };
+    let Node::Element {
+        name: ann_name,
+        attributes: ann_attrs,
+        children: ann_children,
+    } = annotation
+    else {
+        return None;
+    };
+    if ann_name != "annotation"
+        || ann_attrs != &[("encoding".into(), "application/x-tex".into())]
+        || !matches!(ann_children.as_slice(), [Node::Text(_)])
+    {
+        return None;
+    }
+    let mut count = 0;
+    let lowered = lower(presentation, 0, &mut count)?;
+    Some(Node::Element {
+        name: name.clone(),
+        attributes: attributes.clone(),
+        children: vec![Node::Element {
+            name: semantics.clone(),
+            attributes: sem_attrs.clone(),
+            children: vec![lowered, annotation.clone()],
+        }],
+    })
+}
+
+pub(super) fn candidate_inline_math(
+    fragment: &Node,
+    source: &str,
+    parent: CandidateMathParent,
+) -> Option<Node> {
+    if !candidate_inline_source(source, parent) {
+        return None;
+    }
+    let math = equation_math_fragment(fragment, source)?;
+    let lowered = candidate_core_math(&math)?;
+    (candidate_glyphs(&lowered) && &lowered == inline_observation(source)?).then_some(lowered)
+}
+
 // Exact mathematical source profiles are recorded at reg:documents:html-mathematics-observations.
 pub(super) fn math_profile(fragment: &Node, expanded: &str) -> Option<Node> {
     fn node<'a>(value: &'a Node, name: &str, attrs: &[(&str, &str)]) -> Option<&'a [Node]> {
@@ -245,7 +771,7 @@ pub(super) fn math_profile(fragment: &Node, expanded: &str) -> Option<Node> {
         ),
         "{c}_{1}" => e("mrow", &[], vec![sub()]),
         "S" => e("mrow", &[], vec![leaf("mi", &[], "S")]),
-        _ => return None,
+        _ => return candidate_inline_math(fragment, expanded, CandidateMathParent::Paragraph),
     };
     let span = node(fragment, "span", &[("class", "katex")])?;
     let [math] = span else { return None };
@@ -273,13 +799,12 @@ pub(super) fn math_profile(fragment: &Node, expanded: &str) -> Option<Node> {
     Some(math.clone())
 }
 
-fn observed_flow_math() -> Option<Node> {
-    let page = include_str!("../../../../registry/html-mathematics/explainer-flow.html");
+fn flow_math(page: &str, expected_digest: &str) -> Option<Node> {
     let mut digest = String::new();
     for byte in Sha256::digest(page.as_bytes()) {
         write!(digest, "{byte:02x}").ok()?;
     }
-    if digest != "1fb8faf3e405fef308d51357b905d967efa014e715d5201123755988d75869b3" {
+    if digest != expected_digest {
         return None;
     }
     let start = page.find("<math ")?;
@@ -287,17 +812,34 @@ fn observed_flow_math() -> Option<Node> {
     library_fragment(&page[start..end])
 }
 
+fn observed_flow_math() -> Option<Node> {
+    flow_math(
+        include_str!("../../../../registry/html-mathematics/explainer-flow.html"),
+        "1fb8faf3e405fef308d51357b905d967efa014e715d5201123755988d75869b3",
+    )
+}
+
+fn candidate_flow_math() -> Option<Node> {
+    flow_math(
+        include_str!("../../../../registry/html-mathematics/adr068-explainer-flow.html"),
+        "f46f65cbe068b37d785f6fdd2a2608ca9a3c058a285c5ae92febbaccf57eaef5",
+    )
+}
+
 pub(super) fn admitted_flow_source(source: &str) -> bool {
+    let expected = format!("{source}.");
     observed_flow_math()
-        .and_then(|math| {
-            math_annotation(&math).map(|annotation| annotation == format!("{source}."))
-        })
-        .unwrap_or(false)
+        .into_iter()
+        .chain(candidate_flow_math())
+        .any(|math| math_annotation(&math) == Some(expected.as_str()))
 }
 
 pub(super) fn display_math_profile(fragment: &Node, source: &str) -> Option<Node> {
-    let expected = observed_flow_math()?;
-    if math_annotation(&expected)? != format!("{source}.") {
+    let annotation = format!("{source}.");
+    let expected = observed_flow_math()
+        .filter(|math| math_annotation(math) == Some(annotation.as_str()))
+        .or_else(candidate_flow_math)?;
+    if math_annotation(&expected)? != annotation {
         return None;
     }
     let Node::Element {
@@ -909,6 +1451,119 @@ fn decode_font(source: &str) -> Option<Vec<u8>> {
     Some(output)
 }
 
+fn font_u16(bytes: &[u8], at: usize) -> Option<u16> {
+    Some(u16::from_be_bytes(
+        bytes.get(at..at.checked_add(2)?)?.try_into().ok()?,
+    ))
+}
+
+fn font_u32(bytes: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_be_bytes(
+        bytes.get(at..at.checked_add(4)?)?.try_into().ok()?,
+    ))
+}
+
+fn font_cmap_has(bytes: &[u8], scalar: char) -> bool {
+    let Some(tables) = font_u16(bytes, 4) else {
+        return false;
+    };
+    let cmap = (0..usize::from(tables)).find_map(|index| {
+        let record = 12 + index * 16;
+        (bytes.get(record..record + 4)? == b"cmap")
+            .then(|| usize::try_from(font_u32(bytes, record + 8)?).ok())
+            .flatten()
+    });
+    let Some(cmap) = cmap else { return false };
+    let Some(records) = font_u16(bytes, cmap + 2) else {
+        return false;
+    };
+    let code = u32::from(scalar);
+    for index in 0..usize::from(records) {
+        let record = cmap + 4 + index * 8;
+        let Some(platform) = font_u16(bytes, record) else {
+            return false;
+        };
+        let Some(encoding) = font_u16(bytes, record + 2) else {
+            return false;
+        };
+        if platform != 3 || !matches!(encoding, 1 | 10) {
+            continue;
+        }
+        let Some(offset) = font_u32(bytes, record + 4).and_then(|v| usize::try_from(v).ok()) else {
+            return false;
+        };
+        let Some(table) = cmap.checked_add(offset) else {
+            return false;
+        };
+        match font_u16(bytes, table) {
+            Some(12) if encoding == 10 => {
+                let Some(groups) = font_u32(bytes, table + 12) else {
+                    return false;
+                };
+                for group in 0..usize::try_from(groups).unwrap_or(0) {
+                    let at = table + 16 + group * 12;
+                    let (Some(first), Some(last), Some(glyph)) = (
+                        font_u32(bytes, at),
+                        font_u32(bytes, at + 4),
+                        font_u32(bytes, at + 8),
+                    ) else {
+                        return false;
+                    };
+                    if (first..=last).contains(&code) {
+                        return glyph + code - first != 0;
+                    }
+                }
+            }
+            Some(4) if encoding == 1 && code <= 0xffff => {
+                let Some(segments) = font_u16(bytes, table + 6) else {
+                    return false;
+                };
+                let segments = usize::from(segments / 2);
+                let ends = table + 14;
+                let starts = ends + 2 * segments + 2;
+                let deltas = starts + 2 * segments;
+                let ranges = deltas + 2 * segments;
+                for segment in 0..segments {
+                    let (Some(end), Some(start)) = (
+                        font_u16(bytes, ends + 2 * segment),
+                        font_u16(bytes, starts + 2 * segment),
+                    ) else {
+                        return false;
+                    };
+                    if code < u32::from(start) || code > u32::from(end) {
+                        continue;
+                    }
+                    let Some(delta) = font_u16(bytes, deltas + 2 * segment) else {
+                        return false;
+                    };
+                    let Some(range) = font_u16(bytes, ranges + 2 * segment) else {
+                        return false;
+                    };
+                    let glyph = if range == 0 {
+                        u16::try_from(code).unwrap_or_default().wrapping_add(delta)
+                    } else {
+                        let at = ranges
+                            + 2 * segment
+                            + usize::from(range)
+                            + 2 * (code as usize - usize::from(start));
+                        let Some(value) = font_u16(bytes, at) else {
+                            return false;
+                        };
+                        if value == 0 {
+                            0
+                        } else {
+                            value.wrapping_add(delta)
+                        }
+                    };
+                    return glyph != 0;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 fn stylesheet(plan: &DocumentPlan, fonts: &Fonts, nodes: &[Node]) -> Result<(), DocumentError> {
     let [Node::Text(raw)] = nodes else {
         return Err(mismatch(plan, "HTML stylesheet raw text"));
@@ -966,11 +1621,22 @@ fn stylesheet(plan: &DocumentPlan, fonts: &Fonts, nodes: &[Node]) -> Result<(), 
     {
         return Err(mismatch(plan, "HTML mathematical face"));
     }
+    if math
+        && super::html::uses_box_style(plan)
+        && lines.next() != Some(super::html::CANDIDATE_INLINE_CSS)
+    {
+        return Err(mismatch(plan, "HTML boxed mathematics style"));
+    }
     if plan.blocks.iter().any(super::html::realizable_equation)
         && lines.next()
             != Some(
                 ".equation{max-width:100%;min-width:0;overflow-x:auto}.equation:focus-visible{outline:3px solid #a34500;outline-offset:3px}",
             )
+    {
+        return Err(mismatch(plan, "HTML equation layout and focus"));
+    }
+    if super::html::has_visible_equation(plan)
+        && lines.next() != Some(super::html::EQUATION_LAYOUT_CSS)
     {
         return Err(mismatch(plan, "HTML equation layout and focus"));
     }
@@ -1032,15 +1698,7 @@ fn check_faces(plan: &DocumentPlan, fonts: &Fonts) -> Result<(), DocumentError> 
         {
             continue;
         }
-        if super::equation::screen_admitted()
-            && (matches!(block.plain, Some(super::plan::PlainBlock::Equation(_)))
-                || block.result.as_ref().is_some_and(|result| {
-                    result
-                        .children
-                        .iter()
-                        .any(|child| matches!(child, super::equation::ResultChildPlan::Equation(_)))
-                }))
-        {
+        if super::html::block_equations(block).next().is_some() {
             used.insert("texgyrepagella-math.otf");
         }
         visit(

@@ -1,14 +1,282 @@
 use super::*;
+use std::fmt::Write as _;
+
+const ADR068_INLINE_CASES: &[(&str, &str)] = &[
+    ("bare-equality", "g=0"),
+    ("coefficient-relation", "2g=0"),
+    ("authored-parentheses", "(a+b)"),
+    ("invisible-braces", "{a+b}"),
+    ("nested-subtraction", "a−(b−c)"),
+    ("gradient-left", r"\nabla a\cdot b"),
+    ("gradient-right", r"a\cdot\nabla b"),
+    ("minus-atom", "−x"),
+    ("binary-minus", "a−b"),
+    ("grouped-unary", "{−x}"),
+    ("adjacent-negation", "{−{−x}}"),
+    ("subtract-negative", "a−{−b}"),
+    ("script-minus", "x^{−1}"),
+    ("minus-fraction", r"{−\frac{1}{2}}"),
+    ("roman", r"\mathrm{word}"),
+    ("sans", r"\mathsf{x}"),
+    ("bold", r"\mathbf{x}"),
+    ("calligraphic", r"\mathcal{B}"),
+    ("blackboard", r"\mathbb{R}"),
+    ("bounded-text", r"\text{two words, here}"),
+    ("omega", "ω"),
+    ("phi", "ϕ"),
+    ("sigma", "σ"),
+    ("nested-fraction", r"\frac{\frac{1}{2}}{3}"),
+    ("combined-script", "x_{1}^{2}"),
+    ("delimiters", r"\left(a+b\right)"),
+    ("accent", r"\dot{x}"),
+    ("underbrace", r"\underbrace{a+b}_{c}"),
+    ("boxed", r"\boxed{x}"),
+    ("matrix", r"\begin{pmatrix}a&b\\c&d\end{pmatrix}"),
+    ("cases", r"\begin{cases}a&b\\c&d\end{cases}"),
+    ("pipe-safe", r"a\vert b"),
+];
+
+#[test]
+fn support_required_adr068_inline_matrix_probe() {
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let notation = crate::notation::prepare_notation(&catalogue).unwrap();
+    let mut body =
+        String::from("<main><h1 id=\"content\">ADR 068 inline mathematics candidates</h1>");
+    for (id, source) in ADR068_INLINE_CASES {
+        let markup = notation.mathml_inline(source).unwrap().unwrap();
+        let fragment = html_recovery::library_fragment(&markup).unwrap();
+        let math = html_recovery::candidate_inline_math(
+            &fragment,
+            source,
+            html_recovery::CandidateMathParent::Paragraph,
+        )
+        .unwrap();
+        let wrapper = super::super::html::Node::Element {
+            name: "span".into(),
+            attributes: vec![("class".into(), "katex".into())],
+            children: vec![math],
+        };
+        let mut lowered = String::new();
+        super::super::html::serialize(&wrapper, &mut lowered);
+        write!(body, "<p data-case=\"{id}\">{lowered}</p>").unwrap();
+    }
+    let specimen = |source: &str, parent| {
+        let markup = notation.mathml_inline(source).unwrap().unwrap();
+        let fragment = html_recovery::library_fragment(&markup).unwrap();
+        let math = html_recovery::candidate_inline_math(&fragment, source, parent).unwrap();
+        let mut output = String::new();
+        super::super::html::serialize(&math, &mut output);
+        output
+    };
+    let equal = specimen("g=0", html_recovery::CandidateMathParent::ResultBody);
+    let pipe = specimen(r"a\vert b", html_recovery::CandidateMathParent::TableCell);
+    write!(body, "<div class=\"result\"><p>Then {equal}, nearby.</p></div><ul><li>When {equal}, continue.</li></ul><h4>Case {equal}</h4><table><tbody><tr><td>Side {pipe}.</td></tr></tbody></table>").unwrap();
+    body.push_str("</main>");
+    let template = include_str!("../../../../../registry/html-mathematics/h4.html");
+    let page = template.replacen(
+        "<title>A reading</title>",
+        "<title>ADR 068 inline mathematics candidates</title>",
+        1,
+    );
+    let page = page.replacen(
+        ">A reading</a>",
+        ">ADR 068 inline mathematics candidates</a>",
+        1,
+    );
+    let page = page.replacen(
+        "</style>",
+        "menclose[notation='box']{border:1px solid currentColor;padding:.2em}</style>",
+        1,
+    );
+    let main_start = page.find("<main>").unwrap();
+    let main_end = page.find("</main>").unwrap() + "</main>".len();
+    let page = format!("{}{}{}", &page[..main_start], body, &page[main_end..]);
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../registry/html-mathematics/adr068-inline-matrix.html");
+    if std::env::var_os("FTOO_WRITE_ADR068_PROBE").is_some() {
+        std::fs::write(&path, &page).unwrap();
+    }
+    assert_eq!(std::fs::read(path).unwrap(), page.as_bytes());
+}
+
+#[test]
+fn support_required_adr068_inline_profiles_are_gated_and_exact() {
+    use html_recovery::CandidateMathParent as Parent;
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let notation = crate::notation::prepare_notation(&catalogue).unwrap();
+    for (_, source) in ADR068_INLINE_CASES {
+        let markup = notation.mathml_inline(source).unwrap().unwrap();
+        let fragment = html_recovery::library_fragment(&markup).unwrap();
+        assert!(html_recovery::math_profile(&fragment, source).is_some());
+        let lowered = html_recovery::math_profile(&fragment, source).unwrap();
+        let mut lowered_html = String::new();
+        super::super::html::serialize(&lowered, &mut lowered_html);
+        match *source {
+            r"\mathbf{x}" => {
+                assert!(lowered_html.contains("<mi mathvariant=\"normal\">𝐱</mi>"));
+            }
+            r"\mathcal{B}" => {
+                assert!(lowered_html.contains("<mi mathvariant=\"normal\">ℬ</mi>"));
+            }
+            r"\mathbb{R}" => {
+                assert!(lowered_html.contains("<mi mathvariant=\"normal\">ℝ</mi>"));
+            }
+            r"\dot{x}" => {
+                assert!(lowered_html.contains(
+                    "<mover accent=\"true\"><mi>x</mi><mo stretchy=\"false\">̇</mo></mover>"
+                ));
+            }
+            _ => {}
+        }
+        assert!(
+            html_recovery::candidate_inline_math(&fragment, source, Parent::Paragraph).is_some()
+        );
+        let altered = markup.replacen("application/x-tex", "application/x-other", 1);
+        let altered = html_recovery::library_fragment(&altered).unwrap();
+        assert!(
+            html_recovery::candidate_inline_math(&altered, source, Parent::Paragraph).is_none()
+        );
+        assert!(
+            html_recovery::candidate_inline_math(&fragment, "changed-source", Parent::Paragraph)
+                .is_none()
+        );
+        for parent in [
+            Parent::ResultBody,
+            Parent::ListItem,
+            Parent::Heading,
+            Parent::TableCell,
+        ] {
+            assert_eq!(
+                html_recovery::candidate_inline_math(&fragment, source, parent).is_some(),
+                matches!((parent, *source), (Parent::TableCell, r"a\vert b"))
+                    || (source == &"g=0" && !matches!(parent, Parent::TableCell)),
+                "{source}"
+            );
+        }
+        assert!(html_recovery::candidate_inline_math(&fragment, source, Parent::Note).is_none());
+    }
+    let markup = notation.mathml_inline("g=0").unwrap().unwrap();
+    for altered in [
+        markup
+            .replacen("<mrow>", "<mtable>", 1)
+            .replacen("</mrow>", "</mtable>", 1),
+        markup.replacen("<mi>g</mi>", "<mi data-role=\"unknown\">g</mi>", 1),
+        markup.replacen("<mi>g</mi>", "<mi>🚀</mi>", 1),
+    ] {
+        assert_ne!(altered, markup);
+        let fragment = html_recovery::library_fragment(&altered).unwrap();
+        assert!(
+            html_recovery::candidate_inline_math(&fragment, "g=0", Parent::Paragraph).is_none()
+        );
+    }
+    assert!(!html_recovery::candidate_inline_source(
+        "a|b",
+        Parent::TableCell
+    ));
+}
+
+#[test]
+fn support_required_observed_parent_blocks_emit_exact_sources() {
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let notation = crate::notation::prepare_notation(&catalogue).unwrap();
+    let support = support();
+    let site = input::site("fixture.toml");
+    let math = || plan::Inline::Math {
+        definition_site: site.clone(),
+        key: "fixture".into(),
+        markdown: "g=0".into(),
+        latex: "g=0".into(),
+        pending: vec![],
+        site: site.clone(),
+    };
+    for kind in ["heading", "list", "result"] {
+        let mut plan = prose_plan("Words.");
+        plan.blocks[1].paragraph = false;
+        match kind {
+            "heading" => {
+                plan.blocks[1].depth = Some(2);
+                plan.blocks[1].runs = vec![plan::Inline::Text("Value ".into()), math()];
+            }
+            "list" => {
+                plan.blocks[1].runs = vec![plan::Inline::Text("List.".into())];
+                plan.blocks[1].plain = Some(plan::PlainBlock::Itemize {
+                    items: vec![vec![plan::Inline::Text("Value ".into()), math()]],
+                });
+            }
+            "result" => {
+                plan.blocks[1].runs = vec![plan::Inline::Text("Result.".into())];
+                plan.blocks[1].result = Some(plan::ResultPlan {
+                    kind: ftoo_manifest::corpus::ResultKind::Definition,
+                    key: "fixture".into(),
+                    title: "A result".into(),
+                    number: "2.1".into(),
+                    grade: None,
+                    grade_gap: false,
+                    children: vec![super::super::equation::ResultChildPlan::Paragraph(vec![
+                        plan::Inline::Text("Value ".into()),
+                        math(),
+                    ])],
+                    fragment: "result-fixture".into(),
+                });
+            }
+            _ => unreachable!(),
+        }
+        assert!(plan::html_gaps(&plan).is_empty(), "{kind}");
+        assert!(plan::html_gaps(&plan).is_empty(), "{kind}");
+        let prepared = super::super::html::prepare_math(&plan, Some(&notation)).unwrap();
+        assert_eq!(prepared.len(), 1, "{kind}");
+        let fonts = super::super::html::load_fonts(&plan, &support).unwrap();
+        let page = super::super::html::render(&plan, &support, &[], Some(&notation)).unwrap();
+        assert!(page.contains("<math "), "{kind}");
+        html_recovery::check(&plan, &fonts, &prepared, &[], &page).unwrap();
+        let changed = page.replacen("<mi>g</mi>", "<mi>h</mi>", 1);
+        assert_ne!(changed, page);
+        assert!(html_recovery::check(&plan, &fonts, &prepared, &[], &changed).is_err());
+    }
+}
 
 #[test]
 fn support_required_checked_equation_screens_render_and_refuse_mutations()
 -> Result<(), Box<dyn std::error::Error>> {
     use ftoo_manifest::corpus::{EquationContainer, decode_equation};
+    fn display_fragment(html: &str) -> &str {
+        let begin = html.find("<div class=\"equation\"").unwrap();
+        let mut end = begin;
+        let mut depth = 0usize;
+        loop {
+            let open = html[end..].find("<div").map(|offset| end + offset);
+            let close = html[end..].find("</div>").map(|offset| end + offset);
+            match (open, close) {
+                (Some(open), Some(close)) if open < close => {
+                    depth += 1;
+                    end = open + 4;
+                }
+                (_, Some(close)) => {
+                    depth -= 1;
+                    end = close + "</div>".len();
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                _ => panic!("checked equation has an unclosed container"),
+            }
+        }
+        &html[begin..end]
+    }
     let graph = ftoo_manifest::seed()?;
     let book = ftoo_manifest::addressing(&graph)?;
     let catalogue = ftoo_manifest::notation(&book)?;
     crate::notation::with_preparation(None, &catalogue, |notation| -> Result<(), DocumentError> {
         let support = support();
+        let mut probe_body =
+            String::from("<main><h1 id=\"content\">ADR 068 display candidates</h1>");
+        let mut probe_links = Vec::new();
         for (key, source, structure) in [
             (
                 "eq:fixture:box",
@@ -24,6 +292,31 @@ fn support_required_checked_equation_screens_render_and_refuse_mutations()
                 "eq:fixture:array",
                 r"\begin{equation}\begin{array}{c|c|c}a&b&c\\\hline d&e&f\end{array}\label{eq:fixture:array}\end{equation}",
                 "array",
+            ),
+            (
+                "eq:fixture:align",
+                r"\begin{align}x&y\notag\\[4pt]a&b\label{eq:fixture:align}\end{align}",
+                "align",
+            ),
+            (
+                "eq:fixture:split",
+                r"\begin{equation}\begin{split}a&b\\c&d\end{split}\label{eq:fixture:split}\end{equation}",
+                "split",
+            ),
+            (
+                "eq:fixture:gathered",
+                r"\begin{equation}\begin{gathered}a=b\\c=d\end{gathered}\label{eq:fixture:gathered}\end{equation}",
+                "gathered",
+            ),
+            (
+                "eq:fixture:cases",
+                r"\begin{equation}\begin{cases}a&b\\c&d\end{cases}\label{eq:fixture:cases}\end{equation}",
+                "cases",
+            ),
+            (
+                "eq:fixture:smallmatrix",
+                r"\begin{equation}\begin{smallmatrix}a&b\\c&d\end{smallmatrix}\label{eq:fixture:smallmatrix}\end{equation}",
+                "smallmatrix",
             ),
         ] {
             let path = "synthetic.tex";
@@ -52,8 +345,36 @@ fn support_required_checked_equation_screens_render_and_refuse_mutations()
             plan.blocks[1].paragraph = false;
             plan.blocks[1].runs.clear();
             plan.blocks[1].plain = Some(plan::PlainBlock::Equation(Box::new(eq.clone())));
-            assert!(plan::html_gaps(&plan).contains_key(&1));
-            assert!(plan::check_excerpt_shape(&plan, &plan.blocks[0].site).is_err());
+            assert!(super::super::equation::html_admitted(&eq));
+            if structure == "boxed" {
+                let mut unseen = eq.clone();
+                let super::super::equation::EquationNodePlan::Boxed { child, .. } =
+                    &mut unseen.rows[0].cells[0]
+                else {
+                    panic!("boxed fixture")
+                };
+                let super::super::equation::EquationNodePlan::Math { run, .. } = child.as_mut()
+                else {
+                    panic!("boxed leaf")
+                };
+                let plan::Inline::Math { markdown, .. } = run.as_mut() else {
+                    panic!("math run")
+                };
+                *markdown = "z_9+w_9=0".into();
+                let mut refused = prose_plan("Words.");
+                refused.blocks[1].paragraph = false;
+                refused.blocks[1].runs.clear();
+                refused.blocks[1].plain = Some(plan::PlainBlock::Equation(Box::new(unseen)));
+                let gaps = plan::html_gaps(&refused);
+                assert!(gaps.contains_key(&1));
+                assert!(super::super::html::prepare_math(&refused, Some(notation)).is_err());
+                refused.screen.as_mut().unwrap().html_gaps = gaps;
+                let prepared = super::super::html::prepare_math(&refused, Some(notation))?;
+                let fonts = super::super::html::load_fonts(&refused, &support)?;
+                let page = super::super::html::render(&refused, &support, &[], Some(notation))?;
+                assert!(!page.contains(super::super::html::EQUATION_LAYOUT_CSS));
+                html_recovery::check(&refused, &fonts, &prepared, &[], &page)?;
+            }
             let mut nested = prose_plan("Words.");
             nested.blocks[1].unit = "result:fixture:one".into();
             nested.blocks[1].site = input::site("units/corpus/fixture.toml");
@@ -71,75 +392,240 @@ fn support_required_checked_equation_screens_render_and_refuse_mutations()
                 )],
                 fragment: "result-fixture".into(),
             });
-            assert!(plan::html_gaps(&nested).contains_key(&1));
-            assert!(plan::check_excerpt_shape(&nested, &nested.blocks[0].site).is_err());
-            super::super::equation::with_screen_admission(|| -> Result<(), DocumentError> {
-                assert!(plan::html_gaps(&plan).is_empty());
-                plan::check_excerpt_shape(&plan, &plan.blocks[0].site)?;
-                plan::check_public_anchors(&plan)?;
-                let markdown = super::super::equation::render_markdown(&eq);
-                assert_eq!(markdown.matches("(2.3)").count(), 1);
-                assert_eq!(markdown.matches("id=\"equation-").count(), 1);
-                assert!(!markdown.contains(key));
-                assert!(markdown.contains(structure));
-                assert!(super::super::equation::recover_markdown(&markdown, &eq).is_some());
-                for changed in [
-                    markdown.replace("(2.3)", "(2.4)"),
-                    markdown.replace("id=\"equation-", "id=\"wrong-"),
-                    markdown.replace(structure, "flattened"),
-                ] {
-                    assert!(super::super::equation::recover_markdown(&changed, &eq).is_none());
-                }
-                let prepared = super::super::html::prepare_math(&plan, Some(notation))?;
-                let fonts = super::super::html::load_fonts(&plan, &support)?;
-                let html = super::super::html::render(&plan, &support, &[key], Some(notation))?;
-                assert_eq!(html.matches("id=\"equation-").count(), 1);
-                assert_eq!(html.matches("(2.3)").count(), 1);
-                assert!(!html.contains(key));
-                if structure == "array" {
-                    assert!(html.contains("data-columns=\"c|c|c\""));
-                    assert!(html.contains("class=\"array-rule\""));
-                }
-                html_recovery::check(&plan, &fonts, &prepared, &[key], &html)?;
+            assert!(plan::html_gaps(&plan).is_empty());
+            let observed = matches!(structure, "boxed" | "pmatrix" | "array" | "align" | "cases");
+            let shape = plan::check_excerpt_shape(&plan, &plan.blocks[0].site);
+            let admission = super::super::markdown::check_math_admission(&plan);
+            if observed {
+                shape?;
+                admission?;
+            } else {
+                assert!(shape.is_err());
+                assert!(admission.is_err());
+            }
+            plan::check_public_anchors(&plan)?;
+            let markdown = super::super::equation::render_markdown(&eq);
+            assert_eq!(markdown.matches("(2.3)").count(), 1);
+            assert_eq!(markdown.matches("id=\"equation-").count(), 1);
+            assert!(!markdown.contains(key));
+            assert!(markdown.contains(structure));
+            assert!(super::super::equation::recover_markdown(&markdown, &eq).is_some());
+            for changed in [
+                markdown.replace("(2.3)", "(2.4)"),
+                markdown.replace("id=\"equation-", "id=\"wrong-"),
+                markdown.replace(structure, "flattened"),
+            ] {
+                assert!(super::super::equation::recover_markdown(&changed, &eq).is_none());
+            }
+            let prepared = super::super::html::prepare_math(&plan, Some(notation))?;
+            let fonts = super::super::html::load_fonts(&plan, &support)?;
+            let html = super::super::html::render(&plan, &support, &[key], Some(notation))?;
+            let display = display_fragment(&html);
+            let id = display
+                .split("id=\"")
+                .nth(1)
+                .unwrap()
+                .split('"')
+                .next()
+                .unwrap();
+            probe_links.push(id.to_owned());
+            write!(
+                probe_body,
+                "<section><h2>{structure}</h2>{display}</section>"
+            )
+            .unwrap();
+            assert!(html.contains(super::super::html::EQUATION_LAYOUT_CSS));
+            assert!(html.contains(".equation>.equation-row>.equation-cell{min-width:0;overflow-x:auto;overflow-y:hidden;padding-block:2px}"));
+            assert!(html.contains(".grid>.equation-row>.equation-cell{display:table-cell"));
+            let changed_css = html.replacen(
+                ".equation>.equation-row>.equation-cell{min-width:0;overflow-x:auto",
+                ".equation>.equation-row>.equation-cell{min-width:auto;overflow-x:visible",
+                1,
+            );
+            assert_ne!(changed_css, html);
+            assert!(html_recovery::check(&plan, &fonts, &prepared, &[key], &changed_css).is_err());
+            assert_eq!(html.matches("id=\"equation-").count(), 1);
+            assert_eq!(html.matches("(2.3)").count(), 1);
+            assert!(!html.contains(key));
+            if structure == "array" {
+                assert!(html.contains("data-columns=\"c|c|c\""));
+                assert!(html.contains("data-align=\"c\" data-sep=\"l\""));
+                assert!(html.contains("class=\"array-rule\""));
+            }
+            html_recovery::check(&plan, &fonts, &prepared, &[key], &html)?;
+            if structure == "boxed" {
+                assert!(plan::html_gaps(&nested).contains_key(&1));
+                assert!(plan::check_excerpt_shape(&nested, &nested.blocks[0].site).is_err());
+                assert!(super::super::markdown::check_math_admission(&nested).is_err());
+            }
+            for changed in [
+                html.replacen("id=\"equation-", "id=\"wrong-", 1),
+                html.replacen("(2.3)", "(2.4)", 1),
                 if structure == "boxed" {
-                    assert!(plan::html_gaps(&nested).is_empty());
-                    plan::check_excerpt_shape(&nested, &nested.blocks[0].site)?;
-                    plan::check_public_anchors(&nested)?;
-                    let nested_markdown = super::super::markdown::render(&nested);
-                    assert_eq!(nested_markdown.matches("id=\"equation-").count(), 1);
-                    assert!(nested_markdown.contains("(2.3)"));
-                    let nested_html =
-                        super::super::html::render(&nested, &support, &[key], Some(notation))?;
-                    assert_eq!(nested_html.matches("id=\"equation-").count(), 1);
-                    assert!(nested_html.contains("class=\"result\""));
-                }
-                for changed in [
-                    html.replacen("id=\"equation-", "id=\"wrong-", 1),
-                    html.replacen("(2.3)", "(2.4)", 1),
-                    if structure == "boxed" {
-                        html.replacen("class=\"boxed\"", "class=\"flattened\"", 1)
-                    } else {
-                        html.replacen(
-                            &format!("data-kind=\"{structure}\""),
-                            "data-kind=\"flattened\"",
-                            1,
-                        )
-                    },
-                ] {
-                    assert!(
-                        html_recovery::check(&plan, &fonts, &prepared, &[key], &changed).is_err()
-                    );
-                }
-                Ok(())
-            })?;
+                    html.replacen("class=\"boxed\"", "class=\"flattened\"", 1)
+                } else {
+                    html.replacen(
+                        &format!("data-kind=\"{structure}\""),
+                        "data-kind=\"flattened\"",
+                        1,
+                    )
+                },
+            ] {
+                assert!(html_recovery::check(&plan, &fonts, &prepared, &[key], &changed).is_err());
+            }
         }
+        for (file, key) in [
+            ("front.tex", "eq:gen:trich"),
+            ("partD.tex", "eq:pr:span-proof"),
+        ] {
+            let path = format!("documents/paper/parts/{file}");
+            let source = std::fs::read_to_string(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../..")
+                    .join(&path),
+            )
+            .unwrap();
+            let at = source.find(&format!(r"\label{{{key}}}")).unwrap();
+            let begin = source[..at].rfind(r"\begin{equation}").unwrap();
+            let draft = decode_equation(&path, &source, begin, &mut |leaf| {
+                ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                    .map(|parsed| parsed.draft().clone())
+                    .map_err(|error| format!("{error:?}"))
+            })
+            .unwrap();
+            let checked = EquationContainer::admit(draft).unwrap();
+            let numbers = BTreeMap::from([(key.to_owned(), "2.4".to_owned())]);
+            let sources = BTreeMap::from([(path.clone(), source.into_bytes())]);
+            let eq = super::super::equation::plan_equation(
+                &checked,
+                notation,
+                None,
+                &numbers,
+                &sources,
+                None,
+                &input::site(&path),
+            )
+            .unwrap();
+            let mut plan = prose_plan("Words.");
+            plan.blocks[1].unit = format!("sec:fixture:{key}");
+            plan.blocks[1].site = input::site(&path);
+            plan.blocks[1].paragraph = false;
+            plan.blocks[1].runs.clear();
+            plan.blocks[1].plain = Some(plan::PlainBlock::Equation(Box::new(eq)));
+            let prepared = super::super::html::prepare_math(&plan, Some(notation))?;
+            let fonts = super::super::html::load_fonts(&plan, &support)?;
+            let html = super::super::html::render(&plan, &support, &[key], Some(notation))?;
+            html_recovery::check(&plan, &fonts, &prepared, &[key], &html)?;
+            write!(
+                probe_body,
+                "<section><h2>{file}: {key}</h2>{}</section>",
+                display_fragment(&html)
+            )
+            .unwrap();
+        }
+        let part_b = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../documents/paper/parts/partB.tex"),
+        )
+        .unwrap();
+        let bottomrule = part_b.find(r"\bottomrule").unwrap();
+        assert!(
+            decode_equation(
+                "documents/paper/parts/partB.tex",
+                &part_b,
+                bottomrule,
+                &mut |_| Err("table rule is not an equation".into())
+            )
+            .is_err()
+        );
+        let part_d = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../documents/paper/parts/partD.tex"),
+        )
+        .unwrap();
+        let span = part_d.find(r"\label{eq:pr:span}").unwrap();
+        let span_begin = part_d[..span].rfind(r"\begin{equation}").unwrap();
+        assert!(
+            decode_equation(
+                "documents/paper/parts/partD.tex",
+                &part_d,
+                span_begin,
+                &mut |leaf| {
+                    ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                        .map(|parsed| parsed.draft().clone())
+                        .map_err(|error| format!("{error:?}"))
+                }
+            )
+            .is_err()
+        );
+        let appendices = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../documents/paper/parts/appendices.tex"),
+        )
+        .unwrap();
+        let component = appendices.find(r"\label{eq:recov:component}").unwrap();
+        let component_begin = appendices[..component].rfind(r"\begin{equation}").unwrap();
+        assert!(
+            decode_equation(
+                "documents/paper/parts/appendices.tex",
+                &appendices,
+                component_begin,
+                &mut |leaf| {
+                    ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                        .map(|parsed| parsed.draft().clone())
+                        .map_err(|error| format!("{error:?}"))
+                }
+            )
+            .is_err()
+        );
+        let stand = part_b.find(r"\label{eq:dyn:stand}").unwrap();
+        let stand_begin = part_b[..stand].rfind(r"\begin{equation}").unwrap();
+        assert!(
+            decode_equation(
+                "documents/paper/parts/partB.tex",
+                &part_b,
+                stand_begin,
+                &mut |leaf| {
+                    ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                        .map(|parsed| parsed.draft().clone())
+                        .map_err(|error| format!("{error:?}"))
+                }
+            )
+            .is_err()
+        );
+        probe_body.push_str("<p>References: ");
+        for id in &probe_links {
+            write!(probe_body, "<a href=\"#{id}\">Eq. 2.3</a> ").unwrap();
+        }
+        probe_body.push_str("</p></main>");
+        let template = include_str!("../../../../../registry/html-mathematics/h4.html");
+        let page = template
+            .replacen(
+                "<title>A reading</title>",
+                "<title>ADR 068 display candidates</title>",
+                1,
+            )
+            .replacen(">A reading</a>", ">ADR 068 display candidates</a>", 1)
+            .replacen(
+                "</style>",
+                &format!("{}</style>", super::super::html::EQUATION_LAYOUT_CSS),
+                1,
+            );
+        let main_start = page.find("<main>").unwrap();
+        let main_end = page.find("</main>").unwrap() + "</main>".len();
+        let page = format!("{}{}{}", &page[..main_start], probe_body, &page[main_end..]);
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../registry/html-mathematics/adr068-display-matrix.html");
+        if std::env::var_os("FTOO_WRITE_ADR068_PROBE").is_some() {
+            std::fs::write(&path, &page).unwrap();
+        }
+        assert_eq!(std::fs::read(path).unwrap(), page.as_bytes());
         Ok(())
     })?;
     Ok(())
 }
 
-#[test]
-fn support_required_complete_flow_display_probe() {
+fn flow_probe_page(candidate: bool) -> String {
     let graph = ftoo_manifest::seed().unwrap();
     let book = ftoo_manifest::addressing(&graph).unwrap();
     let catalogue = ftoo_manifest::notation(&book).unwrap();
@@ -157,8 +643,15 @@ fn support_required_complete_flow_display_probe() {
         .render_display(ftoo_manifest::RenderTarget::Unicode)
         .unwrap();
     assert!(rendered.is_display());
+    let historical = rendered.source().replacen(r"\;−\;", r"\;-\;", 1);
+    assert_ne!(historical, rendered.source());
+    let source = if candidate {
+        rendered.source()
+    } else {
+        &historical
+    };
     let returned = notation
-        .mathml_display(&format!("{}.", rendered.source()))
+        .mathml_display(&format!("{source}."))
         .unwrap()
         .unwrap();
     let fragment = html_recovery::library_fragment(&returned).unwrap();
@@ -184,10 +677,26 @@ fn support_required_complete_flow_display_probe() {
         "<main><h1 id=\"content\">Explainer flow display probe</h1><p>The complete unnumbered flow follows.</p><div class=\"equation-probe\" tabindex=\"0\">{math}</div><p>The stop belongs to the display.</p></main>"
     );
     let page = format!("{}{}{}", &page[..main_start], body, &page[main_end..]);
+    page
+}
+
+#[test]
+fn support_required_complete_flow_display_probe() {
     assert_eq!(
-        page.as_bytes(),
+        flow_probe_page(false).as_bytes(),
         include_bytes!("../../../../../registry/html-mathematics/explainer-flow.html")
     );
+}
+
+#[test]
+fn support_required_candidate_flow_display_probe() {
+    let page = flow_probe_page(true);
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../registry/html-mathematics/adr068-explainer-flow.html");
+    if std::env::var_os("FTOO_WRITE_ADR068_PROBE").is_some() {
+        std::fs::write(&path, &page).unwrap();
+    }
+    assert_eq!(std::fs::read(path).unwrap(), page.as_bytes());
 }
 
 #[test]
@@ -225,6 +734,10 @@ fn support_required_observed_flow_display_emits_and_recovers() {
         },
         plan::Inline::Text(".".into()),
     ];
+    let historical = expanded.source().replacen(r"\;−\;", r"\;-\;", 1);
+    assert!(html_recovery::admitted_flow_source(&historical));
+    assert!(html_recovery::admitted_flow_source(expanded.source()));
+    assert!(super::super::html::realizable_equation(&plan.blocks[1]));
     assert!(super::super::html::realizable_equation(&plan.blocks[1]));
     let support = support();
     let prepared = super::super::html::prepare_math(&plan, Some(&notation)).unwrap();
@@ -1341,6 +1854,15 @@ fn support_required_html_published_excerpt_content_and_faces() {
     assert!(paper.contains("id=\"sec-crecord--limit\""));
     assert!(explainer.contains("The record can watch the hand’s tremor turning."));
     assert!(explainer.contains("href=\"../paper-pilot/en.html#sec-crecord--limit\""));
+    let prepared = prepare_documents(&root, &support).unwrap();
+    let explainer = prepared
+        .artifacts()
+        .iter()
+        .find(|artifact| artifact.path() == "generated/documents/explainer-pilot/en.html")
+        .unwrap();
+    let html = std::str::from_utf8(explainer.bytes()).unwrap();
+    assert_eq!(html.matches("@font-face").count(), 4);
+    assert!(html.contains("<div class=\"equation\" tabindex=\"0\"><math "));
 }
 
 #[test]

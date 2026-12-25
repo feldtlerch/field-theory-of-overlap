@@ -13,6 +13,10 @@ fn support_required_checked_align_screen_numbers_only_unsuppressed_outer_rows()
     crate::notation::with_preparation(None, &catalogue, |notation| -> Result<(), DocumentError> {
         let cases = [
             (
+                r"\begin{align}x&y\notag\\[4pt]a&b\label{eq:fixture:align}\end{align}",
+                vec![("eq:fixture:align", "3.1")],
+            ),
+            (
                 r"\begin{align}x&y\label{eq:fixture:first}\\a&b\notag\\c&d\nonumber\end{align}",
                 vec![("eq:fixture:first", "3.1")],
             ),
@@ -44,9 +48,12 @@ fn support_required_checked_align_screen_numbers_only_unsuppressed_outer_rows()
                 &input::site("units/corpus/align-fixture.toml"),
             )
             .unwrap();
-            assert_eq!(planned.rows.len(), 3);
-            assert!(planned.rows[1].number.is_none());
-            assert!(planned.rows[1].fragment.is_none());
+            let observed = numbers.contains_key("eq:fixture:align");
+            if !observed {
+                assert_eq!(planned.rows.len(), 3);
+                assert!(planned.rows[1].number.is_none());
+                assert!(planned.rows[1].fragment.is_none());
+            }
             let markdown = super::super::equation::render_markdown(&planned);
             let (annotated, spans) =
                 super::super::equation::render_markdown_with_unit(&planned, Some("unit:fixture"));
@@ -136,7 +143,12 @@ fn support_required_checked_align_screen_numbers_only_unsuppressed_outer_rows()
                     end_matter: Vec::new(),
                 }),
             };
-            let (labels, reader) = super::super::markdown::emit(&document, &[])?;
+            if observed {
+                assert!(super::super::markdown::emit(&document, &[]).is_ok());
+                continue;
+            }
+            assert!(super::super::markdown::emit(&document, &[]).is_err());
+            let (labels, reader) = super::super::markdown::render_roles(&document)?;
             assert!(labels.contains("<!-- equation unit:fixture eq:fixture:first -->"));
             assert!(!reader.contains("<!-- equation "));
             assert!(!reader.contains("eq:fixture:first"));
@@ -156,11 +168,44 @@ fn support_required_checked_align_screen_numbers_only_unsuppressed_outer_rows()
                 )
                 .is_err()
             );
+            for (before, after) in [
+                (
+                    "equation-row unit:fixture align 0 none none",
+                    "equation-row unit:fixture equation 0 none none",
+                ),
+                (
+                    "equation-row unit:fixture align 0 none none",
+                    "equation-row unit:fixture align 9 none none",
+                ),
+                (
+                    "equation-row unit:fixture align 0 none none",
+                    "equation-row unit:fixture align 0 4pt none",
+                ),
+                (" notag -->", " nonumber -->"),
+            ] {
+                if labels.contains(before) {
+                    assert!(
+                        plan::check_emission(
+                            &document,
+                            &labels.replacen(before, after, 1),
+                            DocumentTarget::Markdown
+                        )
+                        .is_err()
+                    );
+                }
+            }
             assert_eq!(markdown.matches("(3.1)").count(), 1);
             assert_eq!(markdown.matches("id=\"equation-").count(), numbers.len());
             assert!(super::super::equation::recover_markdown(&markdown, &planned).is_some());
+            assert!(
+                super::super::equation::recover_annotated_markdown(
+                    &annotated.replace(" notag -->", " none -->"),
+                    &planned,
+                    "unit:fixture"
+                )
+                .is_none()
+            );
             for changed in [
-                markdown.replace("data-suppression=\"notag\"", "data-suppression=\"none\""),
                 markdown.replace("(3.1)", "(3.9)"),
                 markdown.replacen("id=\"equation-", "id=\"wrong-", 1),
             ] {
@@ -198,14 +243,14 @@ fn support_required_checked_align_screen_numbers_only_unsuppressed_outer_rows()
             super::super::equation::render_markdown_with_unit(&plan, Some("unit:fixture"));
         assert_eq!(spans.len(), 2);
         assert_eq!(&annotated[spans[0].0.clone()], "eq:fixture:tag");
-        assert!(markdown.contains("(reader $x$)"));
-        assert!(markdown.contains("plain $y$"));
-        assert!(!markdown.contains("(plain $y$)"));
+        assert!(markdown.contains("(reader $`x`$)"));
+        assert!(markdown.contains("plain $`y`$"));
+        assert!(!markdown.contains("(plain $`y`$)"));
         assert_eq!(markdown.matches("id=\"equation-").count(), 2);
         assert!(super::super::equation::recover_markdown(&markdown, &plan).is_some());
         assert!(
             super::super::equation::recover_markdown(
-                &markdown.replace("reader $x$", "reader $z$"),
+                &markdown.replace("reader $`x`$", "reader $`z`$"),
                 &plan
             )
             .is_none()

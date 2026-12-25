@@ -14,6 +14,32 @@ use std::{
 };
 
 const MAX_HTML_BYTES: usize = 16_777_216;
+pub(super) const EQUATION_LAYOUT_CSS: &str = concat!(
+    ".equation[data-kind]{max-width:100%;min-width:0}",
+    ".equation>.equation-row{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:baseline;max-width:100%;min-width:0}",
+    ".equation[data-kind='align']>.equation-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 3.5em}",
+    ".equation[data-kind='align']>.equation-row>.equation-cell:nth-child(odd){text-align:right}",
+    ".equation[data-kind='align']>.equation-row>.equation-cell:nth-child(even){text-align:left}",
+    ".equation-row[data-gap='4pt']{margin-top:4pt}",
+    ".equation>.equation-row>.equation-cell{min-width:0;overflow-x:auto;overflow-y:hidden;padding-block:2px}",
+    ".equation>.equation-row>.equation-number,.equation>.equation-row>.equation-tag,.equation>.equation-row>.equation-annotation{grid-column:-2;padding-inline-start:.5em;white-space:nowrap}",
+    ".boxed,menclose[notation='box']{border:1px solid currentColor;padding:.2em}",
+    ".grid{display:inline-table;vertical-align:middle;border-collapse:collapse}",
+    ".grid>.equation-row{display:table-row}",
+    ".grid>.equation-row>.equation-cell{display:table-cell;padding:.12em .35em;overflow:visible;flex:none}",
+    ".grid>.equation-row>.equation-cell[data-align='l']{text-align:left}",
+    ".grid>.equation-row>.equation-cell[data-align='c']{text-align:center}",
+    ".grid>.equation-row>.equation-cell[data-align='r']{text-align:right}",
+    ".grid>.equation-row>.equation-cell[data-sep='l'],.grid>.equation-row>.equation-cell[data-sep='lr']{border-left:1px solid currentColor}",
+    ".grid>.equation-row>.equation-cell[data-sep='r'],.grid>.equation-row>.equation-cell[data-sep='lr']{border-right:1px solid currentColor}",
+    ".grid>.equation-row:has(+.array-rule)>.equation-cell{border-bottom:1px solid currentColor}.grid>.array-rule{display:none}",
+    ".grid[data-kind='pmatrix'],.grid[data-kind='smallmatrix']{padding-inline:1em;background-image:url(\"data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2012%20100'%3E%3Cpath%20d='M10%201%20Q2%201%202%2050%20Q2%2099%2010%2099'%20fill='none'%20stroke='black'/%3E%3C/svg%3E\"),url(\"data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2012%20100'%3E%3Cpath%20d='M2%201%20Q10%201%2010%2050%20Q10%2099%202%2099'%20fill='none'%20stroke='black'/%3E%3C/svg%3E\");background-repeat:no-repeat;background-size:.8em 100%,.8em 100%;background-position:left center,right center}",
+    ".grid[data-kind='smallmatrix']{font-size:.82em}",
+    ".grid[data-kind='cases']{padding-left:1em;background-image:url(\"data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2012%20100'%3E%3Cpath%20d='M10%201%20Q3%201%203%2025%20Q3%2048%201%2050%20Q3%2052%203%2075%20Q3%2099%2010%2099'%20fill='none'%20stroke='black'/%3E%3C/svg%3E\");background-repeat:no-repeat;background-size:.8em 100%;background-position:left center}",
+    ".spacing[data-intent]{display:inline-block;min-width:.2em}"
+);
+pub(super) const CANDIDATE_INLINE_CSS: &str =
+    "menclose[notation='box']{border:1px solid currentColor;padding:.2em}";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum Node {
@@ -109,7 +135,19 @@ pub(super) struct MathRun {
 }
 pub(super) const EQUATION_RUN_BASE: usize = 1_000_000;
 
-fn block_equations(block: &Block) -> impl Iterator<Item = &super::equation::EquationPlan> {
+pub(super) fn has_visible_equation(plan: &DocumentPlan) -> bool {
+    plan.blocks.iter().enumerate().any(|(index, block)| {
+        !plan
+            .screen
+            .as_ref()
+            .is_some_and(|screen| screen.html_gaps.contains_key(&index))
+            && block_equations(block).next().is_some()
+    })
+}
+
+pub(super) fn block_equations(
+    block: &Block,
+) -> impl Iterator<Item = &super::equation::EquationPlan> {
     let top = block.plain.iter().filter_map(|plain| match plain {
         super::plan::PlainBlock::Equation(eq) => Some(eq.as_ref()),
         _ => None,
@@ -150,11 +188,30 @@ fn math_failure(site: &UnitSite, value: &str, expected: &str) -> DocumentError {
     )
 }
 
+pub(super) fn uses_box_style(plan: &DocumentPlan) -> bool {
+    plan.blocks.iter().any(|block| {
+        let boxed = |runs: &[Inline]| {
+            runs.iter()
+                .any(|run| matches!(run, Inline::Math { markdown, .. } if markdown == r"\boxed{x}"))
+        };
+        boxed(&block.runs)
+            || block_equations(block).any(|eq| {
+                eq.inline_runs().iter().any(
+                    |run| matches!(run, Inline::Math { markdown, .. } if markdown == r"\boxed{x}"),
+                )
+            })
+    })
+}
+
 fn admitted_math(source: &str, latex: &str) -> bool {
     matches!(
         source,
         "({\\underbrace{{c}_{1}}_{\\text{pending}}}={\\frac{1}{3}})" | "{c}_{1}"
     ) || (source == "S" && latex == "\\comovfield{}")
+        || html_recovery::candidate_inline_source(
+            source,
+            html_recovery::CandidateMathParent::Paragraph,
+        )
 }
 
 pub(super) fn checked_math_fragment(
@@ -166,6 +223,53 @@ pub(super) fn checked_math_fragment(
         .ok_or_else(|| math_failure(site, source, "bounded exact-source MathML profile"))
 }
 
+pub(super) fn candidate_realizable(
+    runs: &[Inline],
+    parent: html_recovery::CandidateMathParent,
+) -> bool {
+    runs.iter().all(|run| match run {
+        Inline::Text(_) => true,
+        Inline::Math { markdown, .. } => html_recovery::candidate_inline_source(markdown, parent),
+        _ => false,
+    })
+}
+
+fn prepare_candidate_inline_runs(
+    prepared: &mut Vec<MathRun>,
+    block: usize,
+    runs: &[Inline],
+    parent: html_recovery::CandidateMathParent,
+    notation: Option<&RenderableNotation<'_, '_, '_>>,
+) -> Result<(), DocumentError> {
+    if !candidate_realizable(runs, parent) {
+        return Ok(());
+    }
+    for (run, item) in runs.iter().enumerate() {
+        let Inline::Math { markdown, site, .. } = item else {
+            continue;
+        };
+        let adapter =
+            notation.ok_or_else(|| math_failure(site, markdown, "prepared notation adapter"))?;
+        let returned = adapter
+            .mathml_inline(markdown)
+            .map_err(|error| {
+                math_failure(site, &format!("{error:?}"), "pinned strict MathML adapter")
+            })?
+            .map_err(|error| math_failure(site, &error, "strict MathML expression"))?;
+        let fragment = html_recovery::library_fragment(&returned)
+            .ok_or_else(|| math_failure(site, markdown, "bounded MathML fragment"))?;
+        let node = html_recovery::candidate_inline_math(&fragment, markdown, parent)
+            .ok_or_else(|| math_failure(site, markdown, "bounded parent MathML profile"))?;
+        prepared.push(MathRun {
+            block,
+            run,
+            source: markdown.clone(),
+            node,
+        });
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_lines)] // Checked display and equation preparation share one ordered pass.
 pub(super) fn prepare_math(
     plan: &DocumentPlan,
@@ -173,11 +277,49 @@ pub(super) fn prepare_math(
 ) -> Result<Vec<MathRun>, DocumentError> {
     let mut prepared = Vec::new();
     for (block, section) in plan.blocks.iter().enumerate() {
-        if super::equation::screen_admitted()
-            && !plan
-                .screen
-                .as_ref()
-                .is_some_and(|screen| screen.html_gaps.contains_key(&block))
+        let visible = !plan
+            .screen
+            .as_ref()
+            .is_some_and(|screen| screen.html_gaps.contains_key(&block));
+        if block > 0 && visible {
+            if section.depth.is_some() {
+                prepare_candidate_inline_runs(
+                    &mut prepared,
+                    block,
+                    &section.runs,
+                    html_recovery::CandidateMathParent::Heading,
+                    notation,
+                )?;
+            }
+            if let Some(result) = &section.result {
+                for child in &result.children {
+                    if let super::equation::ResultChildPlan::Paragraph(runs) = child {
+                        prepare_candidate_inline_runs(
+                            &mut prepared,
+                            block,
+                            runs,
+                            html_recovery::CandidateMathParent::ResultBody,
+                            notation,
+                        )?;
+                    }
+                }
+            }
+            if let Some(super::plan::PlainBlock::Itemize { items }) = &section.plain {
+                for item in items {
+                    prepare_candidate_inline_runs(
+                        &mut prepared,
+                        block,
+                        item,
+                        html_recovery::CandidateMathParent::ListItem,
+                        notation,
+                    )?;
+                }
+            }
+        }
+        if !plan
+            .screen
+            .as_ref()
+            .is_some_and(|screen| screen.html_gaps.contains_key(&block))
         {
             let mut run_index = EQUATION_RUN_BASE;
             for equation in block_equations(section) {
@@ -204,7 +346,7 @@ pub(super) fn prepare_math(
                         .map_err(|error| math_failure(site, &error, "strict MathML expression"))?;
                     let fragment = html_recovery::library_fragment(&returned)
                         .ok_or_else(|| math_failure(site, source, "bounded MathML fragment"))?;
-                    let node = html_recovery::equation_math_fragment(&fragment, source)
+                    let node = html_recovery::admitted_display_equation_math(&fragment, source)
                         .ok_or_else(|| {
                             math_failure(site, source, "exact prepared MathML annotation")
                         })?;
@@ -466,9 +608,17 @@ fn css(plan: &DocumentPlan, fonts: &Fonts) -> String {
     }
     if fonts.0.iter().any(|(face, _)| face.is_math()) {
         result.push_str("math{font-family:'Pagella Math';font-weight:400;font-style:normal}math mtext{font-family:'Pagella',serif}\n");
+        if uses_box_style(plan) {
+            result.push_str(CANDIDATE_INLINE_CSS);
+            result.push('\n');
+        }
     }
     if plan.blocks.iter().any(realizable_equation) {
         result.push_str(".equation{max-width:100%;min-width:0;overflow-x:auto}.equation:focus-visible{outline:3px solid #a34500;outline-offset:3px}\n");
+    }
+    if has_visible_equation(plan) {
+        result.push_str(EQUATION_LAYOUT_CSS);
+        result.push('\n');
     }
     result
 }
@@ -786,6 +936,7 @@ fn bibliography_end_matter(plan: &DocumentPlan) -> Result<(), DocumentError> {
     Ok(())
 }
 
+#[allow(clippy::too_many_lines)] // One ordered refusal pass preserves the first located source fault.
 pub(super) fn prose_only(plan: &DocumentPlan) -> Result<(), DocumentError> {
     fn first_math(runs: &[Inline]) -> Option<&UnitSite> {
         runs.iter().find_map(|run| match run {
@@ -860,10 +1011,27 @@ pub(super) fn prose_only(plan: &DocumentPlan) -> Result<(), DocumentError> {
                         .screen
                         .as_ref()
                         .is_some_and(|screen| screen.html_gaps.contains_key(&index))
-                        == if block_equations(block).next().is_some() {
-                            super::equation::screen_admitted()
+                        == if matches!(block.plain, Some(super::plan::PlainBlock::Equation(_))) {
+                            block_equations(block).all(super::equation::html_admitted)
                         } else if block.equation {
                             realizable_equation(block)
+                        } else if let Some(result) = &block.result {
+                            result.children.iter().all(|child| match child {
+                                super::equation::ResultChildPlan::Paragraph(runs) => {
+                                    realizable(runs, false)
+                                        || candidate_realizable(
+                                            runs,
+                                            html_recovery::CandidateMathParent::ResultBody,
+                                        )
+                                }
+                                super::equation::ResultChildPlan::Equation(_) => false,
+                            })
+                        } else if block.depth.is_some() {
+                            realizable(&block.runs, false)
+                                || candidate_realizable(
+                                    &block.runs,
+                                    html_recovery::CandidateMathParent::Heading,
+                                )
                         } else {
                             realizable(&block.runs, block.paragraph)
                         })

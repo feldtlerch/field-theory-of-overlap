@@ -43,12 +43,18 @@ fn check_support_markers() {
         include_str!("../documents/equation.rs"),
         include_str!("../documents/tests/corpus.rs"),
         include_str!("../documents/tests/displays.rs"),
+        include_str!("../documents/tests/html.rs"),
+        include_str!("../documents/tests/reader.rs"),
     ] {
         for test in source.split("#[test]\n").skip(1) {
             let Some((_, function)) = test.split_once("fn ") else {
                 continue;
             };
-            let mut body = function.lines().take_while(|line| line.trim() != "}");
+            // Match the item's indentation so inner scopes cannot end the scan.
+            let indent = test.len() - test.trim_start_matches(' ').len();
+            let mut body = function.lines().take_while(|line| {
+                line.trim_start().len() + indent != line.len() || line.trim() != "}"
+            });
             if body.any(|line| {
                 line.contains("prepare_notation(")
                     || line.contains("with_preparation(")
@@ -224,7 +230,7 @@ fn support_required_math_text_display_spelling_and_layout() {
     );
     assert_eq!(
         flow.render_display(RenderTarget::Unicode).unwrap().source(),
-        r"\underbrace{\dot{σ}}_{\text{change in overlap}}\;=\;\underbrace{{ω}_{\mathrm{net}}}_{\text{will, signed}}\;-\;\underbrace{γσ}_{\text{decay}}\;+\;\underbrace{\text{reward-fed growth}}_{\text{surplus}×\text{witness density}}"
+        r"\underbrace{\dot{σ}}_{\text{change in overlap}}\;=\;\underbrace{{ω}_{\mathrm{net}}}_{\text{will, signed}}\;−\;\underbrace{γσ}_{\text{decay}}\;+\;\underbrace{\text{reward-fed growth}}_{\text{surplus}×\text{witness density}}"
     );
     let display_spelling = flow
         .render_display(RenderTarget::Unicode)
@@ -2637,7 +2643,7 @@ fn declarations_claims_aliases_and_nested_grouping_goldens() {
         (
             definition(DefinitionId::CoefficientThreeValue, vec![]),
             r"\FtooOCoefficientThreeValue{}",
-            pending(&format!("{THREE}={{-\\frac{{1}}{{45}}}}")),
+            pending(&format!("{THREE}={{−\\frac{{1}}{{45}}}}")),
         ),
         (
             definition(DefinitionId::FirstCoefficient, vec![]),
@@ -3589,7 +3595,7 @@ fn oracle_in(expr: &ExprDraft, unicode: bool, parent: Option<(PrimitiveId, usize
                 if unicode { "×" } else { r"\times{}" },
                 a[1]
             ),
-            PrimitiveId::Subtract => format!("{}-{}", a[0], a[1]),
+            PrimitiveId::Subtract => format!("{}{}{}", a[0], if unicode { "−" } else { "-" }, a[1]),
             PrimitiveId::TightJoin => format!("{}{}", a[0], a[1]),
             PrimitiveId::Fraction => format!("\\frac{{{}}}{{{}}}", a[0], a[1]),
             PrimitiveId::Subscript => format!("{{{}}}_{{{}}}", a[0], a[1]),
@@ -3601,8 +3607,9 @@ fn oracle_in(expr: &ExprDraft, unicode: bool, parent: Option<(PrimitiveId, usize
                 } = &arguments[1]
                 {
                     format!(
-                        "{}-{}",
+                        "{}{}{}",
                         a[0],
+                        if unicode { "−" } else { "-" },
                         oracle_in(&negated[0], unicode, Some((PrimitiveId::Add, 1)))
                     )
                 } else {
@@ -3610,7 +3617,7 @@ fn oracle_in(expr: &ExprDraft, unicode: bool, parent: Option<(PrimitiveId, usize
                 }
             }
             PrimitiveId::Equal => format!("{}={}", a[0], a[1]),
-            PrimitiveId::Negate => format!("{{-{}}}", a[0]),
+            PrimitiveId::Negate => format!("{{{}{}}}", if unicode { "−" } else { "-" }, a[0]),
             PrimitiveId::Multiply => {
                 format!("{}{}{}", a[0], if unicode { "⋅" } else { r"\cdot{}" }, a[1])
             }
@@ -3626,7 +3633,7 @@ fn oracle_in(expr: &ExprDraft, unicode: bool, parent: Option<(PrimitiveId, usize
             PrimitiveId::UprightLowerA => r"\mathrm{a}".into(),
             PrimitiveId::Slash => format!("{}/{}", a[0], a[1]),
             PrimitiveId::PlusMark => "{+}".into(),
-            PrimitiveId::MinusMark => "{-}".into(),
+            PrimitiveId::MinusMark => (if unicode { "{−}" } else { "{-}" }).into(),
             PrimitiveId::PerpendicularMark => r"{\perp}".into(),
             PrimitiveId::CenteredDotMark => r"{\cdot}".into(),
         },
@@ -3687,7 +3694,7 @@ fn oracle_in(expr: &ExprDraft, unicode: bool, parent: Option<(PrimitiveId, usize
             DefinitionId::CoefficientThree => THREE.into(),
             DefinitionId::CoefficientOneValue => pending(&format!("{ONE}=\\frac{{1}}{{3}}")),
             DefinitionId::CoefficientThreeValue => {
-                pending(&format!("{THREE}={{-\\frac{{1}}{{45}}}}"))
+                pending(&format!("{THREE}={{−\\frac{{1}}{{45}}}}"))
             }
             DefinitionId::FirstCoefficient => pending(ONE),
             DefinitionId::Dimension => format!("[{}]", a[0]),
@@ -4647,7 +4654,7 @@ fn support_required_retained_quantity_examples_and_adversarial_atom_concatenatio
                 )],
             ),
             r"{-\frac{1}{45}}",
-            r"{-\frac{1}{45}}",
+            r"{−\frac{1}{45}}",
         ),
     ] {
         for (target, expected) in [
@@ -5166,7 +5173,7 @@ fn primitive_goldens_are_independent() {
         (Superscript, vec!["x", "y"], "{x}^{y}", "{x}^{y}"),
         (Add, vec!["x", "y"], "x+y", "x+y"),
         (Equal, vec!["x", "y"], "x=y", "x=y"),
-        (Negate, vec!["x"], "{-x}", "{-x}"),
+        (Negate, vec!["x"], "{-x}", "{−x}"),
         (Multiply, vec!["x", "y"], "x\\cdot{}y", "x⋅y"),
         (Juxtapose, vec!["1", "2"], "{1}\\,{2}", "{1}\\,{2}"),
         (Parentheses, vec!["x"], "(x)", "(x)"),
@@ -5342,7 +5349,12 @@ fn support_required_unary_minus_mathml_prefix() {
                 "prefix-minus",
             )
             .unwrap();
-            assert_eq!(actual.source, expected, "{source}/{target:?}");
+            let expected_for_target = if target == RenderTarget::Unicode {
+                expected.replace('-', "−")
+            } else {
+                expected.to_owned()
+            };
+            assert_eq!(actual.source, expected_for_target, "{source}/{target:?}");
             let markup = katex::invoke_mathml(&support, &actual.source)
                 .unwrap()
                 .unwrap();
@@ -5365,6 +5377,50 @@ fn support_required_unary_minus_mathml_prefix() {
         let markup = katex::invoke_mathml(&support, source).unwrap().unwrap();
         println!("{source}: {markup}");
     }
+}
+
+#[test]
+fn support_required_mathematical_minus_targets_and_consumers() {
+    let support = prepared();
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let notation = prepare_notation(&catalogue).unwrap();
+    for (source, native, expanded) in [
+        ("-x", "-x", "−x"),
+        ("a-b", "a-b", "a−b"),
+        ("x_{-}", "{x}_{{-}}", "{x}_{{−}}"),
+    ] {
+        let parsed = ftoo_manifest::parse_assembly_math(&catalogue, source).unwrap();
+        let print = parsed.print().to_vec();
+        let checked = notation.check_expression(parsed.into_draft()).unwrap();
+        for (target, expected) in [
+            (RenderTarget::Macro, native),
+            (RenderTarget::Unicode, expanded),
+        ] {
+            let rendered = checked.render_source(target, &print).unwrap();
+            assert_eq!(rendered.source(), expected, "{source}/{target:?}");
+            let reparsed =
+                ftoo_manifest::parse_assembly_math(&catalogue, rendered.source()).unwrap();
+            assert!(catalogue.same_expanded_draft(checked.expression.draft(), reparsed.draft()));
+            katex::invoke(&support, Some(rendered.source()))
+                .unwrap()
+                .unwrap();
+            katex::invoke_mathml(&support, rendered.source())
+                .unwrap()
+                .unwrap();
+        }
+    }
+    let native = ftoo_manifest::parse_assembly_display_math(&catalogue, r"a\;-\;b").unwrap();
+    let expanded = ftoo_manifest::parse_assembly_display_math(&catalogue, r"a\;−\;b").unwrap();
+    assert!(catalogue.same_expanded_draft(native.draft(), expanded.draft()));
+    katex::invoke_display(&support, r"a\;−\;b")
+        .unwrap()
+        .unwrap();
+    katex::invoke_mathml_display(&support, r"a\;−\;b")
+        .unwrap()
+        .unwrap();
+    assert!(ftoo_manifest::parse_assembly_display_math(&catalogue, r"a\;−b").is_err());
 }
 
 #[test]

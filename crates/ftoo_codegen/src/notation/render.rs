@@ -180,7 +180,11 @@ fn parts(operation: PrimitiveOperation, target: RenderTarget, spelling: Spelling
         UprightK => vec![F("\\mathrm{K}")],
         UprightLowerA => vec![F("\\mathrm{a}")],
         PlusMark => vec![F("{+}")],
-        MinusMark => vec![F("{-}")],
+        MinusMark => vec![F(if target == RenderTarget::Macro {
+            "{-}"
+        } else {
+            "{−}"
+        })],
         PerpendicularMark => vec![F("{\\perp}")],
         CenteredDotMark => vec![F("{\\cdot}")],
         Slash => vec![A(0), F("/"), A(1)],
@@ -230,8 +234,24 @@ fn parts(operation: PrimitiveOperation, target: RenderTarget, spelling: Spelling
             A(1),
         ],
         TightJoin => vec![A(0), A(1)],
-        Subtract if spelling == SpellingMode::Inline => vec![A(0), F("-"), A(1)],
-        Subtract => vec![A(0), F("\\;-\\;"), A(1)],
+        Subtract if spelling == SpellingMode::Inline => vec![
+            A(0),
+            F(if target == RenderTarget::Macro {
+                "-"
+            } else {
+                "−"
+            }),
+            A(1),
+        ],
+        Subtract => vec![
+            A(0),
+            F(if target == RenderTarget::Macro {
+                "\\;-\\;"
+            } else {
+                "\\;−\\;"
+            }),
+            A(1),
+        ],
         Fraction => vec![
             F(operation.host_tokens()[0]),
             F("{"),
@@ -1029,7 +1049,15 @@ fn emit<'a, Use>(
                             && print.is_none()
                             && matches!(mode, Mode::Expression)
                         {
-                            pieces = vec![Part::Fixed("{-"), Part::Argument(0), Part::Fixed("}")];
+                            pieces = vec![
+                                Part::Fixed(if target == RenderTarget::Macro {
+                                    "{-"
+                                } else {
+                                    "{−"
+                                }),
+                                Part::Argument(0),
+                                Part::Fixed("}"),
+                            ];
                         }
                         if operation == PrimitiveOperation::Add
                             && spelling == SpellingMode::Inline
@@ -1042,7 +1070,11 @@ fn emit<'a, Use>(
                         {
                             pieces = vec![
                                 Part::Argument(0),
-                                Part::Fixed("-"),
+                                Part::Fixed(if target == RenderTarget::Macro {
+                                    "-"
+                                } else {
+                                    "−"
+                                }),
                                 Part::NegatedArgument(1),
                             ];
                         }

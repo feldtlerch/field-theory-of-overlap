@@ -91,7 +91,7 @@ The will is also *signed*. Its ledger contains an anti&#45;will: effort spent to
 The heart of the dynamics is one flow:
 
 $$
-\underbrace{\dot{σ}}_{\text{change in overlap}}\hspace{0.2778em}=\hspace{0.2778em}\underbrace{{ω}_{\mathrm{net}}}_{\text{will, signed}}\hspace{0.2778em}-\hspace{0.2778em}\underbrace{γσ}_{\text{decay}}\hspace{0.2778em}+\hspace{0.2778em}\underbrace{\text{reward-fed growth}}_{\text{surplus}×\text{witness density}}.
+\underbrace{\dot{σ}}_{\text{change in overlap}}\hspace{0.2778em}=\hspace{0.2778em}\underbrace{{ω}_{\mathrm{net}}}_{\text{will, signed}}\hspace{0.2778em}−\hspace{0.2778em}\underbrace{γσ}_{\text{decay}}\hspace{0.2778em}+\hspace{0.2778em}\underbrace{\text{reward-fed growth}}_{\text{surplus}×\text{witness density}}.
 $$
 
 Two features of this equation are the theory being honest with itself, and both are worth pausing on. First, the equation is overdetermined: a lean that is a pure direction, a fading that is linear, and a noiseless world — any two of these exclude the third. So the paper *chooses*, out loud: keep the direction, keep the linear fading, surrender noiselessness. Ties tremble; the flow above is the average of that trembling — an average, never a trajectory — and least trustworthy exactly where it matters most: at the thresholds, where fluctuations are largest, and near full alignment, where the simple additive form of the will overstates what any turning of care can supply. The two roads not taken are priced in a ledger, so no one inherits the choice without seeing its bill.

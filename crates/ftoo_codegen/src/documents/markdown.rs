@@ -93,7 +93,11 @@ fn check_math_body(
     body: &str,
     adjacent: Option<MarkdownMathReason>,
 ) -> Result<(), DocumentError> {
-    let reason = if !admitted {
+    let unobserved_space = body.split(r"\hspace").skip(1).any(|tail| {
+        context != "top-level display"
+            || !(tail.starts_with("{0.2778em}") || tail.starts_with("{0.1667em}"))
+    });
+    let reason = if !admitted || unobserved_space || body.contains(r"\operatorname") {
         Some(MarkdownMathReason::UnobservedContext)
     } else if adjacent.is_some() {
         adjacent
@@ -234,6 +238,43 @@ fn check_runs(
                 site,
                 ..
             } => {
+                let candidate_parent = match context {
+                    "ordinary prose" => Some(super::html_recovery::CandidateMathParent::Paragraph),
+                    "result paragraph" => {
+                        Some(super::html_recovery::CandidateMathParent::ResultBody)
+                    }
+                    "list item" => Some(super::html_recovery::CandidateMathParent::ListItem),
+                    "level-four heading" | "screen heading" => {
+                        Some(super::html_recovery::CandidateMathParent::Heading)
+                    }
+                    "table body cell" => Some(super::html_recovery::CandidateMathParent::TableCell),
+                    _ => None,
+                };
+                let candidate_admitted = candidate_parent.is_some_and(|parent| {
+                    use super::html_recovery::CandidateMathParent as Parent;
+                    match parent {
+                        Parent::Paragraph => matches!(
+                            markdown.as_str(),
+                            "g=0"
+                                | "{−x}"
+                                | "−x"
+                                | r"{−\frac{1}{2}}"
+                                | "a−b"
+                                | "{−{−x}}"
+                                | "a−{−b}"
+                                | "x^{−1}"
+                                | "ω"
+                                | "ϕ"
+                                | "σ"
+                        ),
+                        Parent::Heading => markdown == "g=0",
+                        Parent::ListItem => markdown == "{−x}",
+                        Parent::TableCell => {
+                            matches!(markdown.as_str(), r"a\vert b" | "{−x}" | "a−b")
+                        }
+                        Parent::ResultBody | Parent::Note => false,
+                    }
+                });
                 check_math_body(
                     plan,
                     unit,
@@ -241,7 +282,8 @@ fn check_runs(
                     definition_site,
                     key,
                     context,
-                    admitted,
+                    (admitted && !super::html_recovery::is_candidate_inline_source(markdown))
+                        || candidate_admitted,
                     markdown,
                     adjacent.clone(),
                 )?;
@@ -309,6 +351,21 @@ pub(super) fn check_math_admission(plan: &DocumentPlan) -> Result<(), DocumentEr
         check_runs(plan, None, runs, "audit prose", true)?;
     }
     for (index, block) in plan.blocks.iter().enumerate() {
+        if let Some(super::plan::PlainBlock::Equation(eq)) = &block.plain {
+            check_equation_math(plan, &block.unit, eq, false)?;
+        }
+        if let Some(result) = &block.result {
+            for child in &result.children {
+                match child {
+                    super::equation::ResultChildPlan::Paragraph(runs) => {
+                        check_runs(plan, Some(&block.unit), runs, "result paragraph", false)?;
+                    }
+                    super::equation::ResultChildPlan::Equation(eq) => {
+                        check_equation_math(plan, &block.unit, eq, true)?;
+                    }
+                }
+            }
+        }
         if block.equation {
             let [
                 Inline::Math {
@@ -373,6 +430,38 @@ pub(super) fn check_math_admission(plan: &DocumentPlan) -> Result<(), DocumentEr
                 };
                 check_runs(plan, Some(&block.unit), &region.runs, context, admitted)?;
             }
+        }
+    }
+    Ok(())
+}
+
+fn check_equation_math(
+    plan: &DocumentPlan,
+    unit: &str,
+    equation: &super::equation::EquationPlan,
+    in_result: bool,
+) -> Result<(), DocumentError> {
+    let admitted = super::equation::markdown_admitted(equation, in_result);
+    for run in equation.inline_runs() {
+        if let Inline::Math {
+            markdown,
+            site,
+            definition_site,
+            key,
+            ..
+        } = run
+        {
+            check_math_body(
+                plan,
+                Some(unit),
+                site,
+                definition_site,
+                key,
+                "checked equation",
+                admitted,
+                &super::plan::markdown_display_spelling(markdown),
+                None,
+            )?;
         }
     }
     Ok(())
@@ -792,6 +881,8 @@ pub(super) fn erase_annotations(source: &str) -> Result<String, usize> {
             "<!-- bibentry ",
             "<!-- econ ",
             "<!-- equation ",
+            "<!-- equation-row ",
+            "<!-- equation-grid-gap ",
         ]
         .iter()
         .any(|prefix| comment.starts_with(prefix))

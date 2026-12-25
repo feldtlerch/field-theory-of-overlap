@@ -11,35 +11,62 @@ use ftoo_manifest::{MathSpacingIntent, ParsedAssemblyMath, RenderTarget, UnitSit
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-#[cfg(test)]
-thread_local! {
-    static SCREEN_ADMITTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+pub(super) fn html_admitted(eq: &EquationPlan) -> bool {
+    let Some(leaves) = eq
+        .inline_runs()
+        .iter()
+        .map(|run| {
+            let Inline::Math { markdown, .. } = run else {
+                return None;
+            };
+            Some(super::html::MathRun {
+                block: 0,
+                run: 0,
+                source: markdown.clone(),
+                node: super::html_recovery::observed_display_leaf(markdown)?.clone(),
+            })
+        })
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    render_html(eq, &mut leaves.iter()).is_some_and(super::html_recovery::observed_equation)
 }
 
-/// Admit checked equation screens for the duration of one test on this thread.
-#[cfg(test)]
-pub(super) fn with_screen_admission<T>(f: impl FnOnce() -> T) -> T {
-    struct Reset<'a>(&'a std::cell::Cell<bool>, bool);
-    impl Drop for Reset<'_> {
-        fn drop(&mut self) {
-            self.0.set(self.1);
+pub(super) fn markdown_admitted(eq: &EquationPlan, in_result: bool) -> bool {
+    if in_result || eq.starred || eq.rows.iter().any(|row| row.tag.is_some()) {
+        return false;
+    }
+    let numbered = |row: &EquationRowPlan| {
+        row.number.is_some()
+            && row.fragment.is_some()
+            && row.gap == RowGap::None
+            && row.suppression == Suppression::None
+    };
+    let rendered = render_markdown(eq);
+    let block = rendered.split("\n\n").next();
+    match (eq.kind, eq.rows.as_slice()) {
+        (EquationKind::Equation, [row]) => {
+            numbered(row)
+                && matches!(
+                    block,
+                    Some(
+                        "$$\n\\boxed{x}\n$$"
+                            | "$$\n\\begin{cases}\na&b\\\\\nc&d\n\\end{cases}\n$$"
+                            | "$$\n\\begin{pmatrix}\na&b\\\\\nc&d\n\\end{pmatrix}\n$$"
+                            | "$$\n\\begin{array}{c|c|c}\na&b&c\\\\\n\\hline d&e&f\n\\end{array}\n$$"
+                    )
+                )
         }
-    }
-    SCREEN_ADMITTED.with(|admitted| {
-        let previous = admitted.replace(true);
-        let _reset = Reset(admitted, previous);
-        f()
-    })
-}
-
-pub(super) fn screen_admitted() -> bool {
-    #[cfg(test)]
-    {
-        SCREEN_ADMITTED.with(std::cell::Cell::get)
-    }
-    #[cfg(not(test))]
-    {
-        false
+        (EquationKind::Align, [first, last]) => {
+            first.number.is_none()
+                && first.fragment.is_none()
+                && first.gap == RowGap::FourPt
+                && first.suppression == Suppression::Notag
+                && numbered(last)
+                && block == Some("$$\n\\begin{aligned}\nx&y\\\\\na&b\n\\end{aligned}\n$$")
+        }
+        _ => false,
     }
 }
 
@@ -631,20 +658,56 @@ fn screen_node(output: &mut String, node: &EquationNodePlan) {
                 }
                 output.push('}');
             }
+            output.push('\n');
             for (index, row) in rows.iter().enumerate() {
                 screen_cells(output, row);
                 if index + 1 < rows.len() {
-                    output.push_str(r"\\");
-                    if row.gap == RowGap::FourPt {
-                        output.push_str("[4pt]");
-                    }
+                    output.push_str("\\\\\n");
                     if rules_after[index] {
-                        output.push_str(r"\hline");
+                        output.push_str("\\hline ");
                     }
                 }
             }
+            output.push('\n');
             write!(output, "\\end{{{}}}", environment(*kind)).expect("string write");
         }
+    }
+}
+
+fn grid_gap_metadata(output: &mut String, node: &EquationNodePlan, unit: &str, path: &str) {
+    match node {
+        EquationNodePlan::Grid { rows, .. } => {
+            for (row_index, row) in rows.iter().enumerate() {
+                let gap = if row.gap == RowGap::FourPt {
+                    "4pt"
+                } else {
+                    "none"
+                };
+                writeln!(
+                    output,
+                    "<!-- equation-grid-gap {unit} {path} {row_index} {gap} -->"
+                )
+                .expect("string write");
+                for (cell_index, cell) in row.cells.iter().enumerate() {
+                    grid_gap_metadata(
+                        output,
+                        cell,
+                        unit,
+                        &format!("{path}.{row_index}.{cell_index}"),
+                    );
+                }
+            }
+        }
+        EquationNodePlan::Sequence { children, .. } => {
+            for (index, child) in children.iter().enumerate() {
+                grid_gap_metadata(output, child, unit, &format!("{path}.{index}"));
+            }
+        }
+        EquationNodePlan::Boxed { child, .. } => grid_gap_metadata(output, child, unit, path),
+        EquationNodePlan::Math { .. }
+        | EquationNodePlan::EmptyAlignmentCell { .. }
+        | EquationNodePlan::Punctuation { .. }
+        | EquationNodePlan::Spacing { .. } => {}
     }
 }
 
@@ -663,6 +726,7 @@ pub(super) fn render_markdown(plan: &EquationPlan) -> String {
     render_markdown_with_unit(plan, None).0
 }
 
+#[allow(clippy::too_many_lines)] // Display and exact metadata share one checked spelling.
 pub(super) fn render_markdown_with_unit(
     plan: &EquationPlan,
     unit: Option<&str>,
@@ -672,72 +736,104 @@ pub(super) fn render_markdown_with_unit(
         EquationKind::Align => "align",
     };
     let star = if plan.starred { "*" } else { "" };
-    let mut output = format!("<div class=\"equation\" data-kind=\"{kind}{star}\">\n");
+    let mut math = String::new();
+    if plan.kind == EquationKind::Align {
+        math.push_str("\\begin{aligned}\n");
+    }
+    for (index, row) in plan.rows.iter().enumerate() {
+        if index > 0 {
+            math.push_str("\\\\\n");
+        }
+        screen_cells(&mut math, row);
+    }
+    if plan.kind == EquationKind::Align {
+        math.push_str("\n\\end{aligned}");
+    }
+    let math = super::plan::markdown_display_spelling(&math);
+    let mut output = format!("$$\n{math}\n$$");
     let mut spans = Vec::new();
+    let mut trailing = String::new();
     for row in &plan.rows {
-        let gap = if row.gap == RowGap::FourPt {
-            "4pt"
-        } else {
-            "none"
-        };
-        let suppression = match row.suppression {
-            Suppression::None => "none",
-            Suppression::Notag => "notag",
-            Suppression::Nonumber => "nonumber",
-        };
-        write!(
-            output,
-            "<div class=\"equation-row\" data-gap=\"{gap}\" data-suppression=\"{suppression}\">$$"
-        )
-        .expect("string write");
-        screen_cells(&mut output, row);
-        output.push_str("$$");
+        if !trailing.is_empty() {
+            trailing.push(' ');
+        }
+        if let Some(fragment) = &row.fragment {
+            write!(trailing, "<a id=\"{fragment}\"></a>").expect("string write");
+        }
         if let Some(tag) = &row.tag {
-            output.push(' ');
-            let start = output.len();
-            output.push_str(&super::markdown::text(&tag.key));
-            spans.push((start..output.len(), tag.key.clone()));
-            output.push_str(" & ");
+            trailing.push(' ');
+            let start = output.len() + 2 + trailing.len();
+            trailing.push_str(&super::markdown::text(&tag.key));
+            spans.push((
+                start..start + super::markdown::text(&tag.key).len(),
+                tag.key.clone(),
+            ));
+            trailing.push_str(" & ");
             if !tag.star {
-                output.push('(');
+                trailing.push('(');
             }
             for annotation in &tag.annotation {
                 match annotation {
                     EquationAnnotationPlan::Prose(value) => {
-                        output.push_str(&super::markdown::text(value));
+                        trailing.push_str(&super::markdown::text(value));
                     }
                     EquationAnnotationPlan::Math(run) => {
-                        output.push('$');
-                        output.push_str(screen_math(run));
-                        output.push('$');
+                        trailing.push_str("$`");
+                        trailing.push_str(screen_math(run));
+                        trailing.push_str("`$");
                     }
                 }
             }
             if !tag.star {
-                output.push(')');
+                trailing.push(')');
             }
         }
         if let Some(number) = &row.number {
-            write!(output, " <span class=\"equation-number\">({number})</span>")
-                .expect("string write");
+            write!(trailing, " ({number})").expect("string write");
         }
-        if let Some(fragment) = &row.fragment {
-            write!(output, "<a id=\"{fragment}\"></a>").expect("string write");
-        }
-        if row.number.is_some()
-            && row.fragment.is_some()
-            && let Some(unit) = unit
-            && let Some(key) = row
-                .label
-                .as_ref()
-                .map(|label| label.key.as_str())
-                .or_else(|| row.tag.as_ref().map(|tag| tag.key.as_str()))
-        {
-            write!(output, "<!-- equation {unit} {key} -->").expect("string write");
-        }
-        output.push_str("</div>\n");
     }
-    output.push_str("</div>");
+    if !trailing.is_empty() {
+        output.push_str("\n\n");
+        output.push_str(&trailing);
+    }
+    if let Some(unit) = unit {
+        let mut metadata = String::new();
+        for (index, row) in plan.rows.iter().enumerate() {
+            let gap = if row.gap == RowGap::FourPt {
+                "4pt"
+            } else {
+                "none"
+            };
+            let suppression = match row.suppression {
+                Suppression::None => "none",
+                Suppression::Notag => "notag",
+                Suppression::Nonumber => "nonumber",
+            };
+            writeln!(
+                metadata,
+                "<!-- equation-row {unit} {kind}{star} {index} {gap} {suppression} -->"
+            )
+            .expect("string write");
+            for (cell_index, cell) in row.cells.iter().enumerate() {
+                grid_gap_metadata(&mut metadata, cell, unit, &format!("{index}.{cell_index}"));
+            }
+            if row.number.is_some()
+                && row.fragment.is_some()
+                && let Some(key) = row
+                    .label
+                    .as_ref()
+                    .map(|label| label.key.as_str())
+                    .or_else(|| row.tag.as_ref().map(|tag| tag.key.as_str()))
+            {
+                writeln!(metadata, "<!-- equation {unit} {key} -->").expect("string write");
+            }
+        }
+        for (range, _) in &mut spans {
+            range.start += metadata.len();
+            range.end += metadata.len();
+        }
+        output.insert_str(0, &metadata);
+    }
     (output, spans)
 }
 
@@ -766,6 +862,31 @@ fn html_element(
     }
 }
 
+fn grid_cell_attributes(
+    columns: &[ArrayColumn],
+    separators: &[bool],
+    column: usize,
+) -> Option<[(String, String); 2]> {
+    let alignment = match columns.get(column)? {
+        ArrayColumn::Left => "l",
+        ArrayColumn::Center => "c",
+        ArrayColumn::Right => "r",
+    };
+    let left = *separators.get(column)?;
+    let right = column + 1 == columns.len() && *separators.get(column + 1)?;
+    let separator = match (left, right) {
+        (true, true) => "lr",
+        (true, false) => "l",
+        (false, true) => "r",
+        (false, false) => "none",
+    };
+    Some([
+        ("data-align".into(), alignment.into()),
+        ("data-sep".into(), separator.into()),
+    ])
+}
+
+#[allow(clippy::too_many_lines)] // Grid cell boundaries stay with the closed node renderer.
 fn html_node<'a>(
     node: &EquationNodePlan,
     leaves: &mut impl Iterator<Item = &'a super::html::MathRun>,
@@ -835,7 +956,25 @@ fn html_node<'a>(
             }
             let mut children = Vec::new();
             for (index, row) in rows.iter().enumerate() {
-                children.push(html_row(row, false, leaves)?);
+                let mut inner = html_row(row, false, leaves)?;
+                if *kind == GridKind::Array {
+                    let Node::Element {
+                        children: cells, ..
+                    } = &mut inner
+                    else {
+                        return None;
+                    };
+                    if cells.len() != columns.len() || separators.len() != columns.len() + 1 {
+                        return None;
+                    }
+                    for (column, cell) in cells.iter_mut().enumerate() {
+                        let Node::Element { attributes, .. } = cell else {
+                            return None;
+                        };
+                        attributes.extend(grid_cell_attributes(columns, separators, column)?);
+                    }
+                }
+                children.push(inner);
                 if rules_after[index] {
                     children.push(html_element(
                         "hr",
@@ -1170,13 +1309,6 @@ pub(super) fn recover_latex(source: &str, plan: &EquationPlan) -> Option<String>
 #[cfg(test)]
 mod tests {
     #[test]
-    fn screen_admission_is_scoped_to_one_test() {
-        assert!(!super::screen_admitted());
-        super::with_screen_admission(|| assert!(super::screen_admitted()));
-        assert!(!super::screen_admitted());
-    }
-
-    #[test]
     fn markdown_screen_checks_number_anchor_and_nested_boundary() {
         let mut plan = outer(EquationNodePlan::Boxed {
             child: Box::new(math("x")),
@@ -1187,7 +1319,9 @@ mod tests {
         let rendered = render_markdown(&plan);
         assert!(rendered.contains(r"\boxed{x}"));
         assert!(rendered.contains("(2.3)"));
-        assert!(rendered.contains("<a id=\"equation-eq-test\"></a>"));
+        assert!(rendered.starts_with("$$\n"));
+        assert!(rendered.contains(" id=\"equation-eq-test\"></a>"));
+        assert!(!rendered.contains("<div"));
         assert!(recover_markdown(&rendered, &plan).is_some());
         for changed in [
             rendered.replace("(2.3)", "(2.4)"),
@@ -1432,6 +1566,21 @@ mod tests {
             let latex = render_latex(&plan);
             assert!(latex.contains(r"\\[4pt]"));
             assert!(recover_latex(&latex.replace("[4pt]", ""), &plan).is_none());
+            let (annotated, _) = render_markdown_with_unit(&plan, Some("unit:fixture"));
+            assert!(annotated.contains("<!-- equation-grid-gap unit:fixture 0.0 0 4pt -->"));
+            assert!(!annotated.contains(r"\\[4pt]"));
+            assert_eq!(
+                super::super::markdown::erase_annotations(&annotated),
+                Ok(render_markdown(&plan))
+            );
+            assert!(
+                recover_annotated_markdown(
+                    &annotated.replace(" 0 4pt -->", " 0 none -->"),
+                    &plan,
+                    "unit:fixture"
+                )
+                .is_none()
+            );
         }
         let mut plan = EquationPlan {
             kind: EquationKind::Align,

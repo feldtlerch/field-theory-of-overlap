@@ -63,9 +63,9 @@ class EquationEvidence(unittest.TestCase):
             root = pathlib.Path(directory)
             labels = root/'generated/documents/paper-pilot/en.labels.md'
             labels.parent.mkdir(parents=True)
-            row = ('<span class="equation-number">(0.1)</span>'
-                   '<a id="equation-eq-fixture-one"></a>'
-                   '<!-- equation unit:fixture '+key+' --></div>')
+            row = ('<!-- equation-row unit:fixture equation 0 none none -->\n'
+                   '<!-- equation unit:fixture '+key+' -->\n'
+                   '$$\nx\n$$\n\n<a id="equation-eq-fixture-one"></a> (0.1)')
             labels.write_text(row)
             inclusions = root/'generated/documents/inclusions.tsv'
             inclusions.write_text('source\tunit:fixture\tfragment.tex\tcorpus-slot\t1\n')
@@ -75,7 +75,10 @@ class EquationEvidence(unittest.TestCase):
                     return 2 if anchor == 'equation.0.1' else None
             requests = {key: ('units/corpus/fixture.toml', 'unit:fixture')}
             check_screen_equations(root, target, Pdf(), requests)
-            for changed in (row.replace('(0.1)', '(0.2)'),
+            aligned = row.replace('equation 0', 'align 0 none none -->\n<!-- equation-row unit:fixture align 1')
+            labels.write_text(aligned.replace('$$\nx\n$$', '$$\n\\begin{aligned}\nx&y\\\\\na&b\n\\end{aligned}\n$$'))
+            check_screen_equations(root, target, Pdf(), requests)
+            for changed in (row.replace('$$', '$'), row.replace('(0.1)', '(0.2)'),
                             row.replace('unit:fixture', 'unit:wrong'),
                             row.replace('equation-eq-fixture-one', 'equation-wrong')):
                 labels.write_text(changed)

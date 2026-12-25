@@ -2563,6 +2563,7 @@ fn explainer_flow_matches_captured_source_tokens() {
         .replace(r"\willnet", r"{ω}_{\mathrm{net}}")
         .replace(r"\willdecay", "γσ")
         .replace(r"\times", "×")
+        .replace(r"\;-\;", r"\;−\;")
         .replace(r"\;", r"\hspace{0.2778em}");
     assert_eq!(tokens(displayed), source_display);
     for changed in [

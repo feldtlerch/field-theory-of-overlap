@@ -122,7 +122,7 @@ The heart of the dynamics is one flow:
 
 <!-- unit eq:explainer:overlap-flow document explainer-pilot language en -->
 $$
-\underbrace{\dot{σ}}_{\text{change in overlap}}\hspace{0.2778em}=\hspace{0.2778em}\underbrace{{ω}_{\mathrm{net}}}_{\text{will, signed}}\hspace{0.2778em}-\hspace{0.2778em}\underbrace{γσ}_{\text{decay}}\hspace{0.2778em}+\hspace{0.2778em}\underbrace{\text{reward-fed growth}}_{\text{surplus}×\text{witness density}}.
+\underbrace{\dot{σ}}_{\text{change in overlap}}\hspace{0.2778em}=\hspace{0.2778em}\underbrace{{ω}_{\mathrm{net}}}_{\text{will, signed}}\hspace{0.2778em}−\hspace{0.2778em}\underbrace{γσ}_{\text{decay}}\hspace{0.2778em}+\hspace{0.2778em}\underbrace{\text{reward-fed growth}}_{\text{surplus}×\text{witness density}}.
 $$
 
 <!-- unit sec:corpus:f5d0bb51f9235f526ee78a6dbbdad7071dd71a2e9f1e1c0465cb7ca02774e545::paragraph:0 document explainer-pilot language en -->

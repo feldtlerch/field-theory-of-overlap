@@ -904,6 +904,226 @@ fn math_run(body: &str, site: &UnitSite) -> Inline {
 }
 
 #[test]
+fn observed_markdown_contexts_use_exact_sources() {
+    let site = super::super::input::site("units/statements/fixture.toml");
+    let block = |depth, runs| Block {
+        pending_names: BTreeMap::new(),
+        displays: BTreeMap::new(),
+        unit: "sec:fixture:math".into(),
+        depth,
+        quotation: false,
+        paragraph: false,
+        equation: false,
+        econ: None,
+        result: None,
+        plain: None,
+        site: site.clone(),
+        runs,
+    };
+    let mut plan = DocumentPlan {
+        document: "fixture".into(),
+        language: "en".into(),
+        coverage: Coverage::fixture("Coverage.", "Slice."),
+        screen: None,
+        blocks: vec![block(None, vec![math_run("g=0", &site)])],
+    };
+    super::super::markdown::check_math_admission(&plan).unwrap();
+    for source in [r"\mathbf{x}", r"\mathcal{B}", r"\mathbb{R}", r"\mathsf{x}"] {
+        plan.blocks[0].runs = vec![math_run(source, &site)];
+        assert!(super::super::markdown::check_math_admission(&plan).is_err());
+    }
+    plan.blocks[0].runs = vec![math_run("g=0", &site)];
+    plan.blocks[0].depth = Some(4);
+    super::super::markdown::check_math_admission(&plan).unwrap();
+    plan.blocks[0].runs = vec![math_run(r"a\vert b", &site)];
+    assert!(super::super::markdown::check_math_admission(&plan).is_err());
+    plan.blocks[0].depth = None;
+    assert!(super::super::markdown::check_math_admission(&plan).is_err());
+    plan.blocks[0].runs = vec![Inline::Text("Table.".into())];
+    plan.blocks[0].displays.insert(
+        DocumentTarget::Markdown,
+        DisplayBody {
+            source: "| Header |\n| --- |\n| @math{fixture} |".into(),
+            layout: ftoo_manifest::DisplayLayout::Table {
+                columns: vec!["---".into()],
+                rows: vec![vec![0], vec![1]],
+                rules: vec![],
+            },
+            regions: vec![
+                block(None, vec![Inline::Text("Header".into())]),
+                block(None, vec![math_run(r"a\vert b", &site)]),
+            ],
+            site: site.clone(),
+        },
+    );
+    super::super::markdown::check_math_admission(&plan).unwrap();
+    plan.blocks[0]
+        .displays
+        .get_mut(&DocumentTarget::Markdown)
+        .unwrap()
+        .regions[1]
+        .runs = vec![math_run("a|b", &site)];
+    assert!(super::super::markdown::check_math_admission(&plan).is_err());
+}
+
+#[test]
+#[allow(clippy::too_many_lines)] // One probe checks the complete transport matrix.
+fn support_required_adr068_forge_candidate_probe() {
+    use ftoo_manifest::corpus::{EquationContainer, decode_equation};
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write as _;
+    let site = super::super::input::site("units/statements/fixture.toml");
+    let inline = |source: &str| {
+        let mut output = String::new();
+        super::super::markdown::inline(&mut output, &[math_run(source, &site)]);
+        output
+    };
+    let bare = inline("g=0");
+    let unary = inline("{−x}");
+    let bar = inline(r"a\vert b");
+    assert_eq!(bare, "$`g=0`$");
+    assert_eq!(unary, "$`{−x}`$");
+    assert_eq!(bar, r"$`a\vert b`$");
+    let mut probe = String::from("# ADR 068 Forge mathematics candidates\n\n");
+    probe.push_str("<a href=\"#equation-eq-forge-array\">Eq. 2.3</a>\n\n");
+    writeln!(probe, "Prose before {bare}, prose after; {unary} follows.").unwrap();
+    writeln!(probe, "\nLine edge {}", inline("a−b")).unwrap();
+    writeln!(
+        probe,
+        "\n- List item: {} with adjacent prose.",
+        inline("{−x}")
+    )
+    .unwrap();
+    writeln!(probe, "\n#### Heading {} and text", inline("g=0")).unwrap();
+    writeln!(
+        probe,
+        "\n{} <!-- label eq:fixture:forge -->",
+        inline("x^{−1}")
+    )
+    .unwrap();
+    probe.push_str("\n## Minus and glyph controls\n\n");
+    for (name, source) in [
+        ("ASCII grouped control", "{-x}"),
+        ("Unicode grouped candidate", "{−x}"),
+        ("Atom", "−x"),
+        ("Fraction", r"{−\frac{1}{2}}"),
+        ("Binary", "a−b"),
+        ("Adjacent", "{−{−x}}"),
+        ("Subtract negative", "a−{−b}"),
+        ("Script", "x^{−1}"),
+        ("Omega", "ω"),
+        ("Phi", "ϕ"),
+        ("Sigma", "σ"),
+        ("Bold", r"\mathbf{x}"),
+        ("Script face", r"\mathcal{B}"),
+        ("Blackboard", r"\mathbb{R}"),
+        ("Sans", r"\mathsf{x}"),
+    ] {
+        writeln!(probe, "{name}: {}", inline(source)).unwrap();
+    }
+    let flow = r"\underbrace{\dot{σ}}_{\text{change in overlap}}\;=\;\underbrace{{ω}_{\mathrm{net}}}_{\text{will, signed}}\;−\;\underbrace{γσ}_{\text{decay}}\;+\;\underbrace{\text{reward-fed growth}}_{\text{surplus}×\text{witness density}}.";
+    let flow = super::super::plan::markdown_display_spelling(flow);
+    assert!(flow.contains(r"\hspace{0.2778em}−\hspace{0.2778em}"));
+    writeln!(probe, "\n$$\n{flow}\n$$").unwrap();
+    let braces = super::super::plan::markdown_display_spelling(r"\{a\,b\}");
+    assert_eq!(braces, r"\lbrace a\hspace{0.1667em}b\rbrace ");
+    writeln!(probe, "\n$$\n{braces}\n$$").unwrap();
+    writeln!(probe, "\n| Context | Emitted math |\n| --- | --- |\n| Pipe-safe cell | {bar} |\n| Unary cell | {} |\n| Binary cell | {} |", inline("{−x}"), inline("a−b")).unwrap();
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    crate::notation::with_preparation(None, &catalogue, |notation| {
+        for source in [r"a\;b", r"a\,b", r"a\:b", r"a\!b", r"a\ b", r"\{a\}"] {
+            let lowered = super::super::plan::markdown_display_spelling(source);
+            assert!(notation.mathml_display(&lowered).unwrap().is_ok(), "{lowered}");
+        }
+        probe.push_str("\n## Checked equation transport\n\n");
+        for (key, source) in [
+            ("eq:forge:boxed", r"\begin{equation}\boxed{x}\label{eq:forge:boxed}\end{equation}"),
+            ("eq:forge:align", r"\begin{align}x&y\notag\\[4pt]a&b\label{eq:forge:align}\end{align}"),
+            ("eq:forge:cases", r"\begin{equation}\begin{cases}a&b\\c&d\end{cases}\label{eq:forge:cases}\end{equation}"),
+            ("eq:forge:pmatrix", r"\begin{equation}\begin{pmatrix}a&b\\c&d\end{pmatrix}\label{eq:forge:pmatrix}\end{equation}"),
+            ("eq:forge:array", r"\begin{equation}\begin{array}{c|c|c}a&b&c\\\hline d&e&f\end{array}\label{eq:forge:array}\end{equation}"),
+        ] {
+            let path = "synthetic.tex";
+            let draft = decode_equation(path, source, 0, &mut |leaf| {
+                ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                    .map(|parsed| parsed.draft().clone())
+                    .map_err(|error| format!("{error:?}"))
+            }).unwrap();
+            let checked = EquationContainer::admit(draft).unwrap();
+            let numbers = BTreeMap::from([(key.to_owned(), "2.3".to_owned())]);
+            let sources = BTreeMap::from([(path.to_owned(), source.as_bytes().to_vec())]);
+            let planned = super::super::equation::plan_equation(
+                &checked, notation, None, &numbers, &sources, None, &site,
+            ).unwrap();
+            assert!(super::super::equation::markdown_admitted(&planned, false), "{key}");
+            assert!(!super::super::equation::markdown_admitted(&planned, true), "{key}");
+            if key == "eq:forge:boxed" {
+                let mut disallowed = planned.clone();
+                disallowed.rows[0].cells[0] = super::super::equation::EquationNodePlan::Math {
+                    run: Box::new(math_run(r"\operatorname{x}", &site)),
+                    site: planned.rows[0].site.clone(),
+                };
+                let block = Block {
+                    pending_names: BTreeMap::new(), displays: BTreeMap::new(),
+                    unit: "unit:fixture".into(), depth: None, quotation: false,
+                    paragraph: false, equation: false, econ: None, result: None,
+                    plain: Some(super::super::plan::PlainBlock::Equation(Box::new(disallowed))),
+                    site: site.clone(), runs: Vec::new(),
+                };
+                let document = DocumentPlan {
+                    document: "fixture".into(), language: "en".into(),
+                    coverage: Coverage::fixture("Coverage.", "Slice."),
+                    screen: None, blocks: vec![block],
+                };
+                assert!(super::super::markdown::check_math_admission(&document).is_err());
+            }
+            let markdown = super::super::equation::render_markdown(&planned);
+            if key == "eq:forge:array" {
+                assert!(markdown.contains(r"\hline d"));
+                assert!(!markdown.contains(r"\hlined"));
+            }
+            assert!(super::super::equation::recover_markdown(&markdown, &planned).is_some());
+            writeln!(probe, "### {key}\n\n{markdown}").unwrap();
+            let fragment = planned.rows.iter().find_map(|row| row.fragment.as_deref()).unwrap();
+            writeln!(probe, "\n<a href=\"#{fragment}\">Eq. 2.3</a>\n").unwrap();
+        }
+        Ok::<(), super::super::diagnostics::DocumentError>(())
+    }).unwrap();
+    assert!(!probe.contains("data-"));
+    for (index, block) in probe.split("$$").enumerate() {
+        if index % 2 == 1 {
+            assert!(!block.contains(r"\[4pt]"));
+            for (at, _) in block.match_indices(r"\\") {
+                assert_eq!(block.as_bytes().get(at + 2), Some(&b'\n'));
+            }
+        }
+    }
+    let mut in_math = false;
+    let lines: Vec<_> = probe.lines().collect();
+    for (index, line) in lines.iter().enumerate() {
+        if *line == "$$" {
+            if in_math {
+                assert!(lines.get(index + 1).is_none_or(|next| next.is_empty()));
+            }
+            in_math = !in_math;
+        }
+    }
+    assert!(!in_math);
+    for fragment in probe.split("<a id=\"equation-").skip(1) {
+        assert!(!fragment.split_once("\"></a>").unwrap().0.contains(' '));
+    }
+    assert_eq!(
+        Sha256::digest(probe.as_bytes()).as_slice(),
+        &[
+            113, 216, 239, 42, 69, 17, 65, 72, 59, 209, 73, 0, 174, 83, 86, 170, 235, 154, 6, 91,
+            75, 235, 117, 238, 246, 145, 136, 57, 211, 254, 168, 201
+        ]
+    );
+}
+
+#[test]
 #[allow(clippy::too_many_lines)] // One fixture checks every admitted writer context and its refusals.
 fn markdown_math_context_envelopes() {
     use super::super::diagnostics::MarkdownMathReason;

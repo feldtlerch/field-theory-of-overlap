@@ -746,7 +746,7 @@ impl Parser<'_, '_, '_> {
                 && self
                     .tokens
                     .get(self.at + 1)
-                    .is_some_and(|t| matches!(t.text.as_str(), "+" | "-")))
+                    .is_some_and(|t| matches!(t.text.as_str(), "+" | "-" | "−")))
         {
             if self.display && !self.is("\\;") {
                 return Err(self.syntax(Reason::UnexpectedToken, &["\\;"]));
@@ -934,7 +934,7 @@ impl Parser<'_, '_, '_> {
             self.take();
             let braced_mark = self.is("{")
                 && self.tokens.get(self.at + 1).is_some_and(|next| {
-                    matches!(next.text.as_str(), "+" | "-" | "\\perp" | "\\cdot")
+                    matches!(next.text.as_str(), "+" | "-" | "−" | "\\perp" | "\\cdot")
                 })
                 && self
                     .tokens
@@ -946,16 +946,19 @@ impl Parser<'_, '_, '_> {
                 let close = self.take();
                 let id = match mark.text.as_str() {
                     "+" => PrimitiveId::PlusMark,
-                    "-" => PrimitiveId::MinusMark,
+                    "-" | "−" => PrimitiveId::MinusMark,
                     "\\perp" => PrimitiveId::PerpendicularMark,
                     _ => PrimitiveId::CenteredDotMark,
                 };
                 self.primitive(id, Vec::new(), mark.bytes.start..close.bytes.end)?
-            } else if matches!(self.token().text.as_str(), "+" | "-" | "\\perp" | "\\cdot") {
+            } else if matches!(
+                self.token().text.as_str(),
+                "+" | "-" | "−" | "\\perp" | "\\cdot"
+            ) {
                 let mark = self.take();
                 let id = match mark.text.as_str() {
                     "+" => PrimitiveId::PlusMark,
-                    "-" => PrimitiveId::MinusMark,
+                    "-" | "−" => PrimitiveId::MinusMark,
                     "\\perp" => PrimitiveId::PerpendicularMark,
                     _ => PrimitiveId::CenteredDotMark,
                 };
@@ -1158,7 +1161,7 @@ impl Parser<'_, '_, '_> {
                     let mark = self.tokens.get(self.at + 1).map(|t| t.text.as_str());
                     let id = match mark {
                         Some("+") => Some(PrimitiveId::PlusMark),
-                        Some("-") => Some(PrimitiveId::MinusMark),
+                        Some("-" | "−") => Some(PrimitiveId::MinusMark),
                         Some("\\perp") => Some(PrimitiveId::PerpendicularMark),
                         Some("\\cdot") => Some(PrimitiveId::CenteredDotMark),
                         _ => None,

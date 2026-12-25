@@ -1649,14 +1649,23 @@ fn excerpt_result(source: &str, result: &ResultPlan, unit: &str) -> Option<Strin
     if let Some(grade) = result.grade {
         recovered.push(grade.name().into());
     }
-    let children: Vec<_> = parts.collect();
-    if children.len() != result.children.len() {
-        return None;
-    }
-    for (source, expected) in children.into_iter().zip(&result.children) {
+    let chunks: Vec<_> = parts.collect();
+    let mut cursor = 0;
+    for expected in &result.children {
+        let width = match expected {
+            super::equation::ResultChildPlan::Paragraph(_) => 1,
+            super::equation::ResultChildPlan::Equation(eq) => {
+                1 + super::equation::render_markdown_with_unit(eq, Some(unit))
+                    .0
+                    .matches("\n\n")
+                    .count()
+            }
+        };
+        let source = chunks.get(cursor..cursor + width)?.join("\n\n");
+        cursor += width;
         recovered.push(match expected {
             super::equation::ResultChildPlan::Paragraph(runs) => {
-                let actual = recover_markdown(source, runs.iter().flat_map(inline_handles))?;
+                let actual = recover_markdown(&source, runs.iter().flat_map(inline_handles))?;
                 let reference: Vec<_> = runs
                     .iter()
                     .filter_map(|run| expected_run(run, DocumentTarget::Markdown, false))
@@ -1667,9 +1676,12 @@ fn excerpt_result(source: &str, result: &ResultPlan, unit: &str) -> Option<Strin
                 slot_recovered_text(&actual)?
             }
             super::equation::ResultChildPlan::Equation(eq) => {
-                super::equation::recover_annotated_markdown(source, eq, unit)?
+                super::equation::recover_annotated_markdown(&source, eq, unit)?
             }
         });
+    }
+    if cursor != chunks.len() {
+        return None;
     }
     Some(recovered.join(" "))
 }
@@ -1770,18 +1782,43 @@ pub(super) fn recover_result_latex(source: &str, result: &ResultPlan) -> Option<
 fn grouped_excerpt_chunks(plan: &DocumentPlan, source: &str) -> Vec<String> {
     let mut grouped: Vec<String> = Vec::new();
     for chunk in source.split("\n\n") {
-        let belongs_to_result = grouped.last().is_some_and(|previous| {
+        let belongs = grouped.last().is_some_and(|previous| {
             excerpt_unit(previous).is_some_and(|(unit, _, _, _)| {
-                plan.blocks.iter().any(|block| {
-                    block.unit == unit
-                        && block.result.as_ref().is_some_and(|result| {
-                            previous.matches("\n\n").count() < result.children.len()
-                        })
-                })
+                plan.blocks
+                    .iter()
+                    .find(|block| block.unit == unit)
+                    .is_some_and(|block| {
+                        let expected = if let Some(result) = &block.result {
+                            1 + result
+                                .children
+                                .iter()
+                                .map(|child| match child {
+                                    super::equation::ResultChildPlan::Paragraph(_) => 1,
+                                    super::equation::ResultChildPlan::Equation(eq) => {
+                                        1 + super::equation::render_markdown_with_unit(
+                                            eq,
+                                            Some(unit),
+                                        )
+                                        .0
+                                        .matches("\n\n")
+                                        .count()
+                                    }
+                                })
+                                .sum::<usize>()
+                        } else if let Some(PlainBlock::Equation(eq)) = &block.plain {
+                            1 + super::equation::render_markdown_with_unit(eq, Some(unit))
+                                .0
+                                .matches("\n\n")
+                                .count()
+                        } else {
+                            1
+                        };
+                        previous.matches("\n\n").count() + 1 < expected
+                    })
             })
         });
-        if excerpt_unit(chunk).is_none() && belongs_to_result {
-            let previous = grouped.last_mut().expect("checked preceding result");
+        if belongs {
+            let previous = grouped.last_mut().expect("checked preceding block");
             previous.push_str("\n\n");
             previous.push_str(chunk);
         } else {
@@ -2665,7 +2702,19 @@ pub(super) fn check_equation_shape(block: &Block) -> Result<(), DocumentError> {
 // to its mathematics renderer. The dimensioned command carries the observed
 // thick-space width through that transport.
 pub(super) fn markdown_display_spelling(source: &str) -> String {
-    source.replace(r"\;", r"\hspace{0.2778em}")
+    let mut result = source.to_owned();
+    for (from, to) in [
+        (r"\;", r"\hspace{0.2778em}"),
+        (r"\,", r"\hspace{0.1667em}"),
+        (r"\:", r"\hspace{0.2222em}"),
+        (r"\!", r"\hspace{-0.1667em}"),
+        (r"\ ", r"\hspace{0.3333em}"),
+        (r"\{", r"\lbrace "),
+        (r"\}", r"\rbrace "),
+    ] {
+        result = result.replace(from, to);
+    }
+    result
 }
 pub(super) fn flatten_runs<'a>(runs: &'a [Inline], output: &mut Vec<&'a Inline>) {
     for run in runs {
@@ -3224,7 +3273,7 @@ pub(super) fn check_public_anchors(plan: &DocumentPlan) -> Result<(), DocumentEr
             ));
         }
     }
-    if super::equation::screen_admitted() {
+    {
         for block in &plan.blocks {
             let top = block.plain.iter().filter_map(|plain| match plain {
                 PlainBlock::Equation(eq) => Some(eq.as_ref()),
@@ -3347,7 +3396,7 @@ pub(super) fn check_excerpt_shape(
                     && !result.children.is_empty()
                     && result.children.iter().all(|child| {
                         if matches!(child, super::equation::ResultChildPlan::Equation(_)) {
-                            return super::equation::screen_admitted();
+                            return false;
                         }
                         let Some(child) = child.paragraph() else {
                             return false;
@@ -3381,7 +3430,7 @@ pub(super) fn check_excerpt_shape(
                         })
                 };
                 return match plain {
-                    PlainBlock::Equation(_) => super::equation::screen_admitted(),
+                    PlainBlock::Equation(eq) => super::equation::markdown_admitted(eq, false),
                     PlainBlock::Refrain { .. } => runs_ok(&block.runs),
                     PlainBlock::Itemize { items } => {
                         !items.is_empty() && items.iter().all(|item| runs_ok(item))
@@ -3620,26 +3669,37 @@ pub(super) fn html_gaps(plan: &DocumentPlan) -> BTreeMap<usize, ScreenGap> {
         .enumerate()
         .skip(1)
         .filter(|(_, block)| {
-            if !super::equation::screen_admitted()
-                && block.result.as_ref().is_some_and(|result| {
-                    result
-                        .children
-                        .iter()
-                        .any(|child| matches!(child, super::equation::ResultChildPlan::Equation(_)))
-                })
-            {
-                return true;
-            }
             !if let Some(plain) = &block.plain {
                 match plain {
-                    PlainBlock::Equation(_) => super::equation::screen_admitted(),
+                    PlainBlock::Equation(eq) => super::equation::html_admitted(eq),
                     PlainBlock::Refrain { .. } => super::html::realizable(&block.runs, false),
-                    PlainBlock::Itemize { items } => items
-                        .iter()
-                        .all(|item| super::html::realizable(item, false)),
+                    PlainBlock::Itemize { items } => items.iter().all(|item| {
+                        super::html::realizable(item, false)
+                            || super::html::candidate_realizable(
+                                item,
+                                super::html_recovery::CandidateMathParent::ListItem,
+                            )
+                    }),
                 }
             } else if block.equation {
                 super::html::realizable_equation(block)
+            } else if let Some(result) = &block.result {
+                result.children.iter().all(|child| match child {
+                    super::equation::ResultChildPlan::Paragraph(runs) => {
+                        super::html::realizable(runs, false)
+                            || super::html::candidate_realizable(
+                                runs,
+                                super::html_recovery::CandidateMathParent::ResultBody,
+                            )
+                    }
+                    super::equation::ResultChildPlan::Equation(_) => false,
+                })
+            } else if block.depth.is_some() {
+                super::html::realizable(&block.runs, false)
+                    || super::html::candidate_realizable(
+                        &block.runs,
+                        super::html_recovery::CandidateMathParent::Heading,
+                    )
             } else {
                 super::html::realizable(&block.runs, block.paragraph)
             }
@@ -4087,7 +4147,7 @@ pub(super) fn plan_screens_with_slots(
             ));
         }
         for (index, block) in plan.blocks.iter().enumerate().skip(1) {
-            if super::equation::screen_admitted() {
+            {
                 let top = block.plain.iter().filter_map(|plain| match plain {
                     PlainBlock::Equation(eq) => Some(eq.as_ref()),
                     _ => None,

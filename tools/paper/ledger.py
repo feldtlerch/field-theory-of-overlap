@@ -271,15 +271,24 @@ def check_screen_equations(repo, paper_auxiliary, paper_pdf, equations):
     by_unit = {unit: fragment for _, unit, fragment, role, _ in inclusions
                if role == 'corpus-slot'}
     component = r'(?:0|[1-9][0-9]*)'
-    pattern = (r'<span class="equation-number">\(((?:'+component+r'|[A-Z])\.'+
-               component+r')\)</span><a id="(equation-[a-z0-9-]+)"></a>'
-               r'<!-- equation ([A-Za-z0-9:_-]+) ([A-Za-z][A-Za-z0-9_:-]*) --></div>')
-    found = list(re.finditer(pattern, screen))
-    require(len(found) == screen.count('<!-- equation '),
+    block = (r'((?:<!-- equation(?:-row|-grid-gap)? [^\n]+ -->\n)+)'
+             r'\$\$\n[^$]+\n\$\$\n\n([^\n]+)')
+    anchor = (r'<a id="(equation-[a-z0-9-]+)"></a> \(((?:'+component+r'|[A-Z])\.'+
+              component+r')\)')
+    found = []
+    for metadata, footer in re.findall(block, screen):
+        keys = re.findall(r'<!-- equation ([A-Za-z0-9:_-]+) ([A-Za-z][A-Za-z0-9_:-]*) -->', metadata)
+        if not keys:
+            continue
+        anchors = re.findall(anchor, footer)
+        require(metadata.startswith('<!-- equation-row ') and len(keys) == len(anchors)
+                and ' '.join(f'<a id="{frag}"></a> ({num})' for frag, num in anchors) == footer,
+                'M055: malformed generated equation row')
+        found.extend(zip(keys, anchors, strict=True))
+    require(len(found) == screen.count('<!-- equation ') == screen.count('<a id="equation-'),
             'M055: malformed generated equation row')
     seen = set()
-    for match in found:
-        number, fragment, unit, key = match.groups()
+    for (unit, key), (fragment, number) in found:
         require(key not in seen and equations.get(key, (None, None))[1] == unit
                 and unit in by_unit,
                 'M055: equation target occurrence differs: '+key)
