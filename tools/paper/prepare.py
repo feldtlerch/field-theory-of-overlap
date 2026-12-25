@@ -341,7 +341,7 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
     return bodies, children
 
 
-def declared_fragments(repository, rows):
+def declared_fragments(repository, rows, *, ownership=None):
     """Validate unique source markers and return their replacement lines."""
     replacements = {}
     marker_at = {}
@@ -363,6 +363,8 @@ def declared_fragments(repository, rows):
         marker = ('% generated: '+unit+'\n').encode()
         positions = [number for number, content in enumerate(lines, 1) if content == marker]
         require(positions == [line], 'M055: Fragment marker/declaration differs: '+source+':'+unit)
+        if ownership is not None:
+            ownership[(source, line)] = unit
         data = (repository/fragment).read_bytes()
         if role == 'corpus-slot':
             slot_bodies, child_labels = corpus_slot_bodies(
@@ -467,29 +469,39 @@ def package_names(repository, rows):
     return packages
 
 
-def replaced_source_bytes(source, content, fragments):
+def replaced_source_bytes(source, content, fragments, *, ownership=None):
     """Replace checked marker lines against the source's original line indices."""
     lines = content.splitlines(keepends=True)
-    for (path, first), data in fragments.items():
-        if path == source:
-            lines[first-1] = data
-    return b''.join(lines)
+    output = bytearray()
+    for first, line in enumerate(lines, 1):
+        key = (source, first)
+        if key in fragments:
+            data = fragments[key]
+            start = len(output)
+            output.extend(data)
+            if ownership is not None:
+                ownership[key] = (start, len(output))
+        else:
+            output.extend(line)
+    return bytes(output)
 
 
-def apply_fragment_replacements(work, fragments):
+def apply_fragment_replacements(work, fragments, *, ownership=None):
     """Replace every marker against its source file's original line indices."""
     for source in {path for path, _ in fragments}:
         target = work/pathlib.Path(source).relative_to(SOURCES)
-        target.write_bytes(replaced_source_bytes(source, target.read_bytes(), fragments))
+        target.write_bytes(replaced_source_bytes(
+            source, target.read_bytes(), fragments, ownership=ownership))
 
 
-def prepare(repository, support, work):
+def prepare(repository, support, work, *, ownership=None):
     root = repository/'documents/paper-build'
     require(not work.exists(), 'Work directory must not exist')
     rows = read(root/'sources.tsv').splitlines()
     require(len(rows) == 26 and len(set(rows)) == 26, 'Closed list must have 26 distinct paths')
     require(all(p.startswith(SOURCES) and '..' not in pathlib.PurePosixPath(p).parts for p in rows), 'Closed list path escapes paper root')
-    fragments = declared_fragments(repository, rows)
+    units = {} if ownership is not None else None
+    fragments = declared_fragments(repository, rows, ownership=units)
     settings, lock, engine, bundle = runtime(repository, support)
     locked = {f['member']:f['sha256'] for f in lock['bundle']['files']}
     packages = package_names(repository, rows)
@@ -501,7 +513,10 @@ def prepare(repository, support, work):
         target = work/pathlib.Path(dest).relative_to(SOURCES)
         target.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(repository/dest,target)
-    apply_fragment_replacements(work, fragments)
+    ranges = {} if ownership is not None else None
+    apply_fragment_replacements(work, fragments, ownership=ranges)
+    if ownership is not None:
+        ownership.update({key: (*value, units[key]) for key, value in ranges.items()})
     shutil.copyfile(root/'compat.tex',work/'compat.tex')
     shutil.copyfile(root/'fontconfig.conf',work/'fontconfig.conf')
     emit(repository, work)

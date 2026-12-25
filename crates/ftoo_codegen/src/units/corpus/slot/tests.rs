@@ -25,6 +25,18 @@ fn parsed(text: &str) -> Result<ftoo_manifest::corpus::SlotDraft, String> {
     .map_err(|error| error.to_string())
 }
 
+#[test]
+fn math_run_requires_exact_source_field() {
+    let source = "schema = 1\n[unit]\nid = \"result:f:pool\"\ndocument = \"paper-pilot\"\ncomposition = \"corpus-slot\"\nlanguage = \"en\"\n[unit.documentary-targets]\nheader = \"f:pool\"\n[[unit.blocks]]\nkind = \"result\"\nresult-kind = \"insight\"\ntarget = \"header\"\nkey = \"f:pool\"\ngrade-gap = false\nchildren = [{ kind = \"paragraph\", runs = [{ kind = \"math\", source = \"x+1\" }] }]\n";
+    let draft = parsed(source).unwrap();
+    assert!(
+        matches!(&draft.blocks[..], [ftoo_manifest::corpus::SlotBlock::Result { children, .. }]
+        if matches!(&children[0][..], [ftoo_manifest::corpus::SlotRun::Math { source }] if source == "x+1"))
+    );
+    assert!(parsed(&source.replace("source = \"x+1\"", "value = \"x+1\"")).is_err());
+    assert!(parsed(&source.replace("source = \"x+1\"", "source = \"x+1\", extra = 1")).is_err());
+}
+
 fn checked(text: &str) -> Result<ftoo_manifest::corpus::CheckedSlot, SlotFault> {
     let units = crate::load_unit_files(&root()).unwrap();
     admit_slot(

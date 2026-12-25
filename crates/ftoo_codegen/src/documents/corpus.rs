@@ -140,10 +140,60 @@ fn paper_text(value: &str) -> String {
         .replace('’', "'")
 }
 
-fn paper_runs(output: &mut String, runs: &[ftoo_manifest::corpus::SlotRun]) {
+fn paper_runs(
+    output: &mut String,
+    runs: &[ftoo_manifest::corpus::SlotRun],
+    planned: &[super::plan::Inline],
+    source: &str,
+) -> Result<(), DocumentError> {
+    let mathematics: Vec<_> = planned
+        .iter()
+        .filter_map(|run| match run {
+            super::plan::Inline::Math { latex, .. } => Some(latex.as_str()),
+            _ => None,
+        })
+        .collect();
+    let mut at = 0;
+    paper_runs_inner(output, runs, &mathematics, &mut at, source)?;
+    if at != mathematics.len() {
+        return Err(failure(
+            RuleId::M055,
+            AssemblyStage::Emission,
+            AssemblySite::Source(input::site(source)),
+            AssemblyFault::UnknownToken {
+                value: "extra planned corpus mathematics".into(),
+                expected: vec!["one planned expression per source math run".into()],
+            },
+        ));
+    }
+    Ok(())
+}
+
+fn paper_runs_inner(
+    output: &mut String,
+    runs: &[ftoo_manifest::corpus::SlotRun],
+    mathematics: &[&str],
+    at: &mut usize,
+    source: &str,
+) -> Result<(), DocumentError> {
     use std::fmt::Write as _;
     for run in runs {
         match run {
+            ftoo_manifest::corpus::SlotRun::Math { .. } => {
+                let Some(latex) = mathematics.get(*at) else {
+                    return Err(failure(
+                        RuleId::M055,
+                        AssemblyStage::Emission,
+                        AssemblySite::Source(input::site(source)),
+                        AssemblyFault::UnknownToken {
+                            value: "corpus mathematics".into(),
+                            expected: vec!["matching planned checked expression".into()],
+                        },
+                    ));
+                };
+                write!(output, "${latex}$").expect("string write");
+                *at += 1;
+            }
             ftoo_manifest::corpus::SlotRun::Text(value) => output.push_str(&paper_text(value)),
             ftoo_manifest::corpus::SlotRun::EnSpace => output.push_str("\\enspace "),
             ftoo_manifest::corpus::SlotRun::Mention(value) => {
@@ -165,11 +215,12 @@ fn paper_runs(output: &mut String, runs: &[ftoo_manifest::corpus::SlotRun]) {
                     ftoo_manifest::corpus::SlotStyle::Emphasis => "emph",
                 };
                 write!(output, "\\{command}{{").expect("string write");
-                paper_runs(output, children);
+                paper_runs_inner(output, children, mathematics, at, source)?;
                 output.push('}');
             }
         }
     }
+    Ok(())
 }
 
 #[allow(clippy::too_many_lines)] // Each admitted child keeps its checked plan fields at the emission site.
@@ -206,9 +257,23 @@ pub(super) fn fragment(
             }
             ftoo_manifest::corpus::SlotBlock::Itemize { items } => {
                 output.push_str("\\begin{itemize}[leftmargin=*]\n");
-                for runs in items {
+                let Some(super::plan::PlainBlock::Itemize {
+                    items: planned_items,
+                }) = &block.plain
+                else {
+                    return Err(failure(
+                        RuleId::M055,
+                        AssemblyStage::Emission,
+                        AssemblySite::Source(input::site(slot.source())),
+                        AssemblyFault::UnknownToken {
+                            value: "itemize plan".into(),
+                            expected: vec!["checked item runs".into()],
+                        },
+                    ));
+                };
+                for (runs, planned) in items.iter().zip(planned_items) {
                     output.push_str("\\item ");
-                    paper_runs(&mut output, runs);
+                    paper_runs(&mut output, runs, planned, slot.source())?;
                     output.push('\n');
                 }
                 output.push_str("\\end{itemize}\n");
@@ -256,9 +321,9 @@ pub(super) fn fragment(
                     output.push_str("\\PaperGradeGap{-2pt}");
                 }
                 output.push('\n');
-                for runs in children {
+                for (runs, planned) in children.iter().zip(&result.children) {
                     output.push_str("  ");
-                    paper_runs(&mut output, runs);
+                    paper_runs(&mut output, runs, planned, slot.source())?;
                     output.push('\n');
                 }
                 writeln!(output, "\\end{{{}}}", kind.name()).expect("string write");
@@ -272,7 +337,7 @@ pub(super) fn fragment(
             } => {
                 write!(output, "\\{level}{}{{", if *star { "*" } else { "" })
                     .expect("string write");
-                paper_runs(&mut output, title);
+                paper_runs(&mut output, title, &block.runs, slot.source())?;
                 writeln!(output, "}}").expect("string write");
                 if !label.is_empty() {
                     writeln!(output, "\\label{{{label}}}").expect("string write");
@@ -297,7 +362,7 @@ pub(super) fn fragment(
                 }
             }
             ftoo_manifest::corpus::SlotBlock::Paragraph { runs } => {
-                paper_runs(&mut output, runs);
+                paper_runs(&mut output, runs, &block.runs, slot.source())?;
                 output.push('\n');
             }
         }

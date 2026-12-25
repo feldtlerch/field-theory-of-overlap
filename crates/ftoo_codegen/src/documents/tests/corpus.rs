@@ -268,6 +268,17 @@ fn support_required_corpus_slot_renders_and_recovers_the_real_prefix()
     )?;
     let error = generate_documents(root, &support).unwrap_err();
     assert!(format!("{error:?}").contains("paragraph owner without economics metadata"));
+    fs::write(&econ_slot, original)?;
+    let math_slot = root.join("units/corpus/explainer-plain.toml");
+    let original = fs::read_to_string(&math_slot)?;
+    let heading = "title = [{ kind = \"text\", decoded = \"The Whole Idea, in Plain Words\" }]";
+    assert_eq!(original.matches(heading).count(), 1);
+    fs::write(
+        &math_slot,
+        original.replace(heading, "title = [{ kind = \"math\", source = \"c_1\" }]"),
+    )?;
+    let error = generate_documents(root, &support).unwrap_err();
+    assert!(format!("{error:?}").contains("M055"), "{error:?}");
     Ok(())
 }
 

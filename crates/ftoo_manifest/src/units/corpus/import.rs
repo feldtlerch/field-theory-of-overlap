@@ -275,14 +275,51 @@ fn inline_with_locations(
                 ));
             }
             Lexeme::Dollar => {
-                let mut last = source.len();
-                while let Some((_, close, next)) = walker.next() {
+                if source.as_bytes().get(end) == Some(&b'$') {
+                    return Err((
+                        base + cursor,
+                        base + end + 1,
+                        "display delimiter in inline content".into(),
+                    ));
+                }
+                let mut closing = None;
+                while let Some((at, close, next)) = walker.next() {
                     if next == Lexeme::Dollar {
-                        last = close;
+                        closing = Some((at, close));
                         break;
                     }
                 }
-                return Err((base + cursor, base + last, "unresolved mathematics".into()));
+                let Some((at, close)) = closing else {
+                    return Err((
+                        base + cursor,
+                        base + source.len(),
+                        "unclosed mathematics".into(),
+                    ));
+                };
+                let interior = &source[end..at];
+                if interior.trim().is_empty() || interior.contains('$') {
+                    return Err((
+                        base + cursor,
+                        base + close,
+                        "empty or nested mathematics".into(),
+                    ));
+                }
+                if !plain.is_empty() {
+                    runs.push(Run::Text {
+                        decoded: decoded_text(&std::mem::take(&mut plain)),
+                        spacing_intent: "source".into(),
+                    });
+                }
+                runs.push(Run::Math {
+                    local_key: format!("math-{}-{}", base + end, base + at),
+                });
+                pieces.push(LocatedPiece {
+                    start: base + cursor,
+                    end: base + close,
+                    semantic: String::new(),
+                    control: Some("math"),
+                });
+                continue;
             }
             Lexeme::Open | Lexeme::Close => {
                 return Err((base + cursor, base + end, "unresolved grouping".into()));
@@ -455,6 +492,9 @@ fn inline_with_locations(
                     base + argument_start + 1,
                     pieces,
                 )?;
+                if children.iter().any(|run| matches!(run, Run::Math { .. })) {
+                    return Err((base + cursor, base + next, "styled mathematics".into()));
+                }
                 pieces.push(LocatedPiece {
                     start: base + next - 1,
                     end: base + next,
@@ -1842,6 +1882,50 @@ impl Importer<'_> {
     }
 }
 
+fn collected_math(path: &str, text: &str, blocks: &[BlockDraft]) -> Vec<MathDraft> {
+    fn runs(path: &str, text: &str, source: &[Run], output: &mut Vec<MathDraft>) {
+        for run in source {
+            match run {
+                Run::Math { local_key } => {
+                    let Some((start, end)) = local_key
+                        .strip_prefix("math-")
+                        .and_then(|value| value.split_once('-'))
+                        .and_then(|(start, end)| Some((start.parse().ok()?, end.parse().ok()?)))
+                    else {
+                        continue;
+                    };
+                    if let Some(source) = text.get(start..end) {
+                        output.push(MathDraft {
+                            local_key: local_key.clone(),
+                            source: source.into(),
+                            site: site(path, text, start, end),
+                            parse_status: "draft".into(),
+                            dependencies: Vec::new(),
+                            refusals: Vec::new(),
+                        });
+                    }
+                }
+                Run::Style { runs: children, .. } => runs(path, text, children, output),
+                _ => {}
+            }
+        }
+    }
+    fn visit_blocks(path: &str, text: &str, source: &[BlockDraft], output: &mut Vec<MathDraft>) {
+        for block in source {
+            match &block.fields {
+                BlockFields::Paragraph { runs: inline, .. } => runs(path, text, inline, output),
+                BlockFields::Heading { title, .. } => runs(path, text, title, output),
+                _ => {}
+            }
+            visit_blocks(path, text, &block.children, output);
+        }
+    }
+    let mut output = Vec::new();
+    visit_blocks(path, text, blocks, &mut output);
+    output.sort_by_key(|draft| draft.site.start_byte);
+    output
+}
+
 /// Decode bounded forms and account for all supplied bytes without admitting them.
 /// # Errors
 /// Refuses invalid UTF-8 or an invalid independent accounting partition.
@@ -2057,6 +2141,14 @@ pub fn import_source_with_headings(
             cursor = importer.advance.take().unwrap_or(end);
         }
     }
+    importer
+        .draft
+        .math
+        .extend(collected_math(path, text, &importer.draft.blocks));
+    importer
+        .draft
+        .math
+        .sort_by_key(|draft| draft.site.start_byte);
     validate_accounting(&importer.draft, bytes)?;
     Ok(importer.draft)
 }

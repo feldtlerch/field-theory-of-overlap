@@ -272,15 +272,34 @@ fn check_token_spelling(tokens: &[Value], source: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn tokenize(pieces: &[LocatedPiece], source: &str) -> Result<(Vec<Value>, Vec<Value>), String> {
+pub(super) fn tokenize(
+    pieces: &[LocatedPiece],
+    source: &str,
+) -> Result<(Vec<Value>, Vec<Value>), String> {
     let mut characters = Vec::new();
     let mut controls = Vec::new();
+    let mut math_ordinal = 0;
     for piece in pieces {
         if let Some(kind) = piece.control {
             if kind == "unsupported-style" {
                 return Err("unsupported inline style in correspondence".into());
             }
-            controls.push(control(kind, piece.start, piece.end));
+            if kind == "math" {
+                let interior = source
+                    .get(piece.start + 1..piece.end.saturating_sub(1))
+                    .ok_or("math locator is outside its source")?;
+                if source.get(piece.start..piece.start + 1) != Some("$")
+                    || source.get(piece.end - 1..piece.end) != Some("$")
+                    || interior.trim().is_empty()
+                {
+                    return Err("math locator differs from its source delimiter".into());
+                }
+                controls.push(json!({"kind":"math","range":[piece.start,piece.end],
+                    "source":interior,"occurrence":math_ordinal}));
+                math_ordinal += 1;
+            } else {
+                controls.push(control(kind, piece.start, piece.end));
+            }
         }
         for ch in piece.semantic.chars() {
             characters.push((ch, piece.start, piece.end));
@@ -346,7 +365,7 @@ fn tokenize(pieces: &[LocatedPiece], source: &str) -> Result<(Vec<Value>, Vec<Va
         previous_end = last;
         separator = None;
     }
-    if tokens.is_empty() {
+    if tokens.is_empty() && math_ordinal == 0 {
         return Err("selected child has no located tokens".into());
     }
     if tokens.len() > 16_384 {
@@ -722,6 +741,9 @@ fn native_text(node: &toml::Node, text: &str, buffer: &mut String) -> Result<(),
             field(node, "command")?;
             field(node, "key")?;
         }
+        "math" => {
+            plain_field(field(node, "source")?, text)?;
+        }
         _ => return Err("unsupported native run".into()),
     }
     Ok(())
@@ -733,10 +755,40 @@ fn append_native_runs(runs: &[SlotRun], out: &mut String) {
             SlotRun::Text(text) | SlotRun::Mention(text) => out.push_str(text),
             SlotRun::EnSpace => out.push(' '),
             SlotRun::PaperTag { key, .. } => out.push_str(key),
-            SlotRun::InvisibleHandle { .. } | SlotRun::Reference { .. } => {}
+            SlotRun::Math { .. } | SlotRun::InvisibleHandle { .. } | SlotRun::Reference { .. } => {}
             SlotRun::Style { children, .. } => append_native_runs(children, out),
         }
     }
+}
+
+pub(super) fn native_math_controls(
+    runs: &[SlotRun],
+    nodes: &[toml::Node],
+    text: &str,
+) -> Result<Vec<Value>, String> {
+    if runs.len() != nodes.len() {
+        return Err("native math locator count differs from checked runs".into());
+    }
+    let mut controls = Vec::new();
+    for (index, (run, node)) in runs.iter().zip(nodes).enumerate() {
+        let kind = toml::string(field(node, "kind")?)
+            .map_err(|error| error.to_string())?
+            .value;
+        if let SlotRun::Math { source } = run {
+            if kind != "math" {
+                return Err("native math locator is missing or reordered".into());
+            }
+            let (start, end, value) = plain_field(field(node, "source")?, text)?;
+            if &value != source {
+                return Err("native math locator source differs".into());
+            }
+            controls.push(json!({"kind":"math","range":[start,end],
+                "source":source,"occurrence":controls.len(),"run":index}));
+        } else if kind == "math" {
+            return Err("native math locator is extra or reordered".into());
+        }
+    }
+    Ok(controls)
 }
 
 fn after_blocks(
@@ -872,7 +924,13 @@ fn after_block_values(
             ));
         }
         let (start, end) = span(&run_node.site.anchor)?;
-        let (tokens, controls) = tokenize(&plain_pieces(&value, 0), &value)?;
+        let math = native_math_controls(runs, &run_node.elements, text)?;
+        let (tokens, mut controls) = if value.is_empty() && !math.is_empty() {
+            (Vec::new(), Vec::new())
+        } else {
+            tokenize(&plain_pieces(&value, 0), &value)?
+        };
+        controls.extend(math);
         blocks.push(json!({"kind":request.blocks[index].kind,"index":index,
             "origin":origin(slot_path,&blob,&bytes,start,end,Some(format!("unit.blocks[{index}].{field_name}").as_str())),
             "tokens":tokens,"controls":controls}));
@@ -1016,7 +1074,13 @@ fn result_blocks(
         return Err("native result child locator differs from checked runs".into());
     }
     let (start, stop) = span(&run_node.site.anchor)?;
-    let (tokens, controls) = tokenize(&plain_pieces(&value, 0), &value)?;
+    let math = native_math_controls(&children[0], &run_node.elements, native)?;
+    let (tokens, mut controls) = if value.is_empty() && !math.is_empty() {
+        (Vec::new(), Vec::new())
+    } else {
+        tokenize(&plain_pieces(&value, 0), &value)?
+    };
+    controls.extend(math);
     let block = json!({"kind":"paragraph","index":0,
         "origin":origin(slot_path,&blob,&bytes,start,stop,Some("unit.blocks[0].children[0].runs")),
         "tokens":tokens,"controls":controls});

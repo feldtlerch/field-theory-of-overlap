@@ -1,8 +1,9 @@
 //! Admission of a bounded ordered corpus slot and its independent source correspondence.
 
 use super::{
-    AccountOwner, BlockFields, BlockKind, BlockStatus, ImportFault, ParagraphEdge, ResultGradeCode,
-    ResultHeader, ResultKind, ResultPartKind, Run, SourceDraft, validate_accounting,
+    AccountOwner, BlockFields, BlockKind, BlockStatus, ImportFault, MathDraft, ParagraphEdge,
+    ResultGradeCode, ResultHeader, ResultKind, ResultPartKind, Run, SourceDraft,
+    validate_accounting,
 };
 use serde::Serialize;
 use std::collections::BTreeSet;
@@ -20,6 +21,9 @@ pub enum SlotRun {
         key: String,
     },
     Mention(String),
+    Math {
+        source: String,
+    },
     PaperTag {
         command: String,
         star: bool,
@@ -221,6 +225,13 @@ fn valid_runs(runs: &[SlotRun], inside_style: bool) -> bool {
                 adjacent_text.clear();
                 visible = true;
             }
+            SlotRun::Math { source } => {
+                if merges_tex_text(&adjacent_text) || inside_style || source.trim().is_empty() {
+                    return false;
+                }
+                adjacent_text.clear();
+                visible = true;
+            }
             SlotRun::Style { children, .. } => {
                 if merges_tex_text(&adjacent_text) || inside_style || !valid_runs(children, true) {
                     return false;
@@ -275,6 +286,7 @@ fn has_invisible_handle(runs: &[SlotRun]) -> bool {
         SlotRun::PaperTag { .. }
         | SlotRun::Text(_)
         | SlotRun::Mention(_)
+        | SlotRun::Math { .. }
         | SlotRun::EnSpace
         | SlotRun::Reference { .. } => false,
     })
@@ -284,9 +296,11 @@ fn has_paper_tag(runs: &[SlotRun]) -> bool {
     runs.iter().any(|run| match run {
         SlotRun::PaperTag { .. } | SlotRun::InvisibleHandle { .. } => true,
         SlotRun::Style { children, .. } => has_paper_tag(children),
-        SlotRun::Text(_) | SlotRun::Mention(_) | SlotRun::EnSpace | SlotRun::Reference { .. } => {
-            false
-        }
+        SlotRun::Text(_)
+        | SlotRun::Mention(_)
+        | SlotRun::Math { .. }
+        | SlotRun::EnSpace
+        | SlotRun::Reference { .. } => false,
     })
 }
 
@@ -534,7 +548,7 @@ fn decoded_text(value: &str, final_run: bool) -> String {
     output
 }
 
-fn imported_runs(runs: &[Run], final_paragraph: bool) -> Option<Vec<SlotRun>> {
+fn imported_runs(runs: &[Run], final_paragraph: bool, math: &[MathDraft]) -> Option<Vec<SlotRun>> {
     runs.iter()
         .enumerate()
         .map(|(index, run)| match run {
@@ -555,7 +569,7 @@ fn imported_runs(runs: &[Run], final_paragraph: bool) -> Option<Vec<SlotRun>> {
                     "emph" => SlotStyle::Emphasis,
                     _ => return None,
                 },
-                children: imported_runs(runs, false)?,
+                children: imported_runs(runs, false, math)?,
             }),
             Run::Tag { command, star, key } if command == "\\ftag" => Some(SlotRun::PaperTag {
                 command: command.clone(),
@@ -569,6 +583,11 @@ fn imported_runs(runs: &[Run], final_paragraph: bool) -> Option<Vec<SlotRun>> {
                 key: selector.clone(),
             }),
             Run::Mention { text } => Some(SlotRun::Mention(text.clone())),
+            Run::Math { local_key } => {
+                let mut matches = math.iter().filter(|draft| &draft.local_key == local_key);
+                let source = matches.next()?.source.clone();
+                matches.next().is_none().then_some(SlotRun::Math { source })
+            }
             Run::Reference {
                 command,
                 star: false,
@@ -582,7 +601,7 @@ fn imported_runs(runs: &[Run], final_paragraph: bool) -> Option<Vec<SlotRun>> {
         .collect()
 }
 
-fn imported_child(block: &super::BlockDraft, label: &str) -> Option<SlotBlock> {
+fn imported_child(block: &super::BlockDraft, label: &str, math: &[MathDraft]) -> Option<SlotBlock> {
     if block.status != BlockStatus::Decoded {
         return None;
     }
@@ -598,7 +617,7 @@ fn imported_child(block: &super::BlockDraft, label: &str) -> Option<SlotBlock> {
         ) if level == "\\section" && !star => Some(SlotBlock::Heading {
             level: "section".into(),
             star: false,
-            title: imported_runs(title, false)?,
+            title: imported_runs(title, false, math)?,
             label: label.into(),
         }),
         (
@@ -609,7 +628,7 @@ fn imported_child(block: &super::BlockDraft, label: &str) -> Option<SlotBlock> {
                 runs,
             },
         ) if layout.is_empty() => Some(SlotBlock::Paragraph {
-            runs: imported_runs(runs, true)?,
+            runs: imported_runs(runs, true, math)?,
         }),
         (BlockKind::ExistingNativeInclusion, BlockFields::NativeInclusion { unit, role, .. })
             if role == "paragraph" =>
@@ -686,7 +705,7 @@ fn headed_intervals(
         let [label] = labels.as_slice() else {
             continue;
         };
-        let Some(first_child) = imported_child(heading, &label.exact_key) else {
+        let Some(first_child) = imported_child(heading, &label.exact_key, &source.math) else {
             continue;
         };
         let mut children = vec![first_child];
@@ -694,7 +713,7 @@ fn headed_intervals(
         let mut stop = "end of source".to_owned();
         for index in heading_index + 1..source.blocks.len() {
             let block = &source.blocks[index];
-            let Some(child) = imported_child(block, &label.exact_key) else {
+            let Some(child) = imported_child(block, &label.exact_key, &source.math) else {
                 stop = format!(
                     "{}:{} {:?} {:?}",
                     source.path, block.site.start_line, block.kind, block.status
@@ -814,7 +833,7 @@ fn paragraph_intervals(
                 stop = "existing headed interval".into();
                 break;
             }
-            let Some(child) = imported_child(block, "") else {
+            let Some(child) = imported_child(block, "", &source.math) else {
                 stop = format!(
                     "{}:{} {:?} {:?}",
                     source.path, block.site.start_line, block.kind, block.status
@@ -1059,7 +1078,7 @@ pub fn check_transfer_with_headings(
                     if actual.kind != BlockKind::Paragraph
                         || actual.status != BlockStatus::Decoded
                         || !layout.is_empty()
-                        || imported_runs(runs, true).as_deref() != Some(expected)
+                        || imported_runs(runs, true, &source.math).as_deref() != Some(expected)
                     {
                         return Err(SlotFault::SourceContent { index });
                     }
@@ -1077,7 +1096,7 @@ pub fn check_transfer_with_headings(
                     label_selector: None,
                 },
             ) if actual == &format!("\\{level}") && star == actual_star => {
-                if imported_runs(actual_title, false).as_deref() != Some(title) {
+                if imported_runs(actual_title, false, &source.math).as_deref() != Some(title) {
                     return Err(SlotFault::SourceContent { index });
                 }
             }
@@ -1121,7 +1140,7 @@ pub fn check_transfer_with_headings(
                 {
                     return Err(SlotFault::SourceBlock { index });
                 }
-                if imported_runs(actual, true).as_deref() != Some(runs) {
+                if imported_runs(actual, true, &source.math).as_deref() != Some(runs) {
                     return Err(SlotFault::SourceContent { index });
                 }
             }
@@ -1333,7 +1352,7 @@ mod paper_tag_tests {
                 _ => None,
             })
             .unwrap();
-        let runs = imported_runs(paragraph, true).unwrap();
+        let runs = imported_runs(paragraph, true, &[]).unwrap();
         let make_slot = |runs| SlotDraft {
             schema: 1,
             id: format!("sec:corpus:{}", "0".repeat(64)),
@@ -1411,7 +1430,7 @@ mod native_heading_tail_tests {
             paper_mint: None,
             handle_mints: Vec::new(),
             blocks: vec![SlotBlock::Paragraph {
-                runs: imported_runs(runs, true).unwrap(),
+                runs: imported_runs(runs, true, &[]).unwrap(),
             }],
         };
         let checked = admit_slot(draft, path, |_, _, _| false).unwrap();
@@ -1496,7 +1515,7 @@ mod result_tests {
                 let BlockFields::Paragraph { runs, .. } = &child.fields else {
                     panic!("paragraph child")
                 };
-                imported_runs(runs, true).unwrap()
+                imported_runs(runs, true, &[]).unwrap()
             })
             .collect();
         let first = block.site.start_line;
@@ -1649,7 +1668,7 @@ mod result_tests {
                 let BlockFields::Paragraph { runs, .. } = &child.fields else {
                     unreachable!()
                 };
-                imported_runs(runs, true).unwrap()
+                imported_runs(runs, true, &[]).unwrap()
             })
             .collect();
         let draft = SlotDraft {

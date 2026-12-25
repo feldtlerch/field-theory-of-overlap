@@ -1899,6 +1899,51 @@ fn slot_node_text(node: &Node) -> Option<String> {
     }
 }
 
+fn slot_node_math_text(
+    plan: &DocumentPlan,
+    node: &Node,
+    runs: &[Inline],
+    prepared: &[super::html::MathRun],
+    block_index: usize,
+) -> Result<String, DocumentError> {
+    if !runs.iter().any(|run| matches!(run, Inline::Math { .. })) {
+        return slot_node_text(node).ok_or_else(|| mismatch(plan, "HTML corpus child text"));
+    }
+    let Node::Element { children, .. } = node else {
+        return Err(mismatch(plan, "HTML corpus mathematical parent"));
+    };
+    if children.len() != runs.len() {
+        return Err(mismatch(plan, "HTML corpus mathematical run count"));
+    }
+    let mut output = String::new();
+    let mut ordinal = 0;
+    for (run_index, (run, child)) in runs.iter().zip(children).enumerate() {
+        if let Inline::Math { markdown, site, .. } = run {
+            let expected = prepared
+                .iter()
+                .filter(|item| item.block == block_index)
+                .nth(ordinal)
+                .ok_or_else(|| math_mismatch(site, "HTML corpus mathematical occurrence"))?;
+            ordinal += 1;
+            if expected.run != run_index || expected.source != *markdown {
+                return Err(math_mismatch(
+                    site,
+                    "HTML corpus mathematical source occurrence",
+                ));
+            }
+            math_text(plan, &[], site, child)?;
+            if math_annotation(child) != Some(markdown.as_str()) || child != &expected.node {
+                return Err(math_mismatch(site, "HTML corpus mathematical presentation"));
+            }
+        } else {
+            output.push_str(
+                &slot_node_text(child).ok_or_else(|| mismatch(plan, "HTML corpus child text"))?,
+            );
+        }
+    }
+    Ok(output)
+}
+
 fn econ_slot_text(node: &Node) -> Option<String> {
     match node {
         Node::Text(value) => Some(value.clone()),
@@ -1920,6 +1965,7 @@ pub(super) fn slot_html_text(
     plan: &DocumentPlan,
     slot: &ftoo_manifest::corpus::CheckedSlot,
     source: &str,
+    prepared: &[super::html::MathRun],
 ) -> Result<String, DocumentError> {
     let mut parser = Parser {
         source,
@@ -1986,10 +2032,19 @@ pub(super) fn slot_html_text(
         if let Some(grade) = result.grade {
             parts.push(grade.name().into());
         }
-        for child in &children[1..] {
-            parts.push(
-                slot_node_text(child).ok_or_else(|| mismatch(plan, "HTML corpus result child"))?,
-            );
+        let block_index = plan
+            .blocks
+            .iter()
+            .position(|block| block.unit == slot.id() && block.result.is_some())
+            .ok_or_else(|| mismatch(plan, "HTML corpus result plan"))?;
+        for (index, child) in children[1..].iter().enumerate() {
+            parts.push(slot_node_math_text(
+                plan,
+                child,
+                &result.children[index],
+                prepared,
+                block_index,
+            )?);
         }
         return Ok(parts.join(" "));
     }
@@ -2037,31 +2092,63 @@ pub(super) fn slot_html_text(
         [ftoo_manifest::corpus::SlotBlock::Refrain { .. }
             | ftoo_manifest::corpus::SlotBlock::Itemize { .. }]
     ) {
-        let start = slot_html_start(plan, slot, main)?;
+        let start = slot_html_start(plan, slot, main, prepared)?;
         let node = main
             .get(start)
             .ok_or_else(|| mismatch(plan, "HTML corpus plain block"))?;
         return match node {
             Node::Element { name, children, .. } if name == "ul" => {
                 let mut words = Vec::new();
-                for child in children {
-                    words.push(
-                        slot_node_text(child)
-                            .ok_or_else(|| mismatch(plan, "HTML corpus list item"))?,
-                    );
+                let block_index = plan
+                    .blocks
+                    .iter()
+                    .position(|block| {
+                        block.unit == slot.id()
+                            && matches!(block.plain, Some(super::plan::PlainBlock::Itemize { .. }))
+                    })
+                    .ok_or_else(|| mismatch(plan, "HTML corpus list plan"))?;
+                let Some(super::plan::PlainBlock::Itemize { items }) =
+                    &plan.blocks[block_index].plain
+                else {
+                    return Err(mismatch(plan, "HTML corpus list plan"));
+                };
+                for (index, child) in children.iter().enumerate() {
+                    words.push(slot_node_math_text(
+                        plan,
+                        child,
+                        &items[index],
+                        prepared,
+                        block_index,
+                    )?);
                 }
                 Ok(words.join(" "))
             }
             _ => slot_node_text(node).ok_or_else(|| mismatch(plan, "HTML corpus refrain")),
         };
     }
-    let start = slot_html_start(plan, slot, main)?;
+    let start = slot_html_start(plan, slot, main, prepared)?;
     let mut parts = Vec::new();
-    for node in main
+    let first_block = plan
+        .blocks
+        .iter()
+        .position(|block| {
+            block.unit == slot.id() || block.unit == format!("{}::paragraph:0", slot.id())
+        })
+        .ok_or_else(|| mismatch(plan, "HTML corpus planned first block"))?;
+    for (offset, node) in main
         .get(start..start + slot.blocks().len())
         .ok_or_else(|| mismatch(plan, "HTML corpus children"))?
+        .iter()
+        .enumerate()
     {
-        parts.push(slot_node_text(node).ok_or_else(|| mismatch(plan, "HTML corpus child text"))?);
+        let block_index = first_block + offset;
+        parts.push(slot_node_math_text(
+            plan,
+            node,
+            &plan.blocks[block_index].runs,
+            prepared,
+            block_index,
+        )?);
     }
     Ok(parts.join(" "))
 }
@@ -2070,6 +2157,7 @@ fn slot_html_start(
     plan: &DocumentPlan,
     slot: &ftoo_manifest::corpus::CheckedSlot,
     main: &[Node],
+    prepared: &[super::html::MathRun],
 ) -> Result<usize, DocumentError> {
     if matches!(
         slot.blocks().first(),
@@ -2146,9 +2234,16 @@ fn slot_html_start(
         if name != expected_element {
             return Err(mismatch(plan, "HTML corpus paragraph position"));
         }
-        let expected = flat(&plan.blocks[first].runs);
+        let expected_runs = plan.blocks[first]
+            .runs
+            .iter()
+            .filter(|run| !matches!(run, Inline::Math { .. }))
+            .cloned()
+            .collect::<Vec<_>>();
+        let expected = flat(&expected_runs);
         if expected_element == "p"
-            && slot_node_text(&main[at]).as_deref() != Some(expected.as_str())
+            && slot_node_math_text(plan, &main[at], &plan.blocks[first].runs, prepared, first)?
+                != expected
         {
             return Err(mismatch(plan, "HTML corpus paragraph position"));
         }

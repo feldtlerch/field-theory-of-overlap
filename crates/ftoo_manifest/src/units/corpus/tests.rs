@@ -3,6 +3,42 @@ use super::import::{COMMANDS, Production, production};
 use super::*;
 
 #[test]
+fn inline_math_draft_retains_source_and_rolls_back_on_suffix_failure() {
+    let source = draft("Before $x+1$ after.\n");
+    let [formula] = source.math.as_slice() else {
+        panic!("one formula draft")
+    };
+    assert_eq!(formula.source, "x+1");
+    assert_eq!(formula.site.start_byte, 8);
+    assert_eq!(formula.site.end_byte, 11);
+    assert!(
+        matches!(&source.blocks[0].fields, BlockFields::Paragraph { runs, .. }
+        if runs.iter().any(|run| matches!(run, Run::Math { local_key } if local_key == &formula.local_key)))
+    );
+
+    let refused = draft("Before $x+1$ \\unknown{tail}.\n");
+    assert!(refused.math.iter().all(|row| row.parse_status != "draft"));
+    assert!(
+        draft("Before $$x$$ after.\n")
+            .math
+            .iter()
+            .all(|row| row.parse_status != "draft")
+    );
+    assert!(
+        draft("Before $ $ after.\n")
+            .math
+            .iter()
+            .all(|row| row.parse_status != "draft")
+    );
+    assert!(
+        draft("Before $x after.\n")
+            .math
+            .iter()
+            .all(|row| row.parse_status != "draft")
+    );
+}
+
+#[test]
 fn plain_block_admission_refuses_wrong_context_and_children() {
     let refrain = SlotDraft {
         schema: 1,
@@ -731,20 +767,10 @@ fn result_header_and_child_faults_remain_located() {
     let wrong_header = draft("\\begin{insight}[Other]A.\n\\end{insight}\n");
     assert_eq!(wrong_header.refusals[0].code, "unsupported result header");
     let wrong_child = draft("\\begin{insight}[\\hdr{f:pool}]\nA $x$.\n\\end{insight}\n");
-    assert_eq!(wrong_child.refusals[0].code, "unsupported result child");
-    assert_eq!(wrong_child.refusals[0].site.start_line, 2);
-    assert!(
-        !wrong_child
-            .refusals
-            .iter()
-            .any(|fault| fault.code == "unsupported environment insight")
-    );
-    assert!(
-        wrong_child
-            .refusals
-            .iter()
-            .any(|fault| fault.code == "unresolved mathematics")
-    );
+    assert_eq!(wrong_child.refusals, Vec::<Refusal>::new());
+    assert_eq!(wrong_child.math.len(), 1);
+    assert_eq!(wrong_child.math[0].source, "x");
+    assert_eq!(wrong_child.math[0].site.start_line, 2);
     let unaccounted =
         draft("\\begin{remark}[\\hdr{x}]\nFirst.\n\\label{y}\nSecond.\n\\end{remark}\n");
     assert_eq!(unaccounted.refusals[0].code, "unaccounted result byte");

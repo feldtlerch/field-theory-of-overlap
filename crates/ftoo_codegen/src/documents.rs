@@ -712,7 +712,7 @@ pub(crate) fn prepare_context(
         )?;
         let gap_rows = html_gap_rows(&plans, &selected);
         let known_labels: Vec<_> = registry_joint.mints().keys().map(String::as_str).collect();
-        let mut artifacts = render_artifacts_with_slots(
+        let (mut artifacts, prepared_html) = render_artifacts_with_slots(
             root,
             &support,
             &book,
@@ -749,7 +749,14 @@ pub(crate) fn prepare_context(
                 let text = if medium == "markdown" {
                     plan::slot_markdown_text(plan, slot, source)?
                 } else {
-                    html_recovery::slot_html_text(plan, slot, source)?
+                    html_recovery::slot_html_text(
+                        plan,
+                        slot,
+                        source,
+                        prepared_html
+                            .get(slot.document())
+                            .map_or(&[][..], Vec::as_slice),
+                    )?
                 };
                 slot_recovered.insert(
                     (slot.id().into(), medium.into()),
@@ -966,8 +973,10 @@ fn render_artifacts(
         inputs,
         known_labels,
     )
+    .map(|(artifacts, _)| artifacts)
 }
 
+type PreparedHtml = BTreeMap<String, Vec<html::MathRun>>;
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // The checked artifact route owns the complete source and target context.
 fn render_artifacts_with_slots(
     root: &Path,
@@ -980,7 +989,7 @@ fn render_artifacts_with_slots(
     notation: &crate::RenderableNotation<'_, '_, '_>,
     inputs: &BTreeMap<String, Vec<u8>>,
     known_labels: &[&str],
-) -> Result<Vec<DocumentArtifact>, DocumentError> {
+) -> Result<(Vec<DocumentArtifact>, PreparedHtml), DocumentError> {
     let addressing = runtime::render(book, plans)?;
     check_rendered_bytes("generated/addressing.tex", addressing.as_bytes(), &[])?;
     check_rendered_bytes(
@@ -1067,6 +1076,7 @@ fn render_artifacts_with_slots(
     support.set_inherited(inherited.as_bytes(), &inputs[inherited_support::TYPED_PATH]);
     let lock = native_support::lock(root)?;
     support.scope(&lock, || {
+        let mut prepared_html = BTreeMap::new();
         let mut artifacts = Vec::new();
         for plan in plans {
             let targets = &selected[&plan.document];
@@ -1172,7 +1182,9 @@ fn render_artifacts_with_slots(
                     DocumentOutput::Html => {
                         html::check_destinations(plan, plans, selected)?;
                         let path = html::destination(html::Destination::Artifact(plan));
-                        let source = html::render(plan, support, known_labels, Some(notation))?;
+                        let (source, prepared) = html::render_with_prepared(
+                            plan, support, known_labels, Some(notation))?;
+                        prepared_html.insert(plan.document.clone(), prepared);
                         check_rendered_bytes(&path, source.as_bytes(), &[])?;
                         artifacts.push(DocumentArtifact {
                             path,
@@ -1267,7 +1279,7 @@ fn render_artifacts_with_slots(
             html_gap_sites: Vec::new(),
         });
         unique_artifact_paths(&artifacts)?;
-        Ok(artifacts)
+        Ok((artifacts, prepared_html))
     })
 }
 

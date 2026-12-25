@@ -294,7 +294,7 @@ fn support_required_corpus_paragraph_recovery_uses_plan_position() {
     });
     let rendered = super::super::html::render(&plan, &support(), &[], None).unwrap();
     assert_eq!(
-        html_recovery::slot_html_text(&plan, &slot, &rendered).unwrap(),
+        html_recovery::slot_html_text(&plan, &slot, &rendered, &[]).unwrap(),
         "Original sentence."
     );
     let moved = rendered
@@ -304,7 +304,7 @@ fn support_required_corpus_paragraph_recovery_uses_plan_position() {
     assert!(
         format!(
             "{:?}",
-            html_recovery::slot_html_text(&plan, &slot, &moved).unwrap_err()
+            html_recovery::slot_html_text(&plan, &slot, &moved, &[]).unwrap_err()
         )
         .contains("HTML corpus paragraph position")
     );
@@ -349,9 +349,83 @@ fn support_required_corpus_paragraph_recovery_uses_plan_position() {
     });
     let with_refrain = super::super::html::render(&preceded, &support(), &[], None).unwrap();
     assert_eq!(
-        html_recovery::slot_html_text(&preceded, &slot, &with_refrain).unwrap(),
+        html_recovery::slot_html_text(&preceded, &slot, &with_refrain, &[]).unwrap(),
         "Original sentence."
     );
+}
+
+#[test]
+fn support_required_corpus_math_uses_checked_plan_position() {
+    use ftoo_manifest::corpus::{SlotBlock, SlotDraft, SlotRun, admit_slot};
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let notation = crate::notation::prepare_notation(&catalogue).unwrap();
+    let id = format!("sec:corpus:{}", "b".repeat(64));
+    let slot = admit_slot(
+        SlotDraft {
+            schema: 1,
+            id: id.clone(),
+            document: "paper-pilot".into(),
+            composition: "corpus-slot".into(),
+            language: "en".into(),
+            paper_mint: None,
+            handle_mints: Vec::new(),
+            blocks: vec![SlotBlock::Paragraph {
+                runs: vec![
+                    SlotRun::Text("First ".into()),
+                    SlotRun::Math {
+                        source: "c_1".into(),
+                    },
+                    SlotRun::Text(" follows.".into()),
+                ],
+            }],
+        },
+        "units/corpus/fixture.toml",
+        |_, _, _| false,
+    )
+    .unwrap();
+    let site = input::site("units/corpus/fixture.toml");
+    let math = plan::slot_inline_checked(
+        "c_1",
+        site.child("source"),
+        site.child("runs").child("1"),
+        "corpus_math_1".into(),
+        &notation,
+        plan::SlotInlineOwner {
+            document: "paper-pilot",
+            unit: &id,
+            language: "en",
+        },
+    )
+    .unwrap();
+    let mut plan = prose_plan("First follows.");
+    plan.blocks[1].unit = format!("{id}::paragraph:0");
+    plan.blocks[1].runs = vec![
+        plan::Inline::Text("First ".into()),
+        math,
+        plan::Inline::Text(" follows.".into()),
+    ];
+    let (rendered, prepared) =
+        super::super::html::render_with_prepared(&plan, &support(), &[], Some(&notation)).unwrap();
+    assert_eq!(prepared.len(), 1);
+    let fragment = super::super::corpus::fragment(&slot, &plan.blocks[1..2]).unwrap();
+    assert!(fragment.contains('$'));
+    assert!(fragment.contains('c'));
+    let markdown = super::super::markdown::render(&plan);
+    assert!(markdown.contains("{c}_{1}"));
+    assert_eq!(
+        html_recovery::slot_html_text(&plan, &slot, &rendered, &prepared).unwrap(),
+        "First  follows."
+    );
+    let changed = rendered.replacen("follows.", "moves.", 1);
+    assert!(html_recovery::slot_html_text(&plan, &slot, &changed, &prepared).is_err());
+    let mut prepared_node = String::new();
+    super::super::html::serialize(&prepared[0].node, &mut prepared_node);
+    let changed = rendered.replacen(&prepared_node, "<span>wrong presentation</span>", 1);
+    assert!(html_recovery::slot_html_text(&plan, &slot, &changed, &prepared).is_err());
+    let changed = rendered.replacen("annotation", "wrong-annotation", 1);
+    assert!(html_recovery::slot_html_text(&plan, &slot, &changed, &prepared).is_err());
 }
 
 #[test]

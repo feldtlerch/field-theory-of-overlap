@@ -192,7 +192,52 @@ def unique_replace(text, old, new):
     return text.replace(old, new, 1)
 
 
-def source_locations(sources):
+def validate_body_ownership(ownership, sources=None, prepared=None, fragments=None):
+    """Check retained window anchors against prepared bytes and checked fragments."""
+    expected = {key: (path, anchor) for key, _, path, anchor in WINDOW_BODIES}
+    if not isinstance(ownership, dict) or set(ownership) != set(expected):
+        raise ValueError('Malformed body ownership keys')
+    seen = set()
+    for key, record in ownership.items():
+        path, anchor = expected[key]
+        relative = str(path.relative_to('documents/paper'))
+        if not isinstance(record, dict) or set(record) != {
+                'path', 'start', 'end', 'anchor', 'unit', 'prepared_sha256'}:
+            raise ValueError('Malformed body ownership record')
+        if (record['path'] != relative or '..' in pathlib.PurePosixPath(record['path']).parts
+                or record['anchor'] != anchor or
+                type(record['start']) is not int or type(record['end']) is not int or
+                record['start'] < 0 or record['end'] <= record['start'] or
+                not isinstance(record['prepared_sha256'], str) or
+                not re.fullmatch(r'[0-9a-f]{64}', record['prepared_sha256']) or
+                record['unit'] is not None and not isinstance(record['unit'], str)):
+            raise ValueError('Malformed body ownership record')
+        position = (relative, record['start'], record['end'])
+        if position in seen:
+            raise ValueError('Duplicate body ownership')
+        seen.add(position)
+        if prepared is not None and prepared.get(relative) != record['prepared_sha256']:
+            raise ValueError('Body ownership digest differs')
+        if sources is None:
+            continue
+        data = sources[path].encode('utf-8')
+        token = anchor.encode('utf-8')
+        if (record['end'] > len(data) or data[record['start']:record['end']] != token or
+                data.count(token) != 1 or sha256(data) != record['prepared_sha256']):
+            raise ValueError('Body ownership anchor differs')
+        if fragments is not None:
+            owners = [unit for (source, _), (start, end, unit) in fragments.items()
+                      if source == str(path) and start <= record['start']
+                      and record['end'] <= end]
+            if len(owners) > 1:
+                raise ValueError('Duplicate body ownership')
+            if record['unit'] != (owners[0] if owners else None):
+                raise ValueError('Body ownership unit differs')
+
+
+def source_locations(sources, *, body_ownership=None):
+    if body_ownership is not None:
+        validate_body_ownership(body_ownership, sources)
     result = {}
     for name, path, anchor, kind in (*SCOPES, *WINDOWS,
                                      *(entry[:4] for entry in NESTED)):
@@ -398,9 +443,28 @@ def window_body(variant):
     raise ValueError(f'Unknown window variant: {variant}')
 
 
-def instrument_windows(sources, variant):
+def instrument_windows(sources, variant, *, body_ownership=None):
     """Locate each audited window, including nested box checks and its end."""
     changed = dict(sources)
+    if body_ownership is not None:
+        source_locations(sources, body_ownership=body_ownership)
+        if variant.startswith('window-'):
+            selected = variant.removeprefix('window-').removesuffix('-grant').removesuffix('-spend')
+            if selected not in body_ownership:
+                raise ValueError(f'Unknown window variant: {variant}')
+            record = body_ownership[selected]
+            path = pathlib.Path('documents/paper') / record['path']
+            grant = variant.endswith('-grant')
+            if not grant and not variant.endswith('-spend'):
+                raise ValueError(f'Unknown window variant: {variant}')
+            mask = (r'\clist_put_right:Ne '
+                    r'\l__ftoo_grant_mask_clist {\tl_to_str:n {c:lam}}' if grant else '')
+            effect = (r'{\ExplSyntaxOn' + mask +
+                      r'\ftoo_spend:nn {c:lam}{capture}\ExplSyntaxOff}')
+            data = sources[path].encode('utf-8')
+            position = record['end']
+            changed[path] = (data[:position] + effect.encode('utf-8') +
+                             data[position:]).decode('utf-8')
     for name, path, anchor, _ in WINDOWS:
         changed[path] = mark_after(changed[path], anchor, name)
     for parent, path, anchor, next_scope in WINDOW_ENDS:
@@ -415,7 +479,7 @@ def instrument_windows(sources, variant):
         source = source[:end] + '\n' + (r'\ExplSyntaxOn\ftoo_capture_scope:n {' +
                   parent + r'}\ExplSyntaxOff') + source[end:]
         changed[path] = source
-    if variant.startswith('window-'):
+    if variant.startswith('window-') and body_ownership is None:
         if variant.endswith('-grant'):
             selected = variant.removeprefix('window-').removesuffix('-grant')
             grant = True
@@ -714,12 +778,12 @@ def instrumentation_variant(variant):
     return 'base' if variant in ('close-provenance', 'checker-provenance') else variant
 
 
-def instrumented_bytes(prepared, variant):
+def instrumented_bytes(prepared, variant, *, body_ownership=None):
     """Build the checked instrumented files from retained prepared bytes."""
     sources = {path: (prepared / path.relative_to('documents/paper'))
                .read_text(encoding='utf-8')
                for path in (PART_B, PART_D, PART_E, PART_F, CODA, APPENDICES)}
-    sources = instrument_windows(sources, variant)
+    sources = instrument_windows(sources, variant, body_ownership=body_ownership)
     typed = (prepared / 'ftoo_typed_tools.tex').read_text(encoding='utf-8')
     return {
         'ftoo_typed_tools.tex': (typed + tap_for_variant(variant)).encode('utf-8'),
@@ -736,10 +800,35 @@ def instrumented_bytes(prepared, variant):
     }
 
 
+def prepared_body_ownership(paper, fragments, digests):
+    """Bind every selected body to its prepared file and checked inclusion owner."""
+    ownership = {}
+    for key, _, path, anchor in WINDOW_BODIES:
+        relative = str(path.relative_to('documents/paper'))
+        data = (paper / relative).read_bytes()
+        token = anchor.encode('utf-8')
+        if data.count(token) != 1:
+            raise ValueError(f'Expected one consuming-body anchor: {anchor}')
+        start = data.index(token)
+        end = start + len(token)
+        owners = [unit for (source, _), (first, last, unit) in fragments.items()
+                  if source == str(path) and first <= start and end <= last]
+        if len(owners) > 1:
+            raise ValueError('Duplicate body ownership')
+        ownership[key] = {'path': relative, 'start': start, 'end': end,
+                          'anchor': anchor, 'unit': owners[0] if owners else None,
+                          'prepared_sha256': digests[relative]}
+    sources = {path: (paper / path.relative_to('documents/paper'))
+               .read_text(encoding='utf-8') for _, _, path, _ in WINDOW_BODIES}
+    validate_body_ownership(ownership, sources, digests, fragments)
+    return ownership
+
+
 def make_envelope(repository, support, work, prepared, instrumented, packages,
-                  captured, variant, source_revision):
+                  captured, variant, source_revision, body_ownership=None):
     paper = work / 'paper'
-    return {'schema': 1, 'revision': source_revision,
+    envelope = {'schema': 2 if body_ownership is not None else 1,
+            'revision': source_revision,
             'prepared_inputs': prepared,
             'support': support_identity(repository, support, packages),
             'instrumentation': {'tool_sha256': sha256(pathlib.Path(__file__).read_bytes()),
@@ -752,15 +841,21 @@ def make_envelope(repository, support, work, prepared, instrumented, packages,
                 'log_sha256': sha256((paper / 'main.log').read_bytes()),
                 'engine_stream_sha256': sha256((work / 'engine.txt').read_bytes())},
             'capture_sha256': canonical_sha256(captured)}
+    if body_ownership is not None:
+        envelope['body_ownership'] = body_ownership
+    return envelope
 
 
 def validate_envelope_record(envelope, captured):
     """Refuse a malformed, incomplete or unbound stored provenance claim."""
     validate(captured)
-    if not isinstance(envelope, dict) or envelope.get('schema') != 1:
+    if not isinstance(envelope, dict) or envelope.get('schema') not in (1, 2):
         raise ValueError('Unsupported provenance envelope schema')
-    if set(envelope) != {'schema', 'revision', 'prepared_inputs', 'support',
-                         'instrumentation', 'successful_output', 'capture_sha256'}:
+    keys = {'schema', 'revision', 'prepared_inputs', 'support',
+            'instrumentation', 'successful_output', 'capture_sha256'}
+    if envelope['schema'] == 2:
+        keys.add('body_ownership')
+    if set(envelope) != keys:
         raise ValueError('Malformed provenance envelope')
     if envelope.get('capture_sha256') != canonical_sha256(captured):
         raise ValueError('Stale or swapped capture envelope')
@@ -770,6 +865,8 @@ def validate_envelope_record(envelope, captured):
     prepared = envelope.get('prepared_inputs')
     if not digest_map(prepared) or not set(INSTRUMENTED) <= set(prepared):
         raise ValueError('Malformed prepared input inventory')
+    if envelope['schema'] == 2:
+        validate_body_ownership(envelope['body_ownership'], prepared=prepared)
     support = envelope.get('support')
     if (not isinstance(support, dict) or
             set(support) != {'engine_sha256', 'lock_sha256',
@@ -839,7 +936,9 @@ def validate_envelope(envelope, captured, repository, support, work):
     if instrumentation['tap_sha256'] != sha256(
             tap_for_variant(instrumentation['variant']).encode('utf-8')):
         raise ValueError('Checking tap differs from envelope')
-    expected_inputs = instrumented_bytes(saved, instrumentation['variant'])
+    body_ownership = envelope.get('body_ownership')
+    expected_inputs = instrumented_bytes(
+        saved, instrumentation['variant'], body_ownership=body_ownership)
     for name, digest in instrumentation['inputs'].items():
         path = paper / name
         if not path.is_file() or sha256(path.read_bytes()) != digest:
@@ -906,7 +1005,8 @@ def capture(repository, support, work, variant):
     source_revision = revision(repository)
     dirty_before = preparation_changes(repository)
     paper = work / 'paper'
-    packages = prepare(repository, support, paper)
+    fragments = {}
+    packages = prepare(repository, support, paper, ownership=fragments)
     if variant == 'close-provenance':
         coda = paper / 'parts/coda.tex'
         coda.write_text(unique_replace(
@@ -919,13 +1019,15 @@ def capture(repository, support, work, variant):
         typed.write_text(typed.read_text(encoding='utf-8') + '% checker provenance copy\n',
                          encoding='utf-8')
     prepared = input_digests(paper)
+    body_ownership = prepared_body_ownership(paper, fragments, prepared)
     saved = work / 'prepared-inputs'
     shutil.copytree(paper, saved)
     sources = {path: (paper / path.relative_to('documents/paper')).read_text(encoding='utf-8')
                for path in (PART_B, PART_D, PART_E, PART_F, CODA, APPENDICES)}
-    locations = source_locations(sources)
+    locations = source_locations(sources, body_ownership=body_ownership)
     effective_variant = instrumentation_variant(variant)
-    for name, data in instrumented_bytes(saved, effective_variant).items():
+    for name, data in instrumented_bytes(
+            saved, effective_variant, body_ownership=body_ownership).items():
         (paper / name).write_bytes(data)
     instrumented = {name: sha256((paper / name).read_bytes()) for name in prepared}
     settings, _, engine, bundle = runtime(repository, support)
@@ -993,7 +1095,8 @@ def capture(repository, support, work, variant):
             stored = {key: value for key, value in captured.items() if key != 'resources'}
             captured['envelope'] = make_envelope(repository, support, work, prepared,
                                                  instrumented, packages, stored,
-                                                 effective_variant, source_revision)
+                                                 effective_variant, source_revision,
+                                                 body_ownership)
     captured['resources'] = resources(start, cgroup_line, before, cgroup_snapshot(cgroup))
     return captured
 
@@ -1036,14 +1139,9 @@ def check_stored(expected, actual):
     differing = sorted(path for path in old.keys() | new.keys()
                        if old.get(path) != new.get(path))
     if differing:
-        drift = compare(expected, actual)
-        outcome = f'outcome drift: {drift}' if drift else 'outcomes unchanged'
-        raise ValueError(
-            f'Stored prepared source digest differs: {", ".join(differing)}; {outcome}. '
-            'Regenerate: CAPTURE_WORK=$(mktemp -d "$BUILD/checking-capture.XXXXXX"); '
-            'python3 -B tools/paper/checking_capture.py "$SRC" "$SUPPORT" '
-            '"$CAPTURE_WORK"; cp "$CAPTURE_WORK/capture.json" '
-            'tools/paper/fixtures/checking-capture.json')
+        raise ValueError('Prepared inputs differ from the retained baseline; endpoint '
+                         'comparison requires adjudication. Do not regenerate the baseline '
+                         'to suppress this difference.')
     equal(expected, actual)
 
 
@@ -1190,10 +1288,10 @@ def selftest(fixture):
         raise AssertionError('Provenance affected outcome comparison')
     print('source provenance ignored in outcome comparison')
     expect_refusal(lambda: check_stored(base, altered), 'stale stored preparation',
-                   'Stored prepared source digest differs')
+                   'Prepared inputs differ from the retained baseline')
     altered['records'][0]['grant_set'] = ['c:lam']
     expect_refusal(lambda: check_stored(base, altered), 'stale preparation and outcome',
-                   'outcome drift:')
+                   'Prepared inputs differ from the retained baseline')
     warning = json.loads(fixture.with_name('checking-capture-warning.json')
                          .read_text(encoding='utf-8'))
     if compare(base, warning) != [('mod:branch', 'diagnostics')]:

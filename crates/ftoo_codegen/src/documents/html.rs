@@ -1265,12 +1265,22 @@ pub(super) fn serialize(node: &Node, output: &mut String) {
     }
 }
 
+#[allow(dead_code)] // Test and compatibility callers use the output-only route.
 pub(super) fn render(
     plan: &DocumentPlan,
     support: &NativeSupport,
     known_labels: &[&str],
     notation: Option<&RenderableNotation<'_, '_, '_>>,
 ) -> Result<String, DocumentError> {
+    render_with_prepared(plan, support, known_labels, notation).map(|(output, _)| output)
+}
+
+pub(super) fn render_with_prepared(
+    plan: &DocumentPlan,
+    support: &NativeSupport,
+    known_labels: &[&str],
+    notation: Option<&RenderableNotation<'_, '_, '_>>,
+) -> Result<(String, Vec<MathRun>), DocumentError> {
     prose_only(plan)?;
     let prepared = prepare_math(plan, notation)?;
     let fonts = load_fonts(plan, support)?;
@@ -1281,5 +1291,5 @@ pub(super) fn render(
         return Err(font_failure(plan, "HTML document byte limit"));
     }
     super::html_recovery::check(plan, &fonts, &prepared, known_labels, &output)?;
-    Ok(output)
+    Ok((output, prepared))
 }

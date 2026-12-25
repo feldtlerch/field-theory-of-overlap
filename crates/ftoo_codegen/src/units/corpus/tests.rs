@@ -1,5 +1,61 @@
 use super::*;
-use ftoo_manifest::corpus::{ResultKind, import_source};
+use ftoo_manifest::corpus::{ResultKind, SlotRun, import_source, located_inline};
+
+#[test]
+fn math_locators_bind_ordered_source_and_native_run_sites() {
+    let source = "A $x+1$ and $y-2$ end.";
+    let pieces = located_inline("fixture.tex", source, 0, source.len()).unwrap();
+    let (_, controls) = correspondence::tokenize(&pieces, source).unwrap();
+    let selected: Vec<_> = controls
+        .iter()
+        .filter(|row| row["kind"] == "math")
+        .collect();
+    assert_eq!(selected.len(), 2);
+    assert_eq!(selected[0]["source"], "x+1");
+    assert_eq!(selected[1]["source"], "y-2");
+    assert_eq!(selected[0]["occurrence"], 0);
+    assert_eq!(selected[1]["occurrence"], 1);
+
+    let native = "runs = [{ kind = \"text\", decoded = \"A \" }, { kind = \"math\", source = \"x+1\" }, { kind = \"text\", decoded = \" and \" }, { kind = \"math\", source = \"y-2\" }, { kind = \"text\", decoded = \" end.\" }]";
+    let tree = crate::units::toml::parse("fixture.toml", native).unwrap();
+    let nodes = &tree
+        .fields
+        .iter()
+        .find(|(key, _, _)| key == "runs")
+        .unwrap()
+        .2
+        .elements;
+    let runs = vec![
+        SlotRun::Text("A ".into()),
+        SlotRun::Math {
+            source: "x+1".into(),
+        },
+        SlotRun::Text(" and ".into()),
+        SlotRun::Math {
+            source: "y-2".into(),
+        },
+        SlotRun::Text(" end.".into()),
+    ];
+    let mapped = correspondence::native_math_controls(&runs, nodes, native).unwrap();
+    assert_eq!(mapped.len(), 2);
+    assert_eq!(mapped[0]["run"], 1);
+    assert_eq!(mapped[1]["run"], 3);
+    assert_eq!(mapped[0]["source"], selected[0]["source"]);
+    assert_eq!(mapped[1]["source"], selected[1]["source"]);
+
+    let mut missing = runs.clone();
+    missing.remove(3);
+    assert!(correspondence::native_math_controls(&missing, nodes, native).is_err());
+    let mut extra = runs.clone();
+    extra.push(SlotRun::Math { source: "z".into() });
+    assert!(correspondence::native_math_controls(&extra, nodes, native).is_err());
+    let mut changed = runs.clone();
+    changed[1] = SlotRun::Math { source: "z".into() };
+    assert!(correspondence::native_math_controls(&changed, nodes, native).is_err());
+    let mut reordered = runs;
+    reordered.swap(1, 3);
+    assert!(correspondence::native_math_controls(&reordered, nodes, native).is_err());
+}
 
 #[test]
 fn heading_marker_owners_exclude_other_slot_kinds_and_documents() {

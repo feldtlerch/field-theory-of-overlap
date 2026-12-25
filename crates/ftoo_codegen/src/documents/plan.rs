@@ -26,6 +26,23 @@ pub(super) enum StyleKind {
     Regular,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[allow(dead_code)] // Note is a distinct closed context even before a corpus note caller exists.
+pub(super) enum SlotInlineContext {
+    Paragraph,
+    ContainerBody,
+    Note,
+    ListItem,
+    Heading,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct SlotInlineOwner<'a> {
+    pub(super) document: &'a str,
+    pub(super) unit: &'a str,
+    pub(super) language: &'a str,
+}
+
 #[cfg(test)]
 mod econ_controls {
     use super::*;
@@ -1381,6 +1398,7 @@ fn slot_recovered_text(runs: &[Recovered]) -> Option<String> {
             Recovered::Styled { children, .. } => text.push_str(&slot_recovered_text(children)?),
             Recovered::Virtue { word, .. } => text.push_str(word),
             Recovered::BibliographyCitation { label, .. } => text.push_str(label),
+            Recovered::Math(_) => {}
             Recovered::See {
                 locator: Some(locator),
                 source_command,
@@ -4727,6 +4745,9 @@ fn slot_child_inline(
     source: &[ftoo_manifest::corpus::SlotRun],
     site: &UnitSite,
     paper_lookup: Option<&super::registry::CheckedPaperLookup>,
+    notation: Option<&RenderableNotation<'_, '_, '_>>,
+    context: SlotInlineContext,
+    owner: SlotInlineOwner<'_>,
 ) -> Result<Vec<Inline>, DocumentError> {
     fn check(
         source: &[ftoo_manifest::corpus::SlotRun],
@@ -4757,7 +4778,101 @@ fn slot_child_inline(
         Ok(())
     }
     check(source, site)?;
-    slot_inline(source, site, paper_lookup)
+    slot_inline(source, site, paper_lookup, notation, context, owner)
+}
+
+fn slot_math_error(
+    owner: SlotInlineOwner<'_>,
+    site: &UnitSite,
+    key: &str,
+    bytes: std::ops::Range<usize>,
+    fault: AssemblyFault,
+) -> DocumentError {
+    let mut diagnostic =
+        equation_diagnostic(owner.document, owner.unit, site, key, vec![], bytes, fault);
+    diagnostic.language = Some(owner.language.into());
+    DocumentError::Assembly(
+        AssemblyErrors::from_diagnostics(vec![diagnostic]).expect("one mathematical diagnostic"),
+    )
+}
+
+pub(super) fn slot_inline_checked(
+    source: &str,
+    definition_site: UnitSite,
+    site: UnitSite,
+    key: String,
+    notation: &RenderableNotation<'_, '_, '_>,
+    owner: SlotInlineOwner<'_>,
+) -> Result<Inline, DocumentError> {
+    let parsed = ftoo_manifest::ParsedAssemblyMath::parse_corpus(notation.catalogue(), source)
+        .map_err(|(bytes, fault)| {
+            slot_math_error(
+                owner,
+                &definition_site,
+                &key,
+                bytes,
+                AssemblyFault::UnknownToken {
+                    value: format!("{fault:?}"),
+                    expected: vec!["checked corpus math syntax".into()],
+                },
+            )
+        })?;
+    let checked = parsed.check_corpus().map_err(|cause| {
+        slot_math_error(
+            owner,
+            &definition_site,
+            &key,
+            0..source.len(),
+            AssemblyFault::MathNotation {
+                cause: crate::NotationRenderError::Admission(cause),
+            },
+        )
+    })?;
+    let bound = notation.bind_corpus(checked).map_err(|cause| {
+        slot_math_error(
+            owner,
+            &definition_site,
+            &key,
+            notation_bytes(&cause, &[], source.len()),
+            AssemblyFault::MathNotation { cause },
+        )
+    })?;
+    let unicode = bound
+        .render_source(RenderTarget::Unicode)
+        .map_err(|cause| {
+            slot_math_error(
+                owner,
+                &definition_site,
+                &key,
+                notation_bytes(&cause, &[], source.len()),
+                AssemblyFault::MathNotation { cause },
+            )
+        })?;
+    let macro_form = bound.render_source(RenderTarget::Macro).map_err(|cause| {
+        slot_math_error(
+            owner,
+            &definition_site,
+            &key,
+            notation_bytes(&cause, &[], source.len()),
+            AssemblyFault::MathNotation { cause },
+        )
+    })?;
+    check_equation_mode(
+        &key,
+        source.len(),
+        false,
+        unicode.is_display(),
+        macro_form.is_display(),
+    )
+    .map_err(|(bytes, fault)| slot_math_error(owner, &definition_site, &key, bytes, fault))?;
+    Ok(Inline::Math {
+        definition_site,
+        key,
+        markdown: unicode.source().into(),
+        latex: macro_form.source().into(),
+        pending: unicode.pending_entries().to_vec(),
+        site,
+    })
 }
 
 #[allow(clippy::too_many_lines)] // Each admitted run kind keeps its own located decoding arm.
@@ -4765,10 +4880,38 @@ fn slot_inline(
     source: &[ftoo_manifest::corpus::SlotRun],
     site: &UnitSite,
     paper_lookup: Option<&super::registry::CheckedPaperLookup>,
+    notation: Option<&RenderableNotation<'_, '_, '_>>,
+    context: SlotInlineContext,
+    owner: SlotInlineOwner<'_>,
 ) -> Result<Vec<Inline>, DocumentError> {
     let mut output = Vec::new();
     for (index, run) in source.iter().enumerate() {
         match run {
+            ftoo_manifest::corpus::SlotRun::Math { source } => {
+                if let Some(notation) = notation {
+                    let mut run_site = site.child("runs").child(&index.to_string());
+                    run_site.occurrence = Some(index);
+                    let definition_site = run_site.child("source");
+                    let key = format!("corpus_math_{:?}_{index}", site.path);
+                    let _checked = slot_inline_checked(
+                        source,
+                        definition_site,
+                        run_site,
+                        key,
+                        notation,
+                        owner,
+                    )?;
+                }
+                return Err(super::failure(
+                    RuleId::M055,
+                    AssemblyStage::Ownership,
+                    AssemblySite::Source(site.child("runs").child(&index.to_string())),
+                    AssemblyFault::UnknownToken {
+                        value: "corpus mathematics".into(),
+                        expected: vec![format!("observed {context:?} mathematics context")],
+                    },
+                ));
+            }
             ftoo_manifest::corpus::SlotRun::Text(value) => {
                 if let Some(Inline::Text(previous)) = output.last_mut() {
                     previous.push_str(value);
@@ -4792,7 +4935,21 @@ fn slot_inline(
                 }
             }
             ftoo_manifest::corpus::SlotRun::Style { kind, children } => {
-                let children = slot_inline(children, site, paper_lookup)?;
+                if children
+                    .iter()
+                    .any(|child| matches!(child, ftoo_manifest::corpus::SlotRun::Math { .. }))
+                {
+                    return Err(super::failure(
+                        RuleId::M055,
+                        AssemblyStage::Ownership,
+                        AssemblySite::Source(site.child("runs").child(&index.to_string())),
+                        AssemblyFault::UnknownToken {
+                            value: "styled mathematics".into(),
+                            expected: vec!["unstyled corpus mathematics".into()],
+                        },
+                    ));
+                }
+                let children = slot_inline(children, site, paper_lookup, notation, context, owner)?;
                 output.push(Inline::Styled {
                     kind: match kind {
                         ftoo_manifest::corpus::SlotStyle::Strong => StyleKind::Strong,
@@ -4887,6 +5044,7 @@ fn slot_inline(
 #[allow(clippy::too_many_lines)] // Both slot forms use the same ordered owner traversal.
 fn slot_blocks(
     slot: &ftoo_manifest::corpus::CheckedSlot,
+    notation: &RenderableNotation<'_, '_, '_>,
     result_numbers: &BTreeMap<String, String>,
     slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
     corpus: &ftoo_manifest::LanguageCheckedUnits,
@@ -4903,6 +5061,11 @@ fn slot_blocks(
     errors: &mut Vec<AssemblyDiagnostic>,
 ) -> Result<Vec<Block>, DocumentError> {
     let mut blocks = Vec::with_capacity(slot.blocks().len());
+    let owner = SlotInlineOwner {
+        document,
+        unit: slot.id(),
+        language,
+    };
     for (child_index, child) in slot.blocks().iter().enumerate() {
         let site = super::input::site(slot.source())
             .child("unit")
@@ -4952,6 +5115,9 @@ fn slot_blocks(
                                     runs,
                                     &site.child("items").child(&index.to_string()),
                                     paper_lookup,
+                                    Some(notation),
+                                    SlotInlineContext::ListItem,
+                                    owner,
                                 )
                             })
                             .collect::<Result<Vec<_>, _>>()?,
@@ -5007,6 +5173,9 @@ fn slot_blocks(
                                     runs,
                                     &site.child("children").child(&index.to_string()),
                                     paper_lookup,
+                                    Some(notation),
+                                    SlotInlineContext::ContainerBody,
+                                    owner,
                                 )
                             })
                             .collect::<Result<Vec<_>, _>>()?,
@@ -5027,13 +5196,27 @@ fn slot_blocks(
                     _ => unreachable!("checked corpus heading level"),
                 }),
                 false,
-                slot_inline(title, &site, paper_lookup)?,
+                slot_inline(
+                    title,
+                    &site,
+                    paper_lookup,
+                    Some(notation),
+                    SlotInlineContext::Heading,
+                    owner,
+                )?,
             ),
             ftoo_manifest::corpus::SlotBlock::Paragraph { runs } => (
                 format!("{}::paragraph:{child_index}", slot.id()),
                 None,
                 true,
-                slot_inline(runs, &site, paper_lookup)?,
+                slot_inline(
+                    runs,
+                    &site,
+                    paper_lookup,
+                    Some(notation),
+                    SlotInlineContext::Paragraph,
+                    owner,
+                )?,
             ),
             ftoo_manifest::corpus::SlotBlock::Use { unit, role } => {
                 let (index, checked) = corpus
@@ -5233,6 +5416,7 @@ pub(super) fn build_with_slots(
                     let slot = &slots[position.unit()];
                     let children = slot_blocks(
                         slot,
+                        notation,
                         &result_numbers,
                         slots,
                         corpus,
@@ -6453,9 +6637,8 @@ fn recovered_records(
                     .count();
                 let key = candidates
                     .get(used)
-                    .or_else(|| candidates.last())
                     .cloned()
-                    .unwrap_or_else(|| source.clone());
+                    .unwrap_or_else(|| format!("unexpected-math-{used}"));
                 write!(body, "@math{{{key}}}").expect("string write");
                 (EmissionKind::Math, key)
             }
@@ -7596,6 +7779,111 @@ pub(super) fn fixture_citation_plan(welded: &WeldedUnits<'_, '_, '_, '_, '_, '_>
 mod spacing_tests {
     use super::*;
 
+    const OWNER: SlotInlineOwner<'static> = SlotInlineOwner {
+        document: "paper-pilot",
+        unit: "sec:fixture",
+        language: "en",
+    };
+
+    #[test]
+    fn support_required_checked_corpus_math_keeps_sites_while_all_unobserved_contexts_refuse() {
+        use ftoo_manifest::corpus::{SlotRun, SlotStyle};
+        let graph = ftoo_manifest::seed().unwrap();
+        let book = ftoo_manifest::addressing(&graph).unwrap();
+        let catalogue = ftoo_manifest::notation(&book).unwrap();
+        let notation = crate::notation::prepare_notation(&catalogue).unwrap();
+        let block = super::super::input::site("units/corpus/fixture.toml")
+            .child("unit")
+            .child("blocks")
+            .child("0");
+        let first = slot_inline_checked(
+            "c_1",
+            block.child("runs").child("0").child("source"),
+            block.child("runs").child("0"),
+            "corpus_math_0".into(),
+            &notation,
+            OWNER,
+        )
+        .unwrap();
+        let second = slot_inline_checked(
+            "c_1",
+            block.child("runs").child("2").child("source"),
+            block.child("runs").child("2"),
+            "corpus_math_2".into(),
+            &notation,
+            OWNER,
+        )
+        .unwrap();
+        let (
+            Inline::Math {
+                key: first_key,
+                site: first_site,
+                markdown: first_body,
+                ..
+            },
+            Inline::Math {
+                key: second_key,
+                site: second_site,
+                markdown: second_body,
+                ..
+            },
+        ) = (&first, &second)
+        else {
+            panic!("checked corpus math")
+        };
+        assert_eq!(first_body, second_body);
+        assert_ne!(first_key, second_key);
+        assert_ne!(first_site, second_site);
+        for context in [
+            SlotInlineContext::Paragraph,
+            SlotInlineContext::ContainerBody,
+            SlotInlineContext::Note,
+            SlotInlineContext::ListItem,
+            SlotInlineContext::Heading,
+        ] {
+            let Err(error) = slot_inline(
+                &[SlotRun::Math {
+                    source: "c_1".into(),
+                }],
+                &block,
+                None,
+                Some(&notation),
+                context,
+                OWNER,
+            ) else {
+                panic!("unobserved context must refuse")
+            };
+            assert!(format!("{error:?}").contains(&format!("{context:?}")));
+        }
+        let styled = [SlotRun::Style {
+            kind: SlotStyle::Emphasis,
+            children: vec![SlotRun::Math {
+                source: "c_1".into(),
+            }],
+        }];
+        let Err(error) = slot_inline(
+            &styled,
+            &block,
+            None,
+            Some(&notation),
+            SlotInlineContext::Paragraph,
+            OWNER,
+        ) else {
+            panic!("styled math must refuse")
+        };
+        assert!(format!("{error:?}").contains("styled mathematics"));
+    }
+
+    #[test]
+    fn recovered_math_has_empty_prose_contribution() {
+        let runs = vec![
+            Recovered::Text("A ".into()),
+            Recovered::Math("x+1".into()),
+            Recovered::Text(" follows.".into()),
+        ];
+        assert_eq!(slot_recovered_text(&runs).as_deref(), Some("A  follows."));
+    }
+
     #[test]
     fn result_and_list_children_refuse_unresolved_references_at_the_run() {
         use ftoo_manifest::corpus::{SlotRun, SlotStyle};
@@ -7627,7 +7915,9 @@ mod spacing_tests {
                     .child("0"),
             ),
         ] {
-            let Err(error) = slot_child_inline(&runs, &site, None) else {
+            let Err(error) =
+                slot_child_inline(&runs, &site, None, None, SlotInlineContext::ListItem, OWNER)
+            else {
                 panic!("child reference must refuse");
             };
             let DocumentError::Assembly(diagnostics) = error else {
@@ -7667,6 +7957,9 @@ mod spacing_tests {
             &source,
             &super::super::input::site("units/corpus/fixture.toml"),
             Some(&lookup),
+            None,
+            SlotInlineContext::Paragraph,
+            OWNER,
         )
         .unwrap();
         let [
@@ -7695,6 +7988,9 @@ mod spacing_tests {
             &unavailable,
             &super::super::input::site("units/corpus/fixture.toml"),
             Some(&lookup),
+            None,
+            SlotInlineContext::Paragraph,
+            OWNER,
         )
         .unwrap();
         let [Inline::DocumentaryPaperTag { value, .. }] = documentary.as_slice() else {
@@ -7711,6 +8007,9 @@ mod spacing_tests {
             &unflagged,
             &super::super::input::site("units/corpus/fixture.toml"),
             Some(&lookup),
+            None,
+            SlotInlineContext::Paragraph,
+            OWNER,
         ) else {
             panic!("an unflagged documentary tag must remain unavailable")
         };

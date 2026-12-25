@@ -1100,6 +1100,7 @@ fn markdown_math_context_envelopes() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // Recovery damage cases share one checked plan and rendering.
 fn markdown_math_recovery_rejects_envelope_and_body_damage() {
     let site = super::super::input::site("units/statements/fixture.toml");
     let math_site = super::super::input::site("units/statements/math-use.toml");
@@ -1174,6 +1175,36 @@ fn markdown_math_recovery_rejects_envelope_and_body_damage() {
             missing.iter().any(|record| record.site == math_site)
                 || changed.iter().any(|pair| pair.expected.site == math_site)
         );
+    }
+    let first_site = math_site.child("runs").child("1");
+    let second_site = math_site.child("runs").child("3");
+    let mut first = math_run("{x}_{1}", &first_site);
+    let mut second = math_run("{x}_{1}", &second_site);
+    if let Inline::Math { key, .. } = &mut first {
+        *key = "first".into();
+    }
+    if let Inline::Math { key, .. } = &mut second {
+        *key = "second".into();
+    }
+    plan.blocks[0].runs = vec![
+        Inline::Text("First ".into()),
+        first,
+        Inline::Text(" then ".into()),
+        second,
+        Inline::Text(" follows.".into()),
+    ];
+    let repeated = super::super::markdown::render(&plan);
+    assert_eq!(
+        check_emission(&plan, &repeated, DocumentTarget::Markdown),
+        Ok(())
+    );
+    for changed in [
+        repeated.replacen("$`{x}_{1}`$", "", 1),
+        repeated.replacen(" follows.", " moves.", 1),
+        repeated.replacen(" then ", " and ", 1),
+    ] {
+        assert_ne!(changed, repeated);
+        assert!(check_emission(&plan, &changed, DocumentTarget::Markdown).is_err());
     }
 }
 

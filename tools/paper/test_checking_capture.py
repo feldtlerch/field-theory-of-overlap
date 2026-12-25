@@ -10,6 +10,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import unittest
+from unittest.mock import patch
 from contextlib import contextmanager
 
 import checking_capture as capture
@@ -324,6 +326,147 @@ def window_live_controls(repository, support, area):
                 raise AssertionError(f'{name} checker warning differs: {differences}')
             refuses(lambda: capture.equal(base, spent), 'Checking capture differs')
         print(f'{body} consuming-body grant and unmasked spend changed the checker outcome')
+
+
+class BodyOwnershipTests(unittest.TestCase):
+    def setUp(self):
+        self.sources = {}
+        self.ownership = {}
+        for key, _, path, anchor in capture.WINDOW_BODIES:
+            self.sources[path] = self.sources.get(path, '') + anchor + '\n'
+        for key, _, path, anchor in capture.WINDOW_BODIES:
+            data = self.sources[path].encode('utf-8')
+            start = data.index(anchor.encode('utf-8'))
+            self.ownership[key] = {
+                'path': str(path.relative_to('documents/paper')),
+                'start': start, 'end': start + len(anchor.encode('utf-8')),
+                'anchor': anchor, 'unit': None,
+                'prepared_sha256': capture.sha256(data)}
+
+    def test_record_and_saved_byte_refusals(self):
+        capture.validate_body_ownership(self.ownership, self.sources)
+        key = capture.WINDOW_BODIES[0][0]
+        for field, value, message in (
+                ('start', -1, 'Malformed body ownership record'),
+                ('end', self.ownership[key]['end'] + 1, 'Body ownership anchor differs'),
+                ('path', '../escape', 'Malformed body ownership record'),
+                ('prepared_sha256', '0' * 64, 'Body ownership anchor differs')):
+            changed = copy.deepcopy(self.ownership)
+            changed[key][field] = value
+            refuses(lambda: capture.validate_body_ownership(changed, self.sources), message)
+        changed = copy.deepcopy(self.ownership)
+        changed.pop(key)
+        refuses(lambda: capture.validate_body_ownership(changed),
+                'Malformed body ownership keys')
+        changed = dict(self.sources)
+        path = capture.WINDOW_BODIES[0][2]
+        changed[path] += 'changed saved bytes'
+        refuses(lambda: capture.validate_body_ownership(self.ownership, changed),
+                'Body ownership anchor differs')
+
+    def test_checked_fragment_unit_and_digest(self):
+        key, _, path, _ = capture.WINDOW_BODIES[0]
+        record = self.ownership[key]
+        fragments = {(str(path), 1): (0, len(self.sources[path].encode()), 'sec:checked')}
+        changed = copy.deepcopy(self.ownership)
+        refuses(lambda: capture.validate_body_ownership(changed, self.sources,
+                                                         fragments=fragments),
+                'Body ownership unit differs')
+        changed[key]['unit'] = 'sec:checked'
+        capture.validate_body_ownership(changed, self.sources, fragments=fragments)
+        fragments[(str(path), 2)] = fragments[(str(path), 1)]
+        refuses(lambda: capture.validate_body_ownership(changed, self.sources,
+                                                         fragments=fragments),
+                'Duplicate body ownership')
+        digests = {record['path']: '0' * 64}
+        refuses(lambda: capture.validate_body_ownership(changed, prepared=digests),
+                'Body ownership digest differs')
+
+    def test_replacement_offsets_and_schema_one_record(self):
+        from prepare import replaced_source_bytes
+        ranges = {}
+        source = 'documents/paper/parts/fixture.tex'
+        output = replaced_source_bytes(source, b'A\n% generated: u\nZ\n',
+                                       {(source, 2): b'\xce\xb1B\n'}, ownership=ranges)
+        self.assertEqual(output, b'A\n\xce\xb1B\nZ\n')
+        self.assertEqual(ranges[(source, 2)], (2, 6))
+        pair = load(FIXTURES / 'checking-capture-provenance.json')
+        side = pair['base']
+        capture.validate_envelope_record(side['envelope'], side['capture'])
+        forged = copy.deepcopy(side['envelope'])
+        forged['schema'] = 2
+        refuses(lambda: capture.validate_envelope_record(forged, side['capture']),
+                'Malformed provenance envelope')
+
+    def test_schema_two_record_and_schema_one_live_hash_refusal(self):
+        pair = load(FIXTURES / 'checking-capture-provenance.json')
+        side = pair['base']
+        envelope = copy.deepcopy(side['envelope'])
+        envelope['schema'] = 2
+        envelope['body_ownership'] = copy.deepcopy(self.ownership)
+        for row in self.ownership.values():
+            envelope['prepared_inputs'][row['path']] = row['prepared_sha256']
+            envelope['instrumentation']['inputs'][row['path']] = row['prepared_sha256']
+        capture.validate_envelope_record(envelope, side['capture'])
+        broken = copy.deepcopy(envelope)
+        broken['body_ownership'][capture.WINDOW_BODIES[0][0]]['prepared_sha256'] = '0' * 64
+        refuses(lambda: capture.validate_envelope_record(broken, side['capture']),
+                'Body ownership digest differs')
+        legacy = copy.deepcopy(side['envelope'])
+        names = set(capture.INSTRUMENTED)
+        legacy['prepared_inputs'] = {name: '0' * 64 for name in names}
+        legacy['instrumentation']['inputs'] = dict(legacy['prepared_inputs'])
+        with tempfile.TemporaryDirectory() as directory:
+            work = pathlib.Path(directory)
+            with (patch.object(capture, 'revision', return_value=legacy['revision']),
+                  patch.object(capture, 'input_digests',
+                               return_value=legacy['prepared_inputs']),
+                  patch.object(capture, 'required_packages', return_value=set()),
+                  patch.object(capture, 'support_identity',
+                               return_value=legacy['support'])):
+                refuses(lambda: capture.validate_envelope(
+                    legacy, side['capture'], work, work, work),
+                    'Capture instrument differs from envelope')
+
+    def test_real_prepared_anchors_and_duplicate_alternative(self):
+        from prepare import declared_fragments, replaced_source_bytes
+        repository = pathlib.Path(__file__).resolve().parents[2]
+        rows = (repository / 'documents/paper-build/sources.tsv').read_text(
+            encoding='utf-8').splitlines()
+        units = {}
+        fragments = declared_fragments(repository, rows, ownership=units)
+        ranges = {}
+        sources = {}
+        paths = {entry[1] for entry in (*capture.SCOPES, *capture.WINDOWS)}
+        paths.update(entry[1] for entry in (*capture.NESTED, *capture.WINDOW_ENDS))
+        for path in paths:
+            data = replaced_source_bytes(str(path), (repository / path).read_bytes(),
+                                         fragments, ownership=ranges)
+            sources[path] = data.decode('utf-8')
+        with tempfile.TemporaryDirectory() as directory:
+            paper = pathlib.Path(directory)
+            digests = {}
+            for path, source in sources.items():
+                relative = path.relative_to('documents/paper')
+                target = paper / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(source, encoding='utf-8')
+                digests[str(relative)] = capture.sha256(source.encode('utf-8'))
+            owned = {key: (*value, units[key]) for key, value in ranges.items()}
+            ownership = capture.prepared_body_ownership(paper, owned, digests)
+            capture.validate_body_ownership(ownership, sources, digests, owned)
+            self.assertEqual(set(ownership), {key for key, _, _, _ in capture.WINDOW_BODIES})
+            (paper / 'ftoo_typed_tools.tex').write_text('', encoding='utf-8')
+            baseline = capture.instrumented_bytes(paper, 'base',
+                                                  body_ownership=ownership)
+            (paper / 'unconsumed.tex').write_text('altered', encoding='utf-8')
+            self.assertEqual(baseline, capture.instrumented_bytes(
+                paper, 'base', body_ownership=ownership))
+            duplicate = dict(sources)
+            duplicate[capture.PART_D] += (r'\begin{econ}[label=e:pow,'
+                                          r'\begin{econ}[label={e:pow},')
+            refuses(lambda: capture.source_locations(duplicate),
+                    'Expected one economics row anchor')
 
 
 def main():

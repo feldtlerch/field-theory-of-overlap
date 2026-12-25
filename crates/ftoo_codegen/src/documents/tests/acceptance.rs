@@ -1897,6 +1897,7 @@ fn independent_emission_has_exact_omitted_repeated_swapped_and_changed_use_recor
             (cite_source, "`dec:fixture:source`", &cite),
         ] {
             for repeat in [false, true] {
+                let repeated_math = repeat && matches!(&use_record.kind, EmissionKind::Math);
                 let replacement = if repeat {
                     needle.repeat(2)
                 } else {
@@ -1907,7 +1908,11 @@ fn independent_emission_has_exact_omitted_repeated_swapped_and_changed_use_recor
                 actual_body.value = body.value.replacen(
                     canonical,
                     &if repeat {
-                        canonical.repeat(2)
+                        if repeated_math {
+                            format!("{canonical}@math{{unexpected-math-1}}")
+                        } else {
+                            canonical.repeat(2)
+                        }
                     } else {
                         String::new()
                     },
@@ -1921,7 +1926,11 @@ fn independent_emission_has_exact_omitted_repeated_swapped_and_changed_use_recor
                         vec![use_record.clone()]
                     },
                     if repeat {
-                        vec![use_record.clone()]
+                        vec![if repeated_math {
+                            record(EmissionKind::Math, None, "unexpected-math-1")
+                        } else {
+                            use_record.clone()
+                        }]
                     } else {
                         vec![]
                     },

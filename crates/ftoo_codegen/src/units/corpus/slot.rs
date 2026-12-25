@@ -72,6 +72,12 @@ fn run(node: &Node, text: &str) -> Result<SlotRun, Box<UnitDiagnostic>> {
             let fields = toml::fixed(node, &["kind", "text"])?;
             Ok(SlotRun::Mention(string(fields[1])?))
         }
+        "math" => {
+            let fields = toml::fixed(node, &["kind", "source"])?;
+            Ok(SlotRun::Math {
+                source: string(fields[1])?,
+            })
+        }
         "space" => {
             let fields = toml::fixed(node, &["kind", "space"])?;
             let value = string(fields[1])?;
