@@ -6,6 +6,7 @@ pub(crate) mod corpus;
 mod destinations;
 mod diagnostics;
 mod display;
+mod equation;
 mod html;
 mod html_recovery;
 mod inherited_support;
@@ -44,6 +45,18 @@ pub struct DocumentArtifact {
     emissions: Vec<EmissionRecord>,
     html_gap_sites: Vec<UnitSite>,
 }
+/// A checked source row with a public equation target and source-derived number.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlannedEquationTarget {
+    pub document: String,
+    pub language: String,
+    pub unit: String,
+    pub key: String,
+    pub number: String,
+    pub fragment: String,
+    pub source: String,
+    pub start_byte: usize,
+}
 impl DocumentArtifact {
     #[must_use]
     pub fn path(&self) -> &str {
@@ -70,6 +83,7 @@ impl DocumentArtifact {
 ///     html_gap_rows: Vec::new(),
 ///     screen_gap_rows: Vec::new(),
 ///     slot_recovered: Default::default(),
+///     equation_targets: Vec::new(),
 ///     snapshot: None,
 /// };
 /// ```
@@ -123,6 +137,7 @@ pub struct PreparedDocuments {
     unavailable: Vec<destinations::IndexEntry>,
     screen_gap_rows: Vec<ScreenGapRow>,
     slot_recovered: BTreeMap<(String, String), SlotRecovery>,
+    equation_targets: Vec<PlannedEquationTarget>,
 }
 #[derive(Debug)]
 struct SlotRecovery {
@@ -132,6 +147,10 @@ struct SlotRecovery {
     text: String,
 }
 impl PreparedDocuments {
+    #[must_use]
+    pub fn planned_equation_targets(&self) -> &[PlannedEquationTarget] {
+        &self.equation_targets
+    }
     /// Return a checked excerpt recovery bound to the emitted screen bytes.
     #[must_use]
     pub fn corpus_slot_recovery_export(
@@ -838,6 +857,10 @@ pub(crate) fn prepare_context(
             .collect();
         prepared.html_gap_rows = gap_rows;
         prepared.slot_recovered = slot_recovered;
+        prepared.equation_targets = plans
+            .iter()
+            .flat_map(plan::DocumentPlan::planned_equation_targets)
+            .collect();
         if let Some(snapshot) = snapshot {
             snapshot
                 .recheck(root)
@@ -916,6 +939,7 @@ fn finish_snapshot(
         unavailable: Vec::new(),
         screen_gap_rows: Vec::new(),
         slot_recovered: BTreeMap::new(),
+        equation_targets: Vec::new(),
     })
 }
 

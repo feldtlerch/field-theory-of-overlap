@@ -2,6 +2,237 @@ use super::*;
 use ftoo_manifest::corpus::{ResultKind, SlotRun, import_source, located_inline};
 
 #[test]
+fn real_equation_structures_admit_checked_display_leaves() {
+    use ftoo_manifest::corpus::{EquationContainer, EquationNodeDraft, GridKind};
+    fn grid(node: &EquationNodeDraft, kind: GridKind) -> Option<(usize, usize, usize)> {
+        match node {
+            EquationNodeDraft::Grid {
+                kind: found,
+                rows,
+                columns,
+                rules_after,
+                ..
+            } if *found == kind => Some((
+                rows.len(),
+                columns.len(),
+                rules_after.iter().filter(|rule| **rule).count(),
+            )),
+            EquationNodeDraft::Sequence { children, .. } => {
+                children.iter().find_map(|child| grid(child, kind))
+            }
+            EquationNodeDraft::Boxed { child, .. } => grid(child, kind),
+            _ => None,
+        }
+    }
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../documents/paper/parts");
+    for (file, label) in [
+        ("front.tex", "eq:gen:trich"),
+        ("partD.tex", "eq:pr:span-proof"),
+    ] {
+        let source = std::fs::read_to_string(root.join(file)).unwrap();
+        let at = source.find(&format!("\\label{{{label}}}")).unwrap();
+        let begin = source[..at].rfind("\\begin{equation}").unwrap();
+        let draft = ftoo_manifest::corpus::decode_equation(file, &source, begin, &mut |leaf| {
+            ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                .map(|parsed| parsed.draft().clone())
+                .map_err(|(range, fault)| format!("{file}:{label}:{range:?}: {fault:?}"))
+        })
+        .unwrap_or_else(|fault| panic!("{file}:{label}: {fault:?}"));
+        assert_eq!(draft.rows.len(), 1);
+        let expected = if file == "front.tex" {
+            GridKind::Array
+        } else {
+            GridKind::Pmatrix
+        };
+        let shape = draft.rows[0]
+            .cells
+            .iter()
+            .find_map(|cell| grid(cell, expected))
+            .unwrap();
+        assert_eq!(
+            shape,
+            if file == "front.tex" {
+                (4, 3, 1)
+            } else {
+                (2, 2, 0)
+            }
+        );
+        EquationContainer::admit_with_parser(draft, &mut |_| Err("already parsed".into())).unwrap();
+    }
+}
+
+#[test]
+fn real_equation_structure_and_leaf_grammar_have_distinct_results() {
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../documents/paper/parts");
+    for (file, label, expected_line) in [
+        ("partB.tex", "eq:dyn:stand", 881),
+        ("partD.tex", "eq:pr:span", 67),
+        ("appendices.tex", "eq:recov:component", 254),
+    ] {
+        let source = std::fs::read_to_string(root.join(file)).unwrap();
+        let at = source.find(&format!("\\label{{{label}}}")).unwrap();
+        let begin = source[..at].rfind("\\begin{equation}").unwrap();
+        let structural = ftoo_manifest::corpus::decode_equation(file, &source, begin, &mut |_| {
+            Ok(ftoo_manifest::ExprDraft::Literal { value: "x".into() })
+        });
+        assert!(structural.is_ok(), "{file}:{label}: {structural:?}");
+        let failure = ftoo_manifest::corpus::decode_equation(file, &source, begin, &mut |leaf| {
+            ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                .map(|parsed| parsed.draft().clone())
+                .map_err(|(range, fault)| format!("{range:?}: {fault:?}"))
+        })
+        .unwrap_err();
+        assert_eq!(failure.0.path, file);
+        assert!(failure.0.start_line >= expected_line);
+        assert_ne!(failure.1, "");
+    }
+}
+
+#[test]
+fn synthetic_nested_equations_use_checked_corpus_display_leaves() {
+    use ftoo_manifest::corpus::{BlockFields, EquationContainer};
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    for body in [
+        r"\begin{equation}\begin{split}x&y\\&z\end{split}\end{equation}",
+        r"\begin{equation}\boxed{\begin{cases}x&y\\[4pt]z&w\end{cases}}\qquad x\end{equation}",
+        r"\begin{equation}\boxed{\begin{gathered}x\\y\end{gathered}}\end{equation}",
+        r"\begin{align}x&y\notag\\z&w\eqtag*{eq:z}{plain $x$ note}\DisplayClass{dynamics}\end{align}",
+        r"\begin{align}x&y\nonumber\\z&w\eqtag{eq:z}{plain $x$ note}\end{align}",
+        r"\begin{align}{\DisplayClass{dynamics}x}&y\end{align}",
+    ] {
+        let source = import_source("fixture.tex", body.as_bytes(), "fixture".into(), &[]).unwrap();
+        let BlockFields::Equation { draft } = &source.blocks[0].fields else {
+            panic!("equation draft")
+        };
+        let admitted = EquationContainer::admit_with_parser(draft.clone(), &mut |leaf| {
+            let parsed = ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                .map_err(|(range, fault)| format!("{range:?}: {fault:?}"))?;
+            let expression = parsed.draft().clone();
+            parsed
+                .check_corpus()
+                .map_err(|fault| format!("{fault:?}"))?;
+            Ok(expression)
+        });
+        assert!(admitted.is_ok(), "{body}: {admitted:?}");
+    }
+    let bad_gap = r"\begin{equation}\boxed{\begin{cases}x&y\\[5pt]z&w\end{cases}}\end{equation}";
+    let source = import_source("fixture.tex", bad_gap.as_bytes(), "fixture".into(), &[]).unwrap();
+    assert!(!matches!(
+        source.blocks[0].fields,
+        BlockFields::Equation { .. }
+    ));
+}
+
+#[test]
+fn real_span_proof_transfer_refuses_matrix_label_and_export_mutations() {
+    use ftoo_manifest::corpus::{
+        BlockFields, EquationNodeDraft, GridKind, SlotBlock, SlotDraft, admit_slot_with_equations,
+        check_transfer,
+    };
+    let path = "documents/paper/parts/partD.tex";
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let bytes = std::fs::read(root.join(path)).unwrap();
+    let source = import_source(path, &bytes, "fixture".into(), &[]).unwrap();
+    let block = source
+        .blocks
+        .iter()
+        .find(|block| {
+            matches!(&block.fields, BlockFields::Equation { draft }
+            if draft.rows[0].label.as_ref().is_some_and(|label| label.key == "eq:pr:span-proof"))
+        })
+        .unwrap();
+    let BlockFields::Equation { draft: equation } = &block.fields else {
+        unreachable!()
+    };
+    let slot = SlotDraft {
+        schema: 1,
+        id: format!("sec:corpus:{}", "a".repeat(64)),
+        document: "paper-pilot".into(),
+        composition: "corpus-slot".into(),
+        language: "en".into(),
+        paper_mint: None,
+        handle_mints: Vec::new(),
+        equation_mints: Vec::new(),
+        blocks: vec![SlotBlock::Equation {
+            draft: equation.clone(),
+        }],
+    };
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let mut parse = |leaf: &str| {
+        let parsed = ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+            .map_err(|(range, fault)| format!("{range:?}: {fault:?}"))?;
+        let expression = parsed.draft().clone();
+        parsed
+            .check_corpus()
+            .map_err(|fault| format!("{fault:?}"))?;
+        Ok(expression)
+    };
+    let checked =
+        admit_slot_with_equations(slot.clone(), path, |_, _, _| false, &mut parse).unwrap();
+    let first = block.site.start_line;
+    let last = block.site.end_line;
+    assert_eq!(
+        check_transfer(&checked, &source, path, &bytes, first, last),
+        Ok(())
+    );
+    let mut duplicate = source.clone();
+    let target = duplicate
+        .metadata_targets
+        .iter()
+        .find(|target| target.exact_key == "eq:pr:span-proof")
+        .unwrap()
+        .clone();
+    duplicate.metadata_targets.push(target);
+    assert!(check_transfer(&checked, &duplicate, path, &bytes, first, last).is_err());
+    let mut shifted = slot.clone();
+    let SlotBlock::Equation { draft } = &mut shifted.blocks[0] else {
+        unreachable!()
+    };
+    draft.rows[0].label.as_mut().unwrap().site.start_byte += 1;
+    let checked = admit_slot_with_equations(shifted, path, |_, _, _| false, &mut parse).unwrap();
+    assert!(check_transfer(&checked, &source, path, &bytes, first, last).is_err());
+    let mut changed = slot;
+    let SlotBlock::Equation { draft } = &mut changed.blocks[0] else {
+        unreachable!()
+    };
+    let EquationNodeDraft::Sequence { children, .. } = &mut draft.rows[0].cells[0] else {
+        panic!("ordered span proof")
+    };
+    let EquationNodeDraft::Grid {
+        kind: GridKind::Pmatrix,
+        rows,
+        ..
+    } = children
+        .iter_mut()
+        .find(|child| {
+            matches!(
+                child,
+                EquationNodeDraft::Grid {
+                    kind: GridKind::Pmatrix,
+                    ..
+                }
+            )
+        })
+        .unwrap()
+    else {
+        unreachable!()
+    };
+    rows[0].cells.swap(0, 1);
+    let checked = admit_slot_with_equations(changed, path, |_, _, _| false, &mut parse).unwrap();
+    assert!(check_transfer(&checked, &source, path, &bytes, first, last).is_err());
+}
+
+#[test]
 fn math_locators_bind_ordered_source_and_native_run_sites() {
     let source = "A $x+1$ and $y-2$ end.";
     let pieces = located_inline("fixture.tex", source, 0, source.len()).unwrap();
@@ -280,9 +511,14 @@ fn all_fault_rows_count_occurrences_blocks_and_solo_clears() {
     assert_eq!(display.math.len(), 1);
     let display_bytes = BTreeMap::from([(path.to_owned(), display_source.as_bytes().to_vec())]);
     let display_rows = all_fault_rows(&[display], &display_bytes);
-    assert_eq!(display_rows.as_object().unwrap().len(), 1);
+    assert_eq!(display_rows.as_object().unwrap().len(), 0);
+    let unsupported = "\\begin{gather}x\\end{gather}\n";
+    let unsupported_draft =
+        import_source(path, unsupported.as_bytes(), "digest".into(), &[]).unwrap();
+    let unsupported_bytes = BTreeMap::from([(path.to_owned(), unsupported.as_bytes().to_vec())]);
+    let unsupported_rows = all_fault_rows(&[unsupported_draft], &unsupported_bytes);
     assert_eq!(
-        display_rows["unsupported environment equation"]["sole_kind_blocks"],
+        unsupported_rows["unsupported environment gather"]["sole_kind_blocks"],
         1
     );
     let nested_source = "\\begin{theorem}\nA.\n\\begin{equation}x\\end{equation}\n\\end{theorem}\n";
@@ -308,8 +544,25 @@ fn live_result_child_faults_enter_the_all_faults_table() {
         drafts.push(import_source(&path, &source, "digest".into(), &[]).unwrap());
         bytes.insert(path, source);
     }
+    let front = &drafts[0];
+    let goods = front
+        .blocks
+        .iter()
+        .find(|block| block.site.start_line == 80)
+        .unwrap();
+    assert!(
+        !front
+            .refusals
+            .iter()
+            .any(|fault| fault.outer_block_index == goods.local_index)
+    );
+    assert!(
+        front
+            .refusals
+            .iter()
+            .any(|fault| fault.code == "unresolved mathematics")
+    );
     for (part, key, code) in [
-        ("front.tex", "gen:goods", "unresolved mathematics"),
         (
             "partB.tex",
             "dyn:polar",

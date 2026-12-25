@@ -9,7 +9,8 @@ import posixpath
 import re
 import tomllib
 from common import read, require, timed, write
-from identities import CapturedInputs, assembly_json, bindings, virtue_roster
+from identities import (CapturedInputs, assembly_json, bindings,
+                        equation_target_requests, virtue_roster)
 from pdf_text import Pdf
 
 INPUTS = ['tools/paper/ledger.py', 'tools/paper/identities.py', 'tools/paper/pdf_text.py',
@@ -156,7 +157,8 @@ def check_destination(document, key, anchor, auxiliary_page, destination_page):
 def screen_references(screen, paper_auxiliary):
     component = r'(?:0|[1-9][0-9]*)'
     result_kind = r'(?:Thm\.|Prop\.|Lem\.|Cor\.|Def\.|Rem\.|Post\.)'
-    locator = rf'(?:appendix [A-Z]|§{component}(?:\.{component})?|{result_kind} (?:{component}|[A-Z])\.{component})'
+    equation_kind = rf'Eq\. (?:{component}|[A-Z])\.{component}'
+    locator = rf'(?:appendix [A-Z]|§{component}(?:\.{component})?|{result_kind} (?:{component}|[A-Z])\.{component}|{equation_kind})'
     see = list(re.finditer(rf'<a href="[^"]+">(→ )?({locator})</a><!-- (see|zcref) ([A-Za-z][A-Za-z0-9_:-]*) -->', screen))
     require(len(see)==screen.count('<!-- see ')+screen.count('<!-- zcref '),
             'M055: malformed generated reference')
@@ -171,7 +173,8 @@ def screen_references(screen, paper_auxiliary):
                         'Cor.': 'corollary', 'Def.': 'definition', 'Rem.': 'remark',
                         'Post.': 'postulate'}
         prefix = locator.split(' ', 1)[0]
-        expected_type = result_names.get(prefix, 'appendix' if locator.startswith('appendix ') else 'section')
+        expected_type = result_names.get(prefix, 'equation' if prefix == 'Eq.' else
+                                         'appendix' if locator.startswith('appendix ') else 'section')
         require(expected_type in ('section', 'appendix') or command == 'zcref',
                 'M055: reference command and printed form differ: '+label)
         require(target.get('zc@type') == expected_type,
@@ -185,7 +188,7 @@ def screen_references(screen, paper_auxiliary):
 
 def check_screen_references(repo, paper_auxiliary, paper_pdf):
     main = read(repo/'documents/paper/main.tex')
-    result_names = {'theorem': 'Thm.', 'proposition': 'Prop.', 'lemma': 'Lem.',
+    result_names = {'equation': 'Eq.', 'theorem': 'Thm.', 'proposition': 'Prop.', 'lemma': 'Lem.',
                     'corollary': 'Cor.', 'definition': 'Def.', 'remark': 'Rem.',
                     'postulate': 'Post.'}
     for owner in ('paper-pilot', 'explainer-pilot'):
@@ -258,6 +261,41 @@ def check_screen_results(repo, paper_auxiliary, paper_pdf, headers):
                 'M055: result number, title or reference kind differs: '+key)
         check_destination('main', key, target['anchor'], int(target['page']),
                           paper_pdf.destination(target['anchor']))
+
+
+def check_screen_equations(repo, paper_auxiliary, paper_pdf, equations):
+    """Compare every keyed screen row with its independent typesetter target."""
+    screen = read(repo/'generated/documents/paper-pilot/en.labels.md')
+    inclusions = [line.split('\t') for line in
+                  read(repo/'generated/documents/inclusions.tsv').splitlines()]
+    by_unit = {unit: fragment for _, unit, fragment, role, _ in inclusions
+               if role == 'corpus-slot'}
+    component = r'(?:0|[1-9][0-9]*)'
+    pattern = (r'<span class="equation-number">\(((?:'+component+r'|[A-Z])\.'+
+               component+r')\)</span><a id="(equation-[a-z0-9-]+)"></a>'
+               r'<!-- equation ([A-Za-z0-9:_-]+) ([A-Za-z][A-Za-z0-9_:-]*) --></div>')
+    found = list(re.finditer(pattern, screen))
+    require(len(found) == screen.count('<!-- equation '),
+            'M055: malformed generated equation row')
+    seen = set()
+    for match in found:
+        number, fragment, unit, key = match.groups()
+        require(key not in seen and equations.get(key, (None, None))[1] == unit
+                and unit in by_unit,
+                'M055: equation target occurrence differs: '+key)
+        seen.add(key)
+        source = read(repo/by_unit[unit])
+        require(len(re.findall(r'\\(?:label|ftoolabel|eqtag\*?)\{'+re.escape(key)+r'\}', source)) == 1,
+                'M055: equation fragment target differs: '+key)
+        require(fragment == 'equation-'+re.sub(r'[^a-z0-9]+', '-', key.lower()).strip('-'),
+                'M055: equation public fragment differs: '+key)
+        target = paper_auxiliary.get(key)
+        require(target is not None and number == target['default']
+                and target.get('zc@type') == 'equation' and target['anchor'] and target['page'],
+                'M055: equation number or kind differs: '+key)
+        check_destination('main', key, target['anchor'], int(target['page']),
+                          paper_pdf.destination(target['anchor']))
+    require(seen == set(equations), 'M055: equation target inventory differs')
 
 def check_corpus_slot_tag_modes(repo, rows, lookup, targets, pdf):
     """Pair each corpus reference with its own captured identity and locator rows."""
@@ -381,6 +419,10 @@ def check(repo, work):
     captured = CapturedInputs(repo)
     virtues = {row['key']: row for row in virtue_roster(repo, lookup, captured)}
     result_headers = json.loads(assembly_json(repo))['result_headers']
+    equations = equation_target_requests(
+        (path.relative_to(repo).as_posix()
+         for path in (repo/'units/corpus').glob('*.toml')),
+        lambda file: read(repo/file))
     captured.verify()
     native = native_virtue_plan(repo)
     native_seen = collections.Counter()
@@ -395,6 +437,7 @@ def check(repo, work):
         body = (repo/fields[2]).read_bytes()
         auxiliary_keys.update(key.decode('ascii') for key in re.findall(rb'\\handle\{([^{}]+)\}', body))
     auxiliary_keys.update(row['key'] for row in result_headers)
+    auxiliary_keys.update(equations)
     auxiliary_keys.update(key for key, row in lookup.items()
                           if row.get('corpus-reference') is True)
     aux = {job:auxiliary(paper,job, auxiliary_keys if job == 'main' else ()) for job in docs}
@@ -403,6 +446,7 @@ def check(repo, work):
     check_screen_references(repo,aux['main'],docs['main'])
     check_screen_economics(repo,aux['main'],docs['main'])
     check_screen_results(repo,aux['main'],docs['main'],result_headers)
+    check_screen_equations(repo, aux['main'], docs['main'], equations)
     rows=[]; issues=[]; observed=collections.Counter()
     known={v['spelling'].casefold() for v in lookup.values()}
     for job,pdf in docs.items():

@@ -1091,7 +1091,23 @@ fn emit<'a, Use>(
                                     let authored =
                                         print_kind(print, &child, MathPrintKind::InvisibleGroup);
                                     if required || authored {
+                                        let nonprinting_juxtapose = matches!(
+                                            operation,
+                                            PrimitiveOperation::Juxtapose
+                                                | PrimitiveOperation::TightJoin
+                                        ) && binding(
+                                            operation_of(n, substituted).unwrap_or(operation),
+                                        ) == binding(operation);
+                                        let definition_juxtapose = nonprinting_juxtapose
+                                            && matches!(
+                                                substituted,
+                                                ExprDraft::Call {
+                                                    callee: Callee::Definition(_),
+                                                    ..
+                                                }
+                                            );
                                         if required
+                                            && !definition_juxtapose
                                             && print.is_some()
                                             && !authored
                                             && child.position.is_some()
@@ -1106,15 +1122,8 @@ fn emit<'a, Use>(
                                                 },
                                             ));
                                         }
-                                        let braces = formal_boundary
-                                            || authored
-                                            || (matches!(
-                                                operation,
-                                                PrimitiveOperation::Juxtapose
-                                                    | PrimitiveOperation::TightJoin
-                                            ) && binding(
-                                                operation_of(n, substituted).unwrap_or(operation),
-                                            ) == binding(operation));
+                                        let braces =
+                                            formal_boundary || authored || nonprinting_juxtapose;
                                         let (open, close) =
                                             if braces { ("{", "}") } else { ("(", ")") };
                                         if !braces
@@ -1288,6 +1297,26 @@ pub(super) fn expression_with_print<Use>(
         InvocationContext::for_catalogue(n),
     )
 }
+pub(super) fn temporary_expression_with_print<Use>(
+    effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
+    n: &CheckedNotation<'_, '_, Use>,
+    expr: &ExprDraft,
+    target: RenderTarget,
+    owner: RenderOwner,
+    case: &str,
+    print: Option<&[MathPrintEvent]>,
+) -> Result<Candidate> {
+    expression_with_context(
+        effective,
+        n,
+        expr,
+        target,
+        owner,
+        case,
+        print,
+        InvocationContext::Temporary,
+    )
+}
 #[allow(clippy::too_many_arguments)]
 fn expression_with_context<Use>(
     effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
@@ -1365,6 +1394,48 @@ pub(super) fn display_expression_with_print<Use>(
     case: &str,
     print: Option<&[MathPrintEvent]>,
 ) -> Result<Candidate> {
+    display_expression_with_context(
+        effective,
+        n,
+        expr,
+        target,
+        owner,
+        case,
+        print,
+        InvocationContext::for_catalogue(n),
+    )
+}
+pub(super) fn temporary_display_expression_with_print<Use>(
+    effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
+    n: &CheckedNotation<'_, '_, Use>,
+    expr: &ExprDraft,
+    target: RenderTarget,
+    owner: RenderOwner,
+    case: &str,
+    print: Option<&[MathPrintEvent]>,
+) -> Result<Candidate> {
+    display_expression_with_context(
+        effective,
+        n,
+        expr,
+        target,
+        owner,
+        case,
+        print,
+        InvocationContext::Temporary,
+    )
+}
+#[allow(clippy::too_many_arguments)]
+fn display_expression_with_context<Use>(
+    effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
+    n: &CheckedNotation<'_, '_, Use>,
+    expr: &ExprDraft,
+    target: RenderTarget,
+    owner: RenderOwner,
+    case: &str,
+    print: Option<&[MathPrintEvent]>,
+    invocation: InvocationContext,
+) -> Result<Candidate> {
     if has_display_chain(expr) && !first_display_chain(expr) {
         return Err(admission(
             RuleId::M053,
@@ -1390,7 +1461,7 @@ pub(super) fn display_expression_with_print<Use>(
         Mode::Expression,
         SpellingMode::Display,
         print,
-        InvocationContext::for_catalogue(n),
+        invocation,
     )
 }
 fn primitive_call(expr: &ExprDraft, id: ftoo_manifest::PrimitiveId) -> Option<&[ExprDraft]> {

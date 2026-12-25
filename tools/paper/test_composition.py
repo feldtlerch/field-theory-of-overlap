@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
-from prepare import scope_fragments, declared_fragments, apply_fragment_replacements, corpus_slot_bodies, checked_econ_fragment
+from prepare import scope_fragments, declared_fragments, apply_fragment_replacements, corpus_slot_bodies, checked_econ_fragment, checked_equation_body
 from identities import input_paths
 import meson_adapter
 
@@ -31,6 +31,59 @@ def checked_fragments(root, rows):
 
 
 class Composition(unittest.TestCase):
+    def test_prepare_routes_corpus_equations(self):
+        import pathlib
+        import tempfile
+        from unittest.mock import patch
+        import prepare
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root/'documents/paper-build').mkdir(parents=True)
+            (root/'documents/paper').mkdir()
+            rows = ['documents/paper/'+str(i)+'.tex' for i in range(26)]
+            (root/'documents/paper-build/sources.tsv').write_text('\n'.join(rows))
+            equation = rb'\begin{equation}x = y\end{equation}'
+            (root/rows[0]).write_bytes(b'% generated: fixture\n'+equation.replace(b' ', b'')+b'\n')
+            slots = [(rows[0], 'fixture', 'slot.tex', 'corpus-slot', 1)]
+            bridge = '{"native_targets":[],"result_headers":[]}'
+            for parent in (b'', b'definition', b'remark', b'insight'):
+                data = equation
+                if parent:
+                    data = b'\\begin{'+parent+b'}\n'+equation+b'\n\\end{'+parent+b'}'
+                (root/'slot.tex').write_bytes(data+b'\n')
+                with (self.subTest(parent=parent),
+                      patch.object(prepare, 'scope_fragments', return_value=slots),
+                      patch.object(prepare, 'assembly_json', return_value=bridge),
+                      patch.object(prepare, 'equation_target_requests', return_value={}),
+                      patch.object(prepare, 'corpus_slot_bodies',
+                                   return_value=([prepare.equation_tokens(data)], set())),
+                      self.assertRaisesRegex(ValueError, 'M055: Authored equation duplicates')):
+                    prepare.prepare(root, root/'support', root/'work')
+
+    def test_unlabelled_corpus_equation_duplicate_refuses(self):
+        from prepare import equation_tokens, refuse_duplicate_equations
+        body = rb'\begin{equation}x = y\end{equation}'
+        with self.assertRaisesRegex(ValueError, 'M055: Authored equation duplicates'):
+            refuse_duplicate_equations(body.replace(b' ', b''), [equation_tokens(body)], 'fixture.tex')
+
+    def test_equation_body_owns_one_outer_target(self):
+        block = {'kind': 'equation', 'equation-kind': 'align', 'star': False,
+                 'rows': [{'label': {'key': 'eq:one'}},
+                          {'suppression': 'notag'},
+                          {'tag': {'key': 'eq:two'}}]}
+        body = (b'\\begin{align}x&y\\label{eq:one}\\\\a&b\\notag'
+                b'\\\\c&d\\eqtag{eq:two}{tag}\\end{align}')
+        keys = set()
+        checked_equation_body(body, block, 'fixture.tex', keys)
+        self.assertEqual(keys, {'eq:one', 'eq:two'})
+        for changed in (body.replace(b'eq:one', b'eq:other'),
+                        body.replace(b'\\end{align}', b'\\end{equation}')):
+            with self.assertRaises(ValueError):
+                checked_equation_body(changed, block, 'fixture.tex', set())
+        with self.assertRaisesRegex(ValueError, 'Duplicate auxiliary handle'):
+            checked_equation_body(body, block, 'fixture.tex', {'eq:one'})
+
     def test_heading_only_slot_keeps_level_label_and_plain_title(self):
         repository = pathlib.Path(__file__).resolve().parents[2]
         unit = 'sec:foo'

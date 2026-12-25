@@ -551,8 +551,12 @@ pub(super) fn math_catalogue_probe(
             .ok_or("diagnostic display rows missing")?,
         &declared,
     );
-    let _ =
-        diagnostic_existing_renderings(&mut display_probes, &declarations, retained_sources_match)?;
+    let _ = diagnostic_existing_renderings(
+        &mut display_probes,
+        &declarations,
+        retained_sources_match,
+        true,
+    )?;
     for (row_index, (parent, ordinal, parent_row, row)) in display_sites.into_iter().enumerate() {
         let probe = &mut display_probes["formulas"][row_index];
         probe["display_parent_index"] = json!(parent);
@@ -563,6 +567,12 @@ pub(super) fn math_catalogue_probe(
         probe["structural_tokens"] = json!(row.structural_tokens);
         probe["row_separator"] = json!(row.separator);
         probe["display_row_refusal"] = json!(row.refusal);
+        probe["structural_admission"] = json!(if row.refusal.is_none() {
+            "decoded"
+        } else {
+            "refused"
+        });
+        probe["leaf_grammar"] = probe["current_corpus_context"].clone();
         probe["strict_expression_only"] = probe["would_pass_checked_mathematics"].clone();
         probe["would_pass_checked_mathematics"] = json!(false);
     }
@@ -649,8 +659,12 @@ pub(super) fn math_catalogue_probe(
             .as_array_mut()
             .ok_or("diagnostic display rows missing")?,
     )?;
-    let (strict_checked, corpus_context_parsed) =
-        diagnostic_existing_renderings(&mut inspected, &declarations, retained_sources_match)?;
+    let (strict_checked, corpus_context_parsed) = diagnostic_existing_renderings(
+        &mut inspected,
+        &declarations,
+        retained_sources_match,
+        false,
+    )?;
     for formula in inspected["formulas"]
         .as_array_mut()
         .ok_or("diagnostic formula rows missing")?
@@ -864,6 +878,7 @@ fn diagnostic_existing_renderings(
     inspected: &mut Value,
     declarations: &Value,
     retained_sources_match: bool,
+    display_rows: bool,
 ) -> Result<(usize, usize), String> {
     let graph = ftoo_manifest::seed().map_err(|error| format!("diagnostic graph: {error:?}"))?;
     let book = ftoo_manifest::addressing(&graph)
@@ -885,7 +900,7 @@ fn diagnostic_existing_renderings(
         .as_array_mut()
         .ok_or("diagnostic formula rows missing")?
     {
-        if row["display"] == true {
+        if !display_rows && row["display"] == true {
             continue;
         }
         let source = row["source"]
@@ -896,7 +911,11 @@ fn diagnostic_existing_renderings(
             .strip_prefix('$')
             .and_then(|rest| rest.strip_suffix('$'))
             .unwrap_or(&source);
-        let corpus = ftoo_manifest::ParsedAssemblyMath::parse_corpus(&catalogue, body);
+        let corpus = if display_rows || row["parent_context"] == "display" {
+            ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, body)
+        } else {
+            ftoo_manifest::ParsedAssemblyMath::parse_corpus(&catalogue, body)
+        };
         row["current_corpus_context"] = json!(if corpus.is_ok() {
             "syntax-admitted"
         } else {

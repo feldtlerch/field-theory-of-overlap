@@ -7,10 +7,11 @@ use super::{
 use crate::UnitSource;
 use ftoo_manifest::{
     AssemblySite, AssemblyStage, LanguageCheckedUnits, RuleId,
-    corpus::{CheckedSlot, admit_slot},
+    corpus::{CheckedSlot, ResultChild, SlotBlock, admit_slot, admit_slot_with_equations},
 };
 use std::{collections::BTreeMap, path::Path};
 
+#[allow(clippy::too_many_lines)] // Loading couples the slot's source and checked notation owner.
 pub(crate) fn load(
     root: &Path,
     units: &LanguageCheckedUnits,
@@ -27,13 +28,67 @@ pub(crate) fn load(
     for source in &sources {
         let draft = crate::parse_slot(source)
             .map_err(|errors| DocumentError::Units(crate::UnitLoadError::Admission(errors)))?;
-        let checked = admit_slot(draft, &source.file, |unit, document, language| {
+        let has_child = |unit: &str, document: &str, language: &str| {
             units.units().iter().any(|entry| {
                 entry.label().as_str() == unit
                     && entry.document() == document
                     && entry.texts().contains_key(language)
             })
-        })
+        };
+        let contains_equations = draft.blocks.iter().any(|block| match block {
+            SlotBlock::Equation { .. } => true,
+            SlotBlock::Result { children, .. } => children
+                .iter()
+                .any(|child| matches!(child, ResultChild::Equation(_))),
+            _ => false,
+        });
+        let checked = if contains_equations {
+            let graph = ftoo_manifest::seed().map_err(|error| {
+                failure(
+                    RuleId::M055,
+                    AssemblyStage::Ownership,
+                    AssemblySite::Source(input::site(&source.file)),
+                    AssemblyFault::UnknownToken {
+                        value: format!("{error:?}"),
+                        expected: vec!["checked notation seed".into()],
+                    },
+                )
+            })?;
+            let book = ftoo_manifest::addressing(&graph).map_err(|error| {
+                failure(
+                    RuleId::M055,
+                    AssemblyStage::Ownership,
+                    AssemblySite::Source(input::site(&source.file)),
+                    AssemblyFault::UnknownToken {
+                        value: format!("{error:?}"),
+                        expected: vec!["checked notation address book".into()],
+                    },
+                )
+            })?;
+            let catalogue = ftoo_manifest::notation(&book).map_err(|error| {
+                failure(
+                    RuleId::M055,
+                    AssemblyStage::Ownership,
+                    AssemblySite::Source(input::site(&source.file)),
+                    AssemblyFault::UnknownToken {
+                        value: format!("{error:?}"),
+                        expected: vec!["checked notation catalogue".into()],
+                    },
+                )
+            })?;
+            admit_slot_with_equations(draft, &source.file, has_child, &mut |leaf| {
+                let parsed =
+                    ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                        .map_err(|(range, fault)| format!("{range:?}: {fault:?}"))?;
+                let expression = parsed.draft().clone();
+                parsed
+                    .check_corpus()
+                    .map_err(|fault| format!("{fault:?}"))?;
+                Ok(expression)
+            })
+        } else {
+            admit_slot(draft, &source.file, has_child)
+        }
         .map_err(|fault| {
             failure(
                 RuleId::M055,
@@ -124,6 +179,8 @@ pub(super) fn physical_owner<'a>(
             || slot.blocks().iter().any(|child| {
                 matches!(child, ftoo_manifest::corpus::SlotBlock::Use { unit: nested, .. } if unit == nested)
                     || matches!(child, ftoo_manifest::corpus::SlotBlock::Refrain { unit: nested, .. } if unit == nested)
+                    || matches!(child, SlotBlock::Equation { draft } if draft.rows.iter().any(|row| row.label.as_ref().is_some_and(|label| label.key == unit)))
+                    || matches!(child, SlotBlock::Result { children, .. } if children.iter().any(|nested| matches!(nested, ResultChild::Equation(draft) if draft.rows.iter().any(|row| row.label.as_ref().is_some_and(|label| label.key == unit)))))
             })
         ) {
             return id;
@@ -246,6 +303,21 @@ pub(super) fn fragment(
             output.push('\n');
         }
         match child {
+            ftoo_manifest::corpus::SlotBlock::Equation { .. } => {
+                let Some(super::plan::PlainBlock::Equation(eq)) = &block.plain else {
+                    return Err(failure(
+                        RuleId::M055,
+                        AssemblyStage::Emission,
+                        AssemblySite::Source(input::site(slot.source())),
+                        AssemblyFault::UnknownToken {
+                            value: slot.id().into(),
+                            expected: vec!["planned equation".into()],
+                        },
+                    ));
+                };
+                output.push_str(&super::equation::render_latex(eq));
+                output.push('\n');
+            }
             ftoo_manifest::corpus::SlotBlock::Refrain { quoted, .. } => {
                 output.push_str(if *quoted {
                     "\\paperrefrain{}{"
@@ -321,13 +393,32 @@ pub(super) fn fragment(
                     output.push_str("\\PaperGradeGap{-2pt}");
                 }
                 output.push('\n');
-                for (runs, planned) in children.iter().zip(&result.children) {
+                for (child, planned) in children.iter().zip(&result.children) {
                     output.push_str("  ");
-                    paper_runs(&mut output, runs, planned, slot.source())?;
+                    match (child, planned) {
+                        (
+                            ftoo_manifest::corpus::ResultChild::Paragraph(runs),
+                            super::equation::ResultChildPlan::Paragraph(planned),
+                        ) => paper_runs(&mut output, runs, planned, slot.source())?,
+                        (
+                            ftoo_manifest::corpus::ResultChild::Equation(_),
+                            super::equation::ResultChildPlan::Equation(eq),
+                        ) => output.push_str(&super::equation::render_latex(eq)),
+                        _ => {
+                            return Err(failure(
+                                RuleId::M055,
+                                AssemblyStage::Emission,
+                                AssemblySite::Source(input::site(slot.source())),
+                                AssemblyFault::UnknownToken {
+                                    value: key.clone(),
+                                    expected: vec!["matching result child".into()],
+                                },
+                            ));
+                        }
+                    }
                     output.push('\n');
                 }
                 writeln!(output, "\\end{{{}}}", kind.name()).expect("string write");
-                return Ok(output);
             }
             ftoo_manifest::corpus::SlotBlock::Heading {
                 level,
@@ -368,10 +459,14 @@ pub(super) fn fragment(
         }
     }
     if !matches!(
-        slot.blocks(),
-        [ftoo_manifest::corpus::SlotBlock::Heading { .. }
-            | ftoo_manifest::corpus::SlotBlock::Refrain { .. }
-            | ftoo_manifest::corpus::SlotBlock::Itemize { .. }]
+        slot.blocks().last(),
+        Some(
+            ftoo_manifest::corpus::SlotBlock::Heading { .. }
+                | ftoo_manifest::corpus::SlotBlock::Refrain { .. }
+                | ftoo_manifest::corpus::SlotBlock::Itemize { .. }
+                | ftoo_manifest::corpus::SlotBlock::Result { .. }
+                | ftoo_manifest::corpus::SlotBlock::Equation { .. }
+        )
     ) {
         output.push_str("\\par\n");
     }

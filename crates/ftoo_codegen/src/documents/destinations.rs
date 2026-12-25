@@ -11,6 +11,7 @@ pub(super) enum Reading {
 pub(super) enum Address {
     Heading { override_fragment: Option<String> },
     Result,
+    Equation,
     Virtue,
 }
 
@@ -108,6 +109,14 @@ pub(super) fn econ_fragment(title: &str) -> Option<String> {
 
 pub(super) fn result_fragment(key: &str) -> Option<String> {
     title_fragment(key).map(|fragment| format!("result-{fragment}"))
+}
+
+pub(super) fn equation_fragment(key: &str) -> Option<String> {
+    title_fragment(key).map(|fragment| format!("equation-{fragment}"))
+}
+
+pub(super) fn requires_zcref(address: &Address) -> bool {
+    matches!(address, Address::Result | Address::Equation)
 }
 
 #[derive(Clone, Copy)]
@@ -984,6 +993,337 @@ fn result_target(
     })
 }
 
+#[derive(Clone)]
+enum EquationEvent {
+    Section,
+    Appendix,
+    AssignSection(i32),
+    Display(ftoo_manifest::corpus::EquationDraft),
+}
+
+fn equation_error(file: &str, line: usize, reason: &str) -> DestinationError {
+    DestinationError::UnsupportedOutline(format!("equation {reason} at {file}:{line}"))
+}
+
+fn equation_number(
+    section: i32,
+    ordinal: u32,
+    appendix: bool,
+    file: &str,
+    line: usize,
+) -> Result<String, DestinationError> {
+    if appendix {
+        let letter = u8::try_from(section)
+            .ok()
+            .filter(|value| *value < 26)
+            .ok_or_else(|| equation_error(file, line, "appendix section"))?;
+        Ok(format!("{}.{}", char::from(b'A' + letter), ordinal))
+    } else {
+        Ok(format!("{section}.{ordinal}"))
+    }
+}
+
+#[allow(clippy::too_many_arguments)] // The source-order counter and both destination maps advance together.
+fn count_equation(
+    draft: &ftoo_manifest::corpus::EquationDraft,
+    file: &str,
+    section: i32,
+    appendix: bool,
+    ordinal: &mut u32,
+    found: &mut BTreeMap<String, (String, String)>,
+    fragments: &mut BTreeSet<String>,
+    row_numbers: &mut EquationRowNumbers,
+) -> Result<(), DestinationError> {
+    use ftoo_manifest::corpus::{EquationKind, NumberingKind, Suppression};
+    for (row_index, row) in draft.rows.iter().enumerate() {
+        let suppressed = draft.starred || row.suppression != Suppression::None;
+        let event = draft
+            .numbering
+            .iter()
+            .find(|event| event.row == row_index)
+            .ok_or_else(|| equation_error(file, row.site.start_line, "missing numbering event"))?;
+        let expected = if draft.starred {
+            NumberingKind::Starred
+        } else {
+            match row.suppression {
+                Suppression::None => NumberingKind::Automatic,
+                Suppression::Notag => NumberingKind::Notag,
+                Suppression::Nonumber => NumberingKind::Nonumber,
+            }
+        };
+        if event.kind != expected
+            || draft
+                .numbering
+                .iter()
+                .filter(|event| event.row == row_index)
+                .count()
+                != 1
+        {
+            return Err(equation_error(
+                file,
+                row.site.start_line,
+                "contradictory suppression",
+            ));
+        }
+        if draft.kind == EquationKind::Equation && row_index > 0 {
+            return Err(equation_error(
+                file,
+                row.site.start_line,
+                "outer equation rows",
+            ));
+        }
+        if suppressed && (row.label.is_some() || row.tag.is_some()) {
+            return Err(equation_error(
+                file,
+                row.site.start_line,
+                "label on suppressed row",
+            ));
+        }
+        if row.label.is_some() && row.tag.is_some() {
+            return Err(equation_error(
+                file,
+                row.site.start_line,
+                "ambiguous row labels",
+            ));
+        }
+        if suppressed {
+            continue;
+        }
+        *ordinal = ordinal
+            .checked_add(1)
+            .ok_or_else(|| equation_error(file, row.site.start_line, "counter overflow"))?;
+        let number = equation_number(section, *ordinal, appendix, file, row.site.start_line)?;
+        row_numbers.insert(
+            (file.into(), draft.site.start_byte, row_index),
+            number.clone(),
+        );
+        for key in row
+            .label
+            .iter()
+            .map(|label| label.key.as_str())
+            .chain(row.tag.iter().map(|tag| tag.key.as_str()))
+        {
+            let fragment = equation_fragment(key)
+                .ok_or_else(|| DestinationError::InvalidFragment(key.into()))?;
+            if !fragments.insert(fragment)
+                || found
+                    .insert(key.into(), (number.clone(), file.into()))
+                    .is_some()
+            {
+                return Err(DestinationError::DuplicateTarget(key.into()));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)] // The traversal state is updated together in source order.
+fn apply_equation_event(
+    event: EquationEvent,
+    file: &str,
+    line: usize,
+    section: &mut i32,
+    ordinal: &mut u32,
+    appendix: &mut bool,
+    found: &mut BTreeMap<String, (String, String)>,
+    fragments: &mut BTreeSet<String>,
+    row_numbers: &mut EquationRowNumbers,
+) -> Result<(), DestinationError> {
+    match event {
+        EquationEvent::Section => {
+            *section = section
+                .checked_add(1)
+                .ok_or_else(|| equation_error(file, line, "section overflow"))?;
+            *ordinal = 0;
+        }
+        EquationEvent::Appendix => {
+            if *appendix {
+                return Err(equation_error(file, line, "duplicate appendix"));
+            }
+            *appendix = true;
+            *section = -1;
+        }
+        EquationEvent::AssignSection(value) => *section = value,
+        EquationEvent::Display(draft) => {
+            count_equation(
+                &draft,
+                file,
+                *section,
+                *appendix,
+                ordinal,
+                found,
+                fragments,
+                row_numbers,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+type EquationTargets = BTreeMap<String, (String, String)>;
+pub(super) type EquationRowNumbers = BTreeMap<(String, usize, usize), String>;
+
+#[allow(clippy::too_many_lines)] // One source-order pass keeps headings, assignments, and displays adjacent.
+fn equation_inventory(
+    inputs: &BTreeMap<String, Vec<u8>>,
+    slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
+) -> Result<(EquationTargets, usize, EquationRowNumbers), DestinationError> {
+    use ftoo_manifest::corpus::{BlockFields, decode_authored_equation_numbering, import_source};
+    let path = "documents/paper/macros_overlap.tex";
+    let macros = inputs
+        .get(path)
+        .ok_or_else(|| DestinationError::MissingSource(path.into()))?;
+    if macros.as_slice() != super::inherited_support::compared_macros().as_bytes()
+        || !std::str::from_utf8(macros)
+            .is_ok_and(|text| text.contains(r"\numberwithin{equation}{section}"))
+    {
+        return Err(DestinationError::UnsupportedOutline(format!(
+            "equation declaration at {path}"
+        )));
+    }
+    let mut section = -1_i32;
+    let mut ordinal = 0_u32;
+    let mut appendix = false;
+    let mut found = BTreeMap::new();
+    let mut fragments = BTreeSet::new();
+    let mut numbered_rows = 0usize;
+    let mut row_numbers = EquationRowNumbers::new();
+    for (file, source) in master_sources("equation", inputs)? {
+        let markers = slots
+            .iter()
+            .filter(|(_, slot)| slot.document() == "paper-pilot")
+            .map(|(id, _)| (id.clone(), "corpus-slot".into()))
+            .collect::<Vec<_>>();
+        let imported = import_source(file, source.as_bytes(), "captured".into(), &markers)
+            .map_err(|_| equation_error(file, 1, "import"))?;
+        let mut events = Vec::new();
+        let mut offset = 0;
+        for (index, raw) in source.split_inclusive('\n').enumerate() {
+            let line = without_comment(raw).trim();
+            if line == r"\appendix" {
+                events.push((offset, EquationEvent::Appendix));
+            } else if line.starts_with(r"\section") {
+                if line.starts_with(r"\section{") || line == r"\section" {
+                    events.push((offset, EquationEvent::Section));
+                } else if !line.starts_with(r"\section*{") {
+                    return Err(equation_error(file, index + 1, "section form"));
+                }
+            } else if line.starts_with(r"\setcounter{section}") {
+                let value = line
+                    .strip_prefix(r"\setcounter{section}{")
+                    .and_then(|rest| rest.strip_suffix('}'))
+                    .and_then(|value| value.parse::<i32>().ok())
+                    .ok_or_else(|| equation_error(file, index + 1, "section assignment"))?;
+                events.push((offset, EquationEvent::AssignSection(value)));
+            } else if [
+                r"\setcounter{equation}",
+                r"\addtocounter{equation}",
+                r"\stepcounter{equation}",
+                r"\refstepcounter{equation}",
+                r"\counterwithin{equation}",
+                r"\counterwithout{equation}",
+                r"\numberwithin{equation}",
+                r"\addtocounter{section}",
+                r"\stepcounter{section}",
+                r"\refstepcounter{section}",
+            ]
+            .iter()
+            .any(|command| line.contains(command))
+            {
+                return Err(equation_error(file, index + 1, "counter command"));
+            }
+            offset += raw.len();
+        }
+        for block in &imported.blocks {
+            match &block.fields {
+                BlockFields::NativeInclusion { unit, role, .. } if role == "corpus-slot" => {
+                    if let Some(slot) = slots.get(unit) {
+                        for child in slot.blocks() {
+                            match child {
+                                ftoo_manifest::corpus::SlotBlock::Heading {
+                                    level,
+                                    star: false,
+                                    ..
+                                } if level == "section" => {
+                                    events.push((block.site.start_byte, EquationEvent::Section));
+                                }
+                                ftoo_manifest::corpus::SlotBlock::Equation { draft } => events
+                                    .push((
+                                        block.site.start_byte,
+                                        EquationEvent::Display(draft.clone()),
+                                    )),
+                                ftoo_manifest::corpus::SlotBlock::Result { children, .. } => {
+                                    for child in children {
+                                        if let ftoo_manifest::corpus::ResultChild::Equation(draft) =
+                                            child
+                                        {
+                                            events.push((
+                                                block.site.start_byte,
+                                                EquationEvent::Display(draft.clone()),
+                                            ));
+                                        }
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    for draft in decode_authored_equation_numbering(
+                        file,
+                        source,
+                        block.site.start_byte,
+                        block.site.end_byte,
+                    )
+                    .map_err(|fault| {
+                        equation_error(
+                            file,
+                            block.site.start_line,
+                            &format!("numbering projection {fault:?}"),
+                        )
+                    })? {
+                        events.push((draft.site.start_byte, EquationEvent::Display(draft)));
+                    }
+                }
+            }
+        }
+        events.sort_by_key(|event| event.0);
+        for (at, event) in events {
+            let line = source[..at].bytes().filter(|byte| *byte == b'\n').count() + 1;
+            let display = matches!(event, EquationEvent::Display(_));
+            let before = ordinal;
+            apply_equation_event(
+                event,
+                file,
+                line,
+                &mut section,
+                &mut ordinal,
+                &mut appendix,
+                &mut found,
+                &mut fragments,
+                &mut row_numbers,
+            )?;
+            if display {
+                numbered_rows = numbered_rows
+                    .checked_add(
+                        usize::try_from(ordinal - before)
+                            .map_err(|_| equation_error(file, line, "row count"))?,
+                    )
+                    .ok_or_else(|| equation_error(file, line, "row count overflow"))?;
+            }
+        }
+    }
+    Ok((found, numbered_rows, row_numbers))
+}
+
+pub(super) fn equation_row_numbers(
+    inputs: &BTreeMap<String, Vec<u8>>,
+    slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
+) -> Result<EquationRowNumbers, DestinationError> {
+    equation_inventory(inputs, slots).map(|inventory| inventory.2)
+}
+
 /// Count the inherited economics events in paper order, including a converted marker.
 #[allow(clippy::too_many_lines)] // Counter events and their source-order refusals form one bounded reader.
 #[cfg(test)]
@@ -1171,6 +1511,7 @@ pub(super) fn target_from_inputs(
     target_from_inputs_with_slots(label, mints, inputs, &BTreeMap::new())
 }
 
+#[allow(clippy::too_many_lines)] // Heading and checked equation destinations share one source scan.
 pub(super) fn target_from_inputs_with_slots(
     label: &str,
     mints: &BTreeMap<String, ftoo_manifest::MintOrigin>,
@@ -1195,8 +1536,101 @@ pub(super) fn target_from_inputs_with_slots(
         found: None,
         located_errors: true,
     };
+    let mut outline_fault = None;
     for (path, source) in sources {
-        scan_source(&mut outline, path, source, slots)?;
+        if let Err(error) = scan_source(&mut outline, path, source, slots) {
+            if matches!(error, DestinationError::MissingHeading(_)) {
+                outline_fault = Some(error);
+                break;
+            }
+            return Err(error);
+        }
+    }
+    if outline.found.is_none() {
+        let owns_label = |draft: &ftoo_manifest::corpus::EquationDraft| {
+            draft.rows.iter().any(|row| {
+                row.label.as_ref().is_some_and(|value| value.key == label)
+                    || row.tag.as_ref().is_some_and(|value| value.key == label)
+            })
+        };
+        let slot_owns_label = slots.values().any(|slot| {
+            slot.document() == "paper-pilot"
+                && slot.blocks().iter().any(|block| match block {
+                    ftoo_manifest::corpus::SlotBlock::Equation { draft } => owns_label(draft),
+                    ftoo_manifest::corpus::SlotBlock::Result { children, .. } => {
+                        children.iter().any(|child| match child {
+                            ftoo_manifest::corpus::ResultChild::Equation(draft) => {
+                                owns_label(draft)
+                            }
+                            ftoo_manifest::corpus::ResultChild::Paragraph(_) => false,
+                        })
+                    }
+                    _ => false,
+                })
+        });
+        let authored_owns_label = inputs.get(file).is_some_and(|source| {
+            std::str::from_utf8(source).is_ok_and(|text| {
+                let marker = format!("{{{label}}}");
+                let has_display =
+                    text.contains(r"\begin{equation") || text.contains(r"\begin{align");
+                let located_marker = [r"\label", r"\ftoolabel", r"\eqtag", r"\eqtag*"]
+                    .iter()
+                    .any(|command| {
+                        let needle = format!("{command}{marker}");
+                        text.match_indices(&needle).any(|(at, _)| {
+                            let begin = [r"\begin{equation", r"\begin{align"]
+                                .iter()
+                                .filter_map(|command| text[..at].rfind(command))
+                                .max();
+                            let end = [r"\end{equation", r"\end{align"]
+                                .iter()
+                                .filter_map(|command| text[..at].rfind(command))
+                                .max();
+                            begin.is_some_and(|begin| end.is_none_or(|end| begin > end))
+                        })
+                    });
+                has_display
+                    && match ftoo_manifest::corpus::decode_authored_equation_numbering(
+                        file,
+                        text,
+                        0,
+                        text.len(),
+                    ) {
+                        Ok(drafts) => drafts.iter().any(&owns_label) || located_marker,
+                        Err(_) => located_marker,
+                    }
+            })
+        });
+        if slot_owns_label || authored_owns_label {
+            let inventory = equation_inventory(inputs, slots)?.0;
+            if let Some((number, actual_file)) = inventory.get(label) {
+                if actual_file != file {
+                    return Err(DestinationError::UnsupportedOutline(format!(
+                        "{label} in {actual_file}, declared in {file}"
+                    )));
+                }
+                let main = std::str::from_utf8(inputs.get("documents/paper/main.tex").ok_or_else(
+                    || DestinationError::MissingSource("documents/paper/main.tex".into()),
+                )?)
+                .map_err(|_| DestinationError::UnsupportedOutline("main equation prefix".into()))?;
+                if !main.contains("type=equation, Name-sg={Eq.}, name-sg={Eq.}") {
+                    return Err(DestinationError::UnsupportedOutline(
+                        "main equation prefix".into(),
+                    ));
+                }
+                return Ok(Target {
+                    document: Reading::Paper,
+                    label: label.into(),
+                    decoded_title: format!("Equation {number}"),
+                    address: Address::Equation,
+                    available: false,
+                    locator: format!("Eq. {number}"),
+                });
+            }
+        }
+    }
+    if let Some(error) = outline_fault {
+        return Err(error);
     }
     let Some((target, actual_file)) = outline.found else {
         let declaration = format!("\\hdr{{{label}}}");
@@ -1223,6 +1657,7 @@ pub(super) fn fragment(target: &Target) -> Result<String, DestinationError> {
             .clone()
             .or_else(|| title_fragment(&target.decoded_title)),
         Address::Result => result_fragment(&target.label),
+        Address::Equation => equation_fragment(&target.label),
         Address::Virtue => Some(format!("virtue-{}", target.decoded_title)),
     }
     .ok_or_else(|| DestinationError::InvalidFragment(target.label.clone()))?;
@@ -1275,6 +1710,12 @@ pub(super) fn resolve(
                 });
             }
             continue;
+        }
+        if matches!(target.address, Address::Equation) {
+            return Err(DestinationError::MissingBody {
+                document: target.document,
+                fragment: fragment(target)?,
+            });
         }
         first
             .entry(target.label.as_str())
@@ -1375,6 +1816,259 @@ pub(super) fn expand_heading_markers(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn equation(source: &str) -> ftoo_manifest::corpus::EquationDraft {
+        ftoo_manifest::corpus::decode_equation("fixture.tex", source, 0, &mut |_| {
+            Ok(ftoo_manifest::ExprDraft::Literal { value: "x".into() })
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn equation_rows_assignments_and_appendix_follow_source_order() {
+        let mut section = -1;
+        let mut ordinal = 0;
+        let mut appendix = false;
+        let mut found = BTreeMap::new();
+        let mut fragments = BTreeSet::new();
+        let mut row_numbers = EquationRowNumbers::new();
+        macro_rules! apply {
+            ($event:expr) => {
+                apply_equation_event(
+                    $event,
+                    "fixture.tex",
+                    1,
+                    &mut section,
+                    &mut ordinal,
+                    &mut appendix,
+                    &mut found,
+                    &mut fragments,
+                    &mut row_numbers,
+                )
+                .unwrap()
+            };
+        }
+        apply!(EquationEvent::Display(equation(
+            r"\begin{equation}x\label{eq:before}\end{equation}"
+        )));
+        assert_eq!(found["eq:before"].0, "-1.1");
+        apply!(EquationEvent::AssignSection(5));
+        assert_eq!(ordinal, 1);
+        apply!(EquationEvent::Display(equation(
+            r"\begin{align}x&y\label{eq:first}\\z&w\notag\\a&b\label{eq:last}\end{align}"
+        )));
+        assert_eq!(found["eq:first"].0, "5.2");
+        assert_eq!(found["eq:last"].0, "5.3");
+        apply!(EquationEvent::Section);
+        assert_eq!((section, ordinal), (6, 0));
+        apply!(EquationEvent::Appendix);
+        apply!(EquationEvent::Section);
+        apply!(EquationEvent::Display(equation(
+            r"\begin{equation}x\label{eq:appendix}\end{equation}"
+        )));
+        assert_eq!(found["eq:appendix"].0, "A.1");
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)] // The refusal cases share one counter and collision state.
+    fn equation_labels_suppression_tags_duplicates_and_overflow_refuse() {
+        use ftoo_manifest::corpus::{EquationLabel, NumberingKind, Suppression};
+        let mut found = BTreeMap::new();
+        let mut fragments = BTreeSet::new();
+        let mut row_numbers = EquationRowNumbers::new();
+        let mut ordinal = 0;
+        let tagged = equation(r"\begin{equation}x\eqtag*{eq:tag}{reader $x$}\end{equation}");
+        count_equation(
+            &tagged,
+            "fixture.tex",
+            0,
+            false,
+            &mut ordinal,
+            &mut found,
+            &mut fragments,
+            &mut row_numbers,
+        )
+        .unwrap();
+        assert_eq!(found["eq:tag"].0, "0.1");
+        assert!(!found.contains_key("reader"));
+        let mut suppressed = equation(r"\begin{align}x&y\notag\end{align}");
+        suppressed.rows[0].label = Some(EquationLabel {
+            key: "eq:bad".into(),
+            owner_row: 0,
+            site: suppressed.rows[0].site.clone(),
+        });
+        assert!(
+            count_equation(
+                &suppressed,
+                "fixture.tex",
+                0,
+                false,
+                &mut ordinal,
+                &mut found,
+                &mut fragments,
+                &mut row_numbers
+            )
+            .is_err()
+        );
+        suppressed.rows[0].label = None;
+        suppressed.rows[0].suppression = Suppression::Nonumber;
+        assert!(
+            count_equation(
+                &suppressed,
+                "fixture.tex",
+                0,
+                false,
+                &mut ordinal,
+                &mut found,
+                &mut fragments,
+                &mut row_numbers
+            )
+            .is_err()
+        );
+        let mut ambiguous = tagged.clone();
+        ambiguous.rows[0].label = Some(EquationLabel {
+            key: "eq:other".into(),
+            owner_row: 0,
+            site: ambiguous.rows[0].site.clone(),
+        });
+        assert!(
+            count_equation(
+                &ambiguous,
+                "fixture.tex",
+                0,
+                false,
+                &mut ordinal,
+                &mut found,
+                &mut fragments,
+                &mut row_numbers
+            )
+            .is_err()
+        );
+        assert!(
+            count_equation(
+                &tagged,
+                "fixture.tex",
+                0,
+                false,
+                &mut ordinal,
+                &mut found,
+                &mut fragments,
+                &mut row_numbers
+            )
+            .is_err()
+        );
+        let mut overflow = u32::MAX;
+        let plain = equation(r"\begin{equation}x\end{equation}");
+        assert!(
+            count_equation(
+                &plain,
+                "fixture.tex",
+                0,
+                false,
+                &mut overflow,
+                &mut found,
+                &mut fragments,
+                &mut row_numbers
+            )
+            .is_err()
+        );
+        assert_eq!(tagged.numbering[0].kind, NumberingKind::Automatic);
+        assert!(requires_zcref(&Address::Equation));
+    }
+
+    #[test]
+    fn equation_general_tags_and_missing_screen_body_refuse() {
+        for source in [
+            r"\begin{equation}x\tag{one}\end{equation}",
+            r"\begin{equation}x\tag*{one}\end{equation}",
+        ] {
+            assert!(
+                ftoo_manifest::corpus::decode_equation("fixture.tex", source, 0, &mut |_| {
+                    Ok(ftoo_manifest::ExprDraft::Literal { value: "x".into() })
+                })
+                .is_err()
+            );
+        }
+        let target = Target {
+            document: Reading::Paper,
+            label: "eq:forward".into(),
+            decoded_title: "Equation 0.1".into(),
+            address: Address::Equation,
+            available: false,
+            locator: "Eq. 0.1".into(),
+        };
+        let reference = Reference {
+            document: Reading::Paper,
+            position: 0,
+            target: "eq:forward".into(),
+        };
+        assert!(matches!(
+            resolve(
+                std::slice::from_ref(&target),
+                std::slice::from_ref(&reference),
+                &[],
+                "en"
+            ),
+            Err(DestinationError::MissingBody { .. })
+        ));
+        let fragment = fragment(&target).unwrap();
+        let mut available = target;
+        available.available = true;
+        assert_eq!(
+            resolve(
+                &[available],
+                &[reference],
+                &[(Reading::Paper, fragment)],
+                "en"
+            ),
+            Ok(Vec::new())
+        );
+    }
+
+    #[test]
+    fn real_equation_target_uses_source_order() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut inputs = real_outline_inputs();
+        let macros = "documents/paper/macros_overlap.tex";
+        inputs.insert(macros.into(), std::fs::read(root.join(macros)).unwrap());
+        let (inventory, numbered_rows, row_numbers) =
+            equation_inventory(&inputs, &BTreeMap::new()).unwrap();
+        assert_eq!(inventory.len(), 187);
+        assert_eq!(numbered_rows, 188);
+        assert_eq!(row_numbers.len(), 188);
+        for (key, number) in [
+            ("gen:obj", "0.1"),
+            ("eq:gen:goods", "0.2"),
+            ("eq:gen:trich", "0.8"),
+            ("op:cos", "2.1"),
+            ("f:ambiv", "2.19"),
+            ("dyn:formclose", "4.5"),
+            ("eq:dyn:stand", "8.14"),
+            ("eq:op:vmoral", "11.1"),
+            ("eq:normative:lived-return", "12.1"),
+            ("eq:pr:span", "13.5"),
+            ("eq:pr:span-proof", "13.8"),
+            ("eq:T:certnull-ceiling", "21.1"),
+            ("eq:T:justice", "21.3"),
+            ("recov:estimand", "A.1"),
+            ("eq:recov:component", "A.31"),
+        ] {
+            assert_eq!(inventory[key].0, number, "{key}");
+        }
+        let target =
+            real_target("eq:gen:trich", "documents/paper/parts/front.tex", &inputs).unwrap();
+        assert_eq!(target.address, Address::Equation);
+        assert!(target.locator.starts_with("Eq. "));
+        assert!(fragment(&target).unwrap().starts_with("equation-"));
+        for (key, file, locator) in [
+            ("gen:obj", "documents/paper/parts/front.tex", "Eq. 0.1"),
+            ("op:cos", "documents/paper/parts/partA.tex", "Eq. 2.1"),
+        ] {
+            let target = real_target(key, file, &inputs).unwrap();
+            assert_eq!(target.address, Address::Equation);
+            assert_eq!(target.locator, locator);
+        }
+    }
 
     fn real_outline_inputs() -> BTreeMap<String, Vec<u8>> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

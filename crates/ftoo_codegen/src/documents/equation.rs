@@ -1,0 +1,1479 @@
+//! Checked equation structure shared by document renderers.
+
+use super::plan::Inline;
+use crate::RenderableNotation;
+use ftoo_manifest::corpus::{
+    AnnotationRun, ArrayColumn, CheckingScope, DisplayChecking, EquationContainer, EquationKind,
+    EquationLabel, EquationNodeDraft, EquationRowDraft, EquationTagCells, GridKind, RowGap, Site,
+    Suppression,
+};
+use ftoo_manifest::{MathSpacingIntent, ParsedAssemblyMath, RenderTarget, UnitSite};
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+
+#[cfg(test)]
+thread_local! {
+    static SCREEN_ADMITTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Admit checked equation screens for the duration of one test on this thread.
+#[cfg(test)]
+pub(super) fn with_screen_admission<T>(f: impl FnOnce() -> T) -> T {
+    struct Reset<'a>(&'a std::cell::Cell<bool>, bool);
+    impl Drop for Reset<'_> {
+        fn drop(&mut self) {
+            self.0.set(self.1);
+        }
+    }
+    SCREEN_ADMITTED.with(|admitted| {
+        let previous = admitted.replace(true);
+        let _reset = Reset(admitted, previous);
+        f()
+    })
+}
+
+pub(super) fn screen_admitted() -> bool {
+    #[cfg(test)]
+    {
+        SCREEN_ADMITTED.with(std::cell::Cell::get)
+    }
+    #[cfg(not(test))]
+    {
+        false
+    }
+}
+
+#[derive(Clone)]
+pub(super) struct EquationPlan {
+    pub kind: EquationKind,
+    pub starred: bool,
+    pub rows: Vec<EquationRowPlan>,
+    pub checking: Vec<DisplayChecking>,
+    #[allow(dead_code)]
+    // Site remains available for the plan evidence added with screen admission.
+    pub site: Site,
+    pub inline: Vec<Inline>,
+}
+
+#[derive(Clone)]
+pub(super) struct EquationRowPlan {
+    pub cells: Vec<EquationNodePlan>,
+    pub gap: RowGap,
+    pub suppression: Suppression,
+    pub label: Option<EquationLabel>,
+    pub label_command: Option<&'static str>,
+    pub tag: Option<EquationTagPlan>,
+    #[allow(dead_code)] // Printed rows become visible when screen equation profiles are admitted.
+    pub number: Option<String>,
+    #[allow(dead_code)]
+    pub fragment: Option<String>,
+    #[allow(dead_code)]
+    pub site: Site,
+}
+
+#[derive(Clone)]
+pub(super) enum EquationNodePlan {
+    Math {
+        run: Box<Inline>,
+        #[allow(dead_code)]
+        site: Site,
+    },
+    EmptyAlignmentCell {
+        #[allow(dead_code)]
+        site: Site,
+    },
+    Punctuation {
+        mark: char,
+        #[allow(dead_code)]
+        site: Site,
+    },
+    Spacing {
+        intent: MathSpacingIntent,
+        #[allow(dead_code)]
+        site: Site,
+    },
+    Sequence {
+        children: Vec<Self>,
+        #[allow(dead_code)]
+        site: Site,
+    },
+    Grid {
+        kind: GridKind,
+        rows: Vec<EquationRowPlan>,
+        columns: Vec<ArrayColumn>,
+        separators: Vec<bool>,
+        rules_after: Vec<bool>,
+        #[allow(dead_code)]
+        site: Site,
+    },
+    Boxed {
+        child: Box<Self>,
+        #[allow(dead_code)]
+        site: Site,
+    },
+}
+
+#[derive(Clone)]
+pub(super) struct EquationTagPlan {
+    pub star: bool,
+    pub key: String,
+    pub annotation: Vec<EquationAnnotationPlan>,
+    #[allow(dead_code)]
+    pub site: Site,
+}
+
+#[derive(Clone)]
+pub(super) enum EquationAnnotationPlan {
+    Prose(String),
+    Math(Box<Inline>),
+}
+
+#[derive(Clone)]
+pub(super) enum ResultChildPlan {
+    Paragraph(Vec<Inline>),
+    Equation(EquationPlan),
+}
+
+impl ResultChildPlan {
+    pub(super) fn paragraph(&self) -> Option<&[Inline]> {
+        match self {
+            Self::Paragraph(runs) => Some(runs),
+            Self::Equation(_) => None,
+        }
+    }
+}
+
+impl std::ops::Deref for ResultChildPlan {
+    type Target = [Inline];
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Paragraph(runs) => runs,
+            Self::Equation(eq) => &eq.inline,
+        }
+    }
+}
+
+impl EquationPlan {
+    pub(super) fn inline_runs(&self) -> Vec<&Inline> {
+        fn node<'a>(value: &'a EquationNodePlan, runs: &mut Vec<&'a Inline>) {
+            match value {
+                EquationNodePlan::Math { run, .. } => runs.push(run),
+                EquationNodePlan::Sequence { children, .. } => {
+                    for child in children {
+                        node(child, runs);
+                    }
+                }
+                EquationNodePlan::Grid { rows, .. } => {
+                    for row in rows {
+                        for cell in &row.cells {
+                            node(cell, runs);
+                        }
+                    }
+                }
+                EquationNodePlan::Boxed { child, .. } => node(child, runs),
+                EquationNodePlan::EmptyAlignmentCell { .. }
+                | EquationNodePlan::Punctuation { .. }
+                | EquationNodePlan::Spacing { .. } => {}
+            }
+        }
+        let mut runs = Vec::new();
+        for row in &self.rows {
+            for cell in &row.cells {
+                node(cell, &mut runs);
+            }
+            if let Some(tag) = &row.tag {
+                for annotation in &tag.annotation {
+                    if let EquationAnnotationPlan::Math(run) = annotation {
+                        runs.push(run);
+                    }
+                }
+            }
+        }
+        runs
+    }
+}
+
+fn math_run(
+    source: &str,
+    expression: &ftoo_manifest::ExprDraft,
+    site: &Site,
+    notation: &RenderableNotation<'_, '_, '_>,
+    owner: &UnitSite,
+    display: bool,
+) -> Result<Inline, String> {
+    let parsed = if display {
+        ParsedAssemblyMath::parse_corpus_display(notation.catalogue(), source)
+    } else {
+        ParsedAssemblyMath::parse_corpus(notation.catalogue(), source)
+    }
+    .map_err(|error| {
+        format!(
+            "equation parse at {}:{}: {error:?}",
+            site.path, site.start_line
+        )
+    })?;
+    if parsed.draft() != expression {
+        return Err(format!(
+            "equation AST changed at {}:{}",
+            site.path, site.start_line
+        ));
+    }
+    let checked = parsed.check_corpus().map_err(|error| {
+        format!(
+            "equation admission at {}:{}: {error:?}",
+            site.path, site.start_line
+        )
+    })?;
+    let bound = notation.bind_corpus(checked).map_err(|error| {
+        format!(
+            "equation bind at {}:{}: {error:?}",
+            site.path, site.start_line
+        )
+    })?;
+    let unicode = if display {
+        bound.render_display_source(RenderTarget::Unicode)
+    } else {
+        bound.render_source(RenderTarget::Unicode)
+    }
+    .map_err(|error| {
+        format!(
+            "equation Unicode at {}:{}: {error:?}",
+            site.path, site.start_line
+        )
+    })?;
+    let macro_form = if display {
+        bound.render_display_source(RenderTarget::Macro)
+    } else {
+        bound.render_source(RenderTarget::Macro)
+    }
+    .map_err(|error| {
+        format!(
+            "equation macro at {}:{}: {error:?}",
+            site.path, site.start_line
+        )
+    })?;
+    Ok(Inline::Math {
+        definition_site: owner.clone(),
+        key: format!("{}:{}-{}", site.path, site.start_byte, site.end_byte),
+        markdown: unicode.source().into(),
+        latex: macro_form.source().into(),
+        pending: unicode.pending_entries().to_vec(),
+        site: owner.clone(),
+    })
+}
+
+fn plan_node(
+    node: &EquationNodeDraft,
+    notation: &RenderableNotation<'_, '_, '_>,
+    owner: &UnitSite,
+) -> Result<EquationNodePlan, String> {
+    Ok(match node {
+        EquationNodeDraft::Math {
+            source,
+            expression,
+            site,
+        } => EquationNodePlan::Math {
+            run: Box::new(math_run(source, expression, site, notation, owner, true)?),
+            site: site.clone(),
+        },
+        EquationNodeDraft::EmptyAlignmentCell { site } => {
+            EquationNodePlan::EmptyAlignmentCell { site: site.clone() }
+        }
+        EquationNodeDraft::Punctuation { mark, site } => EquationNodePlan::Punctuation {
+            mark: *mark,
+            site: site.clone(),
+        },
+        EquationNodeDraft::Spacing { intent, site } => EquationNodePlan::Spacing {
+            intent: *intent,
+            site: site.clone(),
+        },
+        EquationNodeDraft::Sequence { children, site } => EquationNodePlan::Sequence {
+            children: children
+                .iter()
+                .map(|child| plan_node(child, notation, owner))
+                .collect::<Result<_, _>>()?,
+            site: site.clone(),
+        },
+        EquationNodeDraft::Grid {
+            kind,
+            rows,
+            columns,
+            separators,
+            rules_after,
+            site,
+        } => EquationNodePlan::Grid {
+            kind: *kind,
+            rows: rows
+                .iter()
+                .map(|row| {
+                    plan_row(
+                        row,
+                        notation,
+                        owner,
+                        &BTreeMap::new(),
+                        &BTreeMap::new(),
+                        None,
+                    )
+                })
+                .collect::<Result<_, _>>()?,
+            columns: columns.clone(),
+            separators: separators.clone(),
+            rules_after: rules_after.clone(),
+            site: site.clone(),
+        },
+        EquationNodeDraft::Boxed { child, site } => EquationNodePlan::Boxed {
+            child: Box::new(plan_node(child, notation, owner)?),
+            site: site.clone(),
+        },
+        EquationNodeDraft::RawMath { site, .. } | EquationNodeDraft::Outer { site, .. } => {
+            return Err(format!(
+                "unplanned equation node at {}:{}",
+                site.path, site.start_line
+            ));
+        }
+    })
+}
+
+fn plan_tag(
+    tag: &EquationTagCells,
+    notation: &RenderableNotation<'_, '_, '_>,
+    owner: &UnitSite,
+) -> Result<EquationTagPlan, String> {
+    let mut annotation = Vec::new();
+    for run in &tag.annotation {
+        annotation.push(match run {
+            AnnotationRun::Prose(text) => EquationAnnotationPlan::Prose(text.clone()),
+            AnnotationRun::Math { source, expression } => EquationAnnotationPlan::Math(Box::new(
+                math_run(source, expression, &tag.site, notation, owner, false)?,
+            )),
+            AnnotationRun::RawMath(_) => return Err("unparsed equation tag".into()),
+        });
+    }
+    Ok(EquationTagPlan {
+        star: tag.star,
+        key: tag.key.clone(),
+        annotation,
+        site: tag.site.clone(),
+    })
+}
+
+fn plan_row(
+    row: &EquationRowDraft,
+    notation: &RenderableNotation<'_, '_, '_>,
+    owner: &UnitSite,
+    numbers: &BTreeMap<String, String>,
+    source: &BTreeMap<String, Vec<u8>>,
+    outer_number: Option<&str>,
+) -> Result<EquationRowPlan, String> {
+    let label_command = row
+        .label
+        .as_ref()
+        .map(|label| -> Result<&'static str, String> {
+            let bytes = source
+                .get(&label.site.path)
+                .and_then(|bytes| bytes.get(label.site.start_byte..label.site.end_byte))
+                .ok_or_else(|| {
+                    format!(
+                        "missing equation label source at {}:{}",
+                        label.site.path, label.site.start_line
+                    )
+                })?;
+            if bytes.starts_with(br"\ftoolabel{") {
+                Ok("ftoolabel")
+            } else if bytes.starts_with(br"\label{") {
+                Ok("label")
+            } else {
+                Err(format!(
+                    "unknown equation label command at {}:{}",
+                    label.site.path, label.site.start_line
+                ))
+            }
+        })
+        .transpose()?;
+    let key = row
+        .label
+        .as_ref()
+        .map(|label| label.key.as_str())
+        .or_else(|| row.tag.as_ref().map(|tag| tag.key.as_str()));
+    let number = outer_number
+        .map(str::to_owned)
+        .or_else(|| key.and_then(|key| numbers.get(key)).cloned());
+    let fragment = key.and_then(super::destinations::equation_fragment);
+    if key.is_some() && (number.is_none() || fragment.is_none()) {
+        return Err(format!(
+            "missing equation destination at {}:{}",
+            row.site.path, row.site.start_line
+        ));
+    }
+    Ok(EquationRowPlan {
+        cells: row
+            .cells
+            .iter()
+            .map(|node| plan_node(node, notation, owner))
+            .collect::<Result<_, _>>()?,
+        gap: row.gap,
+        suppression: row.suppression,
+        label: row.label.clone(),
+        label_command,
+        tag: row
+            .tag
+            .as_ref()
+            .map(|tag| plan_tag(tag, notation, owner))
+            .transpose()?,
+        number,
+        fragment,
+        site: row.site.clone(),
+    })
+}
+
+/// Plan only a closed, admitted equation tree.
+pub(super) fn plan_equation(
+    equation: &EquationContainer,
+    notation: &RenderableNotation<'_, '_, '_>,
+    _paper_lookup: Option<&super::registry::CheckedPaperLookup>,
+    numbers: &BTreeMap<String, String>,
+    source: &BTreeMap<String, Vec<u8>>,
+    row_numbers: Option<&super::destinations::EquationRowNumbers>,
+    owner: &UnitSite,
+) -> Result<EquationPlan, String> {
+    // The closed container owns rows; the row draft accessor is read-only.
+    let rows = equation
+        .rows()
+        .iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let draft = EquationRowDraft {
+                cells: row
+                    .cells()
+                    .iter()
+                    .map(|cell| cell.draft().clone())
+                    .collect(),
+                site: row.site().clone(),
+                gap: row.gap(),
+                suppression: row.suppression(),
+                label: row.label().cloned(),
+                tag: row.tag().cloned(),
+            };
+            let outer_number = row_numbers.and_then(|numbers| {
+                numbers.get(&(
+                    equation.site().path.clone(),
+                    equation.site().start_byte,
+                    index,
+                ))
+            });
+            plan_row(
+                &draft,
+                notation,
+                owner,
+                numbers,
+                source,
+                outer_number.map(String::as_str),
+            )
+        })
+        .collect::<Result<_, _>>()?;
+    let mut plan = EquationPlan {
+        kind: equation.kind(),
+        starred: equation.starred(),
+        rows,
+        checking: equation.checking().to_vec(),
+        site: equation.site().clone(),
+        inline: Vec::new(),
+    };
+    plan.inline = plan.inline_runs().into_iter().cloned().collect();
+    Ok(plan)
+}
+
+fn math_tex(run: &Inline) -> &str {
+    match run {
+        Inline::Math { latex, .. } => latex,
+        _ => unreachable!("planned equation math"),
+    }
+}
+
+fn spacing(intent: MathSpacingIntent) -> &'static str {
+    match intent {
+        MathSpacingIntent::Ordinary => " ",
+        MathSpacingIntent::Thin => r"\,",
+        MathSpacingIntent::NegativeThin => r"\!",
+        MathSpacingIntent::ExplicitSpace => r"\ ",
+        MathSpacingIntent::Medium => r"\:",
+        MathSpacingIntent::Thick => r"\;",
+        MathSpacingIntent::Quad => r"\quad",
+        MathSpacingIntent::DoubleQuad => r"\qquad",
+    }
+}
+
+fn environment(kind: GridKind) -> &'static str {
+    match kind {
+        GridKind::Gathered => "gathered",
+        GridKind::Split => "split",
+        GridKind::Cases => "cases",
+        GridKind::Pmatrix => "pmatrix",
+        GridKind::Smallmatrix => "smallmatrix",
+        GridKind::Array => "array",
+    }
+}
+
+fn render_node(output: &mut String, node: &EquationNodePlan) {
+    match node {
+        EquationNodePlan::Math { run, .. } => output.push_str(math_tex(run)),
+        EquationNodePlan::EmptyAlignmentCell { .. } => {}
+        EquationNodePlan::Punctuation { mark, .. } => output.push(*mark),
+        EquationNodePlan::Spacing { intent, .. } => output.push_str(spacing(*intent)),
+        EquationNodePlan::Sequence { children, .. } => {
+            for child in children {
+                render_node(output, child);
+            }
+        }
+        EquationNodePlan::Boxed { child, .. } => {
+            output.push_str(r"\boxed{");
+            render_node(output, child);
+            output.push('}');
+        }
+        EquationNodePlan::Grid {
+            kind,
+            rows,
+            columns,
+            separators,
+            rules_after,
+            ..
+        } => {
+            write!(output, "\\begin{{{}}}", environment(*kind)).expect("string write");
+            if *kind == GridKind::Array {
+                output.push('{');
+                for (index, column) in columns.iter().enumerate() {
+                    if separators[index] {
+                        output.push('|');
+                    }
+                    output.push(match column {
+                        ArrayColumn::Left => 'l',
+                        ArrayColumn::Center => 'c',
+                        ArrayColumn::Right => 'r',
+                    });
+                }
+                if separators[columns.len()] {
+                    output.push('|');
+                }
+                output.push('}');
+            }
+            for (index, row) in rows.iter().enumerate() {
+                render_cells(output, row);
+                if index + 1 < rows.len() {
+                    output.push_str(r"\\");
+                    if row.gap == RowGap::FourPt {
+                        output.push_str("[4pt]");
+                    }
+                    if rules_after[index] {
+                        output.push_str(r"\hline");
+                    }
+                }
+            }
+            write!(output, "\\end{{{}}}", environment(*kind)).expect("string write");
+        }
+    }
+}
+
+fn render_cells(output: &mut String, row: &EquationRowPlan) {
+    for (index, cell) in row.cells.iter().enumerate() {
+        if index > 0 {
+            output.push('&');
+        }
+        render_node(output, cell);
+    }
+}
+
+fn screen_math(run: &Inline) -> &str {
+    match run {
+        Inline::Math { markdown, .. } => markdown,
+        _ => unreachable!("planned equation math"),
+    }
+}
+
+fn screen_node(output: &mut String, node: &EquationNodePlan) {
+    match node {
+        EquationNodePlan::Math { run, .. } => output.push_str(screen_math(run)),
+        EquationNodePlan::EmptyAlignmentCell { .. } => {}
+        EquationNodePlan::Punctuation { mark, .. } => output.push(*mark),
+        EquationNodePlan::Spacing { intent, .. } => output.push_str(spacing(*intent)),
+        EquationNodePlan::Sequence { children, .. } => {
+            for child in children {
+                screen_node(output, child);
+            }
+        }
+        EquationNodePlan::Boxed { child, .. } => {
+            output.push_str(r"\boxed{");
+            screen_node(output, child);
+            output.push('}');
+        }
+        EquationNodePlan::Grid {
+            kind,
+            rows,
+            columns,
+            separators,
+            rules_after,
+            ..
+        } => {
+            write!(output, "\\begin{{{}}}", environment(*kind)).expect("string write");
+            if *kind == GridKind::Array {
+                output.push('{');
+                for (index, column) in columns.iter().enumerate() {
+                    if separators[index] {
+                        output.push('|');
+                    }
+                    output.push(match column {
+                        ArrayColumn::Left => 'l',
+                        ArrayColumn::Center => 'c',
+                        ArrayColumn::Right => 'r',
+                    });
+                }
+                if separators[columns.len()] {
+                    output.push('|');
+                }
+                output.push('}');
+            }
+            for (index, row) in rows.iter().enumerate() {
+                screen_cells(output, row);
+                if index + 1 < rows.len() {
+                    output.push_str(r"\\");
+                    if row.gap == RowGap::FourPt {
+                        output.push_str("[4pt]");
+                    }
+                    if rules_after[index] {
+                        output.push_str(r"\hline");
+                    }
+                }
+            }
+            write!(output, "\\end{{{}}}", environment(*kind)).expect("string write");
+        }
+    }
+}
+
+fn screen_cells(output: &mut String, row: &EquationRowPlan) {
+    for (index, cell) in row.cells.iter().enumerate() {
+        if index > 0 {
+            output.push('&');
+        }
+        screen_node(output, cell);
+    }
+}
+
+/// A checked screen spelling whose entire structure can be compared on recovery.
+#[allow(dead_code)] // Clean spelling remains the corpus text and test recovery contract.
+pub(super) fn render_markdown(plan: &EquationPlan) -> String {
+    render_markdown_with_unit(plan, None).0
+}
+
+pub(super) fn render_markdown_with_unit(
+    plan: &EquationPlan,
+    unit: Option<&str>,
+) -> (String, Vec<(std::ops::Range<usize>, String)>) {
+    let kind = match plan.kind {
+        EquationKind::Equation => "equation",
+        EquationKind::Align => "align",
+    };
+    let star = if plan.starred { "*" } else { "" };
+    let mut output = format!("<div class=\"equation\" data-kind=\"{kind}{star}\">\n");
+    let mut spans = Vec::new();
+    for row in &plan.rows {
+        let gap = if row.gap == RowGap::FourPt {
+            "4pt"
+        } else {
+            "none"
+        };
+        let suppression = match row.suppression {
+            Suppression::None => "none",
+            Suppression::Notag => "notag",
+            Suppression::Nonumber => "nonumber",
+        };
+        write!(
+            output,
+            "<div class=\"equation-row\" data-gap=\"{gap}\" data-suppression=\"{suppression}\">$$"
+        )
+        .expect("string write");
+        screen_cells(&mut output, row);
+        output.push_str("$$");
+        if let Some(tag) = &row.tag {
+            output.push(' ');
+            let start = output.len();
+            output.push_str(&super::markdown::text(&tag.key));
+            spans.push((start..output.len(), tag.key.clone()));
+            output.push_str(" & ");
+            if !tag.star {
+                output.push('(');
+            }
+            for annotation in &tag.annotation {
+                match annotation {
+                    EquationAnnotationPlan::Prose(value) => {
+                        output.push_str(&super::markdown::text(value));
+                    }
+                    EquationAnnotationPlan::Math(run) => {
+                        output.push('$');
+                        output.push_str(screen_math(run));
+                        output.push('$');
+                    }
+                }
+            }
+            if !tag.star {
+                output.push(')');
+            }
+        }
+        if let Some(number) = &row.number {
+            write!(output, " <span class=\"equation-number\">({number})</span>")
+                .expect("string write");
+        }
+        if let Some(fragment) = &row.fragment {
+            write!(output, "<a id=\"{fragment}\"></a>").expect("string write");
+        }
+        if row.number.is_some()
+            && row.fragment.is_some()
+            && let Some(unit) = unit
+            && let Some(key) = row
+                .label
+                .as_ref()
+                .map(|label| label.key.as_str())
+                .or_else(|| row.tag.as_ref().map(|tag| tag.key.as_str()))
+        {
+            write!(output, "<!-- equation {unit} {key} -->").expect("string write");
+        }
+        output.push_str("</div>\n");
+    }
+    output.push_str("</div>");
+    (output, spans)
+}
+
+#[allow(dead_code)] // Clean spelling remains available for corpus text recovery.
+pub(super) fn recover_markdown(source: &str, plan: &EquationPlan) -> Option<String> {
+    (source == render_markdown(plan)).then(|| render_latex(plan))
+}
+
+pub(super) fn recover_annotated_markdown(
+    source: &str,
+    plan: &EquationPlan,
+    unit: &str,
+) -> Option<String> {
+    (source == render_markdown_with_unit(plan, Some(unit)).0).then(|| render_latex(plan))
+}
+
+fn html_element(
+    name: &str,
+    attributes: Vec<(String, String)>,
+    children: Vec<super::html::Node>,
+) -> super::html::Node {
+    super::html::Node::Element {
+        name: name.into(),
+        attributes,
+        children,
+    }
+}
+
+fn html_node<'a>(
+    node: &EquationNodePlan,
+    leaves: &mut impl Iterator<Item = &'a super::html::MathRun>,
+) -> Option<super::html::Node> {
+    use super::html::Node;
+    Some(match node {
+        EquationNodePlan::Math { run, .. } => {
+            let prepared = leaves.next()?;
+            if prepared.source != screen_math(run) {
+                return None;
+            }
+            prepared.node.clone()
+        }
+        EquationNodePlan::EmptyAlignmentCell { .. } => html_element(
+            "span",
+            vec![("class".into(), "empty-alignment-cell".into())],
+            vec![],
+        ),
+        EquationNodePlan::Punctuation { mark, .. } => html_element(
+            "span",
+            vec![("class".into(), "punctuation".into())],
+            vec![Node::Text(mark.to_string())],
+        ),
+        EquationNodePlan::Spacing { intent, .. } => html_element(
+            "span",
+            vec![
+                ("class".into(), "spacing".into()),
+                ("data-intent".into(), spacing(*intent).into()),
+            ],
+            vec![],
+        ),
+        EquationNodePlan::Sequence { children, .. } => html_element(
+            "span",
+            vec![("class".into(), "sequence".into())],
+            children
+                .iter()
+                .map(|child| html_node(child, leaves))
+                .collect::<Option<Vec<_>>>()?,
+        ),
+        EquationNodePlan::Boxed { child, .. } => html_element(
+            "span",
+            vec![("class".into(), "boxed".into())],
+            vec![html_node(child, leaves)?],
+        ),
+        EquationNodePlan::Grid {
+            kind,
+            rows,
+            columns,
+            separators,
+            rules_after,
+            ..
+        } => {
+            let mut spec = String::new();
+            for (index, column) in columns.iter().enumerate() {
+                let column = match column {
+                    ArrayColumn::Left => 'l',
+                    ArrayColumn::Center => 'c',
+                    ArrayColumn::Right => 'r',
+                };
+                if separators[index] {
+                    spec.push('|');
+                }
+                spec.push(column);
+            }
+            if separators[columns.len()] {
+                spec.push('|');
+            }
+            let mut children = Vec::new();
+            for (index, row) in rows.iter().enumerate() {
+                children.push(html_row(row, false, leaves)?);
+                if rules_after[index] {
+                    children.push(html_element(
+                        "hr",
+                        vec![("class".into(), "array-rule".into())],
+                        vec![],
+                    ));
+                }
+            }
+            html_element(
+                "span",
+                vec![
+                    ("class".into(), "grid".into()),
+                    ("data-kind".into(), environment(*kind).into()),
+                    ("data-columns".into(), spec),
+                ],
+                children,
+            )
+        }
+    })
+}
+
+fn html_row<'a>(
+    row: &EquationRowPlan,
+    outer: bool,
+    leaves: &mut impl Iterator<Item = &'a super::html::MathRun>,
+) -> Option<super::html::Node> {
+    use super::html::Node;
+    let gap = if row.gap == RowGap::FourPt {
+        "4pt"
+    } else {
+        "none"
+    };
+    let suppression = match row.suppression {
+        Suppression::None => "none",
+        Suppression::Notag => "notag",
+        Suppression::Nonumber => "nonumber",
+    };
+    let mut attrs = vec![
+        ("class".into(), "equation-row".into()),
+        ("data-gap".into(), gap.into()),
+        ("data-suppression".into(), suppression.into()),
+    ];
+    if outer && let Some(fragment) = &row.fragment {
+        attrs.push(("id".into(), fragment.clone()));
+    }
+    let mut children = Vec::new();
+    for cell in &row.cells {
+        children.push(html_element(
+            "span",
+            vec![("class".into(), "equation-cell".into())],
+            vec![html_node(cell, leaves)?],
+        ));
+    }
+    if outer {
+        if let Some(tag) = &row.tag {
+            let mut annotation = Vec::new();
+            if !tag.star {
+                annotation.push(Node::Text("(".into()));
+            }
+            for run in &tag.annotation {
+                annotation.push(match run {
+                    EquationAnnotationPlan::Prose(value) => Node::Text(value.clone()),
+                    EquationAnnotationPlan::Math(run) => {
+                        let prepared = leaves.next()?;
+                        if prepared.source != screen_math(run) {
+                            return None;
+                        }
+                        prepared.node.clone()
+                    }
+                });
+            }
+            if !tag.star {
+                annotation.push(Node::Text(")".into()));
+            }
+            children.push(html_element(
+                "span",
+                vec![("class".into(), "equation-tag".into())],
+                vec![Node::Text(tag.key.clone())],
+            ));
+            children.push(html_element(
+                "span",
+                vec![
+                    ("class".into(), "equation-annotation".into()),
+                    ("data-star".into(), tag.star.to_string()),
+                ],
+                annotation,
+            ));
+        }
+        if let Some(number) = &row.number {
+            children.push(html_element(
+                "span",
+                vec![("class".into(), "equation-number".into())],
+                vec![Node::Text(format!("({number})"))],
+            ));
+        }
+    }
+    Some(html_element("span", attrs, children))
+}
+
+pub(super) fn render_html<'a>(
+    plan: &EquationPlan,
+    leaves: &mut impl Iterator<Item = &'a super::html::MathRun>,
+) -> Option<super::html::Node> {
+    let kind = match plan.kind {
+        EquationKind::Equation => "equation",
+        EquationKind::Align => "align",
+    };
+    let children = plan
+        .rows
+        .iter()
+        .map(|row| html_row(row, true, leaves))
+        .collect::<Option<Vec<_>>>()?;
+    Some(html_element(
+        "div",
+        vec![
+            ("class".into(), "equation".into()),
+            (
+                "data-kind".into(),
+                format!("{kind}{}", if plan.starred { "*" } else { "" }),
+            ),
+        ],
+        children,
+    ))
+}
+
+/// Render checked structure without printing a manual counter value.
+pub(super) fn render_latex(plan: &EquationPlan) -> String {
+    let kind = match plan.kind {
+        EquationKind::Equation => "equation",
+        EquationKind::Align => "align",
+    };
+    let star = if plan.starred { "*" } else { "" };
+    let mut output = format!("\\begin{{{kind}{star}}}");
+    for checking in &plan.checking {
+        if checking.scope == CheckingScope::Container {
+            output.push_str(r"\DisplayClass{dynamics}");
+        }
+    }
+    for (index, row) in plan.rows.iter().enumerate() {
+        for checking in &plan.checking {
+            if checking.scope == CheckingScope::Row(index) {
+                output.push_str(r"\DisplayClass{dynamics}");
+            }
+        }
+        render_cells(&mut output, row);
+        if let Some(label) = &row.label {
+            write!(
+                output,
+                "\\{}{{{}}}",
+                row.label_command.unwrap_or("label"),
+                label.key
+            )
+            .expect("string write");
+        }
+        if let Some(tag) = &row.tag {
+            write!(
+                output,
+                "\\eqtag{}{{{}}}{{",
+                if tag.star { "*" } else { "" },
+                tag.key
+            )
+            .expect("string write");
+            for run in &tag.annotation {
+                match run {
+                    EquationAnnotationPlan::Prose(text) => {
+                        output.push_str(&super::latex::text(text));
+                    }
+                    EquationAnnotationPlan::Math(run) => {
+                        output.push('$');
+                        output.push_str(math_tex(run));
+                        output.push('$');
+                    }
+                }
+            }
+            output.push('}');
+        }
+        match row.suppression {
+            Suppression::None => {}
+            Suppression::Notag => output.push_str(r"\notag"),
+            Suppression::Nonumber => output.push_str(r"\nonumber"),
+        }
+        if index + 1 < plan.rows.len() {
+            output.push_str(r"\\");
+            if row.gap == RowGap::FourPt {
+                output.push_str("[4pt]");
+            }
+        }
+    }
+    write!(output, "\\end{{{kind}{star}}}").expect("string write");
+    output
+}
+
+struct LatexCursor<'a> {
+    rest: &'a str,
+}
+
+impl LatexCursor<'_> {
+    fn eat(&mut self, token: &str) -> Option<()> {
+        self.rest = self.rest.strip_prefix(token)?;
+        Some(())
+    }
+
+    fn cells(&mut self, row: &EquationRowPlan) -> Option<()> {
+        for (index, cell) in row.cells.iter().enumerate() {
+            if index > 0 {
+                self.eat("&")?;
+            }
+            self.node(cell)?;
+        }
+        Some(())
+    }
+
+    fn node(&mut self, node: &EquationNodePlan) -> Option<()> {
+        match node {
+            EquationNodePlan::Math { run, .. } => self.eat(math_tex(run)),
+            EquationNodePlan::EmptyAlignmentCell { .. } => Some(()),
+            EquationNodePlan::Punctuation { mark, .. } => self.eat(&mark.to_string()),
+            EquationNodePlan::Spacing { intent, .. } => self.eat(spacing(*intent)),
+            EquationNodePlan::Sequence { children, .. } => {
+                for child in children {
+                    self.node(child)?;
+                }
+                Some(())
+            }
+            EquationNodePlan::Boxed { child, .. } => {
+                self.eat(r"\boxed{")?;
+                self.node(child)?;
+                self.eat("}")
+            }
+            EquationNodePlan::Grid {
+                kind,
+                rows,
+                columns,
+                separators,
+                rules_after,
+                ..
+            } => {
+                self.eat(&format!("\\begin{{{}}}", environment(*kind)))?;
+                if *kind == GridKind::Array {
+                    self.eat("{")?;
+                    for (index, column) in columns.iter().enumerate() {
+                        if separators[index] {
+                            self.eat("|")?;
+                        }
+                        self.eat(match column {
+                            ArrayColumn::Left => "l",
+                            ArrayColumn::Center => "c",
+                            ArrayColumn::Right => "r",
+                        })?;
+                    }
+                    if separators[columns.len()] {
+                        self.eat("|")?;
+                    }
+                    self.eat("}")?;
+                }
+                for (index, row) in rows.iter().enumerate() {
+                    self.cells(row)?;
+                    if index + 1 < rows.len() {
+                        self.eat(r"\\")?;
+                        if row.gap == RowGap::FourPt {
+                            self.eat("[4pt]")?;
+                        }
+                        if rules_after[index] {
+                            self.eat(r"\hline")?;
+                        }
+                    }
+                }
+                self.eat(&format!("\\end{{{}}}", environment(*kind)))
+            }
+        }
+    }
+}
+
+/// Recover every child in its checked parent and lexical order.
+pub(super) fn recover_latex(source: &str, plan: &EquationPlan) -> Option<String> {
+    let kind = match plan.kind {
+        EquationKind::Equation => "equation",
+        EquationKind::Align => "align",
+    };
+    let star = if plan.starred { "*" } else { "" };
+    let mut cursor = LatexCursor { rest: source };
+    cursor.eat(&format!("\\begin{{{kind}{star}}}"))?;
+    for checking in &plan.checking {
+        if checking.scope == CheckingScope::Container {
+            cursor.eat(r"\DisplayClass{dynamics}")?;
+        }
+    }
+    for (index, row) in plan.rows.iter().enumerate() {
+        for checking in &plan.checking {
+            if checking.scope == CheckingScope::Row(index) {
+                cursor.eat(r"\DisplayClass{dynamics}")?;
+            }
+        }
+        cursor.cells(row)?;
+        if let Some(label) = &row.label {
+            cursor.eat(&format!("\\{}{{{}}}", row.label_command?, label.key))?;
+        }
+        if let Some(tag) = &row.tag {
+            cursor.eat(&format!(
+                "\\eqtag{}{{{}}}{{",
+                if tag.star { "*" } else { "" },
+                tag.key
+            ))?;
+            for run in &tag.annotation {
+                match run {
+                    EquationAnnotationPlan::Prose(text) => cursor.eat(&super::latex::text(text))?,
+                    EquationAnnotationPlan::Math(run) => {
+                        cursor.eat("$")?;
+                        cursor.eat(math_tex(run))?;
+                        cursor.eat("$")?;
+                    }
+                }
+            }
+            cursor.eat("}")?;
+        }
+        match row.suppression {
+            Suppression::None => {}
+            Suppression::Notag => cursor.eat(r"\notag")?,
+            Suppression::Nonumber => cursor.eat(r"\nonumber")?,
+        }
+        if index + 1 < plan.rows.len() {
+            cursor.eat(r"\\")?;
+            if row.gap == RowGap::FourPt {
+                cursor.eat("[4pt]")?;
+            }
+        }
+    }
+    cursor.eat(&format!("\\end{{{kind}{star}}}"))?;
+    cursor.rest.is_empty().then(|| source.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn screen_admission_is_scoped_to_one_test() {
+        assert!(!super::screen_admitted());
+        super::with_screen_admission(|| assert!(super::screen_admitted()));
+        assert!(!super::screen_admitted());
+    }
+
+    #[test]
+    fn markdown_screen_checks_number_anchor_and_nested_boundary() {
+        let mut plan = outer(EquationNodePlan::Boxed {
+            child: Box::new(math("x")),
+            site: site(),
+        });
+        plan.rows[0].number = Some("2.3".into());
+        plan.rows[0].fragment = Some("equation-eq-test".into());
+        let rendered = render_markdown(&plan);
+        assert!(rendered.contains(r"\boxed{x}"));
+        assert!(rendered.contains("(2.3)"));
+        assert!(rendered.contains("<a id=\"equation-eq-test\"></a>"));
+        assert!(recover_markdown(&rendered, &plan).is_some());
+        for changed in [
+            rendered.replace("(2.3)", "(2.4)"),
+            rendered.replace("equation-eq-test", "equation-eq-other"),
+            rendered.replace(r"\boxed{x}", "x"),
+        ] {
+            assert!(recover_markdown(&changed, &plan).is_none());
+        }
+    }
+    use super::*;
+    use ftoo_manifest::corpus::{EquationDraft, EquationRowDraft, NumberingEvent, NumberingKind};
+
+    fn site() -> Site {
+        Site {
+            path: "fixture.tex".into(),
+            start_byte: 0,
+            end_byte: 1,
+            start_line: 1,
+            end_line: 1,
+        }
+    }
+
+    fn math(source: &str) -> EquationNodePlan {
+        EquationNodePlan::Math {
+            run: Box::new(Inline::Math {
+                definition_site: super::super::input::site("fixture.tex"),
+                key: source.into(),
+                markdown: source.into(),
+                latex: source.into(),
+                pending: Vec::new(),
+                site: super::super::input::site("fixture.tex"),
+            }),
+            site: site(),
+        }
+    }
+
+    fn row(cells: Vec<EquationNodePlan>) -> EquationRowPlan {
+        EquationRowPlan {
+            cells,
+            gap: RowGap::None,
+            suppression: Suppression::None,
+            label: None,
+            label_command: None,
+            tag: None,
+            number: None,
+            fragment: None,
+            site: site(),
+        }
+    }
+
+    fn outer(node: EquationNodePlan) -> EquationPlan {
+        EquationPlan {
+            kind: EquationKind::Equation,
+            starred: false,
+            rows: vec![row(vec![node])],
+            checking: Vec::new(),
+            site: site(),
+            inline: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn support_required_planned_leaf_keeps_checked_source_presentation() {
+        let graph = ftoo_manifest::seed().unwrap();
+        let book = ftoo_manifest::addressing(&graph).unwrap();
+        let catalogue = ftoo_manifest::notation(&book).unwrap();
+        let notation = crate::prepare_notation(&catalogue).unwrap();
+        let parsed = ParsedAssemblyMath::parse_corpus_display(&catalogue, "x").unwrap();
+        let row = EquationRowDraft {
+            cells: vec![EquationNodeDraft::Math {
+                source: "x".into(),
+                expression: parsed.draft().clone(),
+                site: site(),
+            }],
+            site: site(),
+            gap: RowGap::None,
+            suppression: Suppression::None,
+            label: None,
+            tag: None,
+        };
+        let draft = EquationDraft {
+            kind: EquationKind::Equation,
+            starred: false,
+            rows: vec![row],
+            numbering: vec![NumberingEvent {
+                row: 0,
+                kind: NumberingKind::Automatic,
+                site: site(),
+            }],
+            site: site(),
+            checking: Vec::new(),
+        };
+        let checked = EquationContainer::admit(draft).unwrap();
+        let plan = plan_equation(
+            &checked,
+            &notation,
+            None,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            None,
+            &super::super::input::site("fixture.tex"),
+        )
+        .unwrap();
+        let latex = render_latex(&plan);
+        assert!(latex.contains('x'));
+        assert!(recover_latex(&latex, &plan).is_some());
+        assert!(recover_latex(&latex.replace('x', "y"), &plan).is_none());
+
+        for (file, key, required) in [
+            ("front.tex", "eq:gen:trich", r"\hline"),
+            ("partD.tex", "eq:pr:span-proof", r"\begin{pmatrix}"),
+        ] {
+            let path = format!("documents/paper/parts/{file}");
+            let source = std::fs::read_to_string(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../..")
+                    .join(&path),
+            )
+            .unwrap();
+            let at = source.find(&format!(r"\label{{{key}}}")).unwrap();
+            let begin = source[..at].rfind(r"\begin{equation}").unwrap();
+            let draft =
+                ftoo_manifest::corpus::decode_equation(&path, &source, begin, &mut |leaf| {
+                    ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                        .map(|parsed| parsed.draft().clone())
+                        .map_err(|error| format!("{error:?}"))
+                })
+                .unwrap();
+            let checked = EquationContainer::admit(draft).unwrap();
+            let sources = BTreeMap::from([(path.clone(), source.into_bytes())]);
+            let numbers = BTreeMap::from([(key.to_owned(), "1.1".to_owned())]);
+            let plan = plan_equation(
+                &checked,
+                &notation,
+                None,
+                &numbers,
+                &sources,
+                None,
+                &super::super::input::site(&path),
+            )
+            .unwrap();
+            let latex = render_latex(&plan);
+            assert!(latex.contains(required), "{file}: {latex}");
+            assert!(latex.contains(&format!(r"\label{{{key}}}")));
+            assert!(recover_latex(&latex, &plan).is_some());
+            assert!(recover_latex(&latex.replace(required, ""), &plan).is_none());
+            let label = format!(r"\label{{{key}}}");
+            let shifted = latex.replace(&label, "").replacen(
+                "\\begin{equation}",
+                &format!("\\begin{{equation}}{label}"),
+                1,
+            );
+            assert!(recover_latex(&shifted, &plan).is_none());
+        }
+    }
+
+    #[test]
+    fn nested_boundaries_and_rules_refuse_mutation() {
+        let array = EquationNodePlan::Grid {
+            kind: GridKind::Array,
+            rows: vec![
+                row(vec![math("a"), math("b"), math("c")]),
+                row(vec![math("d"), math("e"), math("f")]),
+            ],
+            columns: vec![ArrayColumn::Center; 3],
+            separators: vec![false, true, true, false],
+            rules_after: vec![true, false],
+            site: site(),
+        };
+        let plan = outer(array);
+        let latex = render_latex(&plan);
+        assert!(latex.contains(r"{c|c|c}"));
+        assert!(latex.contains(r"\hline"));
+        assert!(recover_latex(&latex.replace(r"\hline", ""), &plan).is_none());
+        assert!(recover_latex(&latex.replace("a&b&c", "b&a&c"), &plan).is_none());
+        assert!(recover_latex(&latex.replace("a&b&c", "a&b&c&z"), &plan).is_none());
+
+        let matrix = EquationNodePlan::Grid {
+            kind: GridKind::Pmatrix,
+            rows: vec![
+                row(vec![math("a"), math("b")]),
+                row(vec![math("c"), math("d")]),
+            ],
+            columns: vec![ArrayColumn::Center; 2],
+            separators: vec![false; 3],
+            rules_after: vec![false; 2],
+            site: site(),
+        };
+        let sequence = outer(EquationNodePlan::Sequence {
+            children: vec![
+                matrix,
+                EquationNodePlan::Punctuation {
+                    mark: ',',
+                    site: site(),
+                },
+                EquationNodePlan::Spacing {
+                    intent: MathSpacingIntent::DoubleQuad,
+                    site: site(),
+                },
+                math(r"\countof\,\varcolourgain"),
+            ],
+            site: site(),
+        });
+        let latex = render_latex(&sequence);
+        assert!(latex.contains(r"\end{pmatrix},\qquad\countof\,\varcolourgain"));
+        assert!(recover_latex(&latex.replace(r"\end{pmatrix}", ""), &sequence).is_none());
+    }
+
+    #[test]
+    fn split_cases_gathered_and_row_scopes_refuse_mutation() {
+        let split = EquationNodePlan::Grid {
+            kind: GridKind::Split,
+            rows: vec![
+                row(vec![math("a"), math("b")]),
+                row(vec![
+                    EquationNodePlan::EmptyAlignmentCell { site: site() },
+                    math("c"),
+                ]),
+            ],
+            columns: vec![ArrayColumn::Left, ArrayColumn::Left],
+            separators: vec![false; 3],
+            rules_after: vec![false; 2],
+            site: site(),
+        };
+        assert!(render_latex(&outer(split)).contains(r"\\&c"));
+        for kind in [GridKind::Cases, GridKind::Gathered] {
+            let columns = if kind == GridKind::Cases { 2 } else { 1 };
+            let mut first = row((0..columns).map(|_| math("x")).collect());
+            first.gap = RowGap::FourPt;
+            let grid = EquationNodePlan::Grid {
+                kind,
+                rows: vec![first, row((0..columns).map(|_| math("y")).collect())],
+                columns: vec![ArrayColumn::Left; columns],
+                separators: vec![false; columns + 1],
+                rules_after: vec![false; 2],
+                site: site(),
+            };
+            let plan = outer(EquationNodePlan::Boxed {
+                child: Box::new(grid),
+                site: site(),
+            });
+            let latex = render_latex(&plan);
+            assert!(latex.contains(r"\\[4pt]"));
+            assert!(recover_latex(&latex.replace("[4pt]", ""), &plan).is_none());
+        }
+        let mut plan = EquationPlan {
+            kind: EquationKind::Align,
+            starred: false,
+            rows: vec![
+                row(vec![math("a"), math("b")]),
+                row(vec![math("c"), math("d")]),
+                row(vec![math("e"), math("f")]),
+                row(vec![math("g"), math("h")]),
+            ],
+            checking: vec![DisplayChecking {
+                class: "dynamics".into(),
+                scope: CheckingScope::Row(3),
+                site: site(),
+            }],
+            site: site(),
+            inline: Vec::new(),
+        };
+        plan.rows[0].tag = Some(EquationTagPlan {
+            star: false,
+            key: "eq:first".into(),
+            annotation: vec![EquationAnnotationPlan::Prose("first".into())],
+            site: site(),
+        });
+        plan.rows[1].tag = Some(EquationTagPlan {
+            star: true,
+            key: "eq:second".into(),
+            annotation: vec![EquationAnnotationPlan::Math(Box::new(match math("x") {
+                EquationNodePlan::Math { run, .. } => *run,
+                _ => unreachable!(),
+            }))],
+            site: site(),
+        });
+        plan.rows[2].suppression = Suppression::Notag;
+        plan.rows[3].suppression = Suppression::Nonumber;
+        let latex = render_latex(&plan);
+        assert!(latex.contains(r"\eqtag{eq:first}{first}"));
+        assert!(latex.contains(r"\eqtag*{eq:second}{$x$}"));
+        assert!(latex.contains(r"\notag\\\DisplayClass{dynamics}"));
+        assert!(latex.contains(r"\nonumber"));
+        assert!(recover_latex(&latex.replace(r"\DisplayClass{dynamics}", ""), &plan).is_none());
+        let leaked = latex.replacen(r"\begin{align}", r"\begin{align}\DisplayClass{dynamics}", 1);
+        assert!(recover_latex(&leaked, &plan).is_none());
+    }
+}

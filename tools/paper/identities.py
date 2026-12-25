@@ -31,15 +31,23 @@ class CapturedInputs:
     def __init__(self, repo):
         self.repo = repo
         self.bytes = {}
+        self.tomls = {}
 
     def read_bytes(self, path):
-        name = path.relative_to(self.repo).as_posix()
+        name, full = (path, self.repo/path) if isinstance(path, str) else (
+            path.relative_to(self.repo).as_posix(), path)
         if name not in self.bytes:
-            self.bytes[name] = path.read_bytes()
+            self.bytes[name] = full.read_bytes()
         return self.bytes[name]
 
     def read(self, path):
         return self.read_bytes(path).decode('utf-8')
+
+    def toml(self, path):
+        name = path if isinstance(path, str) else path.relative_to(self.repo).as_posix()
+        if name not in self.tomls:
+            self.tomls[name] = tomllib.loads(self.read(path))
+        return self.tomls[name]
 
     def verify(self):
         for name, data in self.bytes.items():
@@ -51,25 +59,76 @@ def input_paths(repo, captured=None):
     """Enumerate every declared validity read without adding PDF byte inputs."""
     read_text = captured.read if captured else read
     sources = read_text(repo/'documents/paper-build/sources.tsv').splitlines()
+    corpus_files = sorted(path.relative_to(repo).as_posix()
+                          for path in (repo/'units/corpus').glob('*.toml'))
+    statement_files = sorted(path.relative_to(repo).as_posix()
+                             for path in (repo/'units/statements').glob('*.toml'))
+    read_unit = captured.read if captured else lambda file: read(repo/file)
+    load_unit = captured.toml if captured else None
     native = native_target_requests(
-        (path.relative_to(repo).as_posix()
-         for root in ('statements', 'corpus')
-         for path in (repo/'units'/root).glob('*.toml')),
-        lambda file: read_text(repo/file))
+        statement_files + corpus_files, read_unit, load_toml=load_unit)
     results = result_header_requests(
-        (path.relative_to(repo).as_posix()
-         for path in (repo/'units/corpus').glob('*.toml')),
-        lambda file: read_text(repo/file))
+        corpus_files, read_unit, load_toml=load_unit)
+    equations = equation_target_requests(
+        corpus_files, read_unit, load_toml=load_unit)
     return sorted(set(INPUTS + CHECK_INPUTS + bibroute.INPUTS + sources) |
                   {file for file, _, _ in native.values()} |
-                  {file for file, _ in results.values()})
+                  {file for file, _ in results.values()} |
+                  {file for file, _ in equations.values()})
 
 
-def native_target_requests(files, read_text):
+def equation_target_requests(files, read_text, load_toml=None):
+    """Collect keyed outer equation rows without minting theory identities."""
+    targets = {}
+    load_toml = load_toml or (lambda file: tomllib.loads(read_text(file)))
+    for file in sorted(files):
+        source = read_text(file)
+        if 'equation' not in source:
+            continue
+        unit = load_toml(file)['unit']
+        blocks = unit.get('blocks', ())
+        equations = [block for parent in blocks for block in
+                     ([parent] if parent['kind'] == 'equation' else
+                      parent.get('children', ()) if parent['kind'] == 'result' else ())
+                     if block['kind'] == 'equation']
+        if not equations:
+            continue
+        require((unit['document'], unit['composition'], unit['language']) ==
+                ('paper-pilot', 'corpus-slot', 'en'),
+                'M063: equation target owner differs: '+file)
+        declared = unit.get('documentary-targets', {})
+        handles = {run['key'] for parent in blocks if parent['kind'] == 'paragraph'
+                   for run in parent['runs'] if run['kind'] == 'invisible-handle'}
+        keys = set()
+        for block in equations:
+            for row in block['rows']:
+                for field in ('label', 'tag'):
+                    if field not in row:
+                        continue
+                    key = row[field]['key']
+                    require(KEY.fullmatch(key) and key not in targets,
+                            'M063: duplicate or malformed equation target: '+key)
+                    targets[key] = (file, unit['id'])
+                    keys.add(key)
+        for selector, key in declared.items():
+            if key in keys:
+                require(selector in keys and selector == key,
+                        'M063: equation target selector differs: '+file)
+            else:
+                require(selector == key and key in handles or
+                        any(parent['kind'] == 'result' and
+                            parent.get('key') == key and parent.get('target') == selector
+                            for parent in blocks),
+                        'M063: equation target selector differs: '+file)
+    return targets
+
+
+def native_target_requests(files, read_text, load_toml=None):
     """Select only the unit sources that request documentary native targets."""
     targets = {}
+    load_toml = load_toml or (lambda file: tomllib.loads(read_text(file)))
     for file in sorted(files):
-        unit = tomllib.loads(read_text(file))['unit']
+        unit = load_toml(file)['unit']
         selectors = []
         if 'econ' in unit:
             selectors.append(unit['econ']['target'])
@@ -81,21 +140,30 @@ def native_target_requests(files, read_text):
         declarations = unit.get('documentary-targets', {})
         if not selectors:
             continue
-        require(set(selectors) == set(declarations) and len(selectors) == len(set(selectors)),
+        equation_keys = {row[field]['key'] for parent in unit.get('blocks', ())
+                         for block in ([parent] if parent['kind'] == 'equation' else
+                                       parent.get('children', ()) if parent['kind'] == 'result' else ())
+                         if block['kind'] == 'equation' for row in block['rows']
+                         for field in ('label', 'tag') if field in row}
+        native_declarations = {selector: key for selector, key in declarations.items()
+                               if key not in equation_keys}
+        require(set(selectors) == set(native_declarations)
+                and len(selectors) == len(set(selectors)),
                 'M063: native target selectors differ: '+file)
         for selector in selectors:
-            key = declarations[selector]
+            key = native_declarations[selector]
             require(KEY.fullmatch(key), 'M063: malformed native target key: '+key)
             require(key not in targets, 'M063: native target has two unit owners: '+key)
             targets[key] = (file, unit['id'], selector)
     return targets
 
 
-def result_header_requests(files, read_text):
+def result_header_requests(files, read_text, load_toml=None):
     """Select the checked corpus sources that request a registered result header."""
     targets = {}
+    load_toml = load_toml or (lambda file: tomllib.loads(read_text(file)))
     for file in sorted(files):
-        unit = tomllib.loads(read_text(file))['unit']
+        unit = load_toml(file)['unit']
         results = [block for block in unit['blocks'] if block['kind'] == 'result']
         if not results:
             continue
@@ -250,11 +318,15 @@ def virtue_roster(repo, rows, captured):
     source = captured.read(repo/file)
     facts = {}
     pattern = re.compile(r'^\\prop_gput:Nnn \\g_ftoo_id_to_(class|slug)_prop \{ ([^{}]+) \} \{ ([^{}]+) \}$', re.M)
+    line = 1
+    previous = 0
     for match in pattern.finditer(source):
+        line += source.count('\n', previous, match.start())
+        previous = match.start()
         kind, target, value = match.groups()
         declared = facts.setdefault(target, {})
         require(kind not in declared, 'M063: repeated '+kind+' declaration: '+target)
-        declared[kind] = (value, _site(file, source.count('\n', 0, match.start()) + 1))
+        declared[kind] = (value, _site(file, line))
     roster = []
     words = set()
     paper_tags = captured.read(repo/'documents/paper-build/paper-tags.tsv').splitlines()
@@ -289,8 +361,27 @@ def virtue_roster(repo, rows, captured):
 def assembly_json(repo):
     """Serialize checked bindings and the captured validity closure for assembly."""
     captured = CapturedInputs(repo)
+    corpus_files = sorted(path.relative_to(repo).as_posix()
+                          for path in (repo/'units/corpus').glob('*.toml'))
+    statement_files = sorted(path.relative_to(repo).as_posix()
+                             for path in (repo/'units/statements').glob('*.toml'))
     rows = bindings(repo, captured=captured)
     mint_owners = dict(label_mints(repo, captured.read))
+    equations = equation_target_requests(
+        corpus_files, captured.read, load_toml=captured.toml)
+    for file in {file for file, _ in equations.values()}:
+        unit = captured.toml(file)['unit']
+        for parent in unit['blocks']:
+            for block in ([parent] if parent['kind'] == 'equation' else
+                          parent.get('children', ()) if parent['kind'] == 'result' else ()):
+                if block['kind'] != 'equation':
+                    continue
+                for row in block['rows']:
+                    if 'tag' in row and row['tag']['key'] in rows:
+                        key = row['tag']['key']
+                        require(rows[key]['source_status'] == 'paper' and
+                                rows[key]['spelling'] == key,
+                                'M063: equation tag paper binding differs: '+key)
     paths = input_paths(repo, captured)
     for path in paths:
         captured.read_bytes(repo/path)
@@ -304,9 +395,12 @@ def assembly_json(repo):
     declarations = {}
     source = captured.read(repo/source_file)
     pattern = re.compile(r'\\prop_gput:Nnn \\g_ftoo_(evidence_)?tag_to_id_prop \{ ([^{}]+) \} \{ ([^{}]+) \}')
+    line = 1
+    previous = 0
     for match in pattern.finditer(source):
-        declarations.setdefault(match[2], []).append(_site(source_file,
-                                    source.count('\n', 0, match.start()) + 1))
+        line += source.count('\n', previous, match.start())
+        previous = match.start()
+        declarations.setdefault(match[2], []).append(_site(source_file, line))
     alias_file = 'documents/paper-build/reader-tags.toml'
     candidate_file = 'documents/paper-build/provisional-tags.toml'
     wire = []
@@ -359,10 +453,9 @@ def assembly_json(repo):
             'M063: duplicate departure slug')
     targets = []
     all_econ = native_target_requests(
-        (path.relative_to(repo).as_posix()
-         for root in ('statements', 'corpus')
-         for path in (repo/'units'/root).glob('*.toml')),
-        lambda file: captured.read(repo/file))
+        statement_files + corpus_files, captured.read, load_toml=captured.toml)
+    require(not (set(equations) & (set(mint_owners) | set(all_econ))),
+            'M063: equation target duplicates an existing mint')
     for key, (file, unit_id, selector) in all_econ.items():
         require(rows.get(key, {}).get('source_status') == 'paper' and
                 rows[key]['target'] not in (None, key),
@@ -377,9 +470,9 @@ def assembly_json(repo):
             'M063: native target inventory differs')
     result_headers = []
     requests = result_header_requests(
-        (path.relative_to(repo).as_posix()
-         for path in (repo/'units/corpus').glob('*.toml')),
-        lambda file: captured.read(repo/file))
+        corpus_files, captured.read, load_toml=captured.toml)
+    require(not (set(equations) & set(requests)),
+            'M063: equation target duplicates a result header')
     heading_pattern = re.compile(r'\\prop_gput:Nnn \\g_ftoo_id_to_heading_prop \{ ([^{}]+) \} \{ ([^{}]+) \}')
     reverse_pattern = re.compile(r'\\prop_gput:Nnn \\g_ftoo_id_to_tag_prop \{ ([^{}]+) \} \{ ([^{}]+) \}')
     headings = {}

@@ -2,12 +2,85 @@
 import pathlib
 import shutil
 import tempfile
+import unittest
 
 import identities
 import prepare
 from ledger import auxiliary as paper_auxiliary, check_auxiliary_destinations, check_paragraph_tag_modes
-from ledger import screen_references
+from ledger import check_screen_equations, screen_references
 from prepare import declared_fragments
+
+
+class EquationEvidence(unittest.TestCase):
+    def test_bounded_counter_trace_and_auxiliary_comparison(self):
+        # A compact native counter trace: inner layouts never create an outer event.
+        events = [
+            ('section', -1, None), ('section', 0, None),
+            ('equation', None, None),
+            ('align', None, 'eq:after-unlabeled'),
+            ('notag', None, None), ('nonumber', None, None),
+            ('align', None, 'eq:after-suppression'),
+            ('gathered', None, None), ('split', None, None),
+            ('cases', None, None), ('pmatrix', None, None), ('array', None, None),
+            ('section', 7, None), ('equation', None, 'eq:assigned'),
+            ('appendix', 'A', None), ('equation', None, 'eq:appendix'),
+        ]
+        section = None
+        number = 0
+        planned = {}
+        for kind, value, key in events:
+            if kind in ('section', 'appendix'):
+                section, number = value, 0
+            elif kind in ('equation', 'align'):
+                number += 1
+                if key:
+                    planned[key] = f'{section}.{number}'
+        self.assertEqual(planned, {
+            'eq:after-unlabeled': '0.2',
+            'eq:after-suppression': '0.3',
+            'eq:assigned': '7.1',
+            'eq:appendix': 'A.1',
+        })
+        native_auxiliary = {key: {'default': value, 'page': '1',
+                                  'anchor': 'equation.'+value, 'zc@type': 'equation'}
+                            for key, value in planned.items()}
+        for key, value in planned.items():
+            reference = f'<a href="#equation">Eq. {value}</a><!-- zcref {key} -->'
+            self.assertEqual(len(screen_references(reference, native_auxiliary)), 1)
+            changed = {**native_auxiliary, key: {**native_auxiliary[key], 'default': '9.9'}}
+            with self.assertRaisesRegex(ValueError, 'number differs'):
+                screen_references(reference, changed)
+
+    def test_equation_reference_and_unreferenced_target(self):
+        key = 'eq:fixture:one'
+        target = {key: {'default': '0.1', 'page': '2', 'anchor': 'equation.0.1',
+                        'zc@type': 'equation'}}
+        screen = '<a href="#equation-eq-fixture-one">Eq. 0.1</a><!-- zcref '+key+' -->'
+        self.assertEqual(len(screen_references(screen, target)), 1)
+        with self.assertRaises(ValueError):
+            screen_references(screen.replace('zcref', 'see'), target)
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            labels = root/'generated/documents/paper-pilot/en.labels.md'
+            labels.parent.mkdir(parents=True)
+            row = ('<span class="equation-number">(0.1)</span>'
+                   '<a id="equation-eq-fixture-one"></a>'
+                   '<!-- equation unit:fixture '+key+' --></div>')
+            labels.write_text(row)
+            inclusions = root/'generated/documents/inclusions.tsv'
+            inclusions.write_text('source\tunit:fixture\tfragment.tex\tcorpus-slot\t1\n')
+            (root/'fragment.tex').write_text('\\label{'+key+'}')
+            class Pdf:
+                def destination(self, anchor):
+                    return 2 if anchor == 'equation.0.1' else None
+            requests = {key: ('units/corpus/fixture.toml', 'unit:fixture')}
+            check_screen_equations(root, target, Pdf(), requests)
+            for changed in (row.replace('(0.1)', '(0.2)'),
+                            row.replace('unit:fixture', 'unit:wrong'),
+                            row.replace('equation-eq-fixture-one', 'equation-wrong')):
+                labels.write_text(changed)
+                with self.assertRaises(ValueError):
+                    check_screen_equations(root, target, Pdf(), requests)
 
 
 def selftest():

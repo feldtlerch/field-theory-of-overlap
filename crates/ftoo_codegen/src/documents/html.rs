@@ -107,6 +107,23 @@ pub(super) struct MathRun {
     pub(super) source: String,
     pub(super) node: Node,
 }
+pub(super) const EQUATION_RUN_BASE: usize = 1_000_000;
+
+fn block_equations(block: &Block) -> impl Iterator<Item = &super::equation::EquationPlan> {
+    let top = block.plain.iter().filter_map(|plain| match plain {
+        super::plan::PlainBlock::Equation(eq) => Some(eq.as_ref()),
+        _ => None,
+    });
+    let nested = block
+        .result
+        .iter()
+        .flat_map(|result| result.children.iter())
+        .filter_map(|child| match child {
+            super::equation::ResultChildPlan::Equation(eq) => Some(eq),
+            super::equation::ResultChildPlan::Paragraph(_) => None,
+        });
+    top.chain(nested)
+}
 
 pub(super) struct Fonts(pub(super) Vec<(Face, Vec<u8>)>);
 
@@ -149,12 +166,58 @@ pub(super) fn checked_math_fragment(
         .ok_or_else(|| math_failure(site, source, "bounded exact-source MathML profile"))
 }
 
+#[allow(clippy::too_many_lines)] // Checked display and equation preparation share one ordered pass.
 pub(super) fn prepare_math(
     plan: &DocumentPlan,
     notation: Option<&RenderableNotation<'_, '_, '_>>,
 ) -> Result<Vec<MathRun>, DocumentError> {
     let mut prepared = Vec::new();
     for (block, section) in plan.blocks.iter().enumerate() {
+        if super::equation::screen_admitted()
+            && !plan
+                .screen
+                .as_ref()
+                .is_some_and(|screen| screen.html_gaps.contains_key(&block))
+        {
+            let mut run_index = EQUATION_RUN_BASE;
+            for equation in block_equations(section) {
+                for item in equation.inline_runs() {
+                    let Inline::Math {
+                        markdown: source,
+                        site,
+                        ..
+                    } = item
+                    else {
+                        unreachable!("planned equation leaf")
+                    };
+                    let adapter = notation
+                        .ok_or_else(|| math_failure(site, source, "prepared notation adapter"))?;
+                    let returned = adapter
+                        .mathml_inline(source)
+                        .map_err(|error| {
+                            math_failure(
+                                site,
+                                &format!("{error:?}"),
+                                "pinned strict MathML adapter",
+                            )
+                        })?
+                        .map_err(|error| math_failure(site, &error, "strict MathML expression"))?;
+                    let fragment = html_recovery::library_fragment(&returned)
+                        .ok_or_else(|| math_failure(site, source, "bounded MathML fragment"))?;
+                    let node = html_recovery::equation_math_fragment(&fragment, source)
+                        .ok_or_else(|| {
+                            math_failure(site, source, "exact prepared MathML annotation")
+                        })?;
+                    prepared.push(MathRun {
+                        block,
+                        run: run_index,
+                        source: source.clone(),
+                        node,
+                    });
+                    run_index += 1;
+                }
+            }
+        }
         if !(section.paragraph || section.equation)
             || plan
                 .screen
@@ -284,6 +347,9 @@ fn need_faces(plan: &DocumentPlan) -> Vec<Face> {
         {
             continue;
         }
+        if block_equations(block).next().is_some() {
+            selected.insert(MATH.file);
+        }
         visit(
             &block.runs,
             block.depth.is_some(),
@@ -323,6 +389,16 @@ pub(super) fn load_fonts(
                         } else {
                             None
                         }
+                    })
+                    .or_else(|| {
+                        plan.blocks
+                            .iter()
+                            .flat_map(block_equations)
+                            .flat_map(super::equation::EquationPlan::inline_runs)
+                            .find_map(|run| match run {
+                                Inline::Math { site, .. } => Some(site),
+                                _ => None,
+                            })
                     })
                     .expect("math face requires a math run");
                 math_failure(site, face.file, "pinned embedded mathematics face")
@@ -784,7 +860,9 @@ pub(super) fn prose_only(plan: &DocumentPlan) -> Result<(), DocumentError> {
                         .screen
                         .as_ref()
                         .is_some_and(|screen| screen.html_gaps.contains_key(&index))
-                        == if block.equation {
+                        == if block_equations(block).next().is_some() {
+                            super::equation::screen_admitted()
+                        } else if block.equation {
                             realizable_equation(block)
                         } else {
                             realizable(&block.runs, block.paragraph)
@@ -1020,8 +1098,19 @@ pub(super) fn model(
                 )],
             );
             let mut contents = vec![header];
+            let mut equation_leaves = prepared
+                .iter()
+                .filter(|item| item.block == index && item.run >= EQUATION_RUN_BASE);
             for child in &result.children {
-                contents.push(element("p", &[], inline(child, prepared, index)));
+                contents.push(match child {
+                    super::equation::ResultChildPlan::Paragraph(runs) => {
+                        element("p", &[], inline(runs, prepared, index))
+                    }
+                    super::equation::ResultChildPlan::Equation(eq) => {
+                        super::equation::render_html(eq, &mut equation_leaves)
+                            .expect("prepared equation leaves")
+                    }
+                });
             }
             main.push(element(
                 "section",
@@ -1033,6 +1122,16 @@ pub(super) fn model(
         if let Some(plain) = &block.plain {
             debug_assert_eq!(expected_nodes, 1);
             match plain {
+                super::plan::PlainBlock::Equation(eq) => {
+                    let mut leaves = prepared
+                        .iter()
+                        .filter(|item| item.block == index && item.run >= EQUATION_RUN_BASE);
+                    main.push(
+                        super::equation::render_html(eq, &mut leaves)
+                            .expect("prepared equation leaves"),
+                    );
+                    continue;
+                }
                 super::plan::PlainBlock::Refrain { .. } => {
                     let refrain = &screen.refrains
                         [super::plan::refrain_index(&plan.blocks, index).expect("checked refrain")];

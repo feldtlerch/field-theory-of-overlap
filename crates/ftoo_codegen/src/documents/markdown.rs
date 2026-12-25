@@ -477,13 +477,41 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
                     + header_start;
                 paper_spans.push((key_at..key_at + text(&result.key).len(), result.key.clone()));
                 for child in &result.children {
-                    inline_with_paper_spans(&mut output, &mut paper_spans, child);
+                    match child {
+                        super::equation::ResultChildPlan::Paragraph(runs) => {
+                            inline_with_paper_spans(&mut output, &mut paper_spans, runs);
+                        }
+                        super::equation::ResultChildPlan::Equation(eq) => {
+                            let start = output.len();
+                            let (body, spans) =
+                                super::equation::render_markdown_with_unit(eq, Some(&block.unit));
+                            output.push_str(&body);
+                            paper_spans.extend(
+                                spans.into_iter().map(|(range, key)| {
+                                    (range.start + start..range.end + start, key)
+                                }),
+                            );
+                        }
+                    }
                     output.push_str("\n\n");
                 }
                 continue;
             }
             if let Some(plain) = &block.plain {
                 match plain {
+                    super::plan::PlainBlock::Equation(eq) => {
+                        let start = output.len();
+                        let (body, spans) =
+                            super::equation::render_markdown_with_unit(eq, Some(&block.unit));
+                        output.push_str(&body);
+                        paper_spans.extend(
+                            spans
+                                .into_iter()
+                                .map(|(range, key)| (range.start + start..range.end + start, key)),
+                        );
+                        output.push_str("\n\n");
+                        continue;
+                    }
                     super::plan::PlainBlock::Refrain { .. } => {
                         let refrain =
                             &screen.refrains[super::plan::refrain_index(&plan.blocks, index)
@@ -763,6 +791,7 @@ pub(super) fn erase_annotations(source: &str) -> Result<String, usize> {
             "<!-- bibcite ",
             "<!-- bibentry ",
             "<!-- econ ",
+            "<!-- equation ",
         ]
         .iter()
         .any(|prefix| comment.starts_with(prefix))
@@ -959,6 +988,39 @@ pub(super) fn check_reader(
                     .result
                     .as_ref()
                     .is_some_and(|result| result.fragment == fragment)
+            }) {
+                if reader.matches(&format!("id=\"{fragment}\"")).count() != 1 {
+                    return Err(role_failure(
+                        plan,
+                        false,
+                        start..end,
+                        AssemblyFault::InvalidPublicAnchor {
+                            fragment: fragment.into(),
+                        },
+                    ));
+                }
+                continue;
+            }
+            if plan.blocks.iter().any(|block| {
+                block
+                    .plain
+                    .iter()
+                    .filter_map(|plain| match plain {
+                        super::plan::PlainBlock::Equation(eq) => Some(eq.as_ref()),
+                        _ => None,
+                    })
+                    .chain(
+                        block
+                            .result
+                            .iter()
+                            .flat_map(|result| result.children.iter())
+                            .filter_map(|child| match child {
+                                super::equation::ResultChildPlan::Equation(eq) => Some(eq),
+                                super::equation::ResultChildPlan::Paragraph(_) => None,
+                            }),
+                    )
+                    .flat_map(|eq| eq.rows.iter())
+                    .any(|row| row.fragment.as_deref() == Some(fragment))
             }) {
                 if reader.matches(&format!("id=\"{fragment}\"")).count() != 1 {
                     return Err(role_failure(

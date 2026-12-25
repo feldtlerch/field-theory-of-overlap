@@ -408,3 +408,340 @@ fn support_required_nested_existing_paragraph_recovers_all_renderings()
     artifacts::verify(root, &prepared)?;
     Ok(())
 }
+
+#[test]
+fn support_required_checked_equation_fragments_keep_one_outer_inclusion_and_recover_structure()
+-> Result<(), Box<dyn std::error::Error>> {
+    use ftoo_manifest::corpus::{
+        ResultChild, ResultGradeCode, ResultKind, SlotBlock, SlotDraft, SlotPaperMint,
+        admit_slot_with_equations, decode_equation,
+    };
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let notation = crate::prepare_notation(&catalogue).unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for (file, key, number, nested, required) in [
+        ("front.tex", "eq:gen:trich", "0.8", true, r"\hline"),
+        (
+            "partD.tex",
+            "eq:pr:span-proof",
+            "13.8",
+            false,
+            r"\begin{pmatrix}",
+        ),
+    ] {
+        let path = format!("documents/paper/parts/{file}");
+        let source = fs::read_to_string(root.join(&path))?;
+        let at = source.find(&format!(r"\label{{{key}}}")).unwrap();
+        let begin = source[..at].rfind(r"\begin{equation}").unwrap();
+        let draft = decode_equation(&path, &source, begin, &mut |leaf| {
+            ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                .map(|parsed| parsed.draft().clone())
+                .map_err(|error| format!("{error:?}"))
+        })
+        .unwrap();
+        let owner = "equation-fixture.toml";
+        let unit_site = ftoo_manifest::UnitSite {
+            file: owner.into(),
+            path: Vec::new(),
+            anchor: ftoo_manifest::SourceAnchor::Unavailable,
+            decoded: None,
+            occurrence: None,
+        };
+        let slot_draft = if nested {
+            SlotDraft {
+                schema: 1,
+                id: "result:gen:trich".into(),
+                document: "paper-pilot".into(),
+                composition: "corpus-slot".into(),
+                language: "en".into(),
+                paper_mint: Some(SlotPaperMint {
+                    selector: "gen:trich".into(),
+                    key: "gen:trich".into(),
+                    declaration: unit_site.clone(),
+                    placement: unit_site.clone(),
+                }),
+                handle_mints: Vec::new(),
+                equation_mints: Vec::new(),
+                blocks: vec![SlotBlock::Result {
+                    kind: ResultKind::Definition,
+                    target: "gen:trich".into(),
+                    key: "gen:trich".into(),
+                    grade: Some(ResultGradeCode::Nec),
+                    grade_gap: false,
+                    children: vec![ResultChild::Equation(draft)],
+                }],
+            }
+        } else {
+            SlotDraft {
+                schema: 1,
+                id: format!("sec:corpus:{}", "a".repeat(64)),
+                document: "paper-pilot".into(),
+                composition: "corpus-slot".into(),
+                language: "en".into(),
+                paper_mint: None,
+                handle_mints: Vec::new(),
+                equation_mints: Vec::new(),
+                blocks: vec![SlotBlock::Equation { draft }],
+            }
+        };
+        let slot = admit_slot_with_equations(slot_draft, owner, |_, _, _| false, &mut |leaf| {
+            ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                .map(|parsed| parsed.draft().clone())
+                .map_err(|error| format!("{error:?}"))
+        })
+        .unwrap();
+        assert_eq!(slot.equations().len(), 1);
+        let sources = BTreeMap::from([(path.clone(), source.into_bytes())]);
+        let numbers = BTreeMap::from([(key.to_owned(), number.to_owned())]);
+        let equation = super::super::equation::plan_equation(
+            &slot.equations()[0].1,
+            &notation,
+            None,
+            &numbers,
+            &sources,
+            None,
+            &super::super::input::site(&path),
+        )
+        .unwrap();
+        assert_eq!(equation.rows[0].number.as_deref(), Some(number));
+        let mut block = super::super::plan::Block {
+            pending_names: BTreeMap::new(),
+            displays: BTreeMap::new(),
+            unit: slot.id().into(),
+            depth: None,
+            quotation: false,
+            paragraph: false,
+            equation: false,
+            econ: None,
+            result: None,
+            plain: None,
+            site: unit_site,
+            runs: Vec::new(),
+        };
+        if nested {
+            block.result = Some(super::super::plan::ResultPlan {
+                kind: ResultKind::Definition,
+                key: "gen:trich".into(),
+                title: "Three kinds".into(),
+                number: number.into(),
+                grade: Some(ResultGradeCode::Nec),
+                grade_gap: false,
+                children: vec![super::super::equation::ResultChildPlan::Equation(equation)],
+                fragment: "result-gen-trich".into(),
+            });
+        } else {
+            block.plain = Some(super::super::plan::PlainBlock::Equation(Box::new(equation)));
+        }
+        let blocks = [block];
+        let fragment = super::super::corpus::fragment(&slot, &blocks)?;
+        assert!(fragment.contains(required));
+        assert_eq!(fragment.matches(r"\begin{equation}").count(), 1);
+        assert!(!fragment.ends_with("\\par\n"));
+        if nested {
+            assert!(fragment.ends_with("\\end{definition}\n"));
+        } else {
+            assert!(fragment.ends_with("\\end{equation}\n"));
+        }
+        if nested {
+            let result = blocks[0].result.as_ref().unwrap();
+            assert!(
+                super::super::plan::recover_result_latex(fragment.trim_end(), result,).is_some()
+            );
+            assert!(
+                super::super::plan::recover_result_latex(&fragment.replace(required, ""), result,)
+                    .is_none()
+            );
+        } else {
+            assert!(
+                super::super::plan::recover_plain_latex(fragment.trim_end(), &blocks[0],).is_some()
+            );
+            assert!(
+                super::super::plan::recover_plain_latex(
+                    &fragment.replace(required, ""),
+                    &blocks[0],
+                )
+                .is_none()
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn support_required_mixed_result_equation_children_recover_only_in_source_order()
+-> Result<(), Box<dyn std::error::Error>> {
+    use super::super::plan::Inline;
+    use ftoo_manifest::corpus::{
+        ResultChild, ResultKind, SlotBlock, SlotDraft, SlotPaperMint, SlotRun,
+        admit_slot_with_equations, decode_equation,
+    };
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let notation = crate::prepare_notation(&catalogue).unwrap();
+    let paper = r"\begin{equation}x\end{equation}";
+    let draft = decode_equation("synthetic.tex", paper, 0, &mut |leaf| {
+        ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+            .map(|parsed| parsed.draft().clone())
+            .map_err(|error| format!("{error:?}"))
+    })
+    .unwrap();
+    let owner = "mixed-equation.toml";
+    let site = ftoo_manifest::UnitSite {
+        file: owner.into(),
+        path: Vec::new(),
+        anchor: ftoo_manifest::SourceAnchor::Unavailable,
+        decoded: None,
+        occurrence: None,
+    };
+    let slot = admit_slot_with_equations(
+        SlotDraft {
+            schema: 1,
+            id: "result:synthetic:one".into(),
+            document: "paper-pilot".into(),
+            composition: "corpus-slot".into(),
+            language: "en".into(),
+            paper_mint: Some(SlotPaperMint {
+                selector: "synthetic".into(),
+                key: "synthetic".into(),
+                declaration: site.clone(),
+                placement: site.clone(),
+            }),
+            handle_mints: Vec::new(),
+            equation_mints: Vec::new(),
+            blocks: vec![SlotBlock::Result {
+                kind: ResultKind::Definition,
+                target: "synthetic".into(),
+                key: "synthetic".into(),
+                grade: None,
+                grade_gap: false,
+                children: vec![
+                    ResultChild::Paragraph(vec![SlotRun::Text("Before.".into())]),
+                    ResultChild::Equation(draft),
+                    ResultChild::Paragraph(vec![SlotRun::Text("After.".into())]),
+                ],
+            }],
+        },
+        owner,
+        |_, _, _| false,
+        &mut |leaf| {
+            ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                .map(|parsed| parsed.draft().clone())
+                .map_err(|error| format!("{error:?}"))
+        },
+    )
+    .unwrap();
+    let eq = &slot.equations()[0].1;
+    let row_numbers = BTreeMap::from([(
+        (eq.site().path.clone(), eq.site().start_byte, 0),
+        "1.1".into(),
+    )]);
+    let equation = super::super::equation::plan_equation(
+        eq,
+        &notation,
+        None,
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        Some(&row_numbers),
+        &site,
+    )
+    .unwrap();
+    assert_eq!(equation.rows[0].number.as_deref(), Some("1.1"));
+    assert!(equation.rows[0].fragment.is_none());
+    let result = super::super::plan::ResultPlan {
+        kind: ResultKind::Definition,
+        key: "synthetic".into(),
+        title: "Synthetic".into(),
+        number: "1.1".into(),
+        grade: None,
+        grade_gap: false,
+        children: vec![
+            super::super::equation::ResultChildPlan::Paragraph(vec![Inline::Text(
+                "Before.".into(),
+            )]),
+            super::super::equation::ResultChildPlan::Equation(equation),
+            super::super::equation::ResultChildPlan::Paragraph(vec![Inline::Text("After.".into())]),
+        ],
+        fragment: "result-synthetic".into(),
+    };
+    let block = super::super::plan::Block {
+        pending_names: BTreeMap::new(),
+        displays: BTreeMap::new(),
+        unit: slot.id().into(),
+        depth: None,
+        quotation: false,
+        paragraph: false,
+        equation: false,
+        econ: None,
+        result: Some(result),
+        plain: None,
+        site,
+        runs: Vec::new(),
+    };
+    let blocks = [block];
+    let fragment = super::super::corpus::fragment(&slot, &blocks)?;
+    assert!(fragment.ends_with("\\end{definition}\n"));
+    assert_eq!(fragment.matches(r"\begin{equation}").count(), 1);
+    let result = blocks[0].result.as_ref().unwrap();
+    let recover = |source: &str| super::super::plan::recover_result_latex(source, result);
+    assert!(recover(fragment.trim_end()).is_some());
+    assert!(recover(&fragment.replace("  Before.\n", "")).is_none());
+    assert!(recover(&fragment.replace("  After.\n", "  Extra.\n  After.\n")).is_none());
+    assert!(
+        recover(
+            &fragment
+                .replace("  Before.\n", "  After.\n")
+                .replace("  After.\n\\end", "  Before.\n\\end")
+        )
+        .is_none()
+    );
+    assert!(recover(&fragment.replacen(r"\begin{equation}", "", 1)).is_none());
+    Ok(())
+}
+
+#[test]
+fn remaining_source_equation_shapes_keep_their_outer_owner()
+-> Result<(), Box<dyn std::error::Error>> {
+    use ftoo_manifest::corpus::{EquationContainer, GridKind, RowGap, decode_equation};
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for (file, key, kind) in [
+        ("partB.tex", "eq:dyn:stand", GridKind::Split),
+        ("partD.tex", "eq:pr:span", GridKind::Cases),
+        ("appendices.tex", "eq:recov:component", GridKind::Gathered),
+    ] {
+        let path = format!("documents/paper/parts/{file}");
+        let source = fs::read_to_string(root.join(&path))?;
+        let label = format!(r"\label{{{key}}}");
+        let at = source.find(&label).unwrap();
+        let begin = source[..at].rfind(r"\begin{equation}").unwrap();
+        let draft = decode_equation(&path, &source, begin, &mut |_| {
+            Ok(ftoo_manifest::ExprDraft::Literal { value: "x".into() })
+        })
+        .unwrap();
+        let checked = EquationContainer::admit(draft).unwrap();
+        assert_eq!(checked.numbering().len(), 1, "{file}");
+        assert_eq!(checked.rows().len(), 1, "{file}");
+        assert_eq!(checked.rows()[0].label().unwrap().key, key, "{file}");
+        let shape = format!("{:?}", checked.rows()[0].cells());
+        assert!(shape.contains(&format!("kind: {kind:?}")), "{file}");
+        if file == "partB.tex" {
+            assert!(shape.contains("EmptyAlignmentCell"));
+            assert!(source[begin..at].contains("&="));
+            assert!(source[checked.site().end_byte..].contains(r"\begin{tabularx}"));
+        } else {
+            assert!(shape.contains("Boxed"));
+            assert_eq!(shape.matches("Grid {").count(), 1);
+        }
+        if file == "partD.tex" {
+            assert!(shape.contains(&format!("gap: {:?}", RowGap::FourPt)));
+            assert!(source[begin..checked.site().end_byte].contains(r"\end{cases}}"));
+            assert!(source[begin..checked.site().end_byte].contains(r"\qquad \dimratio"));
+        }
+        if file == "appendices.tex" {
+            assert!(source[begin..at].contains(r"\Longleftrightarrow"));
+        }
+    }
+    Ok(())
+}

@@ -411,7 +411,7 @@ impl<'catalogue, 'book, 'graph, Use> RenderableNotation<'catalogue, 'book, 'grap
     ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph, Use>> {
         self.support.scope(
             &support::repository().join("tools/notation/check.cjs"),
-            || self.render_inner(expression, target, false, None),
+            || self.render_inner(expression, target, false, None, false),
         )
     }
     fn render_display<'a>(
@@ -421,7 +421,7 @@ impl<'catalogue, 'book, 'graph, Use> RenderableNotation<'catalogue, 'book, 'grap
     ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph, Use>> {
         self.support.scope(
             &support::repository().join("tools/notation/check.cjs"),
-            || self.render_inner(expression, target, true, None),
+            || self.render_inner(expression, target, true, None, false),
         )
     }
     fn render_inner<'a>(
@@ -430,8 +430,9 @@ impl<'catalogue, 'book, 'graph, Use> RenderableNotation<'catalogue, 'book, 'grap
         target: RenderTarget,
         display: bool,
         print: Option<&[ftoo_manifest::MathPrintEvent]>,
+        corpus_display: bool,
     ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph, Use>> {
-        let render_expression = if display {
+        let render_expression = if display && !corpus_display {
             render::display_expression_with_print
         } else {
             render::expression_with_print
@@ -464,7 +465,7 @@ impl<'catalogue, 'book, 'graph, Use> RenderableNotation<'catalogue, 'book, 'grap
                     "expression",
                     print,
                 )?;
-                let context = if expression.uses().iter().any(|usage| {
+                let uses_inherited = expression.uses().iter().any(|usage| {
                     matches!(
                         self.catalogue
                             .definition(usage.definition())
@@ -473,14 +474,38 @@ impl<'catalogue, 'book, 'graph, Use> RenderableNotation<'catalogue, 'book, 'grap
                             .kind(),
                         ftoo_manifest::DefinitionKind::Inherited { .. }
                     )
-                }) {
+                });
+                let context = if uses_inherited {
                     render::temporary_context(self.effective.as_ref(), self.catalogue)?
                 } else {
                     self.declarations.clone()
                 };
+                let temporary_result = if uses_inherited {
+                    let temporary_render = if display && !corpus_display {
+                        render::temporary_display_expression_with_print
+                    } else {
+                        render::temporary_expression_with_print
+                    };
+                    Some(temporary_render(
+                        self.effective.as_ref(),
+                        self.catalogue,
+                        expression.draft(),
+                        target,
+                        RenderOwner::Expression,
+                        "expression",
+                        print,
+                    )?)
+                } else {
+                    None
+                };
+                let validation_source = temporary_result
+                    .as_ref()
+                    .map_or(result.source.as_str(), |temporary| {
+                        temporary.source.as_str()
+                    });
                 let combined = render::combine(
                     &context,
-                    &result.source,
+                    validation_source,
                     result.site(RenderOwner::Expression, "expression"),
                 )?;
                 let returned_display = typeset_with_mode(
@@ -542,12 +567,8 @@ impl<'a, 'catalogue, 'book, 'graph> RenderableCorpusMath<'a, 'catalogue, 'book, 
         &self,
         target: RenderTarget,
     ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
-        self.expression.render_source_inner(
-            target,
-            &self.print,
-            false,
-            matches!(self.grammar, ftoo_manifest::MathSourceGrammar::Corpus),
-        )
+        self.expression
+            .render_source_inner(target, &self.print, false, Some(self.grammar))
     }
     /// Render a corpus display with display layout and corpus grammar.
     /// # Errors
@@ -556,12 +577,8 @@ impl<'a, 'catalogue, 'book, 'graph> RenderableCorpusMath<'a, 'catalogue, 'book, 
         &self,
         target: RenderTarget,
     ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
-        self.expression.render_source_inner(
-            target,
-            &self.print,
-            true,
-            matches!(self.grammar, ftoo_manifest::MathSourceGrammar::Corpus),
-        )
+        self.expression
+            .render_source_inner(target, &self.print, true, Some(self.grammar))
     }
 }
 impl<'catalogue, 'book, 'graph>
@@ -625,7 +642,7 @@ impl<'a, 'catalogue, 'book, 'graph>
         target: RenderTarget,
         print: &[ftoo_manifest::MathPrintEvent],
     ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
-        self.render_source_inner(target, print, false, false)
+        self.render_source_inner(target, print, false, None)
     }
     /// Render and reparse a source-backed display expression.
     /// # Errors
@@ -635,24 +652,38 @@ impl<'a, 'catalogue, 'book, 'graph>
         target: RenderTarget,
         print: &[ftoo_manifest::MathPrintEvent],
     ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
-        self.render_source_inner(target, print, true, false)
+        self.render_source_inner(target, print, true, None)
     }
     fn render_source_inner(
         &self,
         target: RenderTarget,
         print: &[ftoo_manifest::MathPrintEvent],
         display: bool,
-        corpus: bool,
+        grammar: Option<ftoo_manifest::MathSourceGrammar>,
     ) -> Result<RenderedExpression<'a, 'catalogue, 'book, 'graph>> {
         let rendered = self.notation.support.scope(
             &support::repository().join("tools/notation/check.cjs"),
             || {
-                self.notation
-                    .render_inner(&self.expression, target, display, Some(print))
+                self.notation.render_inner(
+                    &self.expression,
+                    target,
+                    display,
+                    Some(print),
+                    matches!(
+                        grammar,
+                        Some(ftoo_manifest::MathSourceGrammar::CorpusDisplay)
+                    ),
+                )
             },
         )?;
         let catalogue = self.notation.catalogue;
-        let parsed = if corpus {
+        let parsed = if matches!(
+            grammar,
+            Some(ftoo_manifest::MathSourceGrammar::CorpusDisplay)
+        ) {
+            ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(catalogue, rendered.source())
+                .map(|parsed| (parsed.draft().clone(), parsed.print().to_vec()))
+        } else if matches!(grammar, Some(ftoo_manifest::MathSourceGrammar::Corpus)) {
             ftoo_manifest::ParsedAssemblyMath::parse_corpus(catalogue, rendered.source())
                 .map(|parsed| (parsed.draft().clone(), parsed.print().to_vec()))
         } else if display {

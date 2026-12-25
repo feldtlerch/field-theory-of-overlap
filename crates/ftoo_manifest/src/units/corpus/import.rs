@@ -1,10 +1,1327 @@
 use super::containers::decode_result;
+use super::equation::{
+    AnnotationRun, ArrayColumns, CheckingScope, DisplayChecking, EquationDraft, EquationKind,
+    EquationLabel, EquationNodeDraft, EquationRowDraft, EquationTagCells, GridKind, NumberingEvent,
+    NumberingKind, RowGap, Suppression,
+};
 use super::{
     AccountOwner, AccountPiece, BlockDraft, BlockFields, BlockKind, BlockStatus, EventDraft,
     ImportFault, MathDraft, ParagraphBoundary, ParagraphEdge, Refusal, ResultKind, Run, Site,
     SourceDraft, TableCell, TargetDraft,
 };
 use std::collections::BTreeSet;
+
+pub type EquationDecodeFault = (Site, String);
+type EquationLeafParser<'a> = dyn FnMut(&str) -> Result<Option<crate::ExprDraft>, String> + 'a;
+
+fn equation_key(key: &str) -> bool {
+    !key.is_empty()
+        && key
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'-' | b'_'))
+}
+
+fn equation_targets(text: &str, draft: &EquationDraft) -> Vec<TargetDraft> {
+    let mut targets = Vec::new();
+    for row in &draft.rows {
+        if let Some(label) = &row.label {
+            let command =
+                if text[label.site.start_byte..label.site.end_byte].starts_with("\\ftoolabel") {
+                    "\\ftoolabel"
+                } else {
+                    "\\label"
+                };
+            targets.push(TargetDraft {
+                selector: label.key.clone(),
+                exact_key: label.key.clone(),
+                source_command: command.into(),
+                site: label.site.clone(),
+                occurrence: 0,
+            });
+        }
+        if let Some(tag) = &row.tag {
+            targets.push(TargetDraft {
+                selector: tag.key.clone(),
+                exact_key: tag.key.clone(),
+                source_command: if tag.star { "\\eqtag*" } else { "\\eqtag" }.into(),
+                site: tag.site.clone(),
+                occurrence: 0,
+            });
+        }
+    }
+    targets.sort_by_key(|target| target.site.start_byte);
+    targets
+}
+
+fn equation_annotation(
+    note: &str,
+    parse_math: &mut EquationLeafParser<'_>,
+) -> Result<Vec<AnnotationRun>, String> {
+    let mut runs = Vec::new();
+    let mut rest = note;
+    while let Some(open) = rest.find('$') {
+        if open > 0 {
+            let prose = &rest[..open];
+            if prose.contains('\\') {
+                return Err("unsupported eqtag prose command".into());
+            }
+            runs.push(AnnotationRun::Prose(prose.into()));
+        }
+        let tail = &rest[open + 1..];
+        let close = tail.find('$').ok_or("eqtag math unclosed")?;
+        if close == 0 {
+            return Err("empty eqtag math".into());
+        }
+        let source = tail[..close].trim();
+        runs.push(match parse_math(source)? {
+            Some(expression) => AnnotationRun::Math {
+                source: source.into(),
+                expression,
+            },
+            None => AnnotationRun::RawMath(source.into()),
+        });
+        rest = &tail[close + 1..];
+    }
+    if !rest.is_empty() {
+        if rest.contains('\\') {
+            return Err("unsupported eqtag prose command".into());
+        }
+        runs.push(AnnotationRun::Prose(rest.into()));
+    }
+    if runs.is_empty() {
+        return Err("empty eqtag annotation".into());
+    }
+    Ok(runs)
+}
+
+fn equation_fault(
+    path: &str,
+    text: &str,
+    start: usize,
+    end: usize,
+    reason: &str,
+) -> EquationDecodeFault {
+    (site(path, text, start, end), reason.into())
+}
+
+/// Decode equation structure using the existing corpus-math parser supplied by the caller.
+/// The callback must parse a complete mathematical leaf and return its notation draft.
+/// # Errors
+/// Returns a located refusal for unbalanced or unsupported structure or a rejected leaf.
+pub fn decode_equation(
+    path: &str,
+    text: &str,
+    start: usize,
+    parse_math: &mut impl FnMut(&str) -> Result<crate::ExprDraft, String>,
+) -> Result<EquationDraft, EquationDecodeFault> {
+    decode_equation_inner(
+        path,
+        text,
+        start,
+        &mut |source| parse_math(source).map(Some),
+        true,
+    )
+}
+
+/// Project source-order numbering events without admitting unconverted equation bodies.
+/// # Errors
+/// Refuses unbalanced environments, unsupported outer displays, or ambiguous row metadata.
+#[allow(clippy::too_many_lines)] // One walker owns the balanced outer and row scopes.
+pub fn decode_authored_equation_numbering(
+    path: &str,
+    text: &str,
+    start: usize,
+    end: usize,
+) -> Result<Vec<EquationDraft>, EquationDecodeFault> {
+    if start > end
+        || end > text.len()
+        || !text.is_char_boundary(start)
+        || !text.is_char_boundary(end)
+    {
+        return Err(equation_fault(
+            path,
+            text,
+            start.min(text.len()),
+            end.min(text.len()),
+            "invalid numbering range",
+        ));
+    }
+    let mut output = Vec::new();
+    let mut walker = Walker::new(text, start);
+    while let Some((at, next, token)) = walker.next() {
+        if at >= end {
+            break;
+        }
+        if let Lexeme::Command("\\begin") = token {
+            let (name, _) = braced(text, next)
+                .ok_or_else(|| equation_fault(path, text, at, next, "environment name unclosed"))?;
+            if matches!(
+                name,
+                "gather"
+                    | "gather*"
+                    | "multline"
+                    | "multline*"
+                    | "flalign"
+                    | "flalign*"
+                    | "eqnarray"
+                    | "eqnarray*"
+            ) {
+                return Err(equation_fault(
+                    path,
+                    text,
+                    at,
+                    next,
+                    "unsupported outer numbered environment",
+                ));
+            }
+            if matches!(name, "equation" | "equation*" | "align" | "align*") {
+                let (_, body_start, close_at, closed) = equation_environment(path, text, at)?;
+                if closed > end {
+                    return Err(equation_fault(
+                        path,
+                        text,
+                        at,
+                        closed,
+                        "equation crosses numbering range",
+                    ));
+                }
+                let kind = if name.starts_with("equation") {
+                    EquationKind::Equation
+                } else {
+                    EquationKind::Align
+                };
+                let starred = name.ends_with('*');
+                let splits = equation_split(path, text, body_start, close_at, true)?;
+                if kind == EquationKind::Equation && splits.len() != 1 {
+                    return Err(equation_fault(
+                        path,
+                        text,
+                        at,
+                        closed,
+                        "outer equation has multiple rows",
+                    ));
+                }
+                let mut rows = Vec::new();
+                let mut numbering = Vec::new();
+                for (ordinal, (from, to, gap)) in splits.into_iter().enumerate() {
+                    let mut label = None;
+                    let mut tag = None;
+                    let mut suppression = Suppression::None;
+                    let mut row_walker = Walker::new(text, from);
+                    while let Some((position, after_command, token)) = row_walker.next() {
+                        if position >= to {
+                            break;
+                        }
+                        match token {
+                            Lexeme::Command("\\begin") => {
+                                let (nested, inner_start, inner_end, after) =
+                                    equation_environment(path, text, position)?;
+                                if after > to {
+                                    return Err(equation_fault(
+                                        path,
+                                        text,
+                                        position,
+                                        after,
+                                        "nested grid crosses row",
+                                    ));
+                                }
+                                if matches!(
+                                    nested.as_str(),
+                                    "equation" | "equation*" | "align" | "align*"
+                                ) {
+                                    return Err(equation_fault(
+                                        path,
+                                        text,
+                                        position,
+                                        after,
+                                        "nested numbered outer environment",
+                                    ));
+                                }
+                                if !matches!(
+                                    nested.as_str(),
+                                    "gathered"
+                                        | "split"
+                                        | "cases"
+                                        | "pmatrix"
+                                        | "smallmatrix"
+                                        | "array"
+                                ) {
+                                    return Err(equation_fault(
+                                        path,
+                                        text,
+                                        position,
+                                        after,
+                                        "unsupported inner grid",
+                                    ));
+                                }
+                                let mut inner = Walker::new(text, inner_start);
+                                while let Some((inner_at, inner_next, inner_token)) = inner.next() {
+                                    if inner_at >= inner_end {
+                                        break;
+                                    }
+                                    if matches!(
+                                        inner_token,
+                                        Lexeme::Command(
+                                            "\\label"
+                                                | "\\ftoolabel"
+                                                | "\\notag"
+                                                | "\\nonumber"
+                                                | "\\eqtag"
+                                                | "\\tag"
+                                        )
+                                    ) {
+                                        return Err(equation_fault(
+                                            path,
+                                            text,
+                                            inner_at,
+                                            inner_next,
+                                            "numbering command inside inner grid",
+                                        ));
+                                    }
+                                }
+                                row_walker.cursor = after;
+                            }
+                            Lexeme::Command("\\label" | "\\ftoolabel") => {
+                                let (key, after) =
+                                    braced(text, after_command).ok_or_else(|| {
+                                        equation_fault(
+                                            path,
+                                            text,
+                                            position,
+                                            after_command,
+                                            "equation label unclosed",
+                                        )
+                                    })?;
+                                if !equation_key(key) || label.is_some() {
+                                    return Err(equation_fault(
+                                        path,
+                                        text,
+                                        position,
+                                        after,
+                                        "duplicate or invalid equation label",
+                                    ));
+                                }
+                                label = Some(EquationLabel {
+                                    key: key.into(),
+                                    owner_row: ordinal,
+                                    site: site(path, text, position, after),
+                                });
+                                row_walker.cursor = after;
+                            }
+                            Lexeme::Command("\\notag" | "\\nonumber") => {
+                                if suppression != Suppression::None {
+                                    return Err(equation_fault(
+                                        path,
+                                        text,
+                                        position,
+                                        after_command,
+                                        "contradictory suppression",
+                                    ));
+                                }
+                                suppression = if text[position..after_command] == *"\\notag" {
+                                    Suppression::Notag
+                                } else {
+                                    Suppression::Nonumber
+                                };
+                            }
+                            Lexeme::Command("\\eqtag") => {
+                                let star = text
+                                    .get(after_command..)
+                                    .is_some_and(|tail| tail.starts_with('*'));
+                                let arg = after_command + usize::from(star);
+                                let (key, after_key) = braced(text, arg).ok_or_else(|| {
+                                    equation_fault(path, text, position, arg, "eqtag key missing")
+                                })?;
+                                let (_, after_note) = braced(text, after_key).ok_or_else(|| {
+                                    equation_fault(
+                                        path,
+                                        text,
+                                        after_key,
+                                        after_key,
+                                        "eqtag annotation missing",
+                                    )
+                                })?;
+                                if after_note > to || !equation_key(key) || tag.is_some() {
+                                    return Err(equation_fault(
+                                        path,
+                                        text,
+                                        position,
+                                        after_note,
+                                        "duplicate or invalid eqtag",
+                                    ));
+                                }
+                                tag = Some(EquationTagCells {
+                                    star,
+                                    key: key.into(),
+                                    annotation: Vec::new(),
+                                    site: site(path, text, position, after_note),
+                                });
+                                row_walker.cursor = after_note;
+                            }
+                            Lexeme::Command("\\tag") => {
+                                return Err(equation_fault(
+                                    path,
+                                    text,
+                                    position,
+                                    after_command,
+                                    "general tag unsupported",
+                                ));
+                            }
+                            _ => {}
+                        }
+                    }
+                    let number_kind = if starred {
+                        NumberingKind::Starred
+                    } else {
+                        match suppression {
+                            Suppression::None => NumberingKind::Automatic,
+                            Suppression::Notag => NumberingKind::Notag,
+                            Suppression::Nonumber => NumberingKind::Nonumber,
+                        }
+                    };
+                    numbering.push(NumberingEvent {
+                        row: ordinal,
+                        kind: number_kind,
+                        site: site(path, text, from, to),
+                    });
+                    rows.push(EquationRowDraft {
+                        cells: vec![EquationNodeDraft::EmptyAlignmentCell {
+                            site: site(path, text, from, to),
+                        }],
+                        site: site(path, text, from, to),
+                        gap,
+                        suppression,
+                        label,
+                        tag,
+                    });
+                }
+                output.push(EquationDraft {
+                    kind,
+                    starred,
+                    rows,
+                    numbering,
+                    site: site(path, text, at, closed),
+                    checking: Vec::new(),
+                });
+                walker.cursor = closed;
+            }
+        }
+    }
+    Ok(output)
+}
+
+/// Retain exact source leaves for later checked-notation admission.
+/// # Errors
+/// Returns a located structural refusal.
+pub(super) fn decode_equation_source(
+    path: &str,
+    text: &str,
+    start: usize,
+) -> Result<EquationDraft, EquationDecodeFault> {
+    decode_equation_inner(path, text, start, &mut |_| Ok(None), false)
+}
+
+fn decode_equation_inner(
+    path: &str,
+    text: &str,
+    start: usize,
+    parse_math: &mut EquationLeafParser<'_>,
+    checked: bool,
+) -> Result<EquationDraft, EquationDecodeFault> {
+    let (name, body_start, body_end, closed) = equation_environment(path, text, start)?;
+    let (kind, starred) = match name.as_str() {
+        "equation" => (EquationKind::Equation, false),
+        "equation*" => (EquationKind::Equation, true),
+        "align" => (EquationKind::Align, false),
+        "align*" => (EquationKind::Align, true),
+        _ => {
+            return Err(equation_fault(
+                path,
+                text,
+                start,
+                body_start,
+                "unsupported outer equation",
+            ));
+        }
+    };
+    let parts = equation_split(path, text, body_start, body_end, true)?;
+    let mut rows = Vec::new();
+    let mut checking = Vec::new();
+    for (row_index, (row_start, row_end, gap)) in parts.into_iter().enumerate() {
+        let row = equation_row(
+            path,
+            text,
+            row_start,
+            row_end,
+            gap,
+            row_index,
+            None,
+            parse_math,
+            &mut checking,
+        )?;
+        rows.push(row);
+    }
+    let numbering = rows
+        .iter()
+        .enumerate()
+        .map(|(row, row_draft)| NumberingEvent {
+            row,
+            kind: if starred {
+                NumberingKind::Starred
+            } else {
+                match row_draft.suppression {
+                    Suppression::None => NumberingKind::Automatic,
+                    Suppression::Notag => NumberingKind::Notag,
+                    Suppression::Nonumber => NumberingKind::Nonumber,
+                }
+            },
+            site: row_draft.site.clone(),
+        })
+        .collect();
+    let draft = EquationDraft {
+        kind,
+        starred,
+        rows,
+        numbering,
+        site: site(path, text, start, closed),
+        checking,
+    };
+    if checked {
+        super::equation::EquationContainer::admit(draft.clone()).map_err(|fault| {
+            equation_fault(path, text, start, closed, &format!("equation {fault:?}"))
+        })?;
+    }
+    Ok(draft)
+}
+
+fn equation_environment(
+    path: &str,
+    text: &str,
+    start: usize,
+) -> Result<(String, usize, usize, usize), EquationDecodeFault> {
+    if command_at(text, start).0 != "\\begin" {
+        return Err(equation_fault(
+            path,
+            text,
+            start,
+            start.saturating_add(1),
+            "equation opening missing",
+        ));
+    }
+    let (_, command_end) = command_at(text, start);
+    let (name, mut body_start) = braced(text, command_end)
+        .ok_or_else(|| equation_fault(path, text, start, command_end, "equation name unclosed"))?;
+    let name = name.to_owned();
+    if name == "array" {
+        let (spec, after) = braced(text, body_start).ok_or_else(|| {
+            equation_fault(
+                path,
+                text,
+                body_start,
+                body_start,
+                "array specification unclosed",
+            )
+        })?;
+        ArrayColumns::parse(spec).map_err(|_| {
+            equation_fault(
+                path,
+                text,
+                body_start,
+                after,
+                "unsupported array specification",
+            )
+        })?;
+        body_start = after;
+    }
+    let (closed, matched) = environment_end(text, start).ok_or_else(|| {
+        equation_fault(
+            path,
+            text,
+            start,
+            text.len(),
+            "equation environment unclosed",
+        )
+    })?;
+    if matched != name {
+        return Err(equation_fault(
+            path,
+            text,
+            start,
+            closed,
+            "equation environment mismatch",
+        ));
+    }
+    let close_at = closed - format!("\\end{{{name}}}").len();
+    Ok((name, body_start, close_at, closed))
+}
+
+/// Split at the current environment depth. Each tuple carries the gap after that row.
+fn equation_split(
+    path: &str,
+    text: &str,
+    start: usize,
+    end: usize,
+    rows: bool,
+) -> Result<Vec<(usize, usize, RowGap)>, EquationDecodeFault> {
+    let mut walker = Walker::new(text, start);
+    let mut depth = 0usize;
+    let mut from = start;
+    let mut parts = Vec::new();
+    while let Some((at, next, token)) = walker.next() {
+        if at >= end {
+            break;
+        }
+        match token {
+            Lexeme::Open => depth += 1,
+            Lexeme::Close => {
+                depth = depth.checked_sub(1).ok_or_else(|| {
+                    equation_fault(path, text, at, next, "unbalanced equation group")
+                })?;
+            }
+            Lexeme::Command("\\begin") if depth == 0 => {
+                let (_, _, _, closed) = equation_environment(path, text, at)?;
+                if closed > end {
+                    return Err(equation_fault(
+                        path,
+                        text,
+                        at,
+                        closed,
+                        "nested equation crosses row",
+                    ));
+                }
+                walker.cursor = closed;
+            }
+            Lexeme::Command("\\eqtag") if depth == 0 => {
+                let arg =
+                    next + usize::from(text.get(next..).is_some_and(|tail| tail.starts_with('*')));
+                let (_, after_key) = braced(text, arg)
+                    .ok_or_else(|| equation_fault(path, text, at, next, "eqtag key missing"))?;
+                let (_, after_note) = braced(text, after_key).ok_or_else(|| {
+                    equation_fault(path, text, at, after_key, "eqtag annotation missing")
+                })?;
+                walker.cursor = after_note;
+            }
+            Lexeme::Command("\\\\") if rows && depth == 0 => {
+                let (gap, after) = if text.get(next..).is_some_and(|tail| tail.starts_with('[')) {
+                    let close = text[next..end]
+                        .find(']')
+                        .ok_or_else(|| equation_fault(path, text, next, end, "row gap unclosed"))?;
+                    let after = next + close + 1;
+                    let gap = RowGap::parse(Some(&text[next + 1..after - 1])).ok_or_else(|| {
+                        equation_fault(path, text, next, after, "unsupported row gap")
+                    })?;
+                    (gap, after)
+                } else {
+                    (RowGap::None, next)
+                };
+                parts.push((from, at, gap));
+                from = after;
+                walker.cursor = after;
+            }
+            Lexeme::Ampersand if !rows && depth == 0 => {
+                parts.push((from, at, RowGap::None));
+                from = next;
+            }
+            _ => {}
+        }
+    }
+    if depth != 0 {
+        return Err(equation_fault(
+            path,
+            text,
+            start,
+            end,
+            "unbalanced equation group",
+        ));
+    }
+    if !text[from..end].trim().is_empty() || parts.is_empty() {
+        parts.push((from, end, RowGap::None));
+    }
+    Ok(parts)
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // Each located row component is decoded in source order.
+fn equation_row(
+    path: &str,
+    text: &str,
+    start: usize,
+    end: usize,
+    gap: RowGap,
+    row_index: usize,
+    grid: Option<GridKind>,
+    parse_math: &mut EquationLeafParser<'_>,
+    checking: &mut Vec<DisplayChecking>,
+) -> Result<EquationRowDraft, EquationDecodeFault> {
+    let cells = equation_split(path, text, start, end, false)?;
+    let mut result = Vec::new();
+    let mut label = None;
+    let mut tag = None;
+    let mut suppression = Suppression::None;
+    for (cell_start, cell_end, _) in cells {
+        let mut walker = Walker::new(text, cell_start);
+        let mut cursor = cell_start;
+        let mut children = Vec::new();
+        let mut checking_group_close = None;
+        while let Some((at, next, token)) = walker.next() {
+            if at >= cell_end {
+                break;
+            }
+            match token {
+                Lexeme::Open
+                    if checking_group_close.is_none()
+                        && text[next..cell_end]
+                            .trim_start()
+                            .starts_with("\\DisplayClass{") =>
+                {
+                    let (_, after) = braced(text, at).ok_or_else(|| {
+                        equation_fault(path, text, at, next, "DisplayClass group unclosed")
+                    })?;
+                    if after > cell_end {
+                        return Err(equation_fault(
+                            path,
+                            text,
+                            at,
+                            after,
+                            "DisplayClass group crosses cell",
+                        ));
+                    }
+                    checking_group_close = Some(after - 1);
+                    cursor = next;
+                }
+                Lexeme::Close if checking_group_close == Some(at) => {
+                    equation_leaf(path, text, cursor, at, parse_math, &mut children)?;
+                    checking_group_close = None;
+                    cursor = next;
+                }
+                Lexeme::Command("\\begin") => {
+                    equation_leaf(path, text, cursor, at, parse_math, &mut children)?;
+                    let node = equation_nested(path, text, at, parse_math, checking)?;
+                    let (_, _, _, closed) = equation_environment(path, text, at)?;
+                    children.push(node);
+                    cursor = closed;
+                    walker.cursor = closed;
+                }
+                Lexeme::Command("\\boxed") => {
+                    equation_leaf(path, text, cursor, at, parse_math, &mut children)?;
+                    let (inner, after) = braced(text, next).ok_or_else(|| {
+                        equation_fault(path, text, at, next, "boxed argument unclosed")
+                    })?;
+                    let inner_start = next + 1;
+                    let mut boxed_children = equation_nodes(
+                        path,
+                        text,
+                        inner_start,
+                        inner_start + inner.len(),
+                        parse_math,
+                        checking,
+                    )?;
+                    if boxed_children.is_empty() {
+                        return Err(equation_fault(
+                            path,
+                            text,
+                            at,
+                            after,
+                            "empty boxed expression",
+                        ));
+                    }
+                    let child = if boxed_children.len() == 1 {
+                        boxed_children.remove(0)
+                    } else {
+                        EquationNodeDraft::Sequence {
+                            children: boxed_children,
+                            site: site(path, text, inner_start, after - 1),
+                        }
+                    };
+                    children.push(EquationNodeDraft::Boxed {
+                        child: Box::new(child),
+                        site: site(path, text, at, after),
+                    });
+                    cursor = after;
+                    walker.cursor = after;
+                }
+                Lexeme::Command("\\label" | "\\ftoolabel") if grid.is_none() => {
+                    equation_leaf(path, text, cursor, at, parse_math, &mut children)?;
+                    let (key, after) = braced(text, next).ok_or_else(|| {
+                        equation_fault(path, text, at, next, "equation label unclosed")
+                    })?;
+                    if !equation_key(key)
+                        || label
+                            .replace(EquationLabel {
+                                key: key.into(),
+                                owner_row: row_index,
+                                site: site(path, text, at, after),
+                            })
+                            .is_some()
+                    {
+                        return Err(equation_fault(
+                            path,
+                            text,
+                            at,
+                            after,
+                            "duplicate or invalid equation label",
+                        ));
+                    }
+                    cursor = after;
+                    walker.cursor = after;
+                }
+                Lexeme::Command("\\notag" | "\\nonumber") if grid.is_none() => {
+                    equation_leaf(path, text, cursor, at, parse_math, &mut children)?;
+                    if suppression != Suppression::None {
+                        return Err(equation_fault(
+                            path,
+                            text,
+                            at,
+                            next,
+                            "duplicate suppression",
+                        ));
+                    }
+                    suppression = if text[at..next] == *"\\notag" {
+                        Suppression::Notag
+                    } else {
+                        Suppression::Nonumber
+                    };
+                    cursor = next;
+                }
+                Lexeme::Command("\\eqtag") if grid.is_none() => {
+                    equation_leaf(path, text, cursor, at, parse_math, &mut children)?;
+                    let star = text.get(next..).is_some_and(|tail| tail.starts_with('*'));
+                    let arg = next + usize::from(star);
+                    let (key, after_key) = braced(text, arg)
+                        .ok_or_else(|| equation_fault(path, text, at, arg, "eqtag key missing"))?;
+                    let (note, after_note) = braced(text, after_key).ok_or_else(|| {
+                        equation_fault(path, text, after_key, after_key, "eqtag annotation missing")
+                    })?;
+                    if tag.is_some() || !equation_key(key) {
+                        return Err(equation_fault(
+                            path,
+                            text,
+                            at,
+                            after_note,
+                            "duplicate or invalid eqtag key",
+                        ));
+                    }
+                    let annotation = equation_annotation(note, parse_math)
+                        .map_err(|reason| equation_fault(path, text, at, after_note, &reason))?;
+                    tag = Some(EquationTagCells {
+                        star,
+                        key: key.into(),
+                        annotation,
+                        site: site(path, text, at, after_note),
+                    });
+                    cursor = after_note;
+                    walker.cursor = after_note;
+                }
+                Lexeme::Command("\\DisplayClass") => {
+                    if grid.is_some() {
+                        return Err(equation_fault(
+                            path,
+                            text,
+                            at,
+                            next,
+                            "nested DisplayClass unsupported",
+                        ));
+                    }
+                    equation_leaf(path, text, cursor, at, parse_math, &mut children)?;
+                    let (class, after) = braced(text, next).ok_or_else(|| {
+                        equation_fault(path, text, at, next, "DisplayClass argument missing")
+                    })?;
+                    if class != "dynamics" {
+                        return Err(equation_fault(
+                            path,
+                            text,
+                            at,
+                            after,
+                            "unknown DisplayClass",
+                        ));
+                    }
+                    checking.push(DisplayChecking {
+                        class: class.into(),
+                        scope: CheckingScope::Row(row_index),
+                        site: site(path, text, at, after),
+                    });
+                    cursor = after;
+                    walker.cursor = after;
+                }
+                Lexeme::Command("\\tag") => {
+                    return Err(equation_fault(
+                        path,
+                        text,
+                        at,
+                        next,
+                        "general tag unsupported",
+                    ));
+                }
+                Lexeme::Command("\\hline") => {
+                    return Err(equation_fault(
+                        path,
+                        text,
+                        at,
+                        next,
+                        "hline outside array boundary",
+                    ));
+                }
+                Lexeme::Command(
+                    "\\label" | "\\ftoolabel" | "\\notag" | "\\nonumber" | "\\eqtag",
+                ) if grid.is_some() => {
+                    return Err(equation_fault(
+                        path,
+                        text,
+                        at,
+                        next,
+                        "nested equation metadata unsupported",
+                    ));
+                }
+                _ => {}
+            }
+        }
+        equation_leaf(path, text, cursor, cell_end, parse_math, &mut children)?;
+        result.push(if children.is_empty() {
+            EquationNodeDraft::EmptyAlignmentCell {
+                site: site(path, text, cell_start, cell_end),
+            }
+        } else if children.len() == 1 {
+            children.remove(0)
+        } else {
+            EquationNodeDraft::Sequence {
+                children,
+                site: site(path, text, cell_start, cell_end),
+            }
+        });
+    }
+    Ok(EquationRowDraft {
+        cells: result,
+        site: site(path, text, start, end),
+        gap,
+        suppression,
+        label,
+        tag,
+    })
+}
+
+fn equation_leaf(
+    path: &str,
+    text: &str,
+    start: usize,
+    end: usize,
+    parse_math: &mut EquationLeafParser<'_>,
+    out: &mut Vec<EquationNodeDraft>,
+) -> Result<(), EquationDecodeFault> {
+    let raw = &text[start..end];
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(());
+    }
+    let offset = raw.find(trimmed).unwrap_or(0);
+    let mut from = start + offset;
+    let to = from + trimmed.len();
+    if out.last().is_some_and(|node| {
+        matches!(
+            node,
+            EquationNodeDraft::Grid { .. } | EquationNodeDraft::Boxed { .. }
+        )
+    }) {
+        loop {
+            from += text[from..to].len() - text[from..to].trim_start().len();
+            if from == to {
+                return Ok(());
+            }
+            let rest = &text[from..to];
+            if let Some(mark) = rest
+                .chars()
+                .next()
+                .filter(|mark| matches!(mark, ',' | ';' | '.'))
+            {
+                out.push(EquationNodeDraft::Punctuation {
+                    mark,
+                    site: site(path, text, from, from + 1),
+                });
+                from += 1;
+                continue;
+            }
+            let spacing = [
+                (r"\qquad", crate::MathSpacingIntent::DoubleQuad),
+                (r"\quad", crate::MathSpacingIntent::Quad),
+                (r"\,", crate::MathSpacingIntent::Thin),
+                (r"\;", crate::MathSpacingIntent::Thick),
+                (r"\!", crate::MathSpacingIntent::NegativeThin),
+                (r"\:", crate::MathSpacingIntent::Medium),
+                (r"\ ", crate::MathSpacingIntent::ExplicitSpace),
+            ];
+            if let Some((token, intent)) = spacing
+                .into_iter()
+                .find(|(token, _)| rest.starts_with(token))
+            {
+                out.push(EquationNodeDraft::Spacing {
+                    intent,
+                    site: site(path, text, from, from + token.len()),
+                });
+                from += token.len();
+                continue;
+            }
+            break;
+        }
+    }
+    let expression = parse_math(&text[from..to])
+        .map_err(|reason| equation_fault(path, text, from, to, &reason))?;
+    out.push(match expression {
+        Some(expression) => EquationNodeDraft::Math {
+            source: text[from..to].into(),
+            expression,
+            site: site(path, text, from, to),
+        },
+        None => EquationNodeDraft::RawMath {
+            source: text[from..to].into(),
+            site: site(path, text, from, to),
+        },
+    });
+    Ok(())
+}
+
+fn equation_nodes(
+    path: &str,
+    text: &str,
+    start: usize,
+    end: usize,
+    parse_math: &mut EquationLeafParser<'_>,
+    checking: &mut Vec<DisplayChecking>,
+) -> Result<Vec<EquationNodeDraft>, EquationDecodeFault> {
+    let mut nodes = Vec::new();
+    let mut walker = Walker::new(text, start);
+    let mut cursor = start;
+    while let Some((at, next, token)) = walker.next() {
+        if at >= end {
+            break;
+        }
+        match token {
+            Lexeme::Command("\\begin") => {
+                equation_leaf(path, text, cursor, at, parse_math, &mut nodes)?;
+                let (_, _, _, closed) = equation_environment(path, text, at)?;
+                if closed > end {
+                    return Err(equation_fault(
+                        path,
+                        text,
+                        at,
+                        closed,
+                        "nested environment crosses group",
+                    ));
+                }
+                nodes.push(equation_nested(path, text, at, parse_math, checking)?);
+                cursor = closed;
+                walker.cursor = closed;
+            }
+            Lexeme::Command("\\boxed") => {
+                equation_leaf(path, text, cursor, at, parse_math, &mut nodes)?;
+                let (inner, after) = braced(text, next).ok_or_else(|| {
+                    equation_fault(path, text, at, next, "boxed argument unclosed")
+                })?;
+                if after > end {
+                    return Err(equation_fault(
+                        path,
+                        text,
+                        at,
+                        after,
+                        "boxed argument crosses group",
+                    ));
+                }
+                let inner_start = next + 1;
+                let mut children = equation_nodes(
+                    path,
+                    text,
+                    inner_start,
+                    inner_start + inner.len(),
+                    parse_math,
+                    checking,
+                )?;
+                if children.is_empty() {
+                    return Err(equation_fault(
+                        path,
+                        text,
+                        at,
+                        after,
+                        "empty boxed expression",
+                    ));
+                }
+                let child = if children.len() == 1 {
+                    children.remove(0)
+                } else {
+                    EquationNodeDraft::Sequence {
+                        children,
+                        site: site(path, text, inner_start, after - 1),
+                    }
+                };
+                nodes.push(EquationNodeDraft::Boxed {
+                    child: Box::new(child),
+                    site: site(path, text, at, after),
+                });
+                cursor = after;
+                walker.cursor = after;
+            }
+            Lexeme::Command("\\tag") => {
+                return Err(equation_fault(
+                    path,
+                    text,
+                    at,
+                    next,
+                    "general tag unsupported",
+                ));
+            }
+            _ => {}
+        }
+    }
+    equation_leaf(path, text, cursor, end, parse_math, &mut nodes)?;
+    Ok(nodes)
+}
+
+fn equation_nested(
+    path: &str,
+    text: &str,
+    start: usize,
+    parse_math: &mut EquationLeafParser<'_>,
+    checking: &mut Vec<DisplayChecking>,
+) -> Result<EquationNodeDraft, EquationDecodeFault> {
+    let (name, body_start, body_end, closed) = equation_environment(path, text, start)?;
+    let kind = match name.as_str() {
+        "gathered" => GridKind::Gathered,
+        "split" => GridKind::Split,
+        "cases" => GridKind::Cases,
+        "pmatrix" => GridKind::Pmatrix,
+        "smallmatrix" => GridKind::Smallmatrix,
+        "array" => GridKind::Array,
+        _ => {
+            return Err(equation_fault(
+                path,
+                text,
+                start,
+                body_start,
+                "nested numbered or unsupported environment",
+            ));
+        }
+    };
+    let (columns, separators) = if kind == GridKind::Array {
+        let (_, after_name) = braced(text, start + "\\begin".len())
+            .ok_or_else(|| equation_fault(path, text, start, body_start, "array opening"))?;
+        let (spec, _) = braced(text, after_name).ok_or_else(|| {
+            equation_fault(path, text, after_name, body_start, "array specification")
+        })?;
+        let parsed = ArrayColumns::parse(spec).map_err(|_| {
+            equation_fault(
+                path,
+                text,
+                after_name,
+                body_start,
+                "unsupported array specification",
+            )
+        })?;
+        (parsed.columns().to_vec(), parsed.separators().to_vec())
+    } else {
+        let count = if kind == GridKind::Gathered { 1 } else { 2 };
+        (
+            vec![super::equation::ArrayColumn::Center; count],
+            vec![false; count + 1],
+        )
+    };
+    let mut rows = Vec::new();
+    let mut rules_after = Vec::new();
+    for (index, (mut from, to, gap)) in equation_split(path, text, body_start, body_end, true)?
+        .into_iter()
+        .enumerate()
+    {
+        let leading = text[from..to].len() - text[from..to].trim_start().len();
+        let mut walker = Walker::new(text, from + leading);
+        while let Some((at, next, token)) = walker.next() {
+            if at >= to {
+                break;
+            }
+            if text[from..at].trim().is_empty() && token == Lexeme::Command("\\hline") {
+                if kind != GridKind::Array || index == 0 || rules_after[index - 1] {
+                    return Err(equation_fault(
+                        path,
+                        text,
+                        at,
+                        next,
+                        "hline outside array boundary",
+                    ));
+                }
+                rules_after[index - 1] = true;
+                from = next;
+                walker.cursor = next;
+            } else {
+                break;
+            }
+        }
+        rows.push(equation_row(
+            path,
+            text,
+            from,
+            to,
+            gap,
+            index,
+            Some(kind),
+            parse_math,
+            checking,
+        )?);
+        rules_after.push(false);
+    }
+    Ok(EquationNodeDraft::Grid {
+        kind,
+        rows,
+        columns,
+        separators,
+        rules_after,
+        site: site(path, text, start, closed),
+    })
+}
+
+#[cfg(test)]
+mod equation_decoder_tests {
+    use super::*;
+
+    fn decode(source: &str) -> Result<EquationDraft, EquationDecodeFault> {
+        decode_equation("fixture.tex", source, 0, &mut |leaf| {
+            if leaf.is_empty() {
+                return Err("empty expression".into());
+            }
+            Ok(crate::ExprDraft::Literal { value: "x".into() })
+        })
+    }
+
+    #[test]
+    fn nested_rows_and_cells_do_not_split_outer() {
+        let source =
+            "\\begin{equation}a\\begin{split}x&=y\\\\ &=z\\end{split}b\\label{eq:x}\\end{equation}";
+        let draft = decode(source).unwrap();
+        assert_eq!(draft.rows.len(), 1);
+        assert_eq!(draft.rows[0].cells.len(), 1);
+        assert_eq!(
+            draft.rows[0].label.as_ref().map(|label| label.key.as_str()),
+            Some("eq:x")
+        );
+        let EquationNodeDraft::Sequence { children, .. } = &draft.rows[0].cells[0] else {
+            panic!("ordered sequence")
+        };
+        assert_eq!(children.len(), 3);
+        let EquationNodeDraft::Grid { kind, rows, .. } = &children[1] else {
+            panic!("nested grid")
+        };
+        assert_eq!(*kind, GridKind::Split);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].cells.len(), 2);
+        assert!(matches!(
+            rows[1].cells[0],
+            EquationNodeDraft::EmptyAlignmentCell { .. }
+        ));
+    }
+
+    #[test]
+    fn array_box_and_gap_keep_original_sites() {
+        let source =
+            "\\begin{equation}\\boxed{a\\begin{cases}x&y\\\\[4pt]z&w\\end{cases}b}\\end{equation}";
+        let draft = decode(source).unwrap();
+        assert_eq!(draft.rows[0].site.start_byte, "\\begin{equation}".len());
+        let EquationNodeDraft::Boxed { child, .. } = &draft.rows[0].cells[0] else {
+            panic!("box")
+        };
+        let EquationNodeDraft::Sequence { children, .. } = child.as_ref() else {
+            panic!("box sequence")
+        };
+        let EquationNodeDraft::Grid { rows, .. } = &children[1] else {
+            panic!("cases")
+        };
+        assert_eq!(rows[0].gap, RowGap::FourPt);
+        let array = "\\begin{equation}\\begin{array}{c|c|c}a&b&c\\\\\\hline d&e&f\\end{array}\\end{equation}";
+        let draft = decode(array).unwrap();
+        let EquationNodeDraft::Grid {
+            rules_after,
+            separators,
+            ..
+        } = &draft.rows[0].cells[0]
+        else {
+            panic!("array")
+        };
+        assert_eq!(rules_after, &[true, false]);
+        assert_eq!(separators, &[false, true, true, false]);
+    }
+
+    #[test]
+    fn suppression_tag_and_class_are_structural() {
+        let draft = decode("\\begin{align}x&y\\notag\\\\z&=w\\eqtag*{eq:z}{plain $x$ note}\\DisplayClass{dynamics}\\end{align}").unwrap();
+        assert_eq!(draft.rows.len(), 2);
+        assert_eq!(draft.rows[0].suppression, Suppression::Notag);
+        assert_eq!(draft.numbering[0].kind, NumberingKind::Notag);
+        assert!(
+            draft.rows[1]
+                .tag
+                .as_ref()
+                .is_some_and(|tag| tag.star && tag.annotation.len() == 3)
+        );
+        assert_eq!(draft.checking[0].class, "dynamics");
+        let draft = decode("\\begin{align}x\\nonumber\\end{align}").unwrap();
+        assert_eq!(draft.rows[0].suppression, Suppression::Nonumber);
+        let draft = decode("\\begin{equation}x\\eqtag{eq:x}{left & right}\\end{equation}").unwrap();
+        assert_eq!(draft.rows[0].cells.len(), 1);
+        assert_eq!(
+            draft.rows[0].tag.as_ref().map(|tag| tag.key.as_str()),
+            Some("eq:x")
+        );
+        let grouped =
+            decode("\\begin{align}{\\DisplayClass{dynamics}x}&y\\\\z&w\\end{align}").unwrap();
+        assert_eq!(grouped.checking.len(), 1);
+        assert_eq!(grouped.checking[0].scope, CheckingScope::Row(0));
+        assert!(grouped.checking[0].site.end_byte < grouped.rows[1].site.start_byte);
+    }
+
+    #[test]
+    fn located_refusals_cover_closed_forms() {
+        for source in [
+            "\\begin{equation}x",
+            "\\begin{equation}\\begin{array}{@{x}c}x\\end{array}\\end{equation}",
+            "\\begin{equation}\\begin{array}{!{x}c}x\\end{array}\\end{equation}",
+            "\\begin{equation}\\begin{array}{*{2}{c}}x\\end{array}\\end{equation}",
+            "\\begin{equation}\\begin{array}{p{2cm}}x\\end{array}\\end{equation}",
+            "\\begin{equation}x\\\\[5pt]y\\end{equation}",
+            "\\begin{equation}x\\tag{a}\\end{equation}",
+            "\\begin{equation}x\\tag*{a}\\end{equation}",
+            "\\begin{equation}\\DisplayClass{other}x\\end{equation}",
+            "\\begin{equation}x\\eqtag{a}\\end{equation}",
+            "\\begin{equation}x\\eqtag{a}{\\vtop{bad}}\\end{equation}",
+        ] {
+            let (site, _) = decode(source).unwrap_err();
+            assert_eq!(site.path, "fixture.tex");
+            assert!(site.end_byte >= site.start_byte, "{source}");
+        }
+    }
+
+    #[test]
+    fn six_named_source_sites_keep_structural_ownership() {
+        // The literal callback checks structure only; checked leaf macros belong to S3/S4.
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../documents/paper/parts");
+        for (file, label) in [
+            ("front.tex", "eq:gen:trich"),
+            ("partB.tex", "eq:dyn:stand"),
+            ("partD.tex", "eq:pr:span"),
+            ("partD.tex", "eq:pr:span-proof"),
+            ("appendices.tex", "eq:recov:component"),
+        ] {
+            let source = std::fs::read_to_string(root.join(file)).unwrap();
+            let label_at = source.find(&format!("\\label{{{label}}}")).unwrap();
+            let start = source[..label_at].rfind("\\begin{equation}").unwrap();
+            let draft = decode_equation(file, &source, start, &mut |_| {
+                Ok(crate::ExprDraft::Literal { value: "x".into() })
+            })
+            .unwrap();
+            assert_eq!(draft.rows.len(), 1, "{file}:{label}");
+            assert_eq!(
+                draft.rows[0].label.as_ref().map(|value| value.key.as_str()),
+                Some(label)
+            );
+        }
+        let source = std::fs::read_to_string(root.join("partB.tex")).unwrap();
+        let theorem = source.find("\\hdr{dyn:stand}").unwrap();
+        let table = source[theorem..].find("\\begin{tabularx}").unwrap() + theorem;
+        assert!(table > source.find("\\label{eq:dyn:stand}").unwrap());
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Production {
@@ -1883,6 +3200,56 @@ impl Importer<'_> {
 }
 
 fn collected_math(path: &str, text: &str, blocks: &[BlockDraft]) -> Vec<MathDraft> {
+    fn equation_node(node: &EquationNodeDraft, output: &mut Vec<MathDraft>) {
+        match node {
+            EquationNodeDraft::RawMath { source, site } => output.push(MathDraft {
+                local_key: format!("math-{}-{}", site.start_byte, site.end_byte),
+                source: source.clone(),
+                site: site.clone(),
+                parse_status: "draft".into(),
+                dependencies: Vec::new(),
+                refusals: Vec::new(),
+            }),
+            EquationNodeDraft::Sequence { children, .. } => {
+                for child in children {
+                    equation_node(child, output);
+                }
+            }
+            EquationNodeDraft::Boxed { child, .. } => equation_node(child, output),
+            EquationNodeDraft::Grid { rows, .. } => {
+                for row in rows {
+                    for cell in &row.cells {
+                        equation_node(cell, output);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    fn equation(draft: &EquationDraft, output: &mut Vec<MathDraft>) {
+        for row in &draft.rows {
+            for cell in &row.cells {
+                equation_node(cell, output);
+            }
+            if let Some(tag) = &row.tag {
+                for run in &tag.annotation {
+                    if let AnnotationRun::RawMath(source) = run {
+                        output.push(MathDraft {
+                            local_key: format!(
+                                "math-tag-{}-{}",
+                                tag.site.start_byte, tag.site.end_byte
+                            ),
+                            source: source.clone(),
+                            site: tag.site.clone(),
+                            parse_status: "draft".into(),
+                            dependencies: Vec::new(),
+                            refusals: Vec::new(),
+                        });
+                    }
+                }
+            }
+        }
+    }
     fn runs(path: &str, text: &str, source: &[Run], output: &mut Vec<MathDraft>) {
         for run in source {
             match run {
@@ -1915,6 +3282,7 @@ fn collected_math(path: &str, text: &str, blocks: &[BlockDraft]) -> Vec<MathDraf
             match &block.fields {
                 BlockFields::Paragraph { runs: inline, .. } => runs(path, text, inline, output),
                 BlockFields::Heading { title, .. } => runs(path, text, title, output),
+                BlockFields::Equation { draft } => equation(draft, output),
                 _ => {}
             }
             visit_blocks(path, text, &block.children, output);
@@ -2068,10 +3436,53 @@ pub fn import_source_with_headings(
                                 &format!("unsupported environment {name}"),
                             );
                         }
+                    } else if matches!(name.as_str(), "equation" | "equation*" | "align" | "align*")
+                    {
+                        match decode_equation_source(path, text, begin) {
+                            Ok(draft) if text[closed..end].trim().is_empty() => {
+                                importer.targets(equation_targets(text, &draft));
+                                importer.block(
+                                    begin,
+                                    end,
+                                    BlockKind::Display,
+                                    BlockFields::Equation { draft },
+                                    false,
+                                );
+                                if let Some(block) = importer.draft.blocks.last_mut() {
+                                    block.status = BlockStatus::ResolutionNeeded;
+                                }
+                            }
+                            Ok(_) => importer.refuse(
+                                begin,
+                                end,
+                                closed,
+                                end,
+                                &BlockKind::Display,
+                                &name,
+                                "unsupported equation suffix",
+                            ),
+                            Err((fault, reason)) => importer.refuse(
+                                begin,
+                                end,
+                                fault.start_byte,
+                                fault.end_byte,
+                                &BlockKind::Display,
+                                &name,
+                                &reason,
+                            ),
+                        }
                     } else if let Some(result_kind) = ResultKind::from_name(&name) {
                         match decode_result(path, text, begin, closed, end, result_kind) {
                             Ok((fields, children, targets)) => {
+                                let has_equation = children.iter().any(|child| {
+                                    matches!(child.fields, BlockFields::Equation { .. })
+                                });
                                 importer.targets(targets);
+                                for child in &children {
+                                    if let BlockFields::Equation { draft } = &child.fields {
+                                        importer.targets(equation_targets(text, draft));
+                                    }
+                                }
                                 importer.block(
                                     begin,
                                     end,
@@ -2079,12 +3490,15 @@ pub fn import_source_with_headings(
                                     fields,
                                     false,
                                 );
-                                importer
+                                let block = importer
                                     .draft
                                     .blocks
                                     .last_mut()
-                                    .expect("block just inserted")
-                                    .children = children;
+                                    .expect("block just inserted");
+                                block.children = children;
+                                if has_equation {
+                                    block.status = BlockStatus::ResolutionNeeded;
+                                }
                             }
                             Err((fault_start, fault_end, reason)) => importer.refuse(
                                 begin,

@@ -116,30 +116,30 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 
 | First refusal kind | Outer blocks |
 |---|---:|
-| `unsupported result child` | 41 |
 | `unsupported environment table` | 33 |
 | `unsupported environment econ` | 32 |
 | `unsupported environment theorem` | 30 |
 | `unsupported environment statement` | 20 |
-| `unsupported environment equation` | 19 |
 | `unsupported command \\gloss` | 17 |
 | `unsupported environment proposition` | 17 |
 | `unsupported command \\gradeword` | 14 |
 | `unsupported command \\formalfoot` | 12 |
 | `unsupported environment corollary` | 10 |
+| `unsupported result child` | 10 |
 | `unsupported command \\appblock` | 9 |
 | `unsupported command \\paperrefrain` | 9 |
 | `unsupported command \\refrain` | 9 |
 | `unsupported environment center` | 6 |
-| `unsupported environment align` | 4 |
 | `unsupported environment serieslist` | 4 |
 | `styled mathematics` | 3 |
 | `unsupported command \\addcontentsline` | 3 |
 | `unsupported command \\auditnote` | 3 |
 | `unsupported environment lemma` | 3 |
 | `unsupported environment postulate` | 3 |
+| `unsupported eqtag prose command` | 3 |
 | `unsupported result header` | 3 |
 | `comment in content` | 2 |
+| `unaccounted result byte` | 2 |
 | `unsupported command \\gateway` | 2 |
 | `unsupported command \\hypersetup` | 2 |
 | `unsupported command \\registername` | 2 |
@@ -163,6 +163,7 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 | `unsupported command \\virtue` | 1 |
 | `unsupported command \\{` | 1 |
 | `unsupported environment epist` | 1 |
+| `unsupported environment equation` | 1 |
 | `unsupported environment itemize` | 1 |
 
 | Explainer admissible interval | Stopping condition |
@@ -214,7 +215,7 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 | `documents/paper-build/sources.tsv` | `03eb4406b96f3f730b7b4113b9306983b2e88ad3` |
 | `generated/documents/inclusions.tsv` | `63592c41f5ea843da6dbb95d32636c75bff90f70` |
 | `tools/paper/native_coverage_capabilities.tsv` | `343f5d5827b2616506de93f730f239941524c499` |
-| `tools/paper/native_coverage_slot_census.json` | `fd009e9e7f7f364e9867d40eb7cfe29690008edf` |
+| `tools/paper/native_coverage_slot_census.json` | `0a1ea3edc056ad1d98bbf632cd0a93003b973ca9` |
 | `generated/documents/explainer-pilot/block-itemize-b4d784ce464ef8b82ba2.tex` | `de98889424dd652d0d4680aaf0e4c1bac16587ae` |
 | `generated/documents/explainer-pilot/eq-explainer-overlap-flow.tex` | `b85e6aad8526aac08e02ea0bcf591bedf9fc060e` |
 | `generated/documents/explainer-pilot/sec-coda-record-limit.tex` | `a65badd079a35732942e07e0142456f85c0b96f3` |

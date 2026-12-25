@@ -16,7 +16,7 @@ from unittest import mock
 import argparse
 from common import read, write, timed
 import compare_words
-from identities import CapturedInputs, _assignment_line, assembly_json, bindings, holds, virtue_roster, result_header_requests, native_target_requests
+from identities import CapturedInputs, _assignment_line, assembly_json, bindings, holds, virtue_roster, result_header_requests, native_target_requests, equation_target_requests
 from ledger import leaks, occurrence_differences, ledger_binding, check_destination, screen_references, check_screen_references, check_screen_results, virtue_site, check_native_virtue_row, check_virtue_context, check_virtue_inventory, check_companion_mints, auxiliary, native_virtue_plan
 from prepare import declared_fragments, versioned, paper_master, scope_fragments
 
@@ -24,6 +24,39 @@ FRAGMENTS = tuple(row[:4] for row in scope_fragments(pathlib.Path(__file__).reso
 
 
 class Identities(unittest.TestCase):
+    def test_equation_requests_cover_outer_and_result_children(self):
+        source = ('[unit]\nid = "unit:one"\ndocument = "paper-pilot"\n'
+                  'composition = "corpus-slot"\nlanguage = "en"\n'
+                  '[unit.documentary-targets]\n"eq:one" = "eq:one"\n'
+                  '[[unit.blocks]]\nkind = "equation"\n'
+                  'rows = [{label = {key = "eq:one"}}]\n')
+        child = ('[unit]\nid = "unit:two"\ndocument = "paper-pilot"\n'
+                 'composition = "corpus-slot"\nlanguage = "en"\n'
+                 '[[unit.blocks]]\nkind = "result"\n'
+                 'children = [{kind = "equation", rows = [{tag = {key = "eq:two"}}]}]\n')
+        files = {'units/corpus/one.toml': source, 'units/corpus/two.toml': child}
+        self.assertEqual(equation_target_requests(files, files.__getitem__), {
+            'eq:one': ('units/corpus/one.toml', 'unit:one'),
+            'eq:two': ('units/corpus/two.toml', 'unit:two')})
+        mixed = source.replace('[[unit.blocks]]\nkind = "equation"',
+                               '"nrm:handle" = "nrm:handle"\n'
+                               '[[unit.blocks]]\nkind = "paragraph"\n'
+                               'runs = [{kind = "invisible-handle", key = "nrm:handle"}]\n'
+                               '[[unit.blocks]]\nkind = "equation"')
+        files['units/corpus/one.toml'] = mixed
+        self.assertIn('eq:one', equation_target_requests(files, files.__getitem__))
+        self.assertEqual(native_target_requests(files, files.__getitem__), {
+            'nrm:handle': ('units/corpus/one.toml', 'unit:one', 'nrm:handle')})
+        files['units/corpus/one.toml'] = source
+        files['units/corpus/two.toml'] = child.replace('eq:two', 'eq:one')
+        with self.assertRaisesRegex(ValueError, 'duplicate or malformed equation target'):
+            equation_target_requests(files, files.__getitem__)
+        files['units/corpus/two.toml'] = child
+        files['units/corpus/one.toml'] = source.replace('"eq:one" = "eq:one"',
+                                                       '"wrong" = "eq:one"')
+        with self.assertRaisesRegex(ValueError, 'equation target selector differs'):
+            equation_target_requests(files, files.__getitem__)
+
     def test_word_difference_report_has_no_acceptance_exit_status(self):
         before = self.root / 'before.txt'
         after = self.root / 'after.txt'

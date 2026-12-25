@@ -579,7 +579,12 @@ impl JointMints<'_, '_> {
             .map(|(key, origin)| (key.clone(), vec![origin.clone()]))
             .collect();
         for (id, slot) in slots {
-            for mint in slot.paper_mint().into_iter().chain(slot.handle_mints()) {
+            for mint in slot
+                .paper_mint()
+                .into_iter()
+                .chain(slot.handle_mints())
+                .chain(slot.equation_mints())
+            {
                 candidates
                     .entry(mint.key.clone())
                     .or_default()

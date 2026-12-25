@@ -138,6 +138,73 @@ fn native_paper_mint_is_unique_before_strict_projection() {
 }
 
 #[test]
+fn corpus_equation_mint_joins_before_strict_projection() {
+    let path = "documents/paper/parts/front.tex";
+    let text = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../")
+            .join(path),
+    )
+    .unwrap();
+    let label = text.find("\\label{eq:gen:trich}").unwrap();
+    let begin = text[..label].rfind("\\begin{equation}").unwrap();
+    let equation = crate::corpus::decode_equation(path, &text, begin, &mut |_| {
+        Ok(crate::ExprDraft::Literal { value: "x".into() })
+    })
+    .unwrap();
+    let site = UnitSite {
+        file: path.into(),
+        path: vec![],
+        anchor: SourceAnchor::Unavailable,
+        decoded: None,
+        occurrence: None,
+    };
+    let mint = crate::corpus::SlotPaperMint {
+        selector: "eq:gen:trich".into(),
+        key: "eq:gen:trich".into(),
+        declaration: site.clone(),
+        placement: site,
+    };
+    let draft = crate::corpus::SlotDraft {
+        schema: 1,
+        id: format!("sec:corpus:{}", "a".repeat(64)),
+        document: "paper-pilot".into(),
+        composition: "corpus-slot".into(),
+        language: "en".into(),
+        paper_mint: None,
+        handle_mints: Vec::new(),
+        equation_mints: vec![mint],
+        blocks: vec![crate::corpus::SlotBlock::Equation { draft: equation }],
+    };
+    let checked =
+        crate::corpus::admit_slot_with_equations(draft.clone(), path, |_, _, _| false, &mut |_| {
+            Ok(crate::ExprDraft::Literal { value: "x".into() })
+        })
+        .unwrap();
+    let corpus = paper_corpus_with_target("bd:rep");
+    let markdown = check_markdown_sources(vec![source("fixture.md", RECORDS)]).unwrap();
+    let joint = collect_joint_mints(&corpus, &markdown).unwrap();
+    let slots = BTreeMap::from([(draft.id, checked.clone())]);
+    let joined = joint.clone().with_corpus_mints(&slots).unwrap();
+    assert_eq!(joined.mints()["eq:gen:trich"].kind, MintKind::UnitPaperMint);
+    assert!(
+        !joined
+            .clone()
+            .strict_units()
+            .mints()
+            .contains_key("eq:gen:trich")
+    );
+    let duplicate = joined.with_paper_mints(vec![("eq:gen:trich".into(), path.into())]);
+    assert!(format!("{duplicate:?}").contains("DuplicateMint"));
+    let two_slots = BTreeMap::from([
+        ("first".into(), checked.clone()),
+        ("second".into(), checked),
+    ]);
+    let duplicate = joint.with_corpus_mints(&two_slots);
+    assert!(format!("{duplicate:?}").contains("DuplicateMint"));
+}
+
+#[test]
 fn paragraph_slot_identity_joins_the_primary_mint_owner() {
     let corpus = corpus("sec:fixture:unit");
     let markdown = check_markdown_sources(vec![source("fixture.md", RECORDS)]).unwrap();

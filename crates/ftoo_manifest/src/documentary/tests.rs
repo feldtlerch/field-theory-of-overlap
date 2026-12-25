@@ -29,13 +29,16 @@ fn checked_result_header_is_one_documentary_mint_and_absent_from_strict_scope() 
                 placement: site.child("blocks").child("target"),
             }),
             handle_mints: Vec::new(),
+            equation_mints: Vec::new(),
             blocks: vec![corpus::SlotBlock::Result {
                 kind: corpus::ResultKind::Insight,
                 target: "header".into(),
                 key: key.into(),
                 grade: Some(corpus::ResultGradeCode::ContAnch),
                 grade_gap: false,
-                children: vec![vec![corpus::SlotRun::Text("A plain child.".into())]],
+                children: vec![corpus::ResultChild::Paragraph(vec![corpus::SlotRun::Text(
+                    "A plain child.".into(),
+                )])],
             }],
         },
         file,

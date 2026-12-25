@@ -88,6 +88,7 @@ pub(super) fn start_plan(plan: &DocumentPlan) -> String {
     .expect("string write");
     source
 }
+#[allow(clippy::too_many_lines)] // One ordered document pass owns its block delimiters.
 pub(super) fn render(plan: &DocumentPlan) -> String {
     let bibliography = super::bibliography::entries(plan);
     let mut output = start_plan(plan);
@@ -122,7 +123,14 @@ pub(super) fn render(plan: &DocumentPlan) -> String {
             output.push('\n');
             for child in &result.children {
                 output.push_str("  ");
-                prose_inline(&mut output, child);
+                match child {
+                    super::equation::ResultChildPlan::Paragraph(runs) => {
+                        prose_inline(&mut output, runs);
+                    }
+                    super::equation::ResultChildPlan::Equation(eq) => {
+                        output.push_str(&super::equation::render_latex(eq));
+                    }
+                }
                 output.push('\n');
             }
             writeln!(output, "\\end{{{}}}\n", result.kind.name()).expect("string write");
@@ -147,6 +155,10 @@ pub(super) fn render(plan: &DocumentPlan) -> String {
                         output.push('\n');
                     }
                     output.push_str("\\end{itemize}\n\n");
+                }
+                super::plan::PlainBlock::Equation(eq) => {
+                    output.push_str(&super::equation::render_latex(eq));
+                    output.push_str("\n\n");
                 }
             }
             continue;

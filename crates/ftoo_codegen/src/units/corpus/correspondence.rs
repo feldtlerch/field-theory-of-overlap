@@ -2,9 +2,9 @@
 
 use crate::{documents::input, units::toml};
 use ftoo_manifest::corpus::{
-    AccountOwner, BlockKind, BlockStatus, LocatedPiece, SlotBlock, SlotRun, SourceDraft,
-    check_transfer, check_transfer_with_headings, import_source, import_source_with_headings,
-    located_inline,
+    AccountOwner, BlockKind, BlockStatus, EquationDraft, EquationNodeDraft, LocatedPiece,
+    SlotBlock, SlotRun, SourceDraft, check_transfer, check_transfer_with_headings, import_source,
+    import_source_with_headings, located_inline,
 };
 use ftoo_manifest::{ShapeKind, SourceAnchor};
 use serde::Deserialize;
@@ -609,6 +609,62 @@ fn before_heading(
     })
 }
 
+// Every nested locator retains the outer physical owner and an ordinal path.
+fn equation_controls(draft: &EquationDraft, owner: &str) -> Vec<Value> {
+    fn node_controls(node: &EquationNodeDraft, owner: &str, path: &str, out: &mut Vec<Value>) {
+        match node {
+            EquationNodeDraft::Math { site, .. } | EquationNodeDraft::RawMath { site, .. } => {
+                out.push(json!({"kind":"math","source_owner":owner,"path":path,
+                    "source_range":[site.start_byte,site.end_byte]}));
+            }
+            EquationNodeDraft::Punctuation { mark, site } => {
+                out.push(
+                    json!({"kind":"punctuation","mark":mark.to_string(),"source_owner":owner,
+                    "path":path,"source_range":[site.start_byte,site.end_byte]}),
+                );
+            }
+            EquationNodeDraft::Spacing { site, .. } => {
+                out.push(json!({"kind":"spacing","source_owner":owner,"path":path,
+                    "source_range":[site.start_byte,site.end_byte]}));
+            }
+            EquationNodeDraft::Sequence { children, .. } => {
+                for (index, child) in children.iter().enumerate() {
+                    node_controls(child, owner, &format!("{path}.children[{index}]"), out);
+                }
+            }
+            EquationNodeDraft::Grid { rows, .. } => {
+                for (row_index, row) in rows.iter().enumerate() {
+                    for (cell_index, cell) in row.cells.iter().enumerate() {
+                        node_controls(
+                            cell,
+                            owner,
+                            &format!("{path}.rows[{row_index}].cells[{cell_index}]"),
+                            out,
+                        );
+                    }
+                }
+            }
+            EquationNodeDraft::Boxed { child, .. } => {
+                node_controls(child, owner, &format!("{path}.child"), out);
+            }
+            EquationNodeDraft::EmptyAlignmentCell { .. } | EquationNodeDraft::Outer { .. } => {}
+        }
+    }
+    let mut controls = Vec::new();
+    for (row_index, row) in draft.rows.iter().enumerate() {
+        for (cell_index, cell) in row.cells.iter().enumerate() {
+            node_controls(
+                cell,
+                owner,
+                &format!("rows[{row_index}].cells[{cell_index}]"),
+                &mut controls,
+            );
+        }
+    }
+    controls
+}
+
+#[allow(clippy::too_many_lines)] // The selected source block keeps one projection path.
 fn before_blocks(
     root: &Path,
     revision: &str,
@@ -639,7 +695,12 @@ fn before_blocks(
     }
     let mut blocks = Vec::new();
     for (index, (selected, draft)) in request.blocks.iter().zip(selected).enumerate() {
-        if draft.status != BlockStatus::Decoded
+        if !(draft.status == BlockStatus::Decoded
+            || draft.status == BlockStatus::ResolutionNeeded
+                && matches!(
+                    draft.fields,
+                    ftoo_manifest::corpus::BlockFields::Equation { .. }
+                ))
             || draft.site.start_line != selected.first
             || draft.site.end_line > selected.last
             || selected.kind
@@ -674,6 +735,12 @@ fn before_blocks(
                 index,
                 true,
             )?);
+            continue;
+        }
+        if let ftoo_manifest::corpus::BlockFields::Equation { draft: equation } = &draft.fields {
+            blocks.push(json!({"kind":selected.kind,"index":index,
+                "origin":origin(&request.source,blob,bytes,draft.site.start_byte,draft.site.end_byte,None),
+                "tokens":[],"controls":equation_controls(equation,&request.source)}));
             continue;
         }
         let start = draft.site.start_byte;
@@ -891,6 +958,13 @@ fn after_block_values(
     let nodes = &field(field(&tree, "unit")?, "blocks")?.elements;
     let mut blocks = Vec::new();
     for (index, (block, node)) in checked.blocks().iter().zip(nodes).enumerate() {
+        if let SlotBlock::Equation { draft } = block {
+            let (start, end) = span(&node.site.anchor)?;
+            blocks.push(json!({"kind":request.blocks[index].kind,"index":index,
+                "origin":origin(slot_path,&blob,&bytes,start,end,Some(format!("unit.blocks[{index}]").as_str())),
+                "tokens":[],"controls":equation_controls(draft,&request.source)}));
+            continue;
+        }
         if let SlotBlock::Use { unit, role } = block {
             if role != "paragraph" {
                 return Err(format!("native child {index} has a nonparagraph role"));
@@ -971,7 +1045,12 @@ fn result_blocks(
     let [draft] = selected.as_slice() else {
         return Err("selected result is not one imported outer block".into());
     };
-    if draft.status != BlockStatus::Decoded
+    if !(draft.status == BlockStatus::Decoded
+        || draft.status == BlockStatus::ResolutionNeeded
+            && draft
+                .children
+                .iter()
+                .any(|child| matches!(child.fields, BlockFields::Equation { .. })))
         || draft.kind != BlockKind::TheoremContainer
         || draft.site.start_line != request.first
         || draft.site.end_line > request.last
@@ -987,15 +1066,34 @@ fn result_blocks(
     else {
         return Err("selected result lacks a registered header".into());
     };
+    let gap = parts
+        .iter()
+        .any(|part| part.kind == ResultPartKind::GradeGap);
+    if draft
+        .children
+        .iter()
+        .any(|child| matches!(child.fields, BlockFields::Equation { .. }))
+    {
+        let metadata = json!({"kind":result_kind.name(),"key":key,
+            "grade":grade.as_ref().map(|value| value.code.name()),"grade_gap":gap});
+        return result_equation_blocks(
+            root,
+            revision,
+            request,
+            parent_bytes,
+            parent_blob,
+            before,
+            &source,
+            draft,
+            metadata,
+        );
+    }
     let [child] = draft.children.as_slice() else {
         return Err("selected result requires one admitted plain child".into());
     };
     if child.kind != BlockKind::Paragraph || child.status != BlockStatus::Decoded {
         return Err("selected result child is not admitted plain prose".into());
     }
-    let gap = parts
-        .iter()
-        .any(|part| part.kind == ResultPartKind::GradeGap);
     if before {
         let metadata = json!({"kind":result_kind.name(),"key":key,
             "grade":grade.as_ref().map(|value| value.code.name()),"grade_gap":gap});
@@ -1069,12 +1167,15 @@ fn result_blocks(
         native_text(run, native, &mut value)?;
     }
     let mut expected = String::new();
-    append_native_runs(&children[0], &mut expected);
+    let ftoo_manifest::corpus::ResultChild::Paragraph(runs) = &children[0] else {
+        return Err("equation result child awaits checked correspondence".into());
+    };
+    append_native_runs(runs, &mut expected);
     if value != expected {
         return Err("native result child locator differs from checked runs".into());
     }
     let (start, stop) = span(&run_node.site.anchor)?;
-    let math = native_math_controls(&children[0], &run_node.elements, native)?;
+    let math = native_math_controls(runs, &run_node.elements, native)?;
     let (tokens, mut controls) = if value.is_empty() && !math.is_empty() {
         (Vec::new(), Vec::new())
     } else {
@@ -1091,6 +1192,134 @@ fn result_blocks(
     )?;
     Ok((
         vec![block],
+        vec![json!({"kind":"block","range":[marker_start,marker_end]})],
+        metadata,
+    ))
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // Source and native children have separate byte owners.
+fn result_equation_blocks(
+    root: &Path,
+    revision: &str,
+    request: &Assignment,
+    parent_bytes: &[u8],
+    parent_blob: &str,
+    before: bool,
+    source: &SourceDraft,
+    draft: &ftoo_manifest::corpus::BlockDraft,
+    metadata: Value,
+) -> Result<(Vec<Value>, Vec<Value>, Value), String> {
+    use ftoo_manifest::corpus::{BlockFields, ResultChild};
+    if draft.children.len() != request.blocks.len() {
+        return Err("selected result child count differs from assignment".into());
+    }
+    if before {
+        let text = std::str::from_utf8(parent_bytes).map_err(|error| error.to_string())?;
+        let mut blocks = Vec::new();
+        for (index, child) in draft.children.iter().enumerate() {
+            let (tokens, controls) = match &child.fields {
+                BlockFields::Equation { draft: equation }
+                    if child.status == BlockStatus::ResolutionNeeded =>
+                {
+                    (Vec::new(), equation_controls(equation, &request.source))
+                }
+                BlockFields::Paragraph { .. } if child.status == BlockStatus::Decoded => {
+                    let pieces = located_inline(
+                        &request.source,
+                        text,
+                        child.site.start_byte,
+                        child.site.end_byte,
+                    )?;
+                    tokenize(&pieces, text)?
+                }
+                _ => return Err(format!("source result child {index} is not admitted")),
+            };
+            blocks.push(json!({"kind":request.blocks[index].kind,"index":index,
+                "origin":origin(&request.source,parent_blob,parent_bytes,child.site.start_byte,child.site.end_byte,None),
+                "tokens":tokens,"controls":controls}));
+        }
+        let (first, end) = selection(request, parent_bytes, true)?;
+        return Ok((blocks, source_accounting(source, first, end)?, metadata));
+    }
+    let units = crate::load_unit_files(root).map_err(|error| error.to_string())?;
+    let (slots, _) =
+        crate::documents::corpus::load(root, &units).map_err(|error| error.to_string())?;
+    let checked = slots
+        .get(&request.unit)
+        .ok_or("candidate result has no checked native owner")?;
+    check_transfer(
+        checked,
+        source,
+        &request.source,
+        parent_bytes,
+        request.first,
+        request.last,
+    )
+    .map_err(|error| format!("parent result transfer refuses: {error}"))?;
+    let [SlotBlock::Result { children, .. }] = checked.blocks() else {
+        return Err("native result block differs".into());
+    };
+    if children.len() != draft.children.len() {
+        return Err("native result child count differs".into());
+    }
+    let slot_path = checked.source();
+    let (bytes, blob) = captured(root, revision, slot_path)?;
+    let native = std::str::from_utf8(&bytes).map_err(|error| error.to_string())?;
+    let tree = toml::parse(slot_path, native).map_err(|error| error.to_string())?;
+    let [node] = field(field(&tree, "unit")?, "blocks")?.elements.as_slice() else {
+        return Err("native result has more than one block".into());
+    };
+    let nodes = &field(node, "children")?.elements;
+    if nodes.len() != children.len() {
+        return Err("native result child locators differ".into());
+    }
+    let mut blocks = Vec::new();
+    for (index, (child, node)) in children.iter().zip(nodes).enumerate() {
+        let (start, stop, tokens, controls, locator) = match child {
+            ResultChild::Equation(equation) => {
+                let (start, stop) = span(&node.site.anchor)?;
+                (
+                    start,
+                    stop,
+                    Vec::new(),
+                    equation_controls(equation, &request.source),
+                    format!("unit.blocks[0].children[{index}]"),
+                )
+            }
+            ResultChild::Paragraph(runs) => {
+                let run_node = field(node, "runs")?;
+                let mut value = String::new();
+                for run in &run_node.elements {
+                    native_text(run, native, &mut value)?;
+                }
+                let mut expected = String::new();
+                append_native_runs(runs, &mut expected);
+                if value != expected {
+                    return Err(format!("native result child {index} locator differs"));
+                }
+                let (start, stop) = span(&run_node.site.anchor)?;
+                let (tokens, mut controls) = if value.is_empty() {
+                    (Vec::new(), Vec::new())
+                } else {
+                    tokenize(&plain_pieces(&value, 0), &value)?
+                };
+                controls.extend(native_math_controls(runs, &run_node.elements, native)?);
+                (
+                    start,
+                    stop,
+                    tokens,
+                    controls,
+                    format!("unit.blocks[0].children[{index}].runs"),
+                )
+            }
+        };
+        blocks.push(json!({"kind":request.blocks[index].kind,"index":index,
+            "origin":origin(slot_path,&blob,&bytes,start,stop,Some(&locator)),
+            "tokens":tokens,"controls":controls}));
+    }
+    let (marker_start, marker_end) = selection(request, parent_bytes, false)?;
+    Ok((
+        blocks,
         vec![json!({"kind":"block","range":[marker_start,marker_end]})],
         metadata,
     ))
@@ -1280,6 +1509,27 @@ pub(crate) fn recovery_selection(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn equation_controls_keep_outer_owner_and_nested_ordinals() {
+        let body = r"\begin{equation}\begin{pmatrix}a&b\\c&d\end{pmatrix}\end{equation}";
+        let draft = ftoo_manifest::corpus::decode_equation("fixture.tex", body, 0, &mut |_| {
+            Ok(ftoo_manifest::ExprDraft::Literal { value: "x".into() })
+        })
+        .unwrap();
+        let controls = equation_controls(&draft, "fixture.tex");
+        assert_eq!(controls.len(), 4);
+        assert!(
+            controls
+                .iter()
+                .all(|row| row["source_owner"] == "fixture.tex")
+        );
+        assert!(
+            controls
+                .iter()
+                .any(|row| row["path"] == "rows[0].cells[0].rows[1].cells[1]")
+        );
+    }
     use std::{
         path::PathBuf,
         time::{SystemTime, UNIX_EPOCH},

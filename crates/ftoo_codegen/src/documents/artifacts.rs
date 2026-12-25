@@ -485,6 +485,7 @@ mod inherited_tests {
             unavailable: vec![],
             screen_gap_rows: vec![],
             slot_recovered: std::collections::BTreeMap::default(),
+            equation_targets: Vec::new(),
         };
         publish(&root, &prepared, |_, _| Ok(())).unwrap();
         verify(&root, &prepared).unwrap();

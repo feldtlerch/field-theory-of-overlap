@@ -2,13 +2,23 @@
 //! These values are not admitted units or renderable document plans.
 mod admission;
 mod containers;
+mod equation;
 mod import;
 #[cfg(test)]
 mod tests;
 
 use serde::Serialize;
 
-pub use import::{DiagnosticDisplayRow, LocatedPiece, diagnostic_display_rows, located_inline};
+pub use equation::{
+    AnnotationRun, ArrayColumn, ArrayColumns, CheckingScope, DisplayChecking,
+    EquationAdmissionFault, EquationContainer, EquationDraft, EquationFault, EquationKind,
+    EquationLabel, EquationNode, EquationNodeDraft, EquationRow, EquationRowDraft,
+    EquationTagCells, GridKind, NumberingEvent, NumberingKind, RowGap, Suppression,
+};
+pub use import::{
+    DiagnosticDisplayRow, EquationDecodeFault, LocatedPiece, decode_authored_equation_numbering,
+    decode_equation, diagnostic_display_rows, located_inline,
+};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct Site {
@@ -118,6 +128,10 @@ pub enum BlockFields {
         header: ResultHeader,
         grade: Option<ResultGrade>,
         parts: Vec<ResultPart>,
+    },
+    Equation {
+        #[serde(skip_serializing)]
+        draft: EquationDraft,
     },
     Unresolved {
         production: String,
@@ -365,9 +379,9 @@ impl std::fmt::Display for ImportFault {
 impl std::error::Error for ImportFault {}
 
 pub use admission::{
-    CheckedSlot, SlotBlock, SlotDraft, SlotFault, SlotInterval, SlotIntervalBlock, SlotPaperMint,
-    SlotRun, SlotStyle, admit_slot, admitted_intervals, check_transfer,
-    check_transfer_with_headings,
+    CheckedSlot, ResultChild, SlotBlock, SlotDraft, SlotFault, SlotInterval, SlotIntervalBlock,
+    SlotPaperMint, SlotRun, SlotStyle, admit_slot, admit_slot_with_equations, admitted_intervals,
+    check_transfer, check_transfer_with_headings,
 };
 pub use import::{
     ensure_unchanged, import_source, import_source_with_headings, validate_accounting,

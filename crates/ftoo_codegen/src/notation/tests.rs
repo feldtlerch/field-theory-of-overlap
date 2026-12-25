@@ -36,6 +36,31 @@ fn prepared() -> support::Support {
     support::resolve(location.as_deref()).unwrap()
 }
 
+fn check_support_markers() {
+    for source in [
+        include_str!("tests.rs"),
+        include_str!("../documents/plan.rs"),
+        include_str!("../documents/equation.rs"),
+        include_str!("../documents/tests/corpus.rs"),
+        include_str!("../documents/tests/displays.rs"),
+    ] {
+        for test in source.split("#[test]\n").skip(1) {
+            let Some((_, function)) = test.split_once("fn ") else {
+                continue;
+            };
+            let mut body = function.lines().take_while(|line| line.trim() != "}");
+            if body.any(|line| {
+                line.contains("prepare_notation(")
+                    || line.contains("with_preparation(")
+                    || line.contains("prepared(")
+                    || line.contains("prepare_diagnostic_notation(")
+            }) {
+                assert!(function.starts_with("support_required_"), "{function}");
+            }
+        }
+    }
+}
+
 #[test]
 fn support_required_diagnostic_candidate_uses_both_strict_consumers() {
     let graph = ftoo_manifest::seed().unwrap();
@@ -4146,6 +4171,63 @@ fn support_required_corpus_carrier_reparses_with_bound_intent() {
 }
 
 #[test]
+fn support_required_corpus_display_real_leaves() {
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let prepared = prepare_notation(&catalogue).unwrap();
+    for source in [
+        r"\text{plurality}",
+        r"\text{converter}",
+        r"\text{structure}",
+        r"\text{goods}",
+        r"\anchormetric",
+        r"\text{flat public metric}",
+        r"\text{persons}",
+        r"\currency{i}{j}",
+        r"\text{curved interpersonal currency}",
+        r"\text{traits}",
+        r"\text{none}",
+        r"\text{non-normable profile}",
+        r"\spanregressordesign\transpose\spanregressordesign = \countof",
+        "1",
+        r"\meancolourgain",
+        r"\meansqcolourgain",
+        r"\operatorname{Var}(\widehat{\recoveryfact}) = \spannoisevariance\,\frac{\meansqcolourgain}{\countof\,\varcolourgain}.",
+    ] {
+        let parsed = ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, source)
+            .unwrap_or_else(|fault| panic!("{source}: {fault:?}"));
+        let checked = parsed
+            .check_corpus()
+            .unwrap_or_else(|fault| panic!("{source}: {fault:?}"));
+        let carrier = prepared.bind_corpus(checked).unwrap();
+        for target in [RenderTarget::Macro, RenderTarget::Unicode] {
+            carrier
+                .render_display_source(target)
+                .unwrap_or_else(|fault| panic!("{source}: {target:?}: {fault:?}"));
+        }
+    }
+    for source in [r"\text{plurality}", r"\underbrace{x}_{\text{change}}"] {
+        assert!(ftoo_manifest::ParsedAssemblyMath::parse_corpus(&catalogue, source).is_err());
+    }
+    let inline =
+        ftoo_manifest::ParsedAssemblyMath::parse_corpus(&catalogue, r"\countof\,\varcolourgain")
+            .unwrap()
+            .check_corpus()
+            .unwrap();
+    let inline = prepared.bind_corpus(inline).unwrap();
+    for target in [RenderTarget::Macro, RenderTarget::Unicode] {
+        inline.render_source(target).unwrap();
+    }
+    for source in [r"\readout", r"\FtooNProduct{x}{y}"] {
+        assert!(ftoo_manifest::ParsedAssemblyMath::parse_corpus(&catalogue, source).is_err());
+        assert!(
+            ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, source).is_err()
+        );
+    }
+}
+
+#[test]
 fn declaration_substitution_reparses_grouped_macro_arguments() {
     fn slot_paths(
         node: &ftoo_manifest::ExprDraft,
@@ -4712,23 +4794,7 @@ fn support_required_external_markdown_and_links_do_not_change_either_source_inve
 
 #[test]
 fn committed_adapter_and_ci_pins_are_fixed() {
-    for source in [
-        include_str!("tests.rs"),
-        include_str!("../documents/plan.rs"),
-    ] {
-        for test in source.split("#[test]\n").skip(1) {
-            let Some((_, function)) = test.split_once("fn ") else {
-                continue;
-            };
-            let body = function.split("\n    }").next().unwrap();
-            if ["prepare_notation(", "prepared(", "prepare_diagnostic_notation("]
-                .iter()
-                .any(|call| body.contains(call))
-            {
-                assert!(function.starts_with("support_required_"), "{body}");
-            }
-        }
-    }
+    check_support_markers();
     assert_eq!(support::NODE_PIN.as_bytes(), b"22.16.0\n");
     let ci = include_str!("../../../../.github/workflows/ci.yml");
     assert!(ci.contains("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"));

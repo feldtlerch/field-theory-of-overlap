@@ -1,6 +1,144 @@
 use super::*;
 
 #[test]
+fn support_required_checked_equation_screens_render_and_refuse_mutations()
+-> Result<(), Box<dyn std::error::Error>> {
+    use ftoo_manifest::corpus::{EquationContainer, decode_equation};
+    let graph = ftoo_manifest::seed()?;
+    let book = ftoo_manifest::addressing(&graph)?;
+    let catalogue = ftoo_manifest::notation(&book)?;
+    crate::notation::with_preparation(None, &catalogue, |notation| -> Result<(), DocumentError> {
+        let support = support();
+        for (key, source, structure) in [
+            (
+                "eq:fixture:box",
+                r"\begin{equation}\boxed{x}\label{eq:fixture:box}\end{equation}",
+                "boxed",
+            ),
+            (
+                "eq:fixture:matrix",
+                r"\begin{equation}\begin{pmatrix}a&b\\c&d\end{pmatrix}\label{eq:fixture:matrix}\end{equation}",
+                "pmatrix",
+            ),
+            (
+                "eq:fixture:array",
+                r"\begin{equation}\begin{array}{c|c|c}a&b&c\\\hline d&e&f\end{array}\label{eq:fixture:array}\end{equation}",
+                "array",
+            ),
+        ] {
+            let path = "synthetic.tex";
+            let draft = decode_equation(path, source, 0, &mut |leaf| {
+                ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                    .map(|parsed| parsed.draft().clone())
+                    .map_err(|error| format!("{error:?}"))
+            })
+            .unwrap();
+            let checked = EquationContainer::admit(draft).unwrap();
+            let numbers = BTreeMap::from([(key.to_owned(), "2.3".to_owned())]);
+            let sources = BTreeMap::from([(path.to_owned(), source.as_bytes().to_vec())]);
+            let eq = super::super::equation::plan_equation(
+                &checked,
+                notation,
+                None,
+                &numbers,
+                &sources,
+                None,
+                &input::site("units/corpus/fixture.toml"),
+            )
+            .unwrap();
+            let mut plan = prose_plan("Words.");
+            plan.blocks[1].unit = "sec:corpus:fixture".into();
+            plan.blocks[1].site = input::site("units/corpus/fixture.toml");
+            plan.blocks[1].paragraph = false;
+            plan.blocks[1].runs.clear();
+            plan.blocks[1].plain = Some(plan::PlainBlock::Equation(Box::new(eq.clone())));
+            assert!(plan::html_gaps(&plan).contains_key(&1));
+            assert!(plan::check_excerpt_shape(&plan, &plan.blocks[0].site).is_err());
+            let mut nested = prose_plan("Words.");
+            nested.blocks[1].unit = "result:fixture:one".into();
+            nested.blocks[1].site = input::site("units/corpus/fixture.toml");
+            nested.blocks[1].paragraph = false;
+            nested.blocks[1].runs.clear();
+            nested.blocks[1].result = Some(plan::ResultPlan {
+                kind: ftoo_manifest::corpus::ResultKind::Definition,
+                key: "fixture".into(),
+                title: "A result".into(),
+                number: "2.1".into(),
+                grade: None,
+                grade_gap: false,
+                children: vec![super::super::equation::ResultChildPlan::Equation(
+                    eq.clone(),
+                )],
+                fragment: "result-fixture".into(),
+            });
+            assert!(plan::html_gaps(&nested).contains_key(&1));
+            assert!(plan::check_excerpt_shape(&nested, &nested.blocks[0].site).is_err());
+            super::super::equation::with_screen_admission(|| -> Result<(), DocumentError> {
+                assert!(plan::html_gaps(&plan).is_empty());
+                plan::check_excerpt_shape(&plan, &plan.blocks[0].site)?;
+                plan::check_public_anchors(&plan)?;
+                let markdown = super::super::equation::render_markdown(&eq);
+                assert_eq!(markdown.matches("(2.3)").count(), 1);
+                assert_eq!(markdown.matches("id=\"equation-").count(), 1);
+                assert!(!markdown.contains(key));
+                assert!(markdown.contains(structure));
+                assert!(super::super::equation::recover_markdown(&markdown, &eq).is_some());
+                for changed in [
+                    markdown.replace("(2.3)", "(2.4)"),
+                    markdown.replace("id=\"equation-", "id=\"wrong-"),
+                    markdown.replace(structure, "flattened"),
+                ] {
+                    assert!(super::super::equation::recover_markdown(&changed, &eq).is_none());
+                }
+                let prepared = super::super::html::prepare_math(&plan, Some(notation))?;
+                let fonts = super::super::html::load_fonts(&plan, &support)?;
+                let html = super::super::html::render(&plan, &support, &[key], Some(notation))?;
+                assert_eq!(html.matches("id=\"equation-").count(), 1);
+                assert_eq!(html.matches("(2.3)").count(), 1);
+                assert!(!html.contains(key));
+                if structure == "array" {
+                    assert!(html.contains("data-columns=\"c|c|c\""));
+                    assert!(html.contains("class=\"array-rule\""));
+                }
+                html_recovery::check(&plan, &fonts, &prepared, &[key], &html)?;
+                if structure == "boxed" {
+                    assert!(plan::html_gaps(&nested).is_empty());
+                    plan::check_excerpt_shape(&nested, &nested.blocks[0].site)?;
+                    plan::check_public_anchors(&nested)?;
+                    let nested_markdown = super::super::markdown::render(&nested);
+                    assert_eq!(nested_markdown.matches("id=\"equation-").count(), 1);
+                    assert!(nested_markdown.contains("(2.3)"));
+                    let nested_html =
+                        super::super::html::render(&nested, &support, &[key], Some(notation))?;
+                    assert_eq!(nested_html.matches("id=\"equation-").count(), 1);
+                    assert!(nested_html.contains("class=\"result\""));
+                }
+                for changed in [
+                    html.replacen("id=\"equation-", "id=\"wrong-", 1),
+                    html.replacen("(2.3)", "(2.4)", 1),
+                    if structure == "boxed" {
+                        html.replacen("class=\"boxed\"", "class=\"flattened\"", 1)
+                    } else {
+                        html.replacen(
+                            &format!("data-kind=\"{structure}\""),
+                            "data-kind=\"flattened\"",
+                            1,
+                        )
+                    },
+                ] {
+                    assert!(
+                        html_recovery::check(&plan, &fonts, &prepared, &[key], &changed).is_err()
+                    );
+                }
+                Ok(())
+            })?;
+        }
+        Ok(())
+    })?;
+    Ok(())
+}
+
+#[test]
 fn support_required_complete_flow_display_probe() {
     let graph = ftoo_manifest::seed().unwrap();
     let book = ftoo_manifest::addressing(&graph).unwrap();
@@ -270,6 +408,7 @@ fn support_required_corpus_paragraph_recovery_uses_plan_position() {
             language: "en".into(),
             paper_mint: None,
             handle_mints: Vec::new(),
+            equation_mints: Vec::new(),
             blocks: vec![SlotBlock::Paragraph {
                 runs: vec![SlotRun::Text("Original sentence.".into())],
             }],
@@ -371,6 +510,7 @@ fn support_required_corpus_math_uses_checked_plan_position() {
             language: "en".into(),
             paper_mint: None,
             handle_mints: Vec::new(),
+            equation_mints: Vec::new(),
             blocks: vec![SlotBlock::Paragraph {
                 runs: vec![
                     SlotRun::Text("First ".into()),

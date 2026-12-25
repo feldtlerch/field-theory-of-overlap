@@ -3056,6 +3056,7 @@ fn publication_io_failures_retain_completed_paths_cleanup_and_restoration() {
         html_gap_rows: Vec::new(),
         screen_gap_rows: Vec::new(),
         slot_recovered: BTreeMap::new(),
+        equation_targets: Vec::new(),
         artifacts: paths
             .iter()
             .map(|path| DocumentArtifact {
@@ -3231,6 +3232,7 @@ fn artifact_byte_faults_pin_offsets_and_restore_every_role() {
         html_gap_rows: Vec::new(),
         screen_gap_rows: Vec::new(),
         slot_recovered: BTreeMap::new(),
+        equation_targets: Vec::new(),
         artifacts: paths
             .iter()
             .map(|path| DocumentArtifact {
@@ -4561,6 +4563,7 @@ fn release_destination_bridge_refuses_entries_and_gaps_independently() {
         html_gap_rows: Vec::new(),
         screen_gap_rows: Vec::new(),
         slot_recovered: BTreeMap::new(),
+        equation_targets: Vec::new(),
         inputs: BTreeMap::new(),
         observed_outputs: BTreeMap::new(),
         unavailable: Vec::new(),

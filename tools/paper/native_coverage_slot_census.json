@@ -3,7 +3,7 @@
   "source": "documents/paper/explainer/explainer.tex",
   "source_sha256": "e386f97503c8e88f2dbbe84d38ce88aaa6d376bc023a5edbbd4eee0a27c375dd",
   "source_list_digest": "e3fa37f59b91c9d640737b309e7dcbd72e532fd29d998f6841b0ef117ea111fd",
-  "import_context_digest": "2994851b19e37d23601be018f33514cd17e9a255325a8358c83115c0e9d41fb6",
+  "import_context_digest": "e6875eabd8d8814cc34142b5851b1f47df21e3085d6e28ce945bc77479ae9321",
   "source_digests": {
     "documents/paper/explainer/explainer.tex": "e386f97503c8e88f2dbbe84d38ce88aaa6d376bc023a5edbbd4eee0a27c375dd",
     "documents/paper/parts/front.tex": "cd1ab44b4253c67b57f095c36837711444251fc895cade0492b8dca63d8cdf76",
@@ -110,10 +110,9 @@
         "unsupported environment center": 2,
         "unsupported environment corollary": 1,
         "unsupported environment econ": 1,
-        "unsupported environment equation": 5,
+        "unsupported environment equation": 1,
         "unsupported environment postulate": 2,
-        "unsupported environment table": 1,
-        "unsupported result child": 4
+        "unsupported environment table": 1
       }
     },
     "documents/paper/parts/partA.tex": {
@@ -157,17 +156,16 @@
         "unsupported command \\gradeword": 1,
         "unsupported command \\refrain": 1,
         "unsupported command \\virtue": 1,
-        "unsupported environment align": 3,
         "unsupported environment center": 1,
         "unsupported environment corollary": 1,
         "unsupported environment econ": 9,
-        "unsupported environment equation": 3,
         "unsupported environment postulate": 1,
         "unsupported environment proposition": 2,
         "unsupported environment statement": 3,
         "unsupported environment table": 3,
         "unsupported environment theorem": 2,
-        "unsupported result child": 13,
+        "unsupported eqtag prose command": 3,
+        "unsupported result child": 3,
         "unsupported result header": 2
       }
     },
@@ -208,13 +206,12 @@
         "unsupported command \\refrain": 2,
         "unsupported environment corollary": 6,
         "unsupported environment econ": 7,
-        "unsupported environment equation": 1,
         "unsupported environment lemma": 2,
         "unsupported environment proposition": 4,
         "unsupported environment statement": 1,
         "unsupported environment table": 1,
         "unsupported environment theorem": 14,
-        "unsupported result child": 6
+        "unsupported result child": 5
       }
     },
     "documents/paper/parts/gateways.tex": {
@@ -245,9 +242,7 @@
         "unsupported command \\gradeword": 2,
         "unsupported command \\refrain": 1,
         "unsupported environment econ": 2,
-        "unsupported environment equation": 3,
-        "unsupported environment theorem": 2,
-        "unsupported result child": 1
+        "unsupported environment theorem": 2
       }
     },
     "documents/paper/parts/partC.tex": {
@@ -285,7 +280,6 @@
         "unsupported command \\gradeword": 2,
         "unsupported command \\refrain": 2,
         "unsupported environment econ": 4,
-        "unsupported environment equation": 1,
         "unsupported environment lemma": 1,
         "unsupported environment proposition": 2,
         "unsupported environment statement": 2,
@@ -318,15 +312,15 @@
         }
       },
       "refusal_kinds": {
+        "unaccounted result byte": 1,
         "unsupported command \\gradeword": 1,
         "unsupported command \\refrain": 1,
         "unsupported command \\{": 1,
         "unsupported environment corollary": 2,
         "unsupported environment econ": 4,
-        "unsupported environment equation": 2,
         "unsupported environment proposition": 1,
         "unsupported environment theorem": 5,
-        "unsupported result child": 7
+        "unsupported result child": 1
       }
     },
     "documents/paper/parts/partE.tex": {
@@ -405,16 +399,15 @@
       "refusal_kinds": {
         "comment in content": 1,
         "styled mathematics": 1,
+        "unaccounted result byte": 1,
         "unsupported command \\PaperParagraph": 1,
         "unsupported command \\gradeword": 2,
         "unsupported environment econ": 2,
         "unsupported environment epist": 1,
-        "unsupported environment equation": 2,
         "unsupported environment proposition": 1,
         "unsupported environment statement": 1,
         "unsupported environment table": 1,
-        "unsupported environment theorem": 1,
-        "unsupported result child": 5
+        "unsupported environment theorem": 1
       }
     },
     "documents/paper/parts/partG.tex": {
@@ -473,8 +466,7 @@
         }
       },
       "refusal_kinds": {
-        "unsupported command \\hfill": 1,
-        "unsupported environment equation": 1
+        "unsupported command \\hfill": 1
       }
     },
     "documents/paper/parts/appendices.tex": {
@@ -528,15 +520,12 @@
         "unsupported command \\registername": 1,
         "unsupported command \\texorpdfstring": 2,
         "unsupported command \\verb": 1,
-        "unsupported environment align": 1,
         "unsupported environment center": 1,
-        "unsupported environment equation": 1,
         "unsupported environment proposition": 6,
         "unsupported environment statement": 1,
         "unsupported environment table": 18,
         "unsupported environment theorem": 3,
-        "unsupported environment xltabular": 1,
-        "unsupported result child": 4
+        "unsupported environment xltabular": 1
       }
     }
   },

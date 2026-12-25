@@ -93,6 +93,29 @@ pub enum ExprDraft {
     },
 }
 
+impl ExprDraft {
+    /// Count AST nodes under a caller's aggregate ceiling. Text runs are nodes,
+    /// matching the notation validator's accounting.
+    #[must_use]
+    pub fn node_count_bounded(&self, ceiling: usize) -> Option<usize> {
+        let mut count = 0usize;
+        let mut pending = vec![self];
+        while let Some(node) = pending.pop() {
+            count = count.checked_add(1).filter(|value| *value <= ceiling)?;
+            match node {
+                Self::Text { runs } => {
+                    count = count
+                        .checked_add(runs.len())
+                        .filter(|value| *value <= ceiling)?;
+                }
+                Self::Call { arguments, .. } => pending.extend(arguments),
+                Self::Literal { .. } | Self::Slot { .. } => {}
+            }
+        }
+        Some(count)
+    }
+}
+
 pub(super) fn diagnostic_same_body(left: &ExprDraft, right: &ExprDraft) -> bool {
     let mut pending = vec![(left, right)];
     while let Some((left, right)) = pending.pop() {
@@ -694,5 +717,23 @@ fn definition_body<'a>(
                 });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod bounded_count_tests {
+    use super::ExprDraft;
+
+    #[test]
+    fn counts_at_boundary_and_refuses_one_more() {
+        let leaf = ExprDraft::Literal { value: "x".into() };
+        assert_eq!(leaf.node_count_bounded(1), Some(1));
+        assert_eq!(leaf.node_count_bounded(0), None);
+        let tree = ExprDraft::Call {
+            callee: super::Callee::Primitive(crate::PrimitiveId::Add),
+            arguments: vec![leaf.clone(), leaf],
+        };
+        assert_eq!(tree.node_count_bounded(3), Some(3));
+        assert_eq!(tree.node_count_bounded(2), None);
     }
 }

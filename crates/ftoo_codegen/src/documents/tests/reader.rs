@@ -127,6 +127,101 @@ fn corpus_reference_to_unchecked_target_kind_refuses_at_its_site() {
     );
 }
 
+#[test]
+fn checked_equation_reference_requires_zcref_and_a_screen_anchor() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut inputs = captured_outline_inputs(&root);
+    let file = "documents/paper/parts/appendices.tex";
+    let source = String::from_utf8(inputs.get(file).unwrap().clone()).unwrap();
+    let source = source.replacen(
+        r"\end{document}",
+        "\\begin{equation}x\\label{eq:one}\\end{equation}\n\\end{document}",
+        1,
+    );
+    inputs.insert(file.into(), source.into_bytes());
+    let mints = BTreeMap::from([(
+        "eq:one".into(),
+        ftoo_manifest::MintOrigin {
+            kind: ftoo_manifest::MintKind::PaperTex,
+            site: ftoo_manifest::LabelSite::PaperMintFile { file: file.into() },
+        },
+    )]);
+    let selected = BTreeMap::from([(
+        "paper-pilot".into(),
+        vec![ftoo_manifest::DocumentOutput::Markdown],
+    )]);
+    inputs.insert(
+        "documents/paper/macros_overlap.tex".into(),
+        super::super::inherited_support::compared_macros()
+            .as_bytes()
+            .to_vec(),
+    );
+    let mut plan = with_reference("paper-pilot", "equation-reference.toml", "eq:one");
+    let fault = resolve_see(
+        std::slice::from_ref(&plan),
+        &selected,
+        &inputs,
+        &mints,
+        &BTreeMap::new(),
+        &BTreeSet::new(),
+        &BTreeMap::new(),
+    )
+    .unwrap_err();
+    assert!(format!("{fault:?}").contains("equation reference requires zcref"));
+
+    if let Inline::See { source_command, .. } = &mut plan.blocks[0].runs[0] {
+        *source_command = Some(r"\zcref".into());
+    }
+    let fault = resolve_see(
+        std::slice::from_ref(&plan),
+        &selected,
+        &inputs,
+        &mints,
+        &BTreeMap::new(),
+        &BTreeSet::new(),
+        &BTreeMap::new(),
+    )
+    .unwrap_err();
+    assert!(format!("{fault:?}").contains("MissingBody"));
+
+    let target = super::super::destinations::target_from_inputs_with_slots(
+        "eq:one",
+        &mints,
+        &inputs,
+        &BTreeMap::new(),
+    )
+    .unwrap();
+    let fragment = super::super::destinations::fragment(&target).unwrap();
+    let anchors = BTreeSet::from([("paper-pilot".into(), "en".into(), fragment.clone())]);
+    let (links, unavailable) = resolve_see(
+        std::slice::from_ref(&plan),
+        &selected,
+        &inputs,
+        &mints,
+        &BTreeMap::new(),
+        &anchors,
+        &BTreeMap::new(),
+    )
+    .unwrap();
+    assert_eq!(links["en"]["eq:one"].3, fragment);
+    assert!(links["en"]["eq:one"].0.starts_with("Eq. "));
+    assert_eq!(unavailable["en"].len(), 0);
+
+    inputs.remove("documents/paper/macros_overlap.tex");
+    let fault = resolve_see(
+        &[plan],
+        &selected,
+        &inputs,
+        &mints,
+        &BTreeMap::new(),
+        &BTreeSet::new(),
+        &BTreeMap::new(),
+    )
+    .unwrap_err();
+    assert!(format!("{fault:?}").contains("MissingSource"));
+    assert!(format!("{fault:?}").contains("macros_overlap.tex"));
+}
+
 fn captured_outline_inputs(root: &Path) -> BTreeMap<String, Vec<u8>> {
     let list = fs::read_to_string(root.join("documents/paper-build/sources.tsv")).unwrap();
     let mut inputs: BTreeMap<_, _> = list
@@ -1369,7 +1464,10 @@ fn result_child_and_list_item_emissions_keep_their_source_sites() {
         number: "2.1".into(),
         grade: None,
         grade_gap: false,
-        children: vec![vec![Inline::Text("See ".into()), tag]],
+        children: vec![super::super::equation::ResultChildPlan::Paragraph(vec![
+            Inline::Text("See ".into()),
+            tag,
+        ])],
         fragment: "result-r-fixture".into(),
     });
     plan.blocks[1] = result;

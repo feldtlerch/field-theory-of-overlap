@@ -83,6 +83,7 @@ pub struct MathPrintEvent {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MathSourceGrammar {
     Corpus,
+    CorpusDisplay,
 }
 /// A corpus expression checked against the effective notation catalogue.
 #[derive(Debug)]
@@ -141,11 +142,16 @@ pub type DiagnosticTokens = Vec<(String, Range<usize>)>;
 pub struct ParsedCorpusMath<'catalogue, 'book, 'graph> {
     parsed: ParsedAssemblyMath,
     catalogue: &'catalogue CheckedNotation<'book, 'graph>,
+    grammar: MathSourceGrammar,
 }
 impl<'catalogue, 'book, 'graph> ParsedCorpusMath<'catalogue, 'book, 'graph> {
     #[must_use]
     pub const fn draft(&self) -> &ExprDraft {
         &self.parsed.draft
+    }
+    #[must_use]
+    pub fn node_count_bounded(&self, ceiling: usize) -> Option<usize> {
+        self.parsed.draft.node_count_bounded(ceiling)
     }
     #[must_use]
     pub fn surface(&self) -> &[MathSurfaceEvent] {
@@ -169,7 +175,7 @@ impl<'catalogue, 'book, 'graph> ParsedCorpusMath<'catalogue, 'book, 'graph> {
             commands: parsed.commands,
             ranges: parsed.ranges,
             print: parsed.print,
-            grammar: MathSourceGrammar::Corpus,
+            grammar: self.grammar,
         })
     }
 }
@@ -186,6 +192,7 @@ impl ParsedAssemblyMath {
         parse_inner(
             Vocabulary::Construction(primitives, definitions),
             source,
+            false,
             false,
             false,
             Some(arity),
@@ -230,6 +237,7 @@ impl ParsedAssemblyMath {
             source,
             false,
             false,
+            false,
             None,
             true,
         )
@@ -248,10 +256,39 @@ impl ParsedAssemblyMath {
             source,
             false,
             true,
+            false,
             None,
             false,
         )
-        .map(|parsed| ParsedCorpusMath { parsed, catalogue })
+        .map(|parsed| ParsedCorpusMath {
+            parsed,
+            catalogue,
+            grammar: MathSourceGrammar::Corpus,
+        })
+        .map_err(|failure| *failure)
+    }
+    /// Parse a corpus display leaf without applying the legacy skeleton chain grammar.
+    /// # Errors
+    /// Returns the first decisive source range and parser fault.
+    pub fn parse_corpus_display<'catalogue, 'book, 'graph>(
+        catalogue: &'catalogue CheckedNotation<'book, 'graph>,
+        source: &str,
+    ) -> std::result::Result<ParsedCorpusMath<'catalogue, 'book, 'graph>, (Range<usize>, Fault)>
+    {
+        parse_inner(
+            Vocabulary::Checked(catalogue),
+            source,
+            false,
+            true,
+            true,
+            None,
+            false,
+        )
+        .map(|parsed| ParsedCorpusMath {
+            parsed,
+            catalogue,
+            grammar: MathSourceGrammar::CorpusDisplay,
+        })
         .map_err(|failure| *failure)
     }
     /// Transfer the bounded syntax tree to the existing notation checker.
@@ -356,15 +393,6 @@ impl Vocabulary<'_, '_, '_> {
         }
     }
 }
-fn corpus_admits(callee: Callee) -> bool {
-    match callee {
-        Callee::Primitive(_) => true,
-        Callee::Definition(id) => matches!(
-            id,
-            DefinitionId::Comovfield | DefinitionId::Rewardfield | DefinitionId::Accountability
-        ),
-    }
-}
 struct Parser<'a, 'b, 'g> {
     vocabulary: Vocabulary<'a, 'b, 'g>,
     source: String,
@@ -378,6 +406,7 @@ struct Parser<'a, 'b, 'g> {
     print_nodes: Vec<(usize, MathPrintKind, Range<usize>)>,
     display: bool,
     corpus: bool,
+    corpus_display: bool,
     template_arity: Option<u8>,
 }
 fn limit(bytes: Range<usize>, resource: Resource, maximum: usize) -> Failure {
@@ -511,6 +540,12 @@ fn lex_in_regime(source: &str, expl3: bool) -> Result<Vec<Token>> {
     Ok(tokens)
 }
 impl Parser<'_, '_, '_> {
+    fn corpus_admits(&self, callee: Callee) -> bool {
+        match callee {
+            Callee::Primitive(_) => true,
+            Callee::Definition(id) => id != DefinitionId::Readout && self.vocabulary.inherited(id),
+        }
+    }
     fn token(&self) -> Token {
         self.tokens.get(self.at).cloned().unwrap_or(Token {
             text: String::new(),
@@ -581,7 +616,7 @@ impl Parser<'_, '_, '_> {
     }
     fn call(&mut self, callee: Callee, arguments: Vec<Node>, bytes: Range<usize>) -> Result<Node> {
         // Backstop: every corpus path refuses earlier, at its source token.
-        if self.corpus && !corpus_admits(callee.clone()) {
+        if self.corpus && !self.corpus_admits(callee.clone()) {
             return Err(Box::new((
                 bytes.clone(),
                 Fault::MathSyntax {
@@ -823,7 +858,7 @@ impl Parser<'_, '_, '_> {
                 break;
             }
             let id = if let Some(id) = self.infix() {
-                if self.corpus && !corpus_admits(Callee::Primitive(id)) {
+                if self.corpus && !self.corpus_admits(Callee::Primitive(id)) {
                     return Err(self.syntax(Reason::UnexpectedToken, &["\\cdot"]));
                 }
                 let operator = self.take();
@@ -1095,7 +1130,7 @@ impl Parser<'_, '_, '_> {
             });
         }
         if let Some((value, source)) = token.decoded_text.clone() {
-            if !self.display {
+            if !(self.display || self.corpus_display) {
                 return Err(self.syntax(Reason::UnexpectedToken, &["inline atom"]));
             }
             self.take();
@@ -1186,7 +1221,7 @@ impl Parser<'_, '_, '_> {
             return self.primitive(id, Vec::new(), token.bytes.start..close.bytes.end);
         }
         if token.text == "\\underbrace" {
-            if !self.display {
+            if !(self.display || self.corpus_display) {
                 return Err(self.syntax(Reason::UnexpectedToken, &["inline atom"]));
             }
             self.take();
@@ -1270,7 +1305,7 @@ impl Parser<'_, '_, '_> {
     }
     #[allow(clippy::too_many_lines)] // Optional state admission and ordinary argument parsing share one command boundary.
     fn command(&mut self, token: Token, callee: Callee, arity: u8) -> Result<Node> {
-        if self.corpus && !corpus_admits(callee.clone()) {
+        if self.corpus && !self.corpus_admits(callee.clone()) {
             return Err(Box::new((
                 token.bytes,
                 Fault::MathSyntax {
@@ -1449,6 +1484,7 @@ pub fn parse_assembly_math(
         source,
         false,
         false,
+        false,
         None,
         false,
     )
@@ -1466,6 +1502,7 @@ pub fn parse_assembly_display_math(
         source,
         true,
         false,
+        false,
         None,
         false,
     )
@@ -1482,6 +1519,7 @@ pub(crate) fn parse_catalogue_body(
         source,
         false,
         false,
+        false,
         None,
         false,
     )
@@ -1490,12 +1528,13 @@ pub(crate) fn parse_catalogue_body(
 /// Parse the complete authored entry without evaluating any TeX.
 /// # Errors
 /// Returns the first decisive decoded range and complete parser fault.
-#[allow(clippy::too_many_lines)] // Bounded surface extraction and parsing share the same source order.
+#[allow(clippy::too_many_lines, clippy::fn_params_excessive_bools)] // Entry modes retain their existing call sites.
 fn parse_inner(
     vocabulary: Vocabulary<'_, '_, '_>,
     source: &str,
     display: bool,
     corpus: bool,
+    corpus_display: bool,
     template_arity: Option<u8>,
     diagnostic_aliases: bool,
 ) -> Result<ParsedAssemblyMath> {
@@ -1616,6 +1655,7 @@ fn parse_inner(
         print_nodes: Vec::new(),
         display,
         corpus,
+        corpus_display,
         template_arity,
     };
     let root = parser.equality()?;

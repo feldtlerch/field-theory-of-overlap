@@ -1,6 +1,6 @@
 //! Closed draft decoding for the first registered result containers.
 
-use super::import::{braced, command_at, container_children, site};
+use super::import::{braced, command_at, container_children, decode_equation_source, site};
 use super::{
     BlockDraft, BlockFields, BlockKind, BlockStatus, ResultGrade, ResultGradeCode, ResultHeader,
     ResultKind, ResultPart, ResultPartKind, Site, TargetDraft,
@@ -114,12 +114,26 @@ pub(super) fn decode_result(
         parts.push(part(path, text, gap_at, cursor, ResultPartKind::GradeGap));
     }
 
-    let (children, targets) = container_children(path, text, start, end);
+    let (mut children, targets) = container_children(path, text, start, end);
     if children.is_empty() {
         return Err(fault(cursor, closed, "unsupported result child"));
     }
-    for child in &children {
-        if child.kind != BlockKind::Paragraph || child.status != BlockStatus::Decoded {
+    for child in &mut children {
+        if child.kind == BlockKind::Display
+            && ["equation", "equation*", "align", "align*"]
+                .iter()
+                .any(|name| {
+                    text[child.site.start_byte..].starts_with(&format!("\\begin{{{name}}}"))
+                })
+        {
+            let draft = decode_equation_source(path, text, child.site.start_byte)
+                .map_err(|(site, reason)| fault(site.start_byte, site.end_byte, &reason))?;
+            child.fields = BlockFields::Equation { draft };
+            child.status = BlockStatus::ResolutionNeeded;
+        }
+        if !(child.kind == BlockKind::Paragraph && child.status == BlockStatus::Decoded
+            || child.kind == BlockKind::Display && child.status == BlockStatus::ResolutionNeeded)
+        {
             return Err(fault(
                 child.site.start_byte,
                 child.site.end_byte,
@@ -268,7 +282,11 @@ pub(super) fn validate_result_parts(
             if entry.site != child.site || child.local_index != child_index {
                 return Err("reordered result child");
             }
-            if child.kind != BlockKind::Paragraph || child.status != BlockStatus::Decoded {
+            if !(child.kind == BlockKind::Paragraph && child.status == BlockStatus::Decoded
+                || child.kind == BlockKind::Display
+                    && child.status == BlockStatus::ResolutionNeeded
+                    && matches!(child.fields, BlockFields::Equation { .. }))
+            {
                 return Err("unsupported result child");
             }
             child_index += 1;

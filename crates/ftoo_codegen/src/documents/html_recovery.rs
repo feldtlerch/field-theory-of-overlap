@@ -151,6 +151,33 @@ pub(super) fn library_fragment(source: &str) -> Option<Node> {
     (parser.at == source.len()).then_some(root)
 }
 
+pub(super) fn equation_math_fragment(fragment: &Node, source: &str) -> Option<Node> {
+    let Node::Element {
+        name,
+        attributes,
+        children,
+    } = fragment
+    else {
+        return None;
+    };
+    if name != "span" || attributes != &[("class".into(), "katex".into())] {
+        return None;
+    }
+    let [math] = children.as_slice() else {
+        return None;
+    };
+    let Node::Element {
+        name, attributes, ..
+    } = math
+    else {
+        return None;
+    };
+    (name == "math"
+        && attributes == &[("xmlns".into(), "http://www.w3.org/1998/Math/MathML".into())]
+        && math_annotation(math) == Some(source))
+    .then(|| math.clone())
+}
+
 // Exact mathematical source profiles are recorded at reg:documents:html-mathematics-observations.
 pub(super) fn math_profile(fragment: &Node, expanded: &str) -> Option<Node> {
     fn node<'a>(value: &'a Node, name: &str, attrs: &[(&str, &str)]) -> Option<&'a [Node]> {
@@ -815,7 +842,7 @@ fn math_text(
         }
     }
 }
-fn math_annotation(node: &Node) -> Option<&str> {
+pub(super) fn math_annotation(node: &Node) -> Option<&str> {
     let Node::Element { children: math, .. } = node else {
         return None;
     };
@@ -1005,6 +1032,17 @@ fn check_faces(plan: &DocumentPlan, fonts: &Fonts) -> Result<(), DocumentError> 
         {
             continue;
         }
+        if super::equation::screen_admitted()
+            && (matches!(block.plain, Some(super::plan::PlainBlock::Equation(_)))
+                || block.result.as_ref().is_some_and(|result| {
+                    result
+                        .children
+                        .iter()
+                        .any(|child| matches!(child, super::equation::ResultChildPlan::Equation(_)))
+                }))
+        {
+            used.insert("texgyrepagella-math.otf");
+        }
         visit(
             &block.runs,
             block.depth.is_some(),
@@ -1111,6 +1149,16 @@ fn check_main(
         }
         if let Some(plain) = &block.plain {
             match plain {
+                super::plan::PlainBlock::Equation(eq) => {
+                    let mut leaves = prepared.iter().filter(|item| {
+                        item.block == index && item.run >= super::html::EQUATION_RUN_BASE
+                    });
+                    let expected = super::equation::render_html(eq, &mut leaves)
+                        .ok_or_else(|| mismatch(plan, "HTML equation leaves"))?;
+                    if body != &expected || leaves.next().is_some() {
+                        return Err(mismatch(plan, "HTML equation structure"));
+                    }
+                }
                 super::plan::PlainBlock::Refrain { .. } => {
                     let refrain = &screen.refrains[super::plan::refrain_index(&plan.blocks, index)
                         .ok_or_else(|| mismatch(plan, "HTML refrain position"))?];
@@ -1218,9 +1266,26 @@ fn check_main(
             if actual != &expected {
                 return Err(mismatch(plan, "HTML result key and grade"));
             }
+            let mut equation_leaves = prepared
+                .iter()
+                .filter(|item| item.block == index && item.run >= super::html::EQUATION_RUN_BASE);
             for (child, expected) in children.iter().zip(&result.children) {
-                let child = element(plan, known, child, "p", &[], "HTML result child")?;
-                runs(plan, known, expected, child, false, index, prepared)?;
+                match expected {
+                    super::equation::ResultChildPlan::Paragraph(runs_expected) => {
+                        let child = element(plan, known, child, "p", &[], "HTML result child")?;
+                        runs(plan, known, runs_expected, child, false, index, prepared)?;
+                    }
+                    super::equation::ResultChildPlan::Equation(eq) => {
+                        let expected = super::equation::render_html(eq, &mut equation_leaves)
+                            .ok_or_else(|| mismatch(plan, "HTML result equation leaves"))?;
+                        if child != &expected {
+                            return Err(mismatch(plan, "HTML result equation structure"));
+                        }
+                    }
+                }
+            }
+            if equation_leaves.next().is_some() {
+                return Err(mismatch(plan, "HTML result equation leaf inventory"));
             }
             at += 1;
             continue;
@@ -2037,14 +2102,26 @@ pub(super) fn slot_html_text(
             .iter()
             .position(|block| block.unit == slot.id() && block.result.is_some())
             .ok_or_else(|| mismatch(plan, "HTML corpus result plan"))?;
+        let mut equation_leaves = prepared
+            .iter()
+            .filter(|item| item.block == block_index && item.run >= super::html::EQUATION_RUN_BASE);
         for (index, child) in children[1..].iter().enumerate() {
-            parts.push(slot_node_math_text(
-                plan,
-                child,
-                &result.children[index],
-                prepared,
-                block_index,
-            )?);
+            parts.push(match &result.children[index] {
+                super::equation::ResultChildPlan::Paragraph(runs) => {
+                    slot_node_math_text(plan, child, runs, prepared, block_index)?
+                }
+                super::equation::ResultChildPlan::Equation(eq) => {
+                    let expected = super::equation::render_html(eq, &mut equation_leaves)
+                        .ok_or_else(|| mismatch(plan, "HTML corpus equation leaves"))?;
+                    if child != &expected {
+                        return Err(mismatch(plan, "HTML corpus equation structure"));
+                    }
+                    super::equation::render_latex(eq)
+                }
+            });
+        }
+        if equation_leaves.next().is_some() {
+            return Err(mismatch(plan, "HTML corpus equation leaf inventory"));
         }
         return Ok(parts.join(" "));
     }
@@ -2142,13 +2219,27 @@ pub(super) fn slot_html_text(
         .enumerate()
     {
         let block_index = first_block + offset;
-        parts.push(slot_node_math_text(
-            plan,
-            node,
-            &plan.blocks[block_index].runs,
-            prepared,
-            block_index,
-        )?);
+        parts.push(
+            if let Some(super::plan::PlainBlock::Equation(eq)) = &plan.blocks[block_index].plain {
+                let mut leaves = prepared.iter().filter(|item| {
+                    item.block == block_index && item.run >= super::html::EQUATION_RUN_BASE
+                });
+                let expected = super::equation::render_html(eq, &mut leaves)
+                    .ok_or_else(|| mismatch(plan, "HTML corpus equation leaves"))?;
+                if node != &expected || leaves.next().is_some() {
+                    return Err(mismatch(plan, "HTML corpus equation structure"));
+                }
+                super::equation::render_latex(eq)
+            } else {
+                slot_node_math_text(
+                    plan,
+                    node,
+                    &plan.blocks[block_index].runs,
+                    prepared,
+                    block_index,
+                )?
+            },
+        );
     }
     Ok(parts.join(" "))
 }
@@ -2181,6 +2272,7 @@ fn slot_html_start(
             Some(
                 ftoo_manifest::corpus::SlotBlock::Refrain { .. }
                     | ftoo_manifest::corpus::SlotBlock::Itemize { .. }
+                    | ftoo_manifest::corpus::SlotBlock::Equation { .. }
             )
         );
         if !plain_block
@@ -2223,7 +2315,13 @@ fn slot_html_start(
         let Some(Node::Element { name, .. }) = main.get(at) else {
             return Err(mismatch(plan, "HTML corpus paragraph position"));
         };
-        let expected_element = if matches!(
+        let equation = matches!(
+            slot.blocks().first(),
+            Some(ftoo_manifest::corpus::SlotBlock::Equation { .. })
+        );
+        let expected_element = if equation {
+            "div"
+        } else if matches!(
             slot.blocks().first(),
             Some(ftoo_manifest::corpus::SlotBlock::Itemize { .. })
         ) {

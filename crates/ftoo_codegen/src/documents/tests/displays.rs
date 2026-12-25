@@ -3,6 +3,258 @@ use ftoo_manifest::{
     DisplayKind, PathPart, ShapeKind, UnitDiagnostic, UnitErrors, UnitFault, UnitStage,
 };
 
+#[test]
+fn support_required_checked_align_screen_numbers_only_unsuppressed_outer_rows()
+-> Result<(), Box<dyn std::error::Error>> {
+    use ftoo_manifest::corpus::{EquationContainer, decode_equation};
+    let graph = ftoo_manifest::seed()?;
+    let book = ftoo_manifest::addressing(&graph)?;
+    let catalogue = ftoo_manifest::notation(&book)?;
+    crate::notation::with_preparation(None, &catalogue, |notation| -> Result<(), DocumentError> {
+        let cases = [
+            (
+                r"\begin{align}x&y\label{eq:fixture:first}\\a&b\notag\\c&d\nonumber\end{align}",
+                vec![("eq:fixture:first", "3.1")],
+            ),
+            (
+                r"\begin{align}x&y\label{eq:fixture:first}\\a&b\notag\\c&d\label{eq:fixture:last}\end{align}",
+                vec![("eq:fixture:first", "3.1"), ("eq:fixture:last", "3.2")],
+            ),
+        ];
+        for (paper, pairs) in cases {
+            let draft = decode_equation("align-fixture.tex", paper, 0, &mut |leaf| {
+                ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                    .map(|parsed| parsed.draft().clone())
+                    .map_err(|error| format!("{error:?}"))
+            })
+            .unwrap();
+            let checked = EquationContainer::admit(draft).unwrap();
+            let numbers = pairs
+                .into_iter()
+                .map(|(key, number)| (key.to_owned(), number.to_owned()))
+                .collect();
+            let sources = BTreeMap::from([("align-fixture.tex".into(), paper.as_bytes().to_vec())]);
+            let planned = super::super::equation::plan_equation(
+                &checked,
+                notation,
+                None,
+                &numbers,
+                &sources,
+                None,
+                &input::site("units/corpus/align-fixture.toml"),
+            )
+            .unwrap();
+            assert_eq!(planned.rows.len(), 3);
+            assert!(planned.rows[1].number.is_none());
+            assert!(planned.rows[1].fragment.is_none());
+            let markdown = super::super::equation::render_markdown(&planned);
+            let (annotated, spans) =
+                super::super::equation::render_markdown_with_unit(&planned, Some("unit:fixture"));
+            assert_eq!(spans.len(), 0);
+            for key in numbers.keys() {
+                assert!(annotated.contains(&format!("<!-- equation unit:fixture {key} -->")));
+            }
+            assert_eq!(
+                super::super::markdown::erase_annotations(&annotated).unwrap(),
+                markdown
+            );
+            assert!(
+                super::super::equation::recover_annotated_markdown(
+                    &annotated,
+                    &planned,
+                    "unit:fixture"
+                )
+                .is_some()
+            );
+            assert!(
+                super::super::equation::recover_annotated_markdown(
+                    &annotated.replacen("unit:fixture", "unit:wrong", 1),
+                    &planned,
+                    "unit:fixture"
+                )
+                .is_none()
+            );
+            let site = input::site("units/corpus/align-fixture.toml");
+            let heading = plan::Block {
+                pending_names: BTreeMap::new(),
+                displays: BTreeMap::new(),
+                unit: "sec:fixture:heading".into(),
+                depth: Some(1),
+                quotation: false,
+                paragraph: false,
+                equation: false,
+                econ: None,
+                result: None,
+                plain: None,
+                site: site.clone(),
+                runs: vec![plan::Inline::Text("Fixture".into())],
+            };
+            let equation = plan::Block {
+                pending_names: BTreeMap::new(),
+                displays: BTreeMap::new(),
+                unit: "unit:fixture".into(),
+                depth: None,
+                quotation: false,
+                paragraph: false,
+                equation: false,
+                econ: None,
+                result: None,
+                plain: Some(plan::PlainBlock::Equation(Box::new(planned.clone()))),
+                site: site.clone(),
+                runs: Vec::new(),
+            };
+            let gap = |position| plan::ScreenGap {
+                position,
+                message: match position {
+                    super::super::diagnostics::GapPosition::Before => {
+                        "Not yet converted: earlier material is omitted from this excerpt."
+                    }
+                    super::super::diagnostics::GapPosition::After => {
+                        "Not yet converted: later material is omitted from this excerpt."
+                    }
+                    super::super::diagnostics::GapPosition::Between => {
+                        unreachable!("fixture gap position")
+                    }
+                }
+                .into(),
+                site: site.clone(),
+                boundaries: Vec::new(),
+            };
+            let document = plan::DocumentPlan {
+                document: "paper-pilot".into(),
+                language: "en".into(),
+                coverage: plan::Coverage::fixture("Coverage.", "Slice."),
+                blocks: vec![heading, equation],
+                screen: Some(plan::ScreenPlan {
+                    gaps: vec![
+                        gap(super::super::diagnostics::GapPosition::Before),
+                        gap(super::super::diagnostics::GapPosition::After),
+                    ],
+                    refrains: Vec::new(),
+                    index: Vec::new(),
+                    html_gaps: BTreeMap::new(),
+                    end_matter: Vec::new(),
+                }),
+            };
+            let (labels, reader) = super::super::markdown::emit(&document, &[])?;
+            assert!(labels.contains("<!-- equation unit:fixture eq:fixture:first -->"));
+            assert!(!reader.contains("<!-- equation "));
+            assert!(!reader.contains("eq:fixture:first"));
+            assert_eq!(
+                super::super::markdown::erase_annotations(&labels),
+                Ok(reader)
+            );
+            assert_eq!(
+                plan::check_emission(&document, &labels, DocumentTarget::Markdown),
+                Ok(())
+            );
+            assert!(
+                plan::check_emission(
+                    &document,
+                    &labels.replacen("<!-- equation unit:fixture", "<!-- equation unit:wrong", 1),
+                    DocumentTarget::Markdown,
+                )
+                .is_err()
+            );
+            assert_eq!(markdown.matches("(3.1)").count(), 1);
+            assert_eq!(markdown.matches("id=\"equation-").count(), numbers.len());
+            assert!(super::super::equation::recover_markdown(&markdown, &planned).is_some());
+            for changed in [
+                markdown.replace("data-suppression=\"notag\"", "data-suppression=\"none\""),
+                markdown.replace("(3.1)", "(3.9)"),
+                markdown.replacen("id=\"equation-", "id=\"wrong-", 1),
+            ] {
+                assert!(super::super::equation::recover_markdown(&changed, &planned).is_none());
+            }
+        }
+        let tagged = r"\begin{align}x&y\eqtag{eq:fixture:tag}{reader $x$}\\a&b\eqtag*{eq:fixture:star}{plain $y$}\end{align}";
+        let draft = decode_equation("tag-fixture.tex", tagged, 0, &mut |leaf| {
+            ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                .map(|parsed| parsed.draft().clone())
+                .map_err(|error| format!("{error:?}"))
+        })
+        .unwrap();
+        let checked = EquationContainer::admit(draft).unwrap();
+        let numbers = BTreeMap::from([
+            ("eq:fixture:tag".into(), "3.3".into()),
+            ("eq:fixture:star".into(), "3.4".into()),
+        ]);
+        let sources = BTreeMap::from([("tag-fixture.tex".into(), tagged.as_bytes().to_vec())]);
+        let plan = super::super::equation::plan_equation(
+            &checked,
+            notation,
+            None,
+            &numbers,
+            &sources,
+            None,
+            &input::site("units/corpus/tag-fixture.toml"),
+        )
+        .unwrap();
+        assert_eq!(plan.rows.len(), 2);
+        assert!(!plan.rows[0].tag.as_ref().unwrap().star);
+        assert!(plan.rows[1].tag.as_ref().unwrap().star);
+        let markdown = super::super::equation::render_markdown(&plan);
+        let (annotated, spans) =
+            super::super::equation::render_markdown_with_unit(&plan, Some("unit:fixture"));
+        assert_eq!(spans.len(), 2);
+        assert_eq!(&annotated[spans[0].0.clone()], "eq:fixture:tag");
+        assert!(markdown.contains("(reader $x$)"));
+        assert!(markdown.contains("plain $y$"));
+        assert!(!markdown.contains("(plain $y$)"));
+        assert_eq!(markdown.matches("id=\"equation-").count(), 2);
+        assert!(super::super::equation::recover_markdown(&markdown, &plan).is_some());
+        assert!(
+            super::super::equation::recover_markdown(
+                &markdown.replace("reader $x$", "reader $z$"),
+                &plan
+            )
+            .is_none()
+        );
+        for (paper, number) in [
+            (r"\begin{equation*}x\end{equation*}", None),
+            (r"\begin{equation}x\end{equation}", Some("4.1")),
+        ] {
+            let draft = decode_equation("unlabeled-fixture.tex", paper, 0, &mut |leaf| {
+                ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                    .map(|parsed| parsed.draft().clone())
+                    .map_err(|error| format!("{error:?}"))
+            })
+            .unwrap();
+            let checked = EquationContainer::admit(draft).unwrap();
+            let row_numbers = number.map(|value| {
+                BTreeMap::from([(("unlabeled-fixture.tex".into(), 0, 0), value.into())])
+            });
+            let planned = super::super::equation::plan_equation(
+                &checked,
+                notation,
+                None,
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+                row_numbers.as_ref(),
+                &input::site("units/corpus/unlabeled-fixture.toml"),
+            )
+            .unwrap();
+            let markdown = super::super::equation::render_markdown(&planned);
+            assert_eq!(markdown.matches("id=\"equation-").count(), 0);
+            assert_eq!(planned.rows[0].number.as_deref(), number);
+            assert!(super::super::equation::recover_markdown(&markdown, &planned).is_some());
+        }
+        for paper in [
+            r"\begin{align}x&y\notag\label{eq:fixture:bad}\end{align}",
+            r"\begin{align}x&y\label{eq:fixture:dup}\label{eq:fixture:dup}\end{align}",
+        ] {
+            let decoded = decode_equation("invalid-align.tex", paper, 0, &mut |leaf| {
+                ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                    .map(|parsed| parsed.draft().clone())
+                    .map_err(|error| format!("{error:?}"))
+            });
+            assert!(decoded.is_err() || EquationContainer::admit(decoded.unwrap()).is_err());
+        }
+        Ok(())
+    })?;
+    Ok(())
+}
+
 const SKELETON: &str = "schema=1\n[skeleton]\ndocument='main'\nsections=[{heading='sec:fixture:heading',children=[]}]\n";
 const DISPLAY: &str = "schema=1\n[display]\nunit='sec:fixture:caption'\nkind='figure'\n[display.bodies.markdown]\nen='> A'\n[display.bodies.latex]\nen='\\begin{picture}(1,1)\\put(0,0){A}\\end{picture}'\n";
 fn source(file: &str, text: &str) -> crate::UnitSource {

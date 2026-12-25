@@ -25,13 +25,129 @@ fn parsed(text: &str) -> Result<ftoo_manifest::corpus::SlotDraft, String> {
     .map_err(|error| error.to_string())
 }
 
+fn equation_fixture() -> String {
+    let site =
+        r#"{ path = "fixture.tex", start-byte = 0, end-byte = 8, start-line = 1, end-line = 1 }"#;
+    let leaf = format!(r#"{{ kind = "math", source = "x+1", site = {site} }}"#);
+    let row =
+        format!(r#"{{ cells = [{leaf}], site = {site}, gap = "none", suppression = "none" }}"#);
+    let event = format!(r#"{{ row = 0, kind = "automatic", site = {site} }}"#);
+    format!(
+        r#"schema = 1
+[unit]
+id = "sec:corpus:{}"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+blocks = [{{ kind = "equation", equation-kind = "equation", star = false, rows = [{row}], numbering = [{event}], checking = [], site = {site} }}]
+"#,
+        "a".repeat(64)
+    )
+}
+
+#[test]
+fn equation_documentary_mint_is_optional_and_exact() {
+    let site =
+        r#"{ path = "fixture.tex", start-byte = 0, end-byte = 8, start-line = 1, end-line = 1 }"#;
+    let labeled = equation_fixture().replace(
+        "suppression = \"none\"",
+        &format!("suppression = \"none\", label = {{ key = \"eq:fixture\", owner-row = 0, site = {site} }}"),
+    );
+    assert_eq!(parsed(&labeled).unwrap().equation_mints, Vec::new());
+    let declared =
+        format!("{labeled}[unit.documentary-targets]\n\"eq:fixture\" = \"eq:fixture\"\n");
+    let draft = parsed(&declared).unwrap();
+    assert_eq!(draft.equation_mints.len(), 1);
+    assert_eq!(draft.equation_mints[0].key, "eq:fixture");
+    assert!(parsed(&declared.replace("= \"eq:fixture\"\n", "= \"eq:wrong\"\n")).is_err());
+    assert!(parsed(&declared.replace("\"eq:fixture\" =", "\"eq:other\" =")).is_err());
+}
+
+#[test]
+fn fixed_equation_fields_refuse_alignment_and_unknown_fields() {
+    let source = equation_fixture();
+    let draft = parsed(&source).unwrap();
+    assert!(matches!(
+        draft.blocks.as_slice(),
+        [SlotBlock::Equation { .. }]
+    ));
+    assert!(parsed(&source.replace("source = \"x+1\"", "source = \"x&y\"")).is_err());
+    assert!(parsed(&source.replace("source = \"x+1\"", r#"source = "x\\\\y""#)).is_err());
+    assert!(parsed(&source.replace("source = \"x+1\"", "source = \"x+1\", extra = 1")).is_err());
+    let leaf = source
+        .split("cells = [")
+        .nth(1)
+        .unwrap()
+        .split(']')
+        .next()
+        .unwrap();
+    assert!(
+        parsed(&source.replace(
+            &format!("cells = [{leaf}]"),
+            &format!("cells = [{}]", vec![leaf; 17].join(", "))
+        ))
+        .is_err()
+    );
+    assert!(parsed(&source.replace("gap = \"none\"", "gap = \"5pt\"")).is_err());
+    assert!(parsed(&source.replace("suppression = \"none\"", "suppression = \"notag\", label = { key = \"eq:x\", owner-row = 0, site = { path = \"fixture.tex\", start-byte = 0, end-byte = 8, start-line = 1, end-line = 1 } }")).is_err());
+}
+
+#[test]
+fn equation_sequence_keeps_located_punctuation_and_spacing() {
+    let source = equation_fixture();
+    let site =
+        r#"{ path = "fixture.tex", start-byte = 0, end-byte = 8, start-line = 1, end-line = 1 }"#;
+    let leaf = format!(r#"{{ kind = "math", source = "x+1", site = {site} }}"#);
+    let punct = format!(r#"{{ kind = "punctuation", mark = ",", site = {site} }}"#);
+    let space = format!(r#"{{ kind = "spacing", space = "\\qquad", site = {site} }}"#);
+    let sequence =
+        format!(r#"{{ kind = "sequence", children = [{leaf}, {punct}, {space}], site = {site} }}"#);
+    let decoded = parsed(&source.replace(&leaf, &sequence)).unwrap();
+    let [SlotBlock::Equation { draft }] = decoded.blocks.as_slice() else {
+        panic!("one equation")
+    };
+    assert!(
+        matches!(&draft.rows[0].cells[0], EquationNodeDraft::Sequence { children, .. }
+        if matches!(children.as_slice(), [EquationNodeDraft::RawMath { .. }, EquationNodeDraft::Punctuation { mark: ',', .. }, EquationNodeDraft::Spacing { .. }]))
+    );
+    assert!(
+        parsed(&source.replace(&leaf, &sequence.replace("mark = \",\"", "mark = \",x\""))).is_err()
+    );
+}
+
+#[test]
+fn result_equation_children_keep_source_order() {
+    let equation = equation_fixture();
+    let block = equation
+        .split("blocks = [")
+        .nth(1)
+        .unwrap()
+        .trim_end()
+        .trim_end_matches(']');
+    let source = format!(
+        "schema = 1\n[unit]\nid = \"result:f:pool\"\ndocument = \"paper-pilot\"\ncomposition = \"corpus-slot\"\nlanguage = \"en\"\n[unit.documentary-targets]\nheader = \"f:pool\"\n[[unit.blocks]]\nkind = \"result\"\nresult-kind = \"insight\"\ntarget = \"header\"\nkey = \"f:pool\"\nchildren = [{{kind = \"paragraph\", runs = [{{kind = \"text\", decoded = \"before\"}}]}}, {block}, {{kind = \"paragraph\", runs = [{{kind = \"text\", decoded = \"after\"}}]}}]\n"
+    );
+    let draft = parsed(&source).unwrap();
+    let [SlotBlock::Result { children, .. }] = draft.blocks.as_slice() else {
+        panic!("one result")
+    };
+    assert!(matches!(
+        &children[..],
+        [
+            ResultChild::Paragraph(_),
+            ResultChild::Equation(_),
+            ResultChild::Paragraph(_)
+        ]
+    ));
+}
+
 #[test]
 fn math_run_requires_exact_source_field() {
     let source = "schema = 1\n[unit]\nid = \"result:f:pool\"\ndocument = \"paper-pilot\"\ncomposition = \"corpus-slot\"\nlanguage = \"en\"\n[unit.documentary-targets]\nheader = \"f:pool\"\n[[unit.blocks]]\nkind = \"result\"\nresult-kind = \"insight\"\ntarget = \"header\"\nkey = \"f:pool\"\ngrade-gap = false\nchildren = [{ kind = \"paragraph\", runs = [{ kind = \"math\", source = \"x+1\" }] }]\n";
     let draft = parsed(source).unwrap();
     assert!(
         matches!(&draft.blocks[..], [ftoo_manifest::corpus::SlotBlock::Result { children, .. }]
-        if matches!(&children[0][..], [ftoo_manifest::corpus::SlotRun::Math { source }] if source == "x+1"))
+        if matches!(&children[0], ftoo_manifest::corpus::ResultChild::Paragraph(runs) if matches!(&runs[..], [ftoo_manifest::corpus::SlotRun::Math { source }] if source == "x+1")))
     );
     assert!(parsed(&source.replace("source = \"x+1\"", "value = \"x+1\"")).is_err());
     assert!(parsed(&source.replace("source = \"x+1\"", "source = \"x+1\", extra = 1")).is_err());

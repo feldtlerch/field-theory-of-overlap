@@ -3,6 +3,167 @@ use super::import::{COMMANDS, Production, production};
 use super::*;
 
 #[test]
+fn authored_numbering_projection_keeps_strict_conversion_refusals() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../documents/paper/parts");
+    let graph = crate::seed().unwrap();
+    let book = crate::addressing(&graph).unwrap();
+    let catalogue = crate::notation(&book).unwrap();
+    for (file, key, environment) in [
+        ("partC.tex", "eq:normative:lived-return", "align"),
+        ("partG.tex", "eq:T:audited", "equation"),
+    ] {
+        let text = std::fs::read_to_string(root.join(file)).unwrap();
+        let projected = decode_authored_equation_numbering(file, &text, 0, text.len()).unwrap();
+        assert!(projected.iter().flat_map(|draft| &draft.rows).any(|row| {
+            row.label.as_ref().is_some_and(|label| label.key == key)
+                || row.tag.as_ref().is_some_and(|tag| tag.key == key)
+        }));
+        let at = text.find(key).unwrap();
+        let begin = text[..at]
+            .rfind(&format!("\\begin{{{environment}}}"))
+            .unwrap();
+        assert!(
+            decode_equation(file, &text, begin, &mut |leaf| {
+                crate::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                    .map(|parsed| parsed.draft().clone())
+                    .map_err(|(range, fault)| format!("{range:?}: {fault:?}"))
+            })
+            .is_err(),
+            "{file}:{key}"
+        );
+    }
+}
+
+#[test]
+fn equation_draft_requires_callback_admission() {
+    let path = "documents/paper/parts/front.tex";
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../")
+            .join(path),
+    )
+    .unwrap();
+    let label_at = source.find("\\label{eq:gen:trich}").unwrap();
+    let begin = source[..label_at].rfind("\\begin{equation}").unwrap();
+    let equation = super::import::decode_equation_source(path, &source, begin).unwrap();
+    let slot = SlotDraft {
+        schema: 1,
+        id: format!("sec:corpus:{}", "a".repeat(64)),
+        document: "paper-pilot".into(),
+        composition: "corpus-slot".into(),
+        language: "en".into(),
+        paper_mint: None,
+        handle_mints: Vec::new(),
+        equation_mints: Vec::new(),
+        blocks: vec![SlotBlock::Equation { draft: equation }],
+    };
+    assert!(admit_slot(slot.clone(), path, |_, _, _| false).is_err());
+    let checked = admit_slot_with_equations(slot, path, |_, _, _| false, &mut |_| {
+        Ok(crate::ExprDraft::Literal { value: "x".into() })
+    })
+    .unwrap();
+    assert_eq!(checked.equations().len(), 1);
+    assert_eq!(checked.equations()[0].0, vec![0]);
+}
+
+#[test]
+fn equation_transfer_keeps_its_source_owner_and_rejects_mutation() {
+    let path = "documents/paper/parts/equation-fixture.tex";
+    let bytes = b"\\begin{equation}x=1\\end{equation}\n";
+    let source = import_source(path, bytes, "fixture".into(), &[]).unwrap();
+    let equation =
+        super::import::decode_equation_source(path, std::str::from_utf8(bytes).unwrap(), 0)
+            .unwrap();
+    let slot = SlotDraft {
+        schema: 1,
+        id: format!("sec:corpus:{}", "a".repeat(64)),
+        document: "paper-pilot".into(),
+        composition: "corpus-slot".into(),
+        language: "en".into(),
+        paper_mint: None,
+        handle_mints: Vec::new(),
+        equation_mints: Vec::new(),
+        blocks: vec![SlotBlock::Equation { draft: equation }],
+    };
+    let checked = admit_slot_with_equations(slot.clone(), path, |_, _, _| false, &mut |_| {
+        Ok(crate::ExprDraft::Literal { value: "x".into() })
+    })
+    .unwrap();
+    assert_eq!(check_transfer(&checked, &source, path, bytes, 1, 1), Ok(()));
+    let mut changed = slot;
+    let SlotBlock::Equation { draft } = &mut changed.blocks[0] else {
+        unreachable!()
+    };
+    draft.rows[0]
+        .cells
+        .push(EquationNodeDraft::EmptyAlignmentCell {
+            site: draft.site.clone(),
+        });
+    assert!(
+        admit_slot_with_equations(changed, path, |_, _, _| false, &mut |_| {
+            Ok(crate::ExprDraft::Literal { value: "x".into() })
+        })
+        .is_err()
+    );
+}
+
+#[test]
+fn dyn_stand_table_sibling_keeps_theorem_refused() {
+    let path = "documents/paper/parts/partB.tex";
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../")
+            .join(path),
+    )
+    .unwrap();
+    let header = source.find("\\hdr{dyn:stand}").unwrap();
+    let begin = source[..header].rfind("\\begin{theorem}").unwrap();
+    let end = source[header..].find("\\end{theorem}").unwrap() + header + "\\end{theorem}".len();
+    let imported =
+        import_source(path, &source.as_bytes()[begin..end], "fixture".into(), &[]).unwrap();
+    let parent = &imported.blocks[0];
+    assert_eq!(parent.status, BlockStatus::Unresolved);
+    assert!(
+        parent
+            .children
+            .iter()
+            .any(|child| child.kind == BlockKind::Table)
+    );
+    assert!(
+        !parent
+            .children
+            .iter()
+            .any(|child| matches!(child.fields, BlockFields::Equation { .. }))
+    );
+}
+
+#[test]
+fn gen_trich_definition_owns_one_pending_equation_child() {
+    let path = "documents/paper/parts/front.tex";
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../")
+            .join(path),
+    )
+    .unwrap();
+    let header = source.find("\\hdr{gen:trich}").unwrap();
+    let begin = source[..header].rfind("\\begin{definition}").unwrap();
+    let end =
+        source[header..].find("\\end{definition}").unwrap() + header + "\\end{definition}".len();
+    let imported =
+        import_source(path, &source.as_bytes()[begin..end], "fixture".into(), &[]).unwrap();
+    let parent = &imported.blocks[0];
+    assert_eq!(parent.status, BlockStatus::ResolutionNeeded);
+    assert!(matches!(parent.fields, BlockFields::Result { .. }));
+    assert_eq!(parent.children.len(), 1);
+    assert!(matches!(
+        parent.children[0].fields,
+        BlockFields::Equation { .. }
+    ));
+    assert_eq!(parent.children[0].status, BlockStatus::ResolutionNeeded);
+}
+
+#[test]
 fn inline_math_draft_retains_source_and_rolls_back_on_suffix_failure() {
     let source = draft("Before $x+1$ after.\n");
     let [formula] = source.math.as_slice() else {
@@ -48,6 +209,7 @@ fn plain_block_admission_refuses_wrong_context_and_children() {
         language: "en".into(),
         paper_mint: None,
         handle_mints: Vec::new(),
+        equation_mints: Vec::new(),
         blocks: vec![SlotBlock::Refrain {
             quoted: false,
             unit: "sec:refrain:plain-fixture".into(),
@@ -89,6 +251,7 @@ fn plain_block_admission_refuses_wrong_context_and_children() {
         language: "en".into(),
         paper_mint: None,
         handle_mints: Vec::new(),
+        equation_mints: Vec::new(),
         blocks: vec![SlotBlock::Itemize {
             items: vec![vec![SlotRun::Text("plain item".into())]],
         }],
@@ -104,6 +267,7 @@ fn plain_block_admission_refuses_wrong_context_and_children() {
         language: "en".into(),
         paper_mint: None,
         handle_mints: Vec::new(),
+        equation_mints: Vec::new(),
         blocks: vec![SlotBlock::Itemize { items: vec![] }],
     };
     assert_eq!(
@@ -148,6 +312,7 @@ fn corpus_reference_runs_keep_command_key_and_order() {
         language: "en".into(),
         paper_mint: None,
         handle_mints: Vec::new(),
+        equation_mints: Vec::new(),
         blocks: vec![SlotBlock::Paragraph {
             runs: vec![
                 SlotRun::Text("See ".into()),
@@ -235,6 +400,7 @@ fn invisible_handle_mints_join_only_empty_line_ends_and_keep_order() {
         language: "en".into(),
         paper_mint: None,
         handle_mints: keys.iter().map(|key| mint(key)).collect(),
+        equation_mints: Vec::new(),
         blocks: vec![SlotBlock::Paragraph {
             runs: vec![
                 SlotRun::InvisibleHandle {
@@ -309,6 +475,7 @@ fn paragraph_tail_requires_a_captured_source_boundary() {
         language: "en".into(),
         paper_mint: None,
         handle_mints: Vec::new(),
+        equation_mints: Vec::new(),
         blocks: vec![SlotBlock::Paragraph { runs: vec![SlotRun::Text(
             "Recovery of a quantity from observation depends on where the quantity is spent, and exactly one configuration has no spend route at all.".into()
         )] }],
@@ -402,6 +569,7 @@ fn a_paper_heading_requires_the_isolated_checked_form() {
         language: "en".into(),
         paper_mint: None,
         handle_mints: Vec::new(),
+        equation_mints: Vec::new(),
         blocks: vec![heading, paragraph],
     };
     assert_eq!(
@@ -468,6 +636,7 @@ fn an_explainer_heading_with_paragraphs_requires_a_section_id() {
         language: "en".into(),
         paper_mint: None,
         handle_mints: Vec::new(),
+        equation_mints: Vec::new(),
         blocks: vec![
             SlotBlock::Heading {
                 level: "section".into(),
@@ -501,6 +670,7 @@ fn paragraph_slot_id_requires_lowercase_hex_digest() {
         language: "en".into(),
         paper_mint: None,
         handle_mints: Vec::new(),
+        equation_mints: Vec::new(),
         blocks: vec![SlotBlock::Paragraph {
             runs: vec![SlotRun::Text("A sentence.".into())],
         }],
@@ -533,6 +703,7 @@ fn selecting_both_pieces_of_a_comment_split_paragraph_refuses() {
             language: "en".into(),
             paper_mint: None,
             handle_mints: Vec::new(),
+            equation_mints: Vec::new(),
             blocks: vec![
                 SlotBlock::Paragraph {
                     runs: vec![SlotRun::Text("Recovery of a quantity from observation depends on where the quantity is spent, and".into())],
@@ -998,9 +1169,12 @@ fn refused_block_keeps_each_located_fault() {
             .any(|fault| fault.code == "comment in content")
     );
     let display = draft("\\begin{equation}x\\end{equation}\n");
-    assert_eq!(display.refusals.len(), 1);
-    assert_eq!(display.refusals[0].code, "unsupported environment equation");
-    assert_eq!(display.math.len(), 1);
+    assert_eq!(display.refusals, Vec::new());
+    assert_eq!(display.blocks[0].status, BlockStatus::ResolutionNeeded);
+    assert!(matches!(
+        display.blocks[0].fields,
+        BlockFields::Equation { .. }
+    ));
 }
 
 #[test]
