@@ -9,6 +9,8 @@ import pathlib
 import shutil
 import stat
 import subprocess
+import sys
+import time
 
 from inputs import inventory
 import identities
@@ -264,7 +266,26 @@ def codegen(args):
     replace_if_changed(state, record.encode())
 
 
+def timed_check():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--name', required=True)
+    parser.add_argument('--warn-seconds', type=int, required=True)
+    parser.add_argument('command', nargs=argparse.REMAINDER)
+    args = parser.parse_args(sys.argv[2:])
+    start = time.monotonic()
+    status = subprocess.run(args.command[1:]).returncode
+    wall = time.monotonic() - start
+    if wall > args.warn_seconds:
+        print(f'warning: {args.name} exceeded {args.warn_seconds}s advisory duration threshold '
+              f'(wall={wall:.2f}s)', file=sys.stderr, flush=True)
+    if status < 0:
+        os.kill(os.getpid(), -status)
+    raise SystemExit(status)
+
+
 def main():
+    if sys.argv[1:2] == ['timed-check']:
+        timed_check()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('paper-record', 'documents-record',
                                           'documents-check', 't40-record', 'rust-record', 'codegen'))

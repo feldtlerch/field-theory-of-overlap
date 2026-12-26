@@ -47,6 +47,7 @@ import resource
 import shutil
 import subprocess
 import sys
+import os
 import time
 
 from common import runtime
@@ -993,6 +994,63 @@ def bound_pair(left, left_envelope, left_context, right, right_envelope,
     return compare(left, right), provenance
 
 
+def process_ticks(pid):
+    try:
+        fields = pathlib.Path(f'/proc/{pid}/stat').read_bytes().rsplit(b') ', 1)[1].split()
+        return sum(max(0, int(fields[i])) for i in range(11, 15))
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def run_engine(command, paper, environment, log, limit):
+    try:
+        rate = os.sysconf('SC_CLK_TCK')
+    except (OSError, ValueError):
+        rate = 0
+    start = progress = time.monotonic()
+    previous = last_output = 0
+    observed = (0, 0, 0, 0)
+    warned = False
+    with log.open('wb') as output, subprocess.Popen(
+            command, cwd=paper, env=environment, stdout=output,
+            stderr=subprocess.STDOUT) as child:
+        try:
+            while child.poll() is None:
+                ticks = process_ticks(child.pid)
+                now = time.monotonic()
+                tex = paper / 'main.log'
+                cache = log.parent / 'cache'
+                sizes = [item.stat().st_size for item in cache.rglob('*') if item.is_file()]
+                current = (os.fstat(output.fileno()).st_size,
+                           tex.stat().st_size if tex.exists() else 0, len(sizes), sum(sizes))
+                growth = any(new > old for new, old in zip(current, observed))
+                observed = current
+                wall = now - start
+                cpu = ticks / rate if ticks is not None and rate > 0 else 0
+                if not warned and (wall > limit or cpu > limit):
+                    print(f'warning: typesetting invocation exceeded {limit}s advisory duration '
+                          f'threshold (wall={wall:.3f}s, cpu={cpu:.3f}s); continuing',
+                          file=sys.stderr, flush=True)
+                    warned = True
+                if growth:
+                    progress = now
+                    last_output = ticks or previous
+                if ticks is not None and rate > 0:
+                    if ticks > previous:
+                        progress = now
+                    previous = ticks
+                expired = now - progress > limit or cpu - last_output / max(rate, 1) > limit
+                if expired and child.poll() is None:
+                    raise subprocess.TimeoutExpired(command, limit)
+                time.sleep(0.1)
+        except BaseException:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+            raise
+        return subprocess.CompletedProcess(command, child.returncode)
+
+
 def capture(repository, support, work, variant):
     work = work.resolve()
     start = time.monotonic()
@@ -1041,10 +1099,8 @@ def capture(repository, support, work, variant):
     command = [str(engine), '--bundle', str(bundle), *settings['flags'], 'main.tex']
     if variant == 'first':
         command[command.index('--reruns') + 1] = '0'
-    with (work / 'engine.txt').open('wb') as output:
-        result = subprocess.run(command, cwd=paper, env=environment,
-                                stdout=output, stderr=subprocess.STDOUT,
-                                timeout=settings['invocation-timeout'])
+    result = run_engine(command, paper, environment, work / 'engine.txt',
+                        settings['invocation-timeout'])
     log_path = paper / 'main.log'
     output_path = paper / 'main.pdf'
     event_path = paper / 'checking-capture.events'

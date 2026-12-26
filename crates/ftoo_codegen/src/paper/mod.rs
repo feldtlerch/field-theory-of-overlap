@@ -271,8 +271,7 @@ fn difference_json(row: &ByteDifference) -> Value {
         "actual_text":row.actual_text})
 }
 fn pass_counts(job: &str, output: &str, exit: Option<i32>) -> Result<(usize, usize)> {
-    let tex = output.matches("Running TeX").count() + output.matches("Rerunning TeX").count();
-    let bibtex = output.matches("Running BibTeX").count();
+    let (tex, bibtex) = engine_passes(output);
     if exit != Some(0) || tex != 3 || bibtex != 1 {
         return Err(PaperFault::PassCounts {
             job: job.into(),
@@ -336,6 +335,116 @@ fn auxiliary_delta(a: &Snapshot, b: &Snapshot) -> Vec<Value> {
         })
         .collect()
 }
+fn engine_passes(output: &str) -> (usize, usize) {
+    let tex = output.matches("Running TeX").count() + output.matches("Rerunning TeX").count();
+    let bibtex = output.matches("Running BibTeX").count();
+    (tex, bibtex)
+}
+
+fn clock_rate() -> Option<u64> {
+    let bytes = fs::read("/proc/self/auxv").ok()?;
+    for pair in bytes.as_chunks::<16>().0 {
+        match u64::from_ne_bytes(pair[..8].try_into().ok()?) {
+            0 => break,
+            17 => {
+                let rate = u64::from_ne_bytes(pair[8..].try_into().ok()?);
+                return (rate > 0).then_some(rate);
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn cpu_ticks(pid: u32) -> Option<(u64, u64)> {
+    static RATE: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    let rate = (*RATE.get_or_init(clock_rate))?;
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // The command name may itself contain spaces and closing parentheses.
+    let mut fields = stat
+        .get(stat.rfind(')')? + 2..)?
+        .split_whitespace()
+        .skip(11);
+    let mut ticks = fields.next()?.parse::<u64>().ok()?;
+    ticks = ticks.checked_add(fields.next()?.parse().ok()?)?;
+    for _ in 0..2 {
+        ticks = ticks.checked_add(fields.next()?.parse::<i64>().ok()?.max(0).unsigned_abs())?;
+    }
+    Some((ticks, rate))
+}
+
+fn cache_size(path: &Path) -> (u64, u64) {
+    let mut total = (0, 0);
+    for entry in fs::read_dir(path).into_iter().flatten().flatten() {
+        if let Ok(meta) = entry.metadata() {
+            if meta.is_dir() {
+                let (count, bytes) = cache_size(&entry.path());
+                total.0 += count;
+                total.1 += bytes;
+            } else if meta.is_file() {
+                total.0 += 1;
+                total.1 += meta.len();
+            }
+        }
+    }
+    total
+}
+
+#[derive(Default)]
+struct EngineClock {
+    observed: [u64; 4],
+    previous: u64,
+    last_output: u64,
+    progress: Option<Instant>,
+    warned: bool,
+}
+
+impl EngineClock {
+    fn expired(&mut self, pid: u32, logs: &[PathBuf; 3], start: Instant, limit: Duration) -> bool {
+        let (count, bytes) = cache_size(&logs[2]);
+        let current = [
+            fs::metadata(&logs[0]).map_or(self.observed[0], |m| m.len()),
+            fs::metadata(&logs[1]).map_or(self.observed[1], |m| m.len()),
+            count,
+            bytes,
+        ];
+        let now = Instant::now();
+        let elapsed = now.duration_since(start);
+        let sample = cpu_ticks(pid);
+        let budget = limit.as_secs();
+        if !self.warned
+            && (elapsed > limit || sample.is_some_and(|(t, r)| t > budget.saturating_mul(r)))
+        {
+            #[allow(clippy::cast_precision_loss)] // Approximate seconds for diagnostics only.
+            let cpu = sample.map_or(0.0, |(t, r)| t as f64 / r as f64);
+            let wall = elapsed.as_secs_f64();
+            eprintln!(
+                "warning: typesetting invocation exceeded {budget}s advisory duration threshold (wall={wall:.3}s, cpu={cpu:.3}s); continuing"
+            );
+            self.warned = true;
+        }
+        if current
+            .iter()
+            .zip(self.observed)
+            .any(|(&new, old)| new > old)
+        {
+            self.last_output = sample.map_or(self.previous, |(ticks, _)| ticks);
+            self.progress = Some(now);
+        }
+        self.observed = current;
+        if let Some((ticks, rate)) = sample {
+            if ticks > self.previous {
+                self.progress = Some(now);
+            }
+            self.previous = ticks;
+            if ticks.saturating_sub(self.last_output) > budget.saturating_mul(rate) {
+                return true;
+            }
+        }
+        now.duration_since(self.progress.unwrap_or(start)) > limit
+    }
+}
+
 fn invoke(plan: &Value, work: &Path, job: &str, cycle: u64) -> Result<Value> {
     let settings = &plan["settings"];
     let log = work.join(format!("{job}-{cycle}.txt"));
@@ -371,12 +480,19 @@ fn invoke(plan: &Value, work: &Path, job: &str, cycle: u64) -> Result<Value> {
         command.env(key, path);
     }
     let start = Instant::now();
+    let limit = Duration::from_secs(number(settings, "invocation-timeout")?);
+    let logs = [
+        log.clone(),
+        work.join(format!("paper/{job}.log")),
+        work.join("cache"),
+    ];
+    let mut clock = EngineClock::default();
     let mut child = command.spawn().map_err(|e| e.to_string())?;
     let status = loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             break status;
         }
-        if start.elapsed() > Duration::from_secs(number(settings, "invocation-timeout")?) {
+        if clock.expired(child.id(), &logs, start, limit) {
             child.kill().map_err(|e| e.to_string())?;
             child.wait().map_err(|e| e.to_string())?;
             return Err(format!("Typesetting timeout; log {}", log.display()).into());

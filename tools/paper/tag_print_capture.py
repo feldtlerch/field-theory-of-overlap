@@ -12,10 +12,10 @@ import hashlib
 import json
 import pathlib
 import re
-import subprocess
 import sys
 import time
 
+import checking_capture
 from common import read, require, runtime
 from identities import bindings
 from ledger import auxiliary, check_destination
@@ -311,10 +311,8 @@ def typeset(repository, support, work, expected, plain_pdf=None):
         environment[key] = str(path)
     command = [str(engine), '--bundle', str(bundle), *settings['flags'], 'main.tex']
     for _ in range(2 if plain_pdf is not None else 1):
-        with (work / 'engine.txt').open('wb') as output:
-            result = subprocess.run(command, cwd=paper, env=environment,
-                                    stdout=output, stderr=subprocess.STDOUT,
-                                    timeout=settings['invocation-timeout'])
+        result = checking_capture.run_engine(command, paper, environment, work / 'engine.txt',
+                                             settings['invocation-timeout'])
         require(result.returncode == 0 and (paper / 'main.pdf').is_file() and
                 (paper / 'main.tag-positions').is_file(), 'Tag capture typeset failed')
         require(re.search(r'Output written on main\.xdv \(\d+ pages, \d+ bytes\)\.\s*\Z',

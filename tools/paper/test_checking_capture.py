@@ -17,6 +17,9 @@ import unittest
 from unittest.mock import patch
 from contextlib import contextmanager
 
+if sys.flags.isolated:
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
 import checking_capture as capture
 
 
@@ -48,6 +51,30 @@ def changed_file(path, suffix):
 
 
 def stored_controls():
+    with tempfile.TemporaryDirectory() as directory:
+        root = pathlib.Path(directory)
+        for script in ('exec /bin/sleep 5', 'while :; do :; done'):
+            command = ['/bin/sh', '-c', script]
+            try:
+                capture.run_engine(command, root, {}, root / 'engine.txt', 1)
+            except subprocess.TimeoutExpired as error:
+                assert error.cmd == command and error.timeout == 1
+                print('Timeout control passed', script)
+            else:
+                raise AssertionError(script)
+        start = time.monotonic()
+        import contextlib
+        import io
+        warnings = io.StringIO()
+        command = [sys.executable, '-c',
+                   'import time\nstart=time.process_time()\n'
+                   'while time.process_time()-start < 1.4: print("work", flush=True)']
+        with contextlib.redirect_stderr(warnings):
+            result = capture.run_engine(command, root, {}, root / 'engine.txt', 1)
+        assert result.returncode == 0 and time.monotonic() - start > 1
+        assert warnings.getvalue().count('warning:') == 1
+        print('Progress control passed')
+
     repository = pathlib.Path(__file__).resolve().parents[2]
     from prepare import declared_fragments, replaced_source_bytes
     rows = (repository / 'documents/paper-build/sources.tsv').read_text(encoding='utf-8').splitlines()

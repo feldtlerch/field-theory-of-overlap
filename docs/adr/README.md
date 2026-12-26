@@ -24,14 +24,14 @@ Documents in this repository mint labels of the form `kind:area:slug` — a kind
 |010|Validation rules form a registered, stated-scope rule set|accepted|
 |011|Serialization is strict everywhere|accepted|
 |012|The weld: equal address sets across a unit's texts|accepted|
-|013|Workspace norms: edition, lints, toolchain|accepted|
+|013|Workspace norms: edition, lints, toolchain|accepted; duration interpretation qualified by 075|
 |014|The paper pair: authored LaTeX, reproducible build, checked addressing|accepted; source authority, the statement-unit exception and rendering targets are governed by 016; layout selection is governed by 023 and 024; the complete-document release gate and complete-graph boundary are governed by 030; native use of the paper-scoped store is governed by 037; native conversion retention and final reading are governed by 061|
 |015|Open questions are records|accepted|
 |016|Admission and native document renderings|accepted; retention of reader Markdown label comments is governed by 017; layout-pin clauses and passage-renewal acceptance are governed by 024; progressive ownership and quotation transfer are governed by 025; the complete-document release gate, complete-graph boundary and native-model boundary are governed by 030; retirement of residual authored-source machinery is governed by 036; native use of the paper-scoped store is governed by 037; the auxiliary paper-mint metadata route is governed by 048|
 |017|Screen rendering contracts|accepted; forge Markdown mathematics transport is governed by 022 and the observed display thick-space spelling by 051; HTML mathematics delivery and font choice are governed by 042; named passage-renewal acceptance is governed by 024; the complete-document release gate is governed by 030; eligible native conversion's screen-review timing is governed by 039; transitional screen destinations are governed by 040; native conversion retention and final reading are governed by 061|
 |018|Docs-only gate inherits document bytes through input equivalence|accepted|
 |019|The paper pair reuses exact-input production across ordinary rounds|accepted; amends 006 for the paper pair; native conversion retention and final reading are governed by 061|
-|020|Meson and Ninja own the warm build graph while Cargo builds Rust|accepted; native conversion retention and final reading are governed by 061|
+|020|Meson and Ninja own the warm build graph while Cargo builds Rust|accepted; native conversion retention and final reading are governed by 061; duration interpretation qualified by 075|
 |021|Reader characters in unit prose; target spellings per renderer|accepted; amends 005's prose-text clause; inline-style authoring syntax is governed by 033; structured corpus display bodies are governed by 053|
 |022|Mathematics transport in forge Markdown|accepted; amends 017's mathematics-dialect reservation; its observed display thick-space spelling is governed by 051; its reserved HTML-delivery question is governed by 042; bounded corpus mathematics contexts are governed by 053|
 |023|Site-local paper layout with two retained coordinates|accepted; its two-coordinate qualification is superseded by 024|
@@ -75,3 +75,4 @@ Documents in this repository mint labels of the form `kind:area:slug` — a kind
 |072|Printed references to results, tables and equations|accepted; qualifies 069's target evidence and amends M055 for checked result reference text and destinations; table and equation targets await their own counter and destination evidence|
 |073|Unbound documentary paper references|accepted; qualifies 060's corpus paper reference form and 056's result children; amends M042 and M055 for reviewed documentary targets without theory bindings|
 |074|Source-backed mathematical grouping|accepted; qualifies 053's visual-spelling clause and 044's comparison clause; amends M051 and M053 for checked grouping and operator intent; corpus screen observation awaits its admitted form|
+|075|Advisory duration thresholds|accepted; qualifies 013 and 020 for check durations and typesetting progress|

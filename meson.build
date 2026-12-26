@@ -87,25 +87,37 @@ test('regression', cargo, args: ['test', '--locked', '--offline', '--workspace',
   '--', 'support_required', '--skip', 'support_required_paper_gate'],
   suite: 'regression', timeout: 0, is_parallel: false, env: support_env, workdir: source)
 test('checking-capture-stored', python,
-  args: ['-B', source / 'tools/paper/test_checking_capture.py', '--stored-live', source, support,
+  args: ['-B', adapter, 'timed-check', '--name', 'checking-capture-stored', '--warn-seconds', '300', '--',
+    python, '-B', source / 'tools/paper/test_checking_capture.py', '--stored-live', source, support,
     meson.current_build_dir() / 'checking-capture-stored'],
-  suite: 'capture-endpoint', timeout: 300, is_parallel: false, workdir: source)
+  suite: 'capture-endpoint', timeout: 0, is_parallel: false, workdir: source)
 test('checking-capture-window-liveness', python,
-  args: ['-B', source / 'tools/paper/test_checking_capture.py', '--window-live',
+  args: ['-B', adapter, 'timed-check', '--name', 'checking-capture-window-liveness', '--warn-seconds', '1800', '--',
+    python, '-B', source / 'tools/paper/test_checking_capture.py', '--window-live',
     source, support, meson.current_build_dir() / 'checking-capture-window-liveness'],
-  suite: 'capture-liveness', timeout: 1800, is_parallel: false, workdir: source)
-test('byte-gate', codegen, args: ['check', '--repository', source,
+  suite: 'capture-liveness', timeout: 0, is_parallel: false, workdir: source)
+test('byte-gate', python,
+  args: ['-B', adapter, 'timed-check', '--name', 'byte-gate', '--warn-seconds', '60', '--',
+    codegen, 'check', '--repository', source,
   '--built', meson.current_build_dir() / 'paper'],
-  depends: pair, suite: 'product', timeout: 60, is_parallel: false, workdir: source)
-test('live-release', codegen, args: ['check-registered-html-gaps', '--repository', source,
+  depends: pair, suite: 'product', timeout: 0, is_parallel: false, workdir: source)
+test('live-release', python,
+  args: ['-B', adapter, 'timed-check', '--name', 'live-release', '--warn-seconds', '300', '--',
+    codegen, 'check-registered-html-gaps', '--repository', source,
   '--support', support, '--built', meson.current_build_dir() / 'paper'],
-  depends: pair, suite: 'product', timeout: 300, is_parallel: false,
+  depends: pair, suite: 'product', timeout: 0, is_parallel: false,
   env: notation_env, workdir: source)
-test('evidence-T40', python, args: [t40, 'evidence', '--input', t40_assert],
-  depends: t40_assert, suite: 'product', timeout: 60, is_parallel: false)
-test('graph-content', python, args: [source / 'tools/paper/meson_graph.py', 'G1',
+test('evidence-T40', python,
+  args: ['-B', adapter, 'timed-check', '--name', 'evidence-T40', '--warn-seconds', '60', '--',
+    python, '-B', t40, 'evidence', '--input', t40_assert],
+  depends: t40_assert, suite: 'product', timeout: 0, is_parallel: false)
+test('graph-content', python,
+  args: ['-B', adapter, 'timed-check', '--name', 'graph-content', '--warn-seconds', '300', '--',
+    python, '-B', source / 'tools/paper/meson_graph.py', 'G1',
   meson.current_build_dir() / 'graph', adapter, cargo_home],
-  suite: 'graph', timeout: 300, is_parallel: false)
-test('graph-publication', python, args: [source / 'tools/paper/meson_graph.py', 'G2',
+  suite: 'graph', timeout: 0, is_parallel: false)
+test('graph-publication', python,
+  args: ['-B', adapter, 'timed-check', '--name', 'graph-publication', '--warn-seconds', '300', '--',
+    python, '-B', source / 'tools/paper/meson_graph.py', 'G2',
   meson.current_build_dir() / 'graph', codegen, source],
-  depends: codegen, suite: 'graph', timeout: 300, is_parallel: false)
+  depends: codegen, suite: 'graph', timeout: 0, is_parallel: false)

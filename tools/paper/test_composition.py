@@ -31,6 +31,15 @@ def checked_fragments(root, rows):
 
 
 class Composition(unittest.TestCase):
+    def test_timed_check(self):
+        for status in (0, 7):
+            command = [sys.executable, '-B', meson_adapter.__file__, 'timed-check',
+                       '--name', 'fixture', '--warn-seconds', '0', '--',
+                       sys.executable, '-c', f'import sys; sys.exit({status})']
+            result = subprocess.run(command, capture_output=True)
+            self.assertEqual(result.returncode, status)
+            self.assertIn(b'warning: fixture exceeded 0s', result.stderr)
+
     def test_prepare_routes_corpus_equations(self):
         import pathlib
         import tempfile

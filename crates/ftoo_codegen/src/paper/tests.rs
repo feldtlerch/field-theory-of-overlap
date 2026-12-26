@@ -738,3 +738,58 @@ fn correspondence_command_refuses_wrong_side_and_unrelated_options() {
             .contains("side belongs only to import-correspondence")
     );
 }
+
+#[test]
+fn process_clock_has_a_positive_rate() {
+    assert!(cpu_ticks(std::process::id()).is_some_and(|(_, rate)| rate > 0));
+}
+
+fn run_script(script: &str) -> Result<Value> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let scratch = Scratch::new();
+    fs::create_dir_all(scratch.0.join("paper")).unwrap();
+    let engine = scratch.0.join("engine");
+    fs::write(&engine, format!("#!/bin/sh\n{script}\n")).unwrap();
+    fs::set_permissions(&engine, fs::Permissions::from_mode(0o700)).unwrap();
+    let plan = json!({
+        "engine": engine,
+        "bundle": "fixture",
+        "settings": {
+            "flags": [], "source-date-epoch": 0, "force-source-date": "1",
+            "environment": {}, "work-environment": {}, "invocation-timeout": 1
+        }
+    });
+    invoke(&plan, &scratch.0, "main", 1)
+}
+
+#[test]
+fn progressing_engine_can_exceed_wall_limit() {
+    let start = Instant::now();
+    run_script(
+        "echo Running TeX
+         /usr/bin/python3 -c 'import time; end=time.process_time()+1.4
+while time.process_time()<end: print(1,flush=True)'
+         echo Rerunning TeX; echo Rerunning TeX; echo Running BibTeX",
+    )
+    .unwrap();
+    assert!(start.elapsed() > Duration::from_secs(1));
+}
+
+fn assert_engine_timeout(script: &str) {
+    let error = run_script(script).unwrap_err();
+    assert!(
+        error.to_string().contains("Typesetting timeout; log"),
+        "{error}"
+    );
+}
+
+#[test]
+fn sleeping_engine_times_out() {
+    assert_engine_timeout("exec /bin/sleep 5");
+}
+
+#[test]
+fn spinning_engine_times_out() {
+    assert_engine_timeout("while :; do :; done");
+}
