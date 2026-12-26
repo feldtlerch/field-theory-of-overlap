@@ -31,6 +31,17 @@ def checked_fragments(root, rows):
 
 
 class Composition(unittest.TestCase):
+    def test_interrupted_check_reaps_child(self):
+        from unittest.mock import call
+        with patch.object(sys, 'argv', ['adapter', 'timed-check', '--name', 'check',
+                                        '--warn-seconds', '1', '--', 'child']), \
+                patch.object(subprocess, 'Popen') as launch:
+            child = launch.return_value.__enter__.return_value
+            child.wait.side_effect = [KeyboardInterrupt(), -9]
+            with self.assertRaises(KeyboardInterrupt):
+                meson_adapter.timed_check()
+            self.assertEqual(child.method_calls, [call.wait(timeout=1), call.kill(), call.wait()])
+
     def test_timed_check(self):
         for status in (0, 7):
             command = [sys.executable, '-B', meson_adapter.__file__, 'timed-check',
@@ -39,6 +50,25 @@ class Composition(unittest.TestCase):
             result = subprocess.run(command, capture_output=True)
             self.assertEqual(result.returncode, status)
             self.assertIn(b'warning: fixture exceeded 0s', result.stderr)
+
+    def test_live_warning_and_signal_status(self):
+        import select
+        import signal
+
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            command = [sys.executable, '-B', meson_adapter.__file__, 'timed-check',
+                       '--name', 'fixture', '--warn-seconds', '1', '--',
+                       sys.executable, '-c', 'import os, sys; sys.stdin.readline(); os.kill(os.getpid(), '
+                       + str(int(sig)) + ')']
+            with subprocess.Popen(command, stdin=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+                try:
+                    self.assertTrue(select.select([child.stderr], [], [], 10)[0])
+                    self.assertIn(b'advisory duration threshold', child.stderr.readline())
+                    self.assertIsNone(child.poll())
+                finally:
+                    _, remaining = child.communicate(b'go\n', timeout=10)
+                self.assertEqual(remaining, b'')
+                self.assertEqual(child.returncode, -sig)
 
     def test_prepare_routes_corpus_equations(self):
         import pathlib

@@ -1002,6 +1002,29 @@ def process_ticks(pid):
         return None
 
 
+def log_size(path):
+    try:
+        return path.stat().st_size
+    except OSError:
+        return 0
+
+
+def cache_progress(cache):
+    count = size = 0
+    try:
+        for item in cache.rglob('*'):
+            try:
+                if item.is_file():
+                    size += item.stat().st_size
+                    count += 1
+            except OSError:
+                continue
+    except OSError:
+        # A cache directory can disappear during traversal.
+        pass
+    return count, size
+
+
 def run_engine(command, paper, environment, log, limit):
     try:
         rate = os.sysconf('SC_CLK_TCK')
@@ -1018,11 +1041,8 @@ def run_engine(command, paper, environment, log, limit):
             while child.poll() is None:
                 ticks = process_ticks(child.pid)
                 now = time.monotonic()
-                tex = paper / 'main.log'
-                cache = log.parent / 'cache'
-                sizes = [item.stat().st_size for item in cache.rglob('*') if item.is_file()]
                 current = (os.fstat(output.fileno()).st_size,
-                           tex.stat().st_size if tex.exists() else 0, len(sizes), sum(sizes))
+                           log_size(paper / 'main.log'), *cache_progress(log.parent / 'cache'))
                 growth = any(new > old for new, old in zip(current, observed))
                 observed = current
                 wall = now - start

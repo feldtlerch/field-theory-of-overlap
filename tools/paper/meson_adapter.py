@@ -273,11 +273,19 @@ def timed_check():
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args(sys.argv[2:])
     start = time.monotonic()
-    status = subprocess.run(args.command[1:]).returncode
-    wall = time.monotonic() - start
-    if wall > args.warn_seconds:
-        print(f'warning: {args.name} exceeded {args.warn_seconds}s advisory duration threshold '
-              f'(wall={wall:.2f}s)', file=sys.stderr, flush=True)
+    with subprocess.Popen(args.command[1:]) as child:
+        try:
+            try:
+                status = child.wait(timeout=args.warn_seconds)
+            except subprocess.TimeoutExpired:
+                wall = time.monotonic() - start
+                print(f'warning: {args.name} exceeded {args.warn_seconds}s advisory duration threshold '
+                      f'(wall={wall:.2f}s); continuing', file=sys.stderr, flush=True)
+                status = child.wait()
+        except BaseException:
+            child.kill()
+            child.wait()
+            raise
     if status < 0:
         os.kill(os.getpid(), -status)
     raise SystemExit(status)

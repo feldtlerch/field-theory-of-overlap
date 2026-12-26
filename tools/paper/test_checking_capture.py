@@ -398,6 +398,18 @@ def window_live_controls(repository, support, area):
 
 
 class BodyOwnershipTests(unittest.TestCase):
+    def test_retired_progress_paths(self):
+        from unittest.mock import Mock
+        cache = Mock()
+        item = Mock()
+        item.stat.side_effect = FileNotFoundError()
+        cache.rglob.return_value = [item]
+        self.assertEqual(capture.cache_progress(cache), (0, 0))
+        cache.rglob.side_effect = OSError()
+        self.assertEqual(capture.cache_progress(cache), (0, 0))
+        self.assertEqual(capture.log_size(item), 0)
+
+
     def setUp(self):
         self.sources = {}
         self.ownership = {}

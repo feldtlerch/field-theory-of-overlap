@@ -2,7 +2,7 @@
 
 **Decision (Statement)** · `dec:workspace:advisory-duration-thresholds`
 
-Meson checks warn on elapsed duration and preserve child outcomes. The paper driver and standalone captures warn once beyond the configured wall or cumulative CPU threshold. They terminate an invocation after that much inactivity without CPU advancement or output growth, or that much CPU consumption since stream, TeX log or cache growth. Without process accounting only output refreshes the idle deadline.
+Seven of nine Meson checks warn on elapsed duration and preserve child outcomes. The unit and regression suites have no threshold. The T40 identity controls retain fixed limits of 600 seconds for the whole fixture harness in `tools/paper/meson_t40.py` and 30 seconds per engine invocation in `tools/paper/test_identity_tex.py`. These small, bounded fixtures run outside the production progress guard. The paper driver and standalone captures warn once beyond the configured wall or cumulative CPU threshold. They terminate an invocation after that much inactivity without CPU advancement or output growth, or that much CPU consumption since stream, TeX log or cache growth. Without process accounting only output refreshes the idle deadline.
 
 **Reasons (Why)** · `arg:workspace:advisory-duration-reasons`
 
@@ -10,11 +10,11 @@ Scheduling delays and simultaneous multithreading change elapsed and charged exe
 
 **Declined (Alternatives)** · `arg:workspace:advisory-duration-declined`
 
-A larger fixed deadline moves the same failure to a different contention level. Resetting at pass banners multiplies the budget while missing progress within a pass. CPU accounting alone misses sleeping children.
+A larger fixed deadline moves the same failure to a different contention level. Using pass banners alone misses progress within a pass. CPU accounting alone misses sleeping children.
 
 **Consequences (Accepted)** · `arg:workspace:advisory-duration-consequences`
 
-Non-engine checks have no Meson wall kill. A process emitting bytes indefinitely can refresh progress indefinitely. Warnings aid diagnosis while byte comparisons, pass counts, convergence bounds and child failures still decide acceptance.
+Non-engine checks have no Meson wall kill. Pass banners count as stream growth and refresh the stagnation guard. A process emitting bytes indefinitely can refresh progress indefinitely. Warnings aid diagnosis while byte comparisons, pass counts, convergence bounds and child failures still decide acceptance.
 
 **Amendment (Duration interpretation)** · `amend:workspace:advisory-duration-thresholds`
 
