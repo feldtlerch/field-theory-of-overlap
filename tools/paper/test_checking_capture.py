@@ -63,6 +63,11 @@ def stored_controls():
             else:
                 raise AssertionError(script)
         start = time.monotonic()
+        seed = root / 'seed'
+        seed.mkdir()
+        (seed / 'fixture').write_bytes(b'format')
+        capture.seed_cache(seed, {'TECTONIC_CACHE_DIR': str(root / 'cache')})
+        assert (root / 'cache/fixture').read_bytes() == b'format'
         import contextlib
         import io
         warnings = io.StringIO()
@@ -304,11 +309,11 @@ def active_controls(area):
     print('Active closing and economics controls passed')
 
 
-def _run_window_variant(repository, support, work, variant):
+def _run_window_variant(repository, support, work, variant, seed):
     """Capture one variant with child resource usage isolated from its siblings."""
     start = time.monotonic()
     before = resource.getrusage(resource.RUSAGE_CHILDREN)
-    result = capture.capture(repository, support, work, variant)
+    result = capture.capture(repository, support, work, variant, cache_seed=seed)
     after = resource.getrusage(resource.RUSAGE_CHILDREN)
     measured = result['resources']
     metrics = {'variant': variant, 'wall_seconds': round(time.monotonic() - start, 3),
@@ -329,12 +334,31 @@ def window_live_controls(repository, support, area):
     variants = ['base']
     for body, _, _, _ in capture.WINDOW_BODIES:
         variants.extend((f'window-{body}-grant', f'window-{body}-spend'))
+    # Build only the format. Each mutation still runs in its own fresh paper tree.
+    work = area / '_format-seed'
+    paper = work / 'paper'
+    paper.mkdir(parents=True)
+    (paper / 'main.tex').write_text(r'\documentclass{article}\begin{document}Seed\end{document}',
+                                    encoding='utf-8')
+    settings, _, engine, bundle = capture.runtime(repository, support)
+    environment = dict(settings['environment'])
+    environment.update(SOURCE_DATE_EPOCH=str(settings['source-date-epoch']),
+                       FORCE_SOURCE_DATE=settings['force-source-date'])
+    for key, value in settings['work-environment'].items():
+        path = work / value
+        path.mkdir(parents=True, exist_ok=True)
+        environment[key] = str(path)
+    command = [str(engine), '--bundle', str(bundle), *settings['flags'], 'main.tex']
+    command[command.index('--reruns') + 1] = '0'
+    capture.run_engine(command, paper, environment, work / 'engine.txt',
+                       settings['invocation-timeout']).check_returncode()
+    seed = pathlib.Path(environment['TECTONIC_CACHE_DIR'])
     with concurrent.futures.ProcessPoolExecutor(
-            max_workers=min(9, os.cpu_count() or 1),
+            max_workers=min(4, os.cpu_count() or 1),
             mp_context=multiprocessing.get_context('spawn'),
             max_tasks_per_child=1) as pool:
         futures = {variant: pool.submit(_run_window_variant, repository, support,
-                                        area / variant, variant) for variant in variants}
+                                        area / variant, variant, seed) for variant in variants}
         outcomes = {variant: futures[variant].result() for variant in variants}
 
     def run(variant):

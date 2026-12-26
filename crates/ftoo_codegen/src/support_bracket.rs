@@ -427,10 +427,34 @@ impl Baseline {
         let identity = SupportIdentity::from(&before);
         members.insert(path.into(), identity);
         if before.is_dir() {
-            for name in names(file).map_err(|e| io_fault(path, &e))? {
-                let path = path.join(&name);
-                let file = child(file, &name, false).map_err(|e| io_fault(&path, &e))?;
-                Self::descend(&path, &file, members)?;
+            let names = names(file).map_err(|e| io_fault(path, &e))?;
+            let visit = |chunk: &[OsString], entries: &mut BTreeMap<PathBuf, SupportIdentity>| {
+                for name in chunk {
+                    let path = path.join(name);
+                    let file = child(file, name, false).map_err(|e| io_fault(&path, &e))?;
+                    Self::descend(&path, &file, entries)?;
+                }
+                Ok::<_, Fault>(())
+            };
+            if names.len() < 4096 {
+                visit(&names, members)?;
+            } else {
+                std::thread::scope(|scope| {
+                    let mut tasks = Vec::new();
+                    for chunk in names.chunks(names.len().div_ceil(16)) {
+                        tasks.push(scope.spawn(move || {
+                            let mut entries = BTreeMap::new();
+                            let result = visit(chunk, &mut entries);
+                            (entries, result)
+                        }));
+                    }
+                    for task in tasks {
+                        let (entries, result) = task.join().expect("baseline worker panicked");
+                        members.extend(entries);
+                        result?;
+                    }
+                    Ok::<_, Fault>(())
+                })?;
             }
         } else if !before.is_file() {
             return Err(Fault::Io {
@@ -669,7 +693,7 @@ impl Snapshot {
             let mut tasks = Vec::new();
             for entries in directory
                 .entries
-                .chunks(directory.entries.len().div_ceil(8))
+                .chunks(directory.entries.len().div_ceil(16))
             {
                 tasks.push(scope.spawn(move || {
                     entries

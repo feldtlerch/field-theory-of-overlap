@@ -536,7 +536,7 @@ pub(super) fn batch_chunks_with_adapter(
         let next = AtomicUsize::new(0);
         let spools = Mutex::new(spools.into_iter().map(Some).collect::<Vec<_>>());
         std::thread::scope(|scope| {
-            for _ in 0..chunks.len().min(8) {
+            for _ in 0..chunks.len().min(16) {
                 let slots = &slots;
                 let next = &next;
                 let spools = &spools;

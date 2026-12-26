@@ -745,6 +745,7 @@ pub(crate) fn prepare_context(
                 &inputs,
                 &known_labels,
             )?;
+            let mut parsed_html = BTreeMap::new();
             let mut slot_recovered = BTreeMap::new();
             for slot in corpus_slots.values() {
                 let inclusion = inclusions
@@ -771,10 +772,16 @@ pub(crate) fn prepare_context(
                     let text = if medium == "markdown" {
                         plan::slot_markdown_text(plan, slot, source)?
                     } else {
-                        html_recovery::slot_html_text(
+                        let tree = match parsed_html.entry(path) {
+                            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                            std::collections::btree_map::Entry::Vacant(entry) => {
+                                entry.insert(html_recovery::parse_slots(plan, source)?)
+                            }
+                        };
+                        html_recovery::recover_slot(
                             plan,
                             slot,
-                            source,
+                            tree,
                             prepared_html
                                 .get(slot.document())
                                 .map_or(&[][..], Vec::as_slice),

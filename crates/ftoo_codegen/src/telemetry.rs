@@ -72,6 +72,15 @@ fn emit(name: &str, ns: u128, hashed: (u64, u64, u64), success: Option<bool>, co
     output.record(&record);
 }
 
+pub(crate) fn hash_counts() -> (u64, u64, u64) {
+    HASHED.with(Cell::get)
+}
+
+pub(crate) fn merge_counts((members, bytes, observations): (u64, u64, u64)) {
+    let (m, b, o) = hash_counts();
+    HASHED.with(|value| value.set((m + members, b + bytes, o + observations)));
+}
+
 pub(crate) fn hashed(bytes: u64) {
     HASHED.with(|value| {
         let (members, total, observations) = value.get();

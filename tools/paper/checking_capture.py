@@ -1051,7 +1051,12 @@ def run_engine(command, paper, environment, log, limit):
         return subprocess.CompletedProcess(command, child.returncode)
 
 
-def capture(repository, support, work, variant):
+def seed_cache(cache_seed, environment):
+    if cache_seed is not None:
+        shutil.copytree(cache_seed, environment['TECTONIC_CACHE_DIR'], dirs_exist_ok=True)
+
+
+def capture(repository, support, work, variant, *, cache_seed=None):
     work = work.resolve()
     start = time.monotonic()
     if work.exists():
@@ -1099,6 +1104,7 @@ def capture(repository, support, work, variant):
     command = [str(engine), '--bundle', str(bundle), *settings['flags'], 'main.tex']
     if variant == 'first':
         command[command.index('--reruns') + 1] = '0'
+    seed_cache(cache_seed, environment)
     result = run_engine(command, paper, environment, work / 'engine.txt',
                         settings['invocation-timeout'])
     log_path = paper / 'main.log'

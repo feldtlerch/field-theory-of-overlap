@@ -2025,13 +2025,17 @@ fn econ_slot_text(node: &Node) -> Option<String> {
     }
 }
 
-#[allow(clippy::too_many_lines)] // Slot recovery checks each admitted block form in source order.
+#[cfg(test)]
 pub(super) fn slot_html_text(
     plan: &DocumentPlan,
     slot: &ftoo_manifest::corpus::CheckedSlot,
     source: &str,
     prepared: &[super::html::MathRun],
 ) -> Result<String, DocumentError> {
+    recover_slot(plan, slot, &parse_slots(plan, source)?, prepared)
+}
+
+pub(super) fn parse_slots(plan: &DocumentPlan, source: &str) -> Result<Vec<Node>, DocumentError> {
     let mut parser = Parser {
         source,
         at: 0,
@@ -2047,6 +2051,16 @@ pub(super) fn slot_html_text(
     let Node::Element { children: root, .. } = root else {
         return Err(mismatch(plan, "HTML corpus recovery"));
     };
+    Ok(root)
+}
+
+#[allow(clippy::too_many_lines)] // Slot recovery checks each admitted block form in source order.
+pub(super) fn recover_slot(
+    plan: &DocumentPlan,
+    slot: &ftoo_manifest::corpus::CheckedSlot,
+    root: &[Node],
+    prepared: &[super::html::MathRun],
+) -> Result<String, DocumentError> {
     let Some(Node::Element { children: body, .. }) = root.get(1) else {
         return Err(mismatch(plan, "HTML corpus recovery"));
     };

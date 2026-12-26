@@ -457,6 +457,15 @@ fn inspect(path: &Path, component: Option<NativeComponent>, directory: bool) -> 
             io_error(NativeOperation::Inspect, path, &e)
         }
     })?;
+    inspect_metadata(path, component, directory, &metadata)
+}
+
+fn inspect_metadata(
+    path: &Path,
+    component: Option<NativeComponent>,
+    directory: bool,
+    metadata: &fs::Metadata,
+) -> Result<()> {
     let kind = if metadata.file_type().is_symlink() {
         Some(DocumentEntryKind::Symlink)
     } else if metadata.is_dir() && !directory {
@@ -696,19 +705,18 @@ fn file_rows(node: &Node) -> Result<BTreeMap<String, String>> {
 fn hash(path: &Path) -> Result<String> {
     let file = crate::support_bracket::open_file(path)
         .map_err(|e| io_error(NativeOperation::Read, path, &e))?;
-    hash_file(path, file)
+    hash_file(path, file, &mut vec![0; 65_536])
 }
-fn hash_file(path: &Path, mut file: fs::File) -> Result<String> {
+fn hash_file(path: &Path, mut file: fs::File, buffer: &mut [u8]) -> Result<String> {
     let mut bytes = 0;
     let before = file
         .metadata()
         .map_err(|e| io_error(NativeOperation::Inspect, path, &e))?;
     crate::telemetry::hash_identity();
     let mut hasher = Sha256::new();
-    let mut buffer = vec![0; 65_536];
     loop {
         let count = file
-            .read(&mut buffer)
+            .read(buffer)
             .map_err(|e| io_error(NativeOperation::Read, path, &e))?;
         if count == 0 {
             break;
@@ -732,7 +740,6 @@ fn hash_file(path: &Path, mut file: fs::File) -> Result<String> {
 }
 fn list(root: &Path, relative: &str, output: &mut Vec<String>) -> Result<()> {
     let directory = root.join(relative);
-    inspect(&directory, Some(NativeComponent::Bundle), true)?;
     let mut paths = fs::read_dir(&directory)
         .map_err(|e| io_error(NativeOperation::Inspect, &directory, &e))?
         .map(|e| {
@@ -741,9 +748,26 @@ fn list(root: &Path, relative: &str, output: &mut Vec<String>) -> Result<()> {
         })
         .collect::<Result<Vec<_>>>()?;
     paths.sort();
-    for path in paths {
-        let metadata = fs::symlink_metadata(&path)
-            .map_err(|e| io_error(NativeOperation::Inspect, &path, &e))?;
+    let probe = |path: &PathBuf| {
+        fs::symlink_metadata(path).map_err(|e| io_error(NativeOperation::Inspect, path, &e))
+    };
+    // Defer faults until traversal reaches the entry, including earlier subtrees.
+    let metadata = if paths.len() < 4096 {
+        paths.iter().map(probe).collect::<Vec<_>>()
+    } else {
+        std::thread::scope(|scope| {
+            let mut tasks = Vec::new();
+            for chunk in paths.chunks(paths.len().div_ceil(16)) {
+                tasks.push(scope.spawn(move || chunk.iter().map(probe).collect::<Vec<_>>()));
+            }
+            tasks
+                .into_iter()
+                .flat_map(|task| task.join().expect("metadata worker panicked"))
+                .collect()
+        })
+    };
+    for (path, entry) in paths.into_iter().zip(metadata) {
+        let metadata = entry?;
         let name = path
             .strip_prefix(root)
             .ok()
@@ -760,12 +784,38 @@ fn list(root: &Path, relative: &str, output: &mut Vec<String>) -> Result<()> {
         if metadata.is_dir() {
             list(root, name, output)?;
         } else {
-            inspect(&path, Some(NativeComponent::Bundle), false)?;
+            inspect_metadata(&path, Some(NativeComponent::Bundle), false, &metadata)?;
             output.push(name.into());
         }
     }
     Ok(())
 }
+fn check_inventory(root: &Path, lock: &Lock) -> Result<()> {
+    let mut files = Vec::new();
+    inspect(root, Some(NativeComponent::Bundle), true)?;
+    list(root, "", &mut files)?;
+    files.sort();
+    let missing: Vec<_> = lock
+        .files
+        .keys()
+        .filter(|name| files.binary_search(name).is_err())
+        .cloned()
+        .collect();
+    let unexpected: Vec<_> = files
+        .iter()
+        .filter(|name| !lock.files.contains_key(*name))
+        .cloned()
+        .collect();
+    if !missing.is_empty() || !unexpected.is_empty() {
+        return Err(NativeAdapterFault::Inventory {
+            component: NativeComponent::Bundle,
+            missing,
+            unexpected,
+        });
+    }
+    Ok(())
+}
+
 pub(super) fn verify(support: &NativeSupport, lock: &Lock) -> Result<()> {
     let phase = crate::telemetry::Phase::new("native.full_verification");
     let result = verify_inner(support, lock);
@@ -809,42 +859,47 @@ fn verify_inner(support: &NativeSupport, lock: &Lock) -> Result<()> {
         });
     }
     let root = support.root.join("bundle");
-    let mut files = Vec::new();
-    list(&root, "", &mut files)?;
-    files.sort();
-    let missing: Vec<_> = lock
-        .files
-        .keys()
-        .filter(|name| files.binary_search(name).is_err())
-        .cloned()
-        .collect();
-    let unexpected: Vec<_> = files
-        .iter()
-        .filter(|name| !lock.files.contains_key(*name))
-        .cloned()
-        .collect();
-    if !missing.is_empty() || !unexpected.is_empty() {
-        return Err(NativeAdapterFault::Inventory {
-            component: NativeComponent::Bundle,
-            missing,
-            unexpected,
-        });
-    }
+    check_inventory(&root, lock)?;
     let directory = crate::support_bracket::open_directory(&root)
         .map_err(|e| io_error(NativeOperation::Inspect, &root, &e))?;
-    for (member, expected) in &lock.files {
-        let path = root.join(member);
-        let file = crate::support_bracket::file_beneath(&directory, Path::new(member))
-            .map_err(|e| io_error(NativeOperation::Read, &path, &e))?;
-        let actual = hash_file(&path, file)?;
-        if &actual != expected {
-            return Err(NativeAdapterFault::Integrity {
-                component: NativeComponent::Bundle,
-                member: member.clone(),
-                expected: expected.clone(),
-                actual,
-            });
+    let entries: Vec<_> = lock.files.iter().collect();
+    let verify_chunk = |chunk: &[(&String, &String)]| -> Result<()> {
+        let mut buffer = vec![0; 65_536];
+        for &(member, expected) in chunk {
+            let path = root.join(member);
+            let file = crate::support_bracket::file_beneath(&directory, Path::new(member))
+                .map_err(|e| io_error(NativeOperation::Read, &path, &e))?;
+            let actual = hash_file(&path, file, &mut buffer)?;
+            if &actual != expected {
+                return Err(NativeAdapterFault::Integrity {
+                    component: NativeComponent::Bundle,
+                    member: member.clone(),
+                    expected: expected.clone(),
+                    actual,
+                });
+            }
         }
+        Ok(())
+    };
+    if entries.len() < 4096 {
+        verify_chunk(&entries)?;
+    } else {
+        std::thread::scope(|scope| {
+            let mut tasks = Vec::new();
+            for chunk in entries.chunks(entries.len().div_ceil(16)) {
+                tasks.push(scope.spawn(move || {
+                    let result = verify_chunk(chunk);
+                    (result, crate::telemetry::hash_counts())
+                }));
+            }
+            // Only account for the serial prefix ending at the first fault.
+            for task in tasks {
+                let (result, counts) = task.join().expect("verification worker panicked");
+                crate::telemetry::merge_counts(counts);
+                result?;
+            }
+            Ok::<_, NativeAdapterFault>(())
+        })?;
     }
     let path = root.join("SHA256SUM");
     let actual =
