@@ -95,7 +95,7 @@ pub enum RuleState {
     Enforced,
     DeferredM2,
     DeferredExclusiveRoutes,
-    DeferredPaperUnits,
+    DeferredCompleteGraph,
 }
 
 /// Scope and deferral are part of the rule, not inferred from an empty domain.
@@ -608,11 +608,11 @@ pub const RULES: [RuleSpec; 76] = [
     },
     RuleSpec {
         number: RuleId::M072,
-        statement: "The paper's debts table is generated from the open-question store: one row per record the paper cites, its state rendered from the record, and no authored row.",
+        statement: "At the complete-graph boundary, the paper's debts table is generated from the open-question store: one row per record the paper cites, its state rendered from the record, and no authored row. Before that boundary, its complete-document rendering derives from one checked structured native table preserving the source-compared reader content; this does not discharge the graph-derived generation obligation.",
         scope: "The paper's debts table and its generator.",
-        state: RuleState::DeferredPaperUnits,
+        state: RuleState::DeferredCompleteGraph,
         deferred_reason: Some(
-            "The paper's appendices are authored LaTeX under ADR 014; the table is generated once they are statement units.",
+            "Graph-derived debts rows await the complete-graph boundary under ADR 030; complete-document conversion preserves the source-compared debts body as one structured native table under ADR 053.",
         ),
     },
     RuleSpec {

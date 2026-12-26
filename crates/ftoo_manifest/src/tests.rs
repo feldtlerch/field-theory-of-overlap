@@ -572,7 +572,7 @@ fn register_has_exact_m6a_allocation_and_deferral_reasons() -> TestResult {
             | M071 | M073 | M074 | M078 | M079 => RuleState::Enforced,
             M016 | M017 | M018 | M019 => RuleState::DeferredM2,
             M029 => RuleState::DeferredExclusiveRoutes,
-            M072 => RuleState::DeferredPaperUnits,
+            M072 => RuleState::DeferredCompleteGraph,
         };
         assert_eq!(rule.state, expected);
         assert!(!rule.statement.is_empty() && !rule.scope.is_empty());
@@ -580,7 +580,7 @@ fn register_has_exact_m6a_allocation_and_deferral_reasons() -> TestResult {
             RuleState::Structural | RuleState::Enforced => assert_eq!(rule.deferred_reason, None),
             RuleState::DeferredM2
             | RuleState::DeferredExclusiveRoutes
-            | RuleState::DeferredPaperUnits => {
+            | RuleState::DeferredCompleteGraph => {
                 assert_ne!(rule.deferred_reason.ok_or("missing reason")?, "");
             }
         }
@@ -748,7 +748,7 @@ fn exact_deferral_reasons() {
         ),
         (
             M072,
-            "The paper's appendices are authored LaTeX under ADR 014; the table is generated once they are statement units.",
+            "Graph-derived debts rows await the complete-graph boundary under ADR 030; complete-document conversion preserves the source-compared debts body as one structured native table under ADR 053.",
         ),
     ];
     assert_eq!(

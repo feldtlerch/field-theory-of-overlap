@@ -109,7 +109,7 @@ Everything published, history included, is audited for private references under 
 
 The ADR register records accepted status and the clauses later records govern. Propose an ADR in four blocks: **Decision (Statement)**, **Reasons (Why)**, **Declined (Alternatives)** and **Consequences (Accepted)**. It lands accepted after review. A later ADR changing an earlier one names, and usually quotes, the clause it changes; the register's State column records which record governs (`conv:adr:form`).
 
-[The validation register](crates/ftoo_manifest/src/validation.rs) records each permanent number, statement, scope, state and deferred reason. `Structural` means admitted Rust types make violation impossible; `Enforced` means checked; `DeferredM2`, `DeferredExclusiveRoutes` and `DeferredPaperUnits` retain visible debt. New rules carry those fields, and scope changes require review under [ADR 010](docs/adr/010-validation-rules.md) (`dec:graph:validation-rules`).
+[The validation register](crates/ftoo_manifest/src/validation.rs) records each permanent number, statement, scope, state and deferred reason. `Structural` means admitted Rust types make violation impossible; `Enforced` means checked; `DeferredM2`, `DeferredExclusiveRoutes` and `DeferredCompleteGraph` retain visible debt. New rules carry those fields, and scope changes require review under [ADR 010](docs/adr/010-validation-rules.md) (`dec:graph:validation-rules`).
 
 The nearest written statements to a general invariant policy are ADR 009's layer-with-validator rule, ADR 010's requirement to register unenforced rules as visible debt with scope stated outside code paths, and ADRs 016–017's distinction between recorded obligations and claims of enforcement. The universal policy remains a gap below.
 

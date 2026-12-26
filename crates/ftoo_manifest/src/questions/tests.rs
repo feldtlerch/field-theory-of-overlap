@@ -857,14 +857,14 @@ fn register_pins_the_open_question_rules() {
             (M069, crate::RuleState::Enforced),
             (M070, crate::RuleState::Enforced),
             (M071, crate::RuleState::Enforced),
-            (M072, crate::RuleState::DeferredPaperUnits),
+            (M072, crate::RuleState::DeferredCompleteGraph),
         ]
     );
     assert!(RULES[65..71].iter().all(|r| r.deferred_reason.is_none()));
     assert_eq!(
         RULES[71].deferred_reason,
         Some(
-            "The paper's appendices are authored LaTeX under ADR 014; the table is generated once they are statement units."
+            "Graph-derived debts rows await the complete-graph boundary under ADR 030; complete-document conversion preserves the source-compared debts body as one structured native table under ADR 053."
         )
     );
 }
