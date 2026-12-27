@@ -2,6 +2,38 @@ use super::*;
 use ftoo_manifest::{NodeId, ReaderIdentityPosition};
 use std::{fs, path::Path};
 
+#[test]
+fn bibliography_reader_end_matter_refuses_reordered_entry_shapes() {
+    let source = include_str!("../../../../../documents/paper/references.bib");
+    let site = super::super::input::site("references.bib");
+    let entries = ["foil:duhem", "a:sybil"]
+        .into_iter()
+        .map(|key| super::super::bibliography::resolve(source, key, &site).unwrap())
+        .collect::<Vec<_>>();
+    let rows = entries
+        .iter()
+        .map(|entry| {
+            format!(
+                "<a id=\"{}\"></a>{}<!-- bibentry {} -->",
+                entry.anchor,
+                super::super::bibliography::screen_markdown(entry),
+                entry.key,
+            )
+        })
+        .collect::<Vec<_>>();
+    let rendered = format!("{}\n", rows.join("\n\n"));
+    assert!(super::super::bibliography::recover_screen(
+        &rendered, &entries
+    ));
+    let reversed = format!(
+        "{}\n",
+        rows.into_iter().rev().collect::<Vec<_>>().join("\n\n")
+    );
+    assert!(!super::super::bibliography::recover_screen(
+        &reversed, &entries
+    ));
+}
+
 fn with_reference(document: &str, file: &str, label: &str) -> DocumentPlan {
     let site = super::super::input::site(file);
     DocumentPlan {

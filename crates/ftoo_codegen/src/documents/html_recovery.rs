@@ -2222,7 +2222,7 @@ fn check_main(
                         &[],
                         "HTML bibliography entry position",
                     )?;
-                    let [anchor, content] = row else {
+                    let Some((anchor, content)) = row.split_first() else {
                         return Err(mismatch(plan, "HTML bibliography entry inventory"));
                     };
                     if !element(
@@ -2237,13 +2237,93 @@ fn check_main(
                     {
                         return Err(mismatch(plan, "HTML bibliography entry anchor"));
                     }
+                    let Some((base, rest)) = content.split_first() else {
+                        return Err(mismatch(plan, "HTML bibliography entry text"));
+                    };
+                    let base_text = if entry.note.is_some() {
+                        format!("{} ", super::bibliography::screen_base(entry))
+                    } else {
+                        super::bibliography::screen_base(entry)
+                    };
                     text(
                         plan,
                         known,
-                        std::slice::from_ref(content),
-                        &super::bibliography::screen_text(entry),
+                        std::slice::from_ref(base),
+                        &base_text,
                         "HTML bibliography entry text",
                     )?;
+                    if let Some(note) = &entry.note {
+                        if rest.len() != note.len() {
+                            return Err(mismatch(plan, "HTML bibliography note inventory"));
+                        }
+                        for (node, part) in rest.iter().zip(note) {
+                            match part {
+                                super::bibliography::NotePart::Text(value) => {
+                                    let children = element(
+                                        plan,
+                                        known,
+                                        node,
+                                        "span",
+                                        &[("class", "bibnote-text")],
+                                        "HTML bibliography note text",
+                                    )?;
+                                    text(
+                                        plan,
+                                        known,
+                                        children,
+                                        value,
+                                        "HTML bibliography note text",
+                                    )?;
+                                }
+                                super::bibliography::NotePart::Emphasis(value) => {
+                                    let children = element(
+                                        plan,
+                                        known,
+                                        node,
+                                        "em",
+                                        &[],
+                                        "HTML bibliography note emphasis",
+                                    )?;
+                                    text(
+                                        plan,
+                                        known,
+                                        children,
+                                        value,
+                                        "HTML bibliography note emphasis",
+                                    )?;
+                                }
+                                super::bibliography::NotePart::PaperTag(value) => {
+                                    let children = element(
+                                        plan,
+                                        known,
+                                        node,
+                                        "span",
+                                        &[("class", "bibnote-tag")],
+                                        "HTML bibliography note tag",
+                                    )?;
+                                    let [Node::Text(actual)] = children else {
+                                        return Err(mismatch(plan, "HTML bibliography note tag"));
+                                    };
+                                    if actual != &value.spelling {
+                                        return Err(mismatch(plan, "HTML bibliography note tag"));
+                                    }
+                                    let span = 0..value.spelling.len();
+                                    public_run_text(
+                                        plan,
+                                        known,
+                                        actual,
+                                        if value.key == value.spelling {
+                                            std::slice::from_ref(&span)
+                                        } else {
+                                            &[]
+                                        },
+                                    )?;
+                                }
+                            }
+                        }
+                    } else if !rest.is_empty() {
+                        return Err(mismatch(plan, "HTML bibliography note inventory"));
+                    }
                     at += 1;
                 }
             }

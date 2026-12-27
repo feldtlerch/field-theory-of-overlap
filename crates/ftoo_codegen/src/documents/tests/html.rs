@@ -1264,10 +1264,12 @@ fn support_required_real_econ_box_recovery_refuses_changed_html_and_markdown_tit
         details: super::super::bibliography::Details::Book {
             publisher: "Oxford University Press".into(),
             address: "Oxford".into(),
+            doi: None,
         },
         raw: String::new(),
         label: "A. Sen 1999".into(),
         anchor: "bibliography-sen-1999".into(),
+        note: None,
     };
     let mut plan = prose_plan("Words.");
     plan.document = "paper-pilot".into();
@@ -1372,6 +1374,62 @@ fn html_gap_planning_uses_nested_realizability() {
         site,
     }];
     assert!(plan::html_gaps(&plan).is_empty());
+}
+
+#[test]
+fn support_required_bibliography_note_tags_round_trip_on_both_screens() {
+    use super::super::{bibliography, html, markdown, registry};
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let lookup = registry::CheckedPaperLookup::check(&root).unwrap();
+    let source = include_str!("../../../../../documents/paper/references.bib");
+    let site = input::site("references.bib");
+    let kind = ftoo_manifest::BibliographyCitationKind::Parenthetical;
+    let entries: Vec<_> = [
+        "a:kamenica",
+        "a:grossmanstiglitz",
+        "a:goodhart",
+        "a:goodwin",
+        "a:rusbult",
+        "a:internality",
+        "a:lemons",
+        "a:sybil",
+        "foil:duhem",
+        "foil:quine",
+    ]
+    .into_iter()
+    .map(|key| {
+        bibliography::resolve_with_lookup(source, "", key, &site, kind, Some(&lookup)).unwrap()
+    })
+    .collect();
+    let mut plan = prose_plan("Words.");
+    plan.blocks[1].runs = vec![plan::Inline::BibliographyCitation {
+        kind,
+        label: bibliography::citation_label(kind, &entries),
+        entries: entries.clone(),
+        site,
+    }];
+    plan.screen.as_mut().unwrap().end_matter = vec![plan::ScreenEndMatter::References(entries)];
+    let known = &["e:colour", "e:hayek"];
+    let (annotated, reader) = markdown::emit(&plan, known).unwrap();
+    let check =
+        |text: &str| plan::check_emission(&plan, text, ftoo_manifest::DocumentTarget::Markdown);
+    check(&annotated).unwrap();
+    let support = support();
+    let fonts = html::load_fonts(&plan, &support).unwrap();
+    let rendered = html::render(&plan, &support, known, None).unwrap();
+    let recover = |text: &str| html_recovery::check(&plan, &fonts, &[], known, text);
+    recover(&rendered).unwrap();
+    for &key in known {
+        let start = annotated.find(&format!("{key}<!-- label ")).unwrap() + key.len();
+        let end = start + annotated[start..].find("-->").unwrap() + 3;
+        assert!(check(&format!("{}{}", &annotated[..start], &annotated[end..])).is_err());
+        assert!(reader.contains(key));
+        assert!(markdown::check_reader(&plan, &format!("{reader} {key}"), known).is_err());
+        let span = format!("<span class=\"bibnote-tag\">{key}</span>");
+        assert!(rendered.contains(&span));
+        assert!(recover(&rendered.replace(&span, key)).is_err());
+        assert!(recover(&rendered.replace(&span, &format!("{span}{key}"))).is_err());
+    }
 }
 
 #[test]
@@ -1570,6 +1628,34 @@ fn support_required_html_bibliography_links_and_entries_recover_by_position() {
         format!("{error:?}").contains("DuplicatePublicAnchor"),
         "{error:?}"
     );
+}
+
+#[test]
+fn support_required_html_bibliography_note_emphasis_recovers() {
+    let support = support();
+    let site = input::site("bibliography-note.toml");
+    let source = include_str!("../../../../../documents/paper/references.bib");
+    let entry = super::super::bibliography::resolve(source, "foil:duhem", &site).unwrap();
+    let mut plan = prose_plan("Words.");
+    plan.screen.as_mut().unwrap().end_matter =
+        vec![plan::ScreenEndMatter::References(vec![entry.clone()])];
+    plan.blocks[1].runs = vec![plan::Inline::BibliographyCitation {
+        kind: ftoo_manifest::BibliographyCitationKind::Textual,
+        entries: vec![entry.clone()],
+        label: super::super::bibliography::citation_label(
+            ftoo_manifest::BibliographyCitationKind::Textual,
+            &[entry],
+        ),
+        site,
+    }];
+    let fonts = super::super::html::load_fonts(&plan, &support).unwrap();
+    let rendered = super::super::html::render(&plan, &support, &[], None).unwrap();
+    assert!(rendered.contains("<em>La Théorie Physique: son objet et sa structure</em>"));
+    html_recovery::check(&plan, &fonts, &[], &[], &rendered).unwrap();
+    let changed = rendered
+        .replace("<em>La Théorie", "<span>La Théorie")
+        .replace("sa structure</em>", "sa structure</span>");
+    assert!(html_recovery::check(&plan, &fonts, &[], &[], &changed).is_err());
 }
 
 #[test]

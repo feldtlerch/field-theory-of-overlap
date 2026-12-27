@@ -168,6 +168,12 @@ fn see_and_bibliography_insertions_share_source_order() {
     for (body, see, bibliography) in [
         ("@see{app:self-limit} @parencite{a:andreoni}", 0, 1),
         ("@parencite{a:andreoni} @see{app:self-limit}", 1, 0),
+        ("@textcite{foil:duhem} @see{app:self-limit}", 1, 0),
+        (
+            "@see{app:self-limit} @parencite{a:andreoni,foil:quine}",
+            0,
+            1,
+        ),
     ] {
         let scanned = content::scan(&located(body, &["text"])).unwrap();
         assert_eq!(scanned.references[0].site().occurrence, Some(see));
@@ -175,6 +181,14 @@ fn see_and_bibliography_insertions_share_source_order() {
             scanned.bibliography_citations[0].site().occurrence,
             Some(bibliography)
         );
+    }
+    for body in [
+        "@parencite{foil:}",
+        "@parencite{foil:duhem,foil:duhem}",
+        "@parencite{FOIL:duhem}",
+        "@parencite{foil:bad_key}",
+    ] {
+        assert!(content::scan(&located(body, &["text"])).is_err(), "{body}");
     }
 }
 
@@ -1155,7 +1169,7 @@ fn register_final_unit_statements() {
         ),
         (
             RuleId::M041,
-            "Statement texts use the admitted insertion syntax and reference only their unit's shared nonblank TeX math entries, each of which is used; ordinary prose and math entries use only the admitted characters and fragment syntax, and math names obey the local-name grammar. Bibliography citation insertions retain their parenthetical or textual form and an ordered nonempty list of distinct keys in the grammar a:[A-Za-z0-9-]+; a citation inside a style refuses. Inline styles use the four semantic insertion kinds, retain located child identities, and refuse nesting, empty bodies, boundary whitespace, adjacent same-kind runs, a run containing its own closer, and styled mathematics. Each auxiliary paper mint is declared once in metadata and has exactly one local-selector placement: (1) a visible @handle in its owning English paper paragraph; (2) the generated label option of its owning English econ environment; (3) the keyed header of its owning checked English paper corpus result container; (4) the checked row label or tag of its owning English paper corpus equation. Unknown, unused, repeated or nested selectors and placements in other roles refuse; an econ target selector placed inline also refuses. Header placement preserves the paper mint's origin and documentary scope. A virtue insertion names one literal roster word, retains its site, and is admitted only as a top-level insertion in an English paragraph of a paper-context document or of the explainer reading, which uses the companion form; a nested, unknown or nonliteral word refuses.",
+            "Statement texts use the admitted insertion syntax and reference only their unit's shared nonblank TeX math entries, each of which is used; ordinary prose and math entries use only the admitted characters and fragment syntax, and math names obey the local-name grammar. Bibliography citation insertions retain their parenthetical or textual form and an ordered nonempty list of distinct keys in the grammar (a|foil):[A-Za-z0-9-]+; a citation inside a style refuses. Inline styles use the four semantic insertion kinds, retain located child identities, and refuse nesting, empty bodies, boundary whitespace, adjacent same-kind runs, a run containing its own closer, and styled mathematics. Each auxiliary paper mint is declared once in metadata and has exactly one local-selector placement: (1) a visible @handle in its owning English paper paragraph; (2) the generated label option of its owning English econ environment; (3) the keyed header of its owning checked English paper corpus result container; (4) the checked row label or tag of its owning English paper corpus equation. Unknown, unused, repeated or nested selectors and placements in other roles refuse; an econ target selector placed inline also refuses. Header placement preserves the paper mint's origin and documentary scope. A virtue insertion names one literal roster word, retains its site, and is admitted only as a top-level insertion in an English paragraph of a paper-context document or of the explainer reading, which uses the companion form; a nested, unknown or nonliteral word refuses.",
             "Every authored statement text, shared math entry, local math insertion and econ metadata selector placement and virtue insertion.",
         ),
     ];

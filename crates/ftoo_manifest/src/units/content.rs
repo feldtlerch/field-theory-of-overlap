@@ -391,11 +391,11 @@ fn bibliography_insertion(
             let keys: Vec<_> = source.value[key_start..position].split(',').collect();
             let valid = !keys.is_empty()
                 && keys.iter().all(|key| {
-                    key.starts_with("a:")
-                        && !key[2..].is_empty()
-                        && key[2..]
-                            .chars()
-                            .all(|c| c.is_ascii_alphanumeric() || c == '-')
+                    key.split_once(':').is_some_and(|(namespace, slug)| {
+                        matches!(namespace, "a" | "foil")
+                            && !slug.is_empty()
+                            && slug.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+                    })
                 });
             let mut seen = std::collections::BTreeSet::new();
             if !valid || keys.iter().any(|key| !seen.insert(*key)) {

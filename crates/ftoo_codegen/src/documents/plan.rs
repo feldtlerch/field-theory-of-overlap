@@ -98,10 +98,12 @@ mod econ_controls {
             details: super::super::bibliography::Details::Book {
                 publisher: "Oxford University Press".into(),
                 address: "Oxford".into(),
+                doi: None,
             },
             raw: String::new(),
             label: "A. Sen 1999".into(),
             anchor: "bibliography-sen-1999".into(),
+            note: None,
         };
         let citation = || Inline::BibliographyCitation {
             kind: ftoo_manifest::BibliographyCitationKind::Parenthetical,
@@ -6466,12 +6468,13 @@ fn runs(
             .keys()
             .iter()
             .map(|key| {
-                super::bibliography::resolve_with_derived(
+                super::bibliography::resolve_with_lookup(
                     bibliography,
                     derived_bibliography,
                     key,
                     occurrence.site(),
                     occurrence.kind(),
+                    paper_lookup,
                 )
             })
             .collect::<Result<Vec<_>, _>>()?;

@@ -1442,14 +1442,37 @@ pub(super) fn model(
                     vec![Node::Text("References".into())],
                 ));
                 for entry in entries {
-                    main.push(element(
-                        "p",
-                        &[],
-                        vec![
-                            element("a", &[("id", &entry.anchor)], vec![]),
-                            Node::Text(super::bibliography::screen_text(entry)),
-                        ],
-                    ));
+                    let mut children = vec![
+                        element("a", &[("id", &entry.anchor)], vec![]),
+                        Node::Text(if entry.note.is_some() {
+                            format!("{} ", super::bibliography::screen_base(entry))
+                        } else {
+                            super::bibliography::screen_base(entry)
+                        }),
+                    ];
+                    if let Some(note) = &entry.note {
+                        for part in note {
+                            match part {
+                                super::bibliography::NotePart::Text(value) => {
+                                    children.push(element(
+                                        "span",
+                                        &[("class", "bibnote-text")],
+                                        vec![Node::Text(value.clone())],
+                                    ));
+                                }
+                                super::bibliography::NotePart::Emphasis(value) => children
+                                    .push(element("em", &[], vec![Node::Text(value.clone())])),
+                                super::bibliography::NotePart::PaperTag(value) => {
+                                    children.push(element(
+                                        "span",
+                                        &[("class", "bibnote-tag")],
+                                        vec![Node::Text(value.spelling.clone())],
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                    main.push(element("p", &[], children));
                 }
             }
         }

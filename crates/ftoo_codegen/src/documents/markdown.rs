@@ -766,14 +766,17 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
                     )
                     .expect("string write");
                     for entry in entries {
-                        writeln!(
-                            output,
-                            "<a id=\"{}\"></a>{}<!-- bibentry {} -->\n",
-                            entry.anchor,
-                            text(&super::bibliography::screen_text(entry)),
-                            entry.key
-                        )
-                        .expect("string write");
+                        write!(output, "<a id=\"{}\"></a>", entry.anchor).expect("string write");
+                        let start = output.len();
+                        let (row, spans) = super::bibliography::screen_markdown_with_spans(entry);
+                        output.push_str(&row);
+                        paper_spans.extend(
+                            spans
+                                .into_iter()
+                                .map(|(range, key)| (range.start + start..range.end + start, key)),
+                        );
+                        writeln!(output, "<!-- bibentry {} -->\n", entry.key)
+                            .expect("string write");
                     }
                 }
             }

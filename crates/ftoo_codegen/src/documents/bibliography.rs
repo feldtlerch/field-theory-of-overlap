@@ -4,6 +4,7 @@ use super::{
 };
 use ftoo_manifest::{AssemblySite, AssemblyStage, RuleId, UnitSite};
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Entry {
@@ -15,19 +16,42 @@ pub(super) struct Entry {
     pub raw: String,
     pub label: String,
     pub anchor: String,
+    pub note: Option<Vec<NotePart>>,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) enum NotePart {
+    Text(String),
+    Emphasis(String),
+    PaperTag(ftoo_manifest::PaperTagValue),
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum Details {
     Article {
         journal: String,
         volume: String,
-        number: String,
+        number: Option<String>,
         pages: String,
-        doi: String,
+        doi: Option<String>,
     },
     Book {
         publisher: String,
         address: String,
+        doi: Option<String>,
+    },
+    InCollection {
+        booktitle: String,
+        editor: Option<String>,
+        publisher: String,
+        address: String,
+        pages: String,
+    },
+    InProceedings {
+        booktitle: String,
+        series: String,
+        volume: String,
+        publisher: String,
+        pages: String,
+        doi: Option<String>,
     },
 }
 
@@ -72,7 +96,7 @@ fn braced(source: &str) -> Option<(&str, &str)> {
     None
 }
 
-fn fields(mut source: &str, book: bool) -> Option<BTreeMap<String, String>> {
+fn fields(mut source: &str, kind: &str) -> Option<BTreeMap<String, String>> {
     let mut result = BTreeMap::new();
     while !source.trim().is_empty() {
         source = source.trim_start_matches(|c: char| c.is_whitespace() || c == ',');
@@ -81,30 +105,57 @@ fn fields(mut source: &str, book: bool) -> Option<BTreeMap<String, String>> {
         }
         let equal = source.find('=')?;
         let name = source[..equal].trim();
-        let admitted = if book {
-            matches!(
+        let admitted = match kind {
+            "article" => matches!(
                 name.to_ascii_lowercase().as_str(),
-                "author" | "title" | "publisher" | "address" | "year"
-            )
-        } else {
-            matches!(
+                "author"
+                    | "title"
+                    | "journal"
+                    | "volume"
+                    | "number"
+                    | "pages"
+                    | "year"
+                    | "doi"
+                    | "note"
+            ),
+            "book" => matches!(
                 name.to_ascii_lowercase().as_str(),
-                "author" | "title" | "journal" | "volume" | "number" | "pages" | "year" | "doi"
-            )
+                "author" | "title" | "publisher" | "address" | "year" | "note" | "doi"
+            ),
+            "incollection" => matches!(
+                name.to_ascii_lowercase().as_str(),
+                "author"
+                    | "title"
+                    | "booktitle"
+                    | "editor"
+                    | "publisher"
+                    | "address"
+                    | "year"
+                    | "pages"
+                    | "note"
+            ),
+            "inproceedings" => matches!(
+                name.to_ascii_lowercase().as_str(),
+                "author"
+                    | "title"
+                    | "booktitle"
+                    | "series"
+                    | "volume"
+                    | "pages"
+                    | "year"
+                    | "publisher"
+                    | "doi"
+                    | "note"
+            ),
+            _ => false,
         };
         if !admitted {
             return None;
         }
         source = source[equal + 1..].trim_start();
         let (value, tail) = braced(source)?;
-        if value.contains('{') || value.contains('}') {
-            return None;
-        }
         if result
-            .insert(
-                name.to_ascii_lowercase(),
-                value.split_whitespace().collect::<Vec<_>>().join(" "),
-            )
+            .insert(name.to_ascii_lowercase(), value.to_owned())
             .is_some()
         {
             return None;
@@ -185,12 +236,157 @@ fn first_surname(author: &str) -> &str {
     )
 }
 
+fn decode_plain(source: &str) -> Option<String> {
+    if ["----", "<<", ">>", ",,"]
+        .iter()
+        .any(|mark| source.contains(mark))
+    {
+        return None;
+    }
+    let mut depth = 0_usize;
+    let mut result = String::new();
+    let mut chars = source.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth = depth.checked_sub(1)?,
+            '-' if chars.next_if_eq(&'-').is_some() => {
+                result.push(if chars.next_if_eq(&'-').is_some() {
+                    '—'
+                } else {
+                    '–'
+                });
+            }
+            '`' => {
+                chars.next_if_eq(&'`')?;
+                result.push('“');
+            }
+            '\'' => result.push(if chars.next_if_eq(&'\'').is_some() {
+                '”'
+            } else {
+                '’'
+            }),
+            '\\' => match chars.next()? {
+                ' ' => result.push(' '),
+                '&' => result.push('&'),
+                accent @ ('\'' | '"') => {
+                    let braced = chars.peek() == Some(&'{');
+                    if braced {
+                        chars.next();
+                    }
+                    let letter = chars.next()?;
+                    let decoded = match (accent, letter) {
+                        ('\'', 'e') => 'é',
+                        ('"', 'o') => 'ö',
+                        _ => return None,
+                    };
+                    result.push(decoded);
+                    if braced && chars.next()? != '}' {
+                        return None;
+                    }
+                }
+                _ => return None,
+            },
+            '~' | '&' | '$' | '#' | '%' | '^' | '_' => return None,
+            _ => result.push(c),
+        }
+    }
+    let mut collapsed = String::new();
+    for c in result.chars() {
+        if c.is_whitespace() {
+            if !collapsed.ends_with(' ') {
+                collapsed.push(' ');
+            }
+        } else {
+            collapsed.push(c);
+        }
+    }
+    (depth == 0).then_some(collapsed)
+}
+
+fn names(source: &str) -> Option<String> {
+    let normalized = source.split_whitespace().collect::<Vec<_>>().join(" ");
+    for word in normalized.split_whitespace() {
+        if word.eq_ignore_ascii_case("others")
+            || (word.eq_ignore_ascii_case("and") && word != "and")
+        {
+            return None;
+        }
+    }
+    if normalized.is_empty() {
+        return None;
+    }
+    let mut names = Vec::new();
+    for name in normalized.split(" and ") {
+        let raw = first_surname(name);
+        if name.starts_with('{')
+            || raw.contains(['{', '}'])
+            || name.starts_with("and ")
+            || name.ends_with(" and")
+            || name == "and"
+            || raw.is_empty()
+        {
+            return None;
+        }
+        let decoded = decode_plain(name)?;
+        let surname = first_surname(&decoded);
+        if surname.is_empty()
+            || !surname
+                .chars()
+                .all(|c| c.is_alphabetic() || matches!(c, '-' | '’'))
+        {
+            return None;
+        }
+        names.push(decoded);
+    }
+    Some(names.join(" and "))
+}
+
+fn note_parts(
+    source: &str,
+    lookup: Option<&super::registry::CheckedPaperLookup>,
+) -> Option<Vec<NotePart>> {
+    let mut parts = Vec::new();
+    let mut remaining = source;
+    while !remaining.is_empty() {
+        let emphasis = remaining.find(r"\emph{");
+        let tag = remaining.find(r"\ftag*{");
+        let next = match (emphasis, tag) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (Some(a), None) | (None, Some(a)) => Some(a),
+            (None, None) => None,
+        };
+        let Some(at) = next else {
+            parts.push(NotePart::Text(decode_plain(remaining)?));
+            break;
+        };
+        if at > 0 {
+            parts.push(NotePart::Text(decode_plain(&remaining[..at])?));
+        }
+        remaining = &remaining[at..];
+        if let Some(tail) = remaining.strip_prefix(r"\emph") {
+            let (body, rest) = braced(tail)?;
+            parts.push(NotePart::Emphasis(decode_plain(body)?));
+            remaining = rest;
+        } else {
+            let tail = remaining.strip_prefix(r"\ftag*")?;
+            let (key, rest) = braced(tail)?;
+            let ftoo_manifest::PaperResolution::Available(value) = lookup?.resolve(key)? else {
+                return None;
+            };
+            parts.push(NotePart::PaperTag(value));
+            remaining = rest;
+        }
+    }
+    Some(parts)
+}
+
 fn literal_fields(values: &[&str], pages: &str) -> bool {
     let markup = |value: &str| {
         value.chars().any(|c| {
             matches!(
                 c,
-                '\\' | '~' | '`' | '$' | '#' | '%' | '&' | '^' | '_' | '\'' | '"'
+                '\\' | '~' | '&' | '$' | '#' | '%' | '^' | '_' | '\'' | '"'
             )
         })
     };
@@ -218,7 +414,7 @@ pub(super) fn resolve(source: &str, key: &str, site: &UnitSite) -> Result<Entry,
     )
 }
 
-#[allow(clippy::too_many_lines)] // Keep the stock/derived comparison and shared collision check in one admission.
+#[cfg(test)]
 pub(super) fn resolve_with_derived(
     source: &str,
     derived: &str,
@@ -226,9 +422,178 @@ pub(super) fn resolve_with_derived(
     site: &UnitSite,
     kind: ftoo_manifest::BibliographyCitationKind,
 ) -> Result<Entry, DocumentError> {
-    let book = key == "a:sencapability";
+    resolve_with_lookup(source, derived, key, site, kind, None)
+}
+
+fn required(
+    values: &BTreeMap<String, String>,
+    field: &str,
+    site: &UnitSite,
+    key: &str,
+) -> Result<String, DocumentError> {
+    values
+        .get(field)
+        .filter(|value| !value.is_empty())
+        .cloned()
+        .ok_or_else(|| refuse(site, key, field))
+}
+
+fn compared_book(
+    derived: &str,
+    entry: &str,
+    site: &UnitSite,
+    kind: ftoo_manifest::BibliographyCitationKind,
+    values: &BTreeMap<String, String>,
+    surname: &str,
+) -> Result<(Details, String, String), DocumentError> {
+    let key = "a:sencapability";
+    let get = |field: &str| required(values, field, site, key);
+    let author_raw = get("author")?;
+    let title_raw = get("title")?;
+    if kind != ftoo_manifest::BibliographyCitationKind::Parenthetical {
+        return Err(refuse(
+            site,
+            key,
+            "textual book citation has no admitted consumer",
+        ));
+    }
+    let publisher = get("publisher")?;
+    let address = get("address")?;
+    if values.len() != 5 || !literal_fields(&[&author_raw, &title_raw, &publisher, &address], "") {
+        return Err(refuse(site, key, "literal book fields"));
+    }
+    let derived_headers =
+        headers(derived).ok_or_else(|| refuse(site, key, "closed derived bibliography"))?;
+    let matches: Vec<_> = derived_headers
+        .iter()
+        .filter(|(_, candidate, _)| candidate.eq_ignore_ascii_case(key))
+        .collect();
+    if matches.len() != 1 || !matches[0].0.eq_ignore_ascii_case("book") {
+        return Err(refuse(site, key, "one derived book entry"));
+    }
+    let derived_raw = matches[0].2;
+    let prefix = format!("{{{key},\n  shortauthor = {{{{");
+    let rest = derived_raw
+        .strip_prefix(&prefix)
+        .ok_or_else(|| refuse(site, key, "derived shortauthor insertion"))?;
+    let (shortauthor, tail) = rest
+        .split_once("}},\n")
+        .ok_or_else(|| refuse(site, key, "derived shortauthor insertion"))?;
+    if format!("{{{key},\n{tail}") != entry {
+        return Err(refuse(site, key, "derived book row differs"));
+    }
+    let ending = format!(" {surname}");
+    let initials = shortauthor
+        .strip_suffix(&ending)
+        .ok_or_else(|| refuse(site, key, "derived shortauthor shape"))?;
+    if initials.is_empty()
+        || !initials.split(' ').all(|part| {
+            part.len() == 2 && part.as_bytes()[0].is_ascii_uppercase() && part.as_bytes()[1] == b'.'
+        })
+    {
+        return Err(refuse(site, key, "derived shortauthor shape"));
+    }
+    Ok((
+        Details::Book {
+            publisher,
+            address,
+            doi: None,
+        },
+        shortauthor.to_owned(),
+        format!("@book{derived_raw}"),
+    ))
+}
+
+fn entry_details(
+    entry_kind: &str,
+    values: &BTreeMap<String, String>,
+    site: &UnitSite,
+    key: &str,
+) -> Result<Details, DocumentError> {
+    let get = |field: &str| required(values, field, site, key);
+    let decode = |field: &str| -> Result<String, DocumentError> {
+        decode_plain(&get(field)?)
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| refuse(site, key, field))
+    };
+    let range = |field: &str| {
+        let value = get(field)?;
+        let valid =
+            |part: &str| !part.is_empty() && part.bytes().all(|c| c.is_ascii_alphanumeric());
+        let (start, end) = value.split_once("--").unwrap_or((&value, &value));
+        if !valid(start) || !valid(end) {
+            return Err(refuse(site, key, field));
+        }
+        Ok(value.replace("--", "–"))
+    };
+    let volume = || {
+        let value = get("volume")?;
+        if !value.bytes().all(|c| c.is_ascii_alphanumeric()) {
+            return Err(refuse(site, key, "volume"));
+        }
+        Ok(value)
+    };
+    let doi = || {
+        values
+            .get("doi")
+            .map(|value| {
+                if value.is_empty()
+                    || !value.chars().all(|c| {
+                        c.is_ascii_alphanumeric() || matches!(c, '.' | '/' | '-' | '_' | '(' | ')')
+                    })
+                {
+                    Err(refuse(site, key, "doi"))
+                } else {
+                    Ok(value.clone())
+                }
+            })
+            .transpose()
+    };
+    let details = match entry_kind {
+        "article" => Details::Article {
+            journal: decode("journal")?,
+            volume: volume()?,
+            number: values.get("number").map(|_| range("number")).transpose()?,
+            pages: range("pages")?,
+            doi: doi()?,
+        },
+        "book" => Details::Book {
+            publisher: decode("publisher")?,
+            address: decode("address")?,
+            doi: doi()?,
+        },
+        "incollection" => Details::InCollection {
+            booktitle: decode("booktitle")?,
+            editor: values
+                .get("editor")
+                .map(|value| names(value).ok_or_else(|| refuse(site, key, "editor")))
+                .transpose()?,
+            publisher: decode("publisher")?,
+            address: decode("address")?,
+            pages: range("pages")?,
+        },
+        "inproceedings" => Details::InProceedings {
+            booktitle: decode("booktitle")?,
+            series: decode("series")?,
+            volume: volume()?,
+            publisher: decode("publisher")?,
+            pages: range("pages")?,
+            doi: doi()?,
+        },
+        _ => return Err(refuse(site, key, "admitted bibliography kind")),
+    };
+    Ok(details)
+}
+
+fn selected_entry<'a>(
+    stock_headers: &[(&str, &str, &'a str)],
+    site: &UnitSite,
+    key: &str,
+    derived_book: bool,
+) -> Result<(String, &'a str, &'a str), DocumentError> {
     // bibroute.py changes these entries before the paper typesets them.
-    if !book
+    if !derived_book
         && DERIVED_KEYS
             .iter()
             .any(|changed| changed.eq_ignore_ascii_case(key))
@@ -239,16 +604,22 @@ pub(super) fn resolve_with_derived(
             "entry changed by bibliography derivation",
         ));
     }
-    let stock_headers =
-        headers(source).ok_or_else(|| refuse(site, key, "closed bibliography entries"))?;
     let selected: Vec<_> = stock_headers
         .iter()
         .filter(|(_, candidate, _)| candidate.eq_ignore_ascii_case(key))
         .collect();
-    if selected.len() != 1
-        || !selected[0]
-            .0
-            .eq_ignore_ascii_case(if book { "book" } else { "article" })
+    if selected.len() != 1 {
+        return Err(refuse(
+            site,
+            key,
+            "one bibliography entry of the admitted kind",
+        ));
+    }
+    let entry_kind = selected[0].0.to_ascii_lowercase();
+    if !matches!(
+        entry_kind.as_str(),
+        "article" | "book" | "incollection" | "inproceedings"
+    ) || (derived_book && entry_kind != "book")
     {
         return Err(refuse(
             site,
@@ -258,113 +629,60 @@ pub(super) fn resolve_with_derived(
     }
     let entry = selected[0].2;
     let (body, _) = braced(entry).ok_or_else(|| refuse(site, key, "closed bibliography entry"))?;
+    Ok((entry_kind, entry, body))
+}
+
+pub(super) fn resolve_with_lookup(
+    source: &str,
+    derived: &str,
+    key: &str,
+    site: &UnitSite,
+    kind: ftoo_manifest::BibliographyCitationKind,
+    lookup: Option<&super::registry::CheckedPaperLookup>,
+) -> Result<Entry, DocumentError> {
+    let derived_book = key == "a:sencapability";
+    let stock_headers =
+        headers(source).ok_or_else(|| refuse(site, key, "closed bibliography entries"))?;
+    let (entry_kind, entry, body) = selected_entry(&stock_headers, site, key, derived_book)?;
     let (entry_key, content) = body
         .split_once(',')
         .ok_or_else(|| refuse(site, key, "matching bibliography entry key"))?;
     if !entry_key.eq_ignore_ascii_case(key) {
         return Err(refuse(site, key, "matching bibliography entry key"));
     }
-    let values = fields(content, book)
+    let values = fields(content, &entry_kind)
         .ok_or_else(|| refuse(site, key, "simple braced bibliography fields"))?;
-    let get = |field: &str| {
-        values
-            .get(field)
-            .filter(|value| !value.is_empty())
-            .cloned()
-            .ok_or_else(|| refuse(site, key, field))
+    let get = |field: &str| required(&values, field, site, key);
+    let author = names(&get("author")?).ok_or_else(|| refuse(site, key, "ordered authors"))?;
+    let authors: Vec<_> = author.split(" and ").collect();
+    let surname = first_surname(authors[0]);
+    let citation_authors = match authors.as_slice() {
+        [_] => surname.to_owned(),
+        [_, second] => format!("{surname} and {}", first_surname(second)),
+        _ => format!("{surname} et al."),
     };
-    let author = get("author")?;
-    if author
-        .split_whitespace()
-        .any(|word| word.eq_ignore_ascii_case("and"))
-        || author.contains('\\')
-    {
-        return Err(refuse(site, key, "one literal author"));
-    }
-    let surname = author
-        .split_once(',')
-        .map_or(author.as_str(), |(last, _)| last)
-        .trim();
-    if surname.is_empty() || !surname.chars().all(|c| c.is_ascii_alphabetic()) {
-        return Err(refuse(site, key, "one literal author surname"));
-    }
     let year = get("year")?;
     if year.len() != 4 || !year.chars().all(|c| c.is_ascii_digit()) {
         return Err(refuse(site, key, "four-digit publication year"));
     }
-    let title = get("title")?;
-    let (details, citation_name, raw) = if book {
-        if kind != ftoo_manifest::BibliographyCitationKind::Parenthetical {
-            return Err(refuse(
-                site,
-                key,
-                "textual book citation has no admitted consumer",
-            ));
-        }
-        let publisher = get("publisher")?;
-        let address = get("address")?;
-        if values.len() != 5 || !literal_fields(&[&author, &title, &publisher, &address], "") {
-            return Err(refuse(site, key, "literal book fields"));
-        }
-        let derived_headers =
-            headers(derived).ok_or_else(|| refuse(site, key, "closed derived bibliography"))?;
-        let matches: Vec<_> = derived_headers
-            .iter()
-            .filter(|(_, candidate, _)| candidate.eq_ignore_ascii_case(key))
-            .collect();
-        if matches.len() != 1 || !matches[0].0.eq_ignore_ascii_case("book") {
-            return Err(refuse(site, key, "one derived book entry"));
-        }
-        let derived_raw = matches[0].2;
-        let prefix = format!("{{{key},\n  shortauthor = {{{{");
-        let rest = derived_raw
-            .strip_prefix(&prefix)
-            .ok_or_else(|| refuse(site, key, "derived shortauthor insertion"))?;
-        let (shortauthor, tail) = rest
-            .split_once("}},\n")
-            .ok_or_else(|| refuse(site, key, "derived shortauthor insertion"))?;
-        if format!("{{{key},\n{tail}") != entry {
-            return Err(refuse(site, key, "derived book row differs"));
-        }
-        let ending = format!(" {surname}");
-        let initials = shortauthor
-            .strip_suffix(&ending)
-            .ok_or_else(|| refuse(site, key, "derived shortauthor shape"))?;
-        if initials.is_empty()
-            || !initials.split(' ').all(|part| {
-                part.len() == 2
-                    && part.as_bytes()[0].is_ascii_uppercase()
-                    && part.as_bytes()[1] == b'.'
-            })
-        {
-            return Err(refuse(site, key, "derived shortauthor shape"));
-        }
-        (
-            Details::Book { publisher, address },
-            shortauthor.to_owned(),
-            format!("@book{derived_raw}"),
-        )
+    let title = decode_plain(&get("title")?)
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| refuse(site, key, "decoded bibliography title"))?
+        .trim()
+        .to_owned();
+    let note = values
+        .get("note")
+        .map(|source| {
+            note_parts(source, lookup).ok_or_else(|| refuse(site, key, "bounded bibliography note"))
+        })
+        .transpose()?;
+    let (details, citation_name, raw) = if derived_book {
+        compared_book(derived, entry, site, kind, &values, surname)?
     } else {
-        let journal = get("journal")?;
-        let volume = get("volume")?;
-        let number = get("number")?;
-        let pages = get("pages")?;
-        let doi = get("doi")?;
-        if values.len() != 8
-            || !literal_fields(&[&author, &title, &journal, &volume, &number, &doi], &pages)
-        {
-            return Err(refuse(site, key, "literal bibliography fields"));
-        }
         (
-            Details::Article {
-                journal,
-                volume,
-                number,
-                pages: pages.replace("--", "–"),
-                doi,
-            },
-            surname.to_owned(),
-            format!("@article{{{body}}}"),
+            entry_details(&entry_kind, &values, site, key)?,
+            citation_authors,
+            format!("@{entry_kind}{{{body}}}"),
         )
     };
     for (_, other_key, other_body) in &stock_headers {
@@ -378,12 +696,20 @@ pub(super) fn resolve_with_derived(
                 &format!("parseable bibliography author and year for {other_key}"),
             )
         })?;
-        if other_year == year && first_surname(other_author).eq_ignore_ascii_case(surname) {
-            return Err(refuse(site, key, "unique bibliography surname and year"));
+        if other_year == year {
+            let other = decode_plain(first_surname(other_author))
+                .ok_or_else(|| refuse(site, key, "decoded comparison surname"))?;
+            if other.to_lowercase() == surname.to_lowercase() {
+                return Err(refuse(site, key, "unique bibliography surname and year"));
+            }
         }
     }
     let label = format!("{citation_name} {year}");
-    let anchor = format!("bibliography-{}-{year}", surname.to_ascii_lowercase());
+    let slug: String = surname
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .collect();
+    let anchor = format!("bibliography-{}-{year}", slug.to_ascii_lowercase());
     Ok(Entry {
         key: key.into(),
         author,
@@ -393,10 +719,11 @@ pub(super) fn resolve_with_derived(
         raw,
         label,
         anchor,
+        note,
     })
 }
 
-pub(super) fn screen_text(entry: &Entry) -> String {
+pub(super) fn screen_base(entry: &Entry) -> String {
     match &entry.details {
         Details::Article {
             journal,
@@ -404,15 +731,115 @@ pub(super) fn screen_text(entry: &Entry) -> String {
             number,
             pages,
             doi,
-        } => format!(
-            "{}, {}. {}. {} {}({}), {}. DOI: {}.",
-            entry.author, entry.year, entry.title, journal, volume, number, pages, doi
-        ),
-        Details::Book { publisher, address } => format!(
-            "{}, {}. {}. {}: {}.",
-            entry.author, entry.year, entry.title, address, publisher
-        ),
+        } => {
+            let mut text = format!(
+                "{}, {}. {}. {} {}",
+                entry.author, entry.year, entry.title, journal, volume
+            );
+            if let Some(number) = number {
+                let _ = write!(text, "({number})");
+            }
+            let _ = write!(text, ", {pages}.");
+            if let Some(doi) = doi {
+                let _ = write!(text, " DOI: {doi}.");
+            }
+            text
+        }
+        Details::Book {
+            publisher,
+            address,
+            doi,
+        } => {
+            let mut text = format!(
+                "{}, {}. {}. {}: {}.",
+                entry.author, entry.year, entry.title, address, publisher
+            );
+            if let Some(doi) = doi {
+                let _ = write!(text, " DOI: {doi}.");
+            }
+            text
+        }
+        Details::InCollection {
+            booktitle,
+            editor,
+            publisher,
+            address,
+            pages,
+        } => {
+            let mut text = format!(
+                "{}, {}. {}. In {}",
+                entry.author, entry.year, entry.title, booktitle
+            );
+            if let Some(editor) = editor {
+                let _ = write!(text, ", edited by {editor}");
+            }
+            let _ = write!(text, ", pp. {pages}. {address}: {publisher}.");
+            text
+        }
+        Details::InProceedings {
+            booktitle,
+            series,
+            volume,
+            publisher,
+            pages,
+            doi,
+        } => {
+            let mut text = format!(
+                "{}, {}. {}. In {}, {} {}, pp. {}. {}.",
+                entry.author, entry.year, entry.title, booktitle, series, volume, pages, publisher
+            );
+            if let Some(doi) = doi {
+                let _ = write!(text, " DOI: {doi}.");
+            }
+            text
+        }
     }
+}
+
+#[cfg(test)]
+pub(super) fn screen_text(entry: &Entry) -> String {
+    let mut rendered = screen_base(entry);
+    if let Some(note) = &entry.note {
+        rendered.push(' ');
+        for part in note {
+            match part {
+                NotePart::Text(value) | NotePart::Emphasis(value) => rendered.push_str(value),
+                NotePart::PaperTag(value) => rendered.push_str(&value.spelling),
+            }
+        }
+    }
+    rendered
+}
+
+pub(super) fn screen_markdown(entry: &Entry) -> String {
+    screen_markdown_with_spans(entry).0
+}
+
+type PaperSpans = Vec<(std::ops::Range<usize>, String)>;
+
+pub(super) fn screen_markdown_with_spans(entry: &Entry) -> (String, PaperSpans) {
+    let mut spans = Vec::new();
+    let mut rendered = super::markdown::text(&screen_base(entry));
+    if let Some(note) = &entry.note {
+        rendered.push(' ');
+        for part in note {
+            match part {
+                NotePart::Text(value) => rendered.push_str(&super::markdown::text(value)),
+                NotePart::Emphasis(value) => {
+                    rendered.push('*');
+                    rendered.push_str(&super::markdown::text(value));
+                    rendered.push('*');
+                }
+                NotePart::PaperTag(value) => {
+                    let start = rendered.len();
+                    rendered.push_str(&super::markdown::text(&value.spelling));
+                    spans.push((start..rendered.len(), value.key.clone()));
+                    write!(rendered, "<!-- label {} -->", value.target).expect("string write");
+                }
+            }
+        }
+    }
+    (rendered, spans)
 }
 
 pub(super) fn screen_citation_piece(
@@ -495,8 +922,6 @@ pub(super) fn recover_screen(source: &str, entries: &[Entry]) -> bool {
         let Some(key) = key.strip_suffix(" -->") else {
             return false;
         };
-        anchor == entry.anchor
-            && key == entry.key
-            && text == super::markdown::text(&screen_text(entry))
+        anchor == entry.anchor && key == entry.key && text == screen_markdown(entry)
     })
 }

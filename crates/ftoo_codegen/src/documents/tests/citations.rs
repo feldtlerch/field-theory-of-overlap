@@ -6,12 +6,170 @@ use ftoo_manifest::*;
 const ANDREONI: &str = "@article{a:andreoni, author={Andreoni, James}, title={Impure Altruism and Donations to Public Goods: A Theory of Warm-Glow Giving}, journal={The Economic Journal}, volume={100}, number={401}, pages={464--477}, year={1990}, doi={10.2307/2234133}}";
 
 #[test]
+fn bibliography_resolves_all_regular_rows() {
+    use super::super::bibliography;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let lookup = registry::CheckedPaperLookup::check(&root).unwrap();
+    let source = include_str!("../../../../../documents/paper/references.bib");
+    let site = input::site("references.bib");
+    let mut count = 0;
+    for header in source.lines().filter(|line| line.starts_with('@')) {
+        let key = header.split_once('{').unwrap().1.split_once(',').unwrap().0;
+        if bibliography::DERIVED_KEYS.contains(&key) {
+            continue;
+        }
+        let entry = bibliography::resolve_with_lookup(
+            source,
+            "",
+            key,
+            &site,
+            BibliographyCitationKind::Parenthetical,
+            Some(&lookup),
+        )
+        .unwrap_or_else(|error| panic!("{key}: {error:?}"));
+        let screen = bibliography::screen_text(&entry);
+        for raw in ["--", "\x60\x60", "''"] {
+            assert!(!screen.contains(raw), "{key}: {screen}");
+        }
+        match key {
+            "a:goodhart" => assert!(screen.contains("Holmström–Milgrom")),
+            "a:goodwin" => assert!(screen.contains("Benhabib–Nishimura")),
+            "a:rusbult" => assert!(screen.contains('—')),
+            "a:internality" => {
+                assert!(screen.contains("O’Donoghue"));
+                assert_eq!(entry.anchor, "bibliography-odonoghue-2006");
+            }
+            "a:lemons" => assert!(screen.contains("“Lemons”")),
+            _ => {}
+        }
+        count += 1;
+    }
+    assert_eq!(count, 58);
+}
+
+#[test]
+fn bibliography_remaining_entry_shapes_preserve_decoded_content() {
+    let source = include_str!("../../../../../documents/paper/references.bib");
+    let site = input::site("references.bib");
+    for key in [
+        "a:burt",
+        "a:knight",
+        "a:kirzner",
+        "a:ostrom",
+        "a:beckerhh",
+        "a:coleman",
+        "a:folk",
+        "a:netform",
+        "a:rusbult",
+        "a:benaboutirole",
+        "a:mechdesign",
+        "a:goodhart",
+        "a:goodwin",
+        "a:sybil",
+        "foil:duhem",
+        "foil:quine",
+        "a:contagion",
+        "a:bigpush",
+    ] {
+        let entry = super::super::bibliography::resolve(source, key, &site).unwrap();
+        let rendered = super::super::bibliography::screen_text(&entry);
+        assert!(!rendered.contains("DOI: ."), "{key}");
+        assert!(!rendered.contains(r"\emph"), "{key}");
+    }
+    let goodhart = super::super::bibliography::resolve(source, "a:goodhart", &site).unwrap();
+    assert!(goodhart.title.contains("U.K."));
+    assert!(super::super::bibliography::screen_text(&goodhart).contains("Holmström"));
+    let sybil = super::super::bibliography::resolve(source, "a:sybil", &site).unwrap();
+    assert!(super::super::bibliography::screen_text(&sybil).contains("45748-8_24"));
+    let quine = super::super::bibliography::resolve(source, "foil:quine", &site).unwrap();
+    assert_eq!(quine.label, "Quine 1951");
+    let bigpush = super::super::bibliography::resolve(source, "a:bigpush", &site).unwrap();
+    assert_eq!(
+        bigpush.author,
+        "Murphy, Kevin M. and Shleifer, Andrei and Vishny, Robert W."
+    );
+    assert_eq!(bigpush.label, "Murphy et al. 1989");
+    let degustibus = super::super::bibliography::resolve(source, "a:degustibus", &site).unwrap();
+    assert_eq!(degustibus.label, "Stigler and Becker 1977");
+}
+
+#[test]
+fn bibliography_note_markdown_retains_emphasis_and_recovers() {
+    let source = include_str!("../../../../../documents/paper/references.bib");
+    let site = input::site("references.bib");
+    let entry = super::super::bibliography::resolve(source, "foil:duhem", &site).unwrap();
+    let text = super::super::bibliography::screen_markdown(&entry);
+    assert!(text.contains("*La Théorie Physique: son objet et sa structure*"));
+    let row = format!(
+        "<a id=\"{}\"></a>{text}<!-- bibentry {} -->\n",
+        entry.anchor, entry.key
+    );
+    assert!(super::super::bibliography::recover_screen(
+        &row,
+        std::slice::from_ref(&entry)
+    ));
+    assert!(!super::super::bibliography::recover_screen(
+        &row.replace('*', ""),
+        &[entry]
+    ));
+}
+
+#[test]
+fn bibliography_checked_starred_note_tags_refuse_unknown_keys() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let lookup = registry::CheckedPaperLookup::check(&root).unwrap();
+    let source = include_str!("../../../../../documents/paper/references.bib");
+    let site = input::site("references.bib");
+    for (key, tag) in [
+        ("a:kamenica", "e:colour"),
+        ("a:grossmanstiglitz", "e:hayek"),
+    ] {
+        let entry = super::super::bibliography::resolve_with_lookup(
+            source,
+            "",
+            key,
+            &site,
+            BibliographyCitationKind::Textual,
+            Some(&lookup),
+        )
+        .unwrap();
+        assert!(
+            entry
+                .note
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|part| matches!(part,
+            super::super::bibliography::NotePart::PaperTag(value) if value.key == tag))
+        );
+        let altered = source.replace(&format!(r"\ftag*{{{tag}}}"), r"\ftag*{e:missing}");
+        assert!(
+            super::super::bibliography::resolve_with_lookup(
+                &altered,
+                "",
+                key,
+                &site,
+                BibliographyCitationKind::Textual,
+                Some(&lookup)
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
 fn bibliography_article_shape_and_derived_keys_refuse() {
     let site = input::site("fixture.toml");
+    for (source, expected) in [
+        ("Warm--Glow", "Warm–Glow"),
+        ("``Warm-Glow''", "“Warm-Glow”"),
+    ] {
+        let changed = ANDREONI.replace("Warm-Glow", source);
+        let entry = super::super::bibliography::resolve(&changed, "a:andreoni", &site).unwrap();
+        assert!(entry.title.contains(expected));
+    }
     for altered in [
         ANDREONI.replace("Andreoni, James", "Andreoni, James AND Payne, Abigail"),
-        ANDREONI.replace("Andreoni, James", "Andreoni, James and Payne, Abigail"),
-        ANDREONI.replace("Andreoni, James", "{Andreoni}, James"),
         ANDREONI.replace("year={1990},", ""),
         ANDREONI.replace("year={1990}", "year=someyear"),
         ANDREONI.replace("year={1990}", "year=\"1990\""),
@@ -20,11 +178,15 @@ fn bibliography_article_shape_and_derived_keys_refuse() {
         ANDREONI.replace("year={1990}", "year={1990}, shorthand={A90}"),
         ANDREONI.replace("year={1990}", "year={1990}, shortauthor={J. Andreoni}"),
         ANDREONI.replace("Warm-Glow", "Warm~Glow"),
-        ANDREONI.replace("Warm-Glow", "Warm--Glow"),
-        ANDREONI.replace("Warm-Glow", "``Warm-Glow''"),
+        ANDREONI.replace("Warm-Glow", "Warm----Glow"),
+        ANDREONI.replace("Warm-Glow", "\x60Warm-Glow"),
+        ANDREONI.replace("464--477", r"\textbf{464}"),
+        ANDREONI.replace("464--477", r"464\&477"),
+        ANDREONI.replace("464--477", "464~477"),
+        ANDREONI.replace("Andreoni, James", "Andreoni, James And Payne, Abigail"),
+        ANDREONI.replace("Andreoni, James", "Andreoni, James and others"),
+        ANDREONI.replace("Andreoni, James", "{Andreoni, James}"),
         ANDREONI.replace("Warm-Glow", "Warm\\-Glow"),
-        ANDREONI.replace("Warm-Glow", "Warm'Glow"),
-        ANDREONI.replace("Warm-Glow", "Warm\"Glow"),
         ANDREONI.replace("Warm-Glow", "Warm<<Glow"),
         ANDREONI.replace("Warm-Glow", "Warm>>Glow"),
         ANDREONI.replace("Warm-Glow", "Warm,,Glow"),
@@ -54,6 +216,9 @@ fn bibliography_article_shape_and_derived_keys_refuse() {
     assert!(format!("{book:?}").contains("one bibliography entry of the admitted kind"));
     let error = super::super::bibliography::resolve(ANDREONI, "a:VMF", &site).unwrap_err();
     assert!(format!("{error:?}").contains("entry changed by bibliography derivation"));
+    let invalid =
+        format!("{ANDREONI}\n@book{{a:other, author={{Bad\\command, Another}}, year={{1990}}}}");
+    assert!(super::super::bibliography::resolve(&invalid, "a:andreoni", &site).is_err());
     let collision =
         format!("{ANDREONI}\n@book{{a:other, author={{Andreoni, Another}}, year={{1990}}}}");
     assert!(super::super::bibliography::resolve(&collision, "a:andreoni", &site).is_err());
