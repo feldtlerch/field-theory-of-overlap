@@ -1017,6 +1017,7 @@ fn observed_markdown_contexts_use_exact_sources() {
 #[test]
 #[allow(clippy::too_many_lines)] // One probe checks the complete transport matrix.
 fn support_required_adr068_forge_candidate_probe() {
+    use super::super::equation::{DisplayParent, markdown_admitted};
     use ftoo_manifest::corpus::{EquationContainer, decode_equation};
     use sha2::{Digest, Sha256};
     use std::fmt::Write as _;
@@ -1105,8 +1106,35 @@ fn support_required_adr068_forge_candidate_probe() {
             let planned = super::super::equation::plan_equation(
                 &checked, notation, None, &numbers, &sources, None, &site,
             ).unwrap();
-            assert!(super::super::equation::markdown_admitted(&planned, false), "{key}");
-            assert!(!super::super::equation::markdown_admitted(&planned, true), "{key}");
+            assert!(markdown_admitted(&planned, DisplayParent::TopLevel), "{key}");
+            assert!(!markdown_admitted(&planned, DisplayParent::Granting), "{key}");
+            assert!(!markdown_admitted(&planned, DisplayParent::Series), "{key}");
+            assert_eq!(markdown_admitted(&planned, DisplayParent::Appendix), key == "eq:forge:boxed", "{key}");
+            if key == "eq:forge:align" {
+                use super::super::equation::ResultChildPlan;
+                use super::super::plan::{ContainerKind, GrantSpan, ResultPlan};
+                let mut alignment = planned.clone();
+                alignment.rows[1].fragment = None;
+                let mut result = ResultPlan {
+                    grants: vec![GrantSpan { range: 1..2, opening: r"\begin{granting}{c:Gstar}".into() }],
+                    registered: true,
+                    kind: ContainerKind::Result(ftoo_manifest::corpus::ResultKind::Definition),
+                    key: "synthetic".into(),
+                    title: "Synthetic".into(),
+                    number: "1.1".into(),
+                    grade: None,
+                    grade_gap: false,
+                    children: vec![
+                        ResultChildPlan::Paragraph(vec![Inline::Text("Before.".into())]),
+                        ResultChildPlan::Equation(alignment),
+                        ResultChildPlan::Paragraph(vec![Inline::Text("After.".into())]),
+                    ],
+                    fragment: "result-synthetic".into(),
+                };
+                assert!(result.admitted_grants());
+                result.children.pop();
+                assert!(!result.admitted_grants());
+            }
             if key == "eq:forge:boxed" {
                 let mut disallowed = planned.clone();
                 disallowed.rows[0].cells[0] = super::super::equation::EquationNodePlan::Math {
@@ -1813,7 +1841,8 @@ fn result_child_and_list_item_emissions_keep_their_source_sites() {
         let output = render(&list_plan, target);
         assert_eq!(check_emission(&list_plan, &output, target), Ok(()));
         let owner_change = if target == DocumentTarget::Markdown {
-            output.replacen("\n  \n  Same.\n- Same.", "\n- Same.\n  \n  Same.", 1)
+            assert!(output.contains("\n\n  Same.\n- Same."));
+            output.replacen("\n\n  Same.\n- Same.", "\n- Same.\n\n  Same.", 1)
         } else {
             output.replacen("\n\nSame.\n\\item Same.", "\n\\item Same.\n\nSame.", 1)
         };

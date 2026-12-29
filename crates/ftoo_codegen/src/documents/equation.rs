@@ -30,21 +30,40 @@ pub(super) fn html_admitted(eq: &EquationPlan) -> bool {
     else {
         return false;
     };
-    render_html(eq, &mut leaves.iter()).is_some_and(super::html_recovery::observed_equation)
+    render_html(eq, &mut leaves.iter()).is_some_and(|tree| {
+        super::html_recovery::observed_equation(tree)
+            || (eq.kind == EquationKind::Align && markdown_admitted(eq, DisplayParent::Granting))
+    })
 }
 
-pub(super) fn markdown_admitted(eq: &EquationPlan, in_result: bool) -> bool {
-    if in_result || eq.starred || eq.rows.iter().any(|row| row.tag.is_some()) {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum DisplayParent {
+    TopLevel,
+    Appendix,
+    Series,
+    Granting,
+}
+
+pub(super) fn markdown_admitted(eq: &EquationPlan, parent: DisplayParent) -> bool {
+    let in_result = parent == DisplayParent::Granting;
+    if parent == DisplayParent::Series
+        || (in_result && eq.kind != EquationKind::Align)
+        || eq.starred
+        || eq.rows.iter().any(|row| row.tag.is_some())
+    {
         return false;
     }
     let numbered = |row: &EquationRowPlan| {
         row.number.is_some()
-            && row.fragment.is_some()
+            && row.fragment.is_some() != in_result
             && row.gap == RowGap::None
             && row.suppression == Suppression::None
     };
     let rendered = render_markdown(eq);
     let block = rendered.split("\n\n").next();
+    if parent == DisplayParent::Appendix && block != Some("$$\n\\boxed{x}\n$$") {
+        return false;
+    }
     match (eq.kind, eq.rows.as_slice()) {
         (EquationKind::Equation, [row]) => {
             numbered(row)

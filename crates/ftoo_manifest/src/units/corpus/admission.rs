@@ -1045,6 +1045,9 @@ fn admit_slot_inner(
             || !valid_runs(runs, false)
             || runs
                 .iter()
+                .any(|run| matches!(run, SlotRun::PaperTag { command, .. } if command != r"\ptg"))
+            || runs
+                .iter()
                 .any(|run| paragraph_semantic(run) && !semantic_run(run, true))
         {
             return Err(SlotFault::UnsupportedRun { index: 0 });
@@ -2125,6 +2128,24 @@ fn run_tags(runs: &[SlotRun]) -> impl Iterator<Item = (String, &String)> {
     })
 }
 
+fn collect_equation_targets<'a>(
+    draft: &'a EquationDraft,
+    labels: &mut Vec<super::EquationLabel>,
+    tags: &mut Vec<(String, &'a String)>,
+) {
+    for row in &draft.rows {
+        if let Some(label) = &row.label {
+            labels.push(label.clone());
+        }
+        if let Some(tag) = &row.tag {
+            tags.push((
+                if tag.star { "\\eqtag*" } else { "\\eqtag" }.into(),
+                &tag.key,
+            ));
+        }
+    }
+}
+
 #[allow(clippy::too_many_lines)]
 fn check_selected_accounting(
     slot: &CheckedSlot,
@@ -2201,37 +2222,61 @@ fn check_selected_accounting(
         .filter(|target| !matches!(target.source_command.as_str(), "\\label" | "\\ftoolabel"))
         .collect();
     let mut equation_labels = Vec::new();
-    let mut equation_tags = Vec::new();
+    let mut expected_tags = Vec::new();
     for block in slot.blocks() {
-        let mut visit = |draft: &EquationDraft| {
-            for row in &draft.rows {
-                if let Some(label) = &row.label {
-                    equation_labels.push(label.clone());
-                }
-                if let Some(tag) = &row.tag {
-                    equation_tags.push(tag.clone());
-                }
+        let entries = match block {
+            SlotBlock::Equation { draft } => {
+                collect_equation_targets(draft, &mut equation_labels, &mut expected_tags);
+                continue;
             }
+            SlotBlock::Paragraph { runs }
+            | SlotBlock::FormalNote { runs, .. }
+            | SlotBlock::RefrainBody { runs, .. }
+            | SlotBlock::Gateway { title: runs, .. } => {
+                expected_tags.extend(run_tags(runs));
+                continue;
+            }
+            SlotBlock::Itemize { items } => {
+                expected_tags.extend(items.iter().flatten().flat_map(|runs| run_tags(runs)));
+                continue;
+            }
+            SlotBlock::AppBlock {
+                title, children, ..
+            }
+            | SlotBlock::Statement {
+                title, children, ..
+            }
+            | SlotBlock::Epist {
+                title, children, ..
+            } => {
+                expected_tags.extend(run_tags(title));
+                vec![(None, children)]
+            }
+            SlotBlock::Granting { children, .. } | SlotBlock::Result { children, .. } => {
+                vec![(None, children)]
+            }
+            SlotBlock::SeriesList { items } => items
+                .iter()
+                .map(|item| (Some(item), &item.children))
+                .collect(),
+            _ => continue,
         };
-        match block {
-            SlotBlock::Equation { draft } => visit(draft),
-            SlotBlock::SeriesList { items } => {
-                for child in items.iter().flat_map(|item| &item.children) {
-                    if let ResultChild::Equation(draft) = child {
-                        visit(draft);
+        for (marker, children) in entries {
+            if let Some(item) = marker {
+                expected_tags.push((format!("\\{}", item.family.command()), &item.key));
+                expected_tags.extend(run_tags(&item.title));
+            }
+            for child in children.iter().flat_map(ResultChild::leaves) {
+                match child {
+                    ResultChild::Paragraph(runs) => expected_tags.extend(run_tags(runs)),
+                    ResultChild::Equation(draft) => {
+                        collect_equation_targets(draft, &mut equation_labels, &mut expected_tags);
                     }
+                    ResultChild::Block(inner)
+                        if matches!(inner.as_ref(), SlotBlock::Use { .. }) => {}
+                    ResultChild::Block(_) => return Err(SlotFault::SourceMint),
                 }
             }
-            SlotBlock::Statement { children, .. }
-            | SlotBlock::AppBlock { children, .. }
-            | SlotBlock::Result { children, .. } => {
-                for child in children.iter().flat_map(ResultChild::leaves) {
-                    if let ResultChild::Equation(draft) = child {
-                        visit(draft);
-                    }
-                }
-            }
-            _ => {}
         }
     }
     if equation_labels.len() + usize::from(!heading_label.is_empty()) != label_targets.len()
@@ -2242,55 +2287,6 @@ fn check_selected_accounting(
         })
     {
         return Err(SlotFault::SourceMint);
-    }
-    let mut expected_tags = Vec::new();
-    let mut nested_tags = equation_tags.iter();
-    for block in slot.blocks() {
-        let entries = match block {
-            SlotBlock::Paragraph { runs } => {
-                expected_tags.extend(run_tags(runs));
-                continue;
-            }
-            SlotBlock::AppBlock {
-                title, children, ..
-            } => {
-                vec![(None, title, children)]
-            }
-            SlotBlock::SeriesList { items } => items
-                .iter()
-                .map(|item| (Some((item.family, &item.key)), &item.title, &item.children))
-                .collect(),
-            _ => continue,
-        };
-        for (marker, title, children) in entries {
-            if let Some((family, key)) = marker {
-                expected_tags.push((format!("\\{}", family.command()), key));
-            }
-            expected_tags.extend(run_tags(title));
-            for child in children {
-                match child {
-                    ResultChild::Paragraph(runs) => expected_tags.extend(run_tags(runs)),
-                    ResultChild::Equation(draft) => {
-                        for tag in draft.rows.iter().filter_map(|row| row.tag.as_ref()) {
-                            if nested_tags.next() != Some(tag) {
-                                return Err(SlotFault::SourceMint);
-                            }
-                            expected_tags.push((
-                                if tag.star { "\\eqtag*" } else { "\\eqtag" }.into(),
-                                &tag.key,
-                            ));
-                        }
-                    }
-                    ResultChild::Block(_) => return Err(SlotFault::SourceMint),
-                }
-            }
-        }
-    }
-    for tag in nested_tags {
-        expected_tags.push((
-            if tag.star { "\\eqtag*" } else { "\\eqtag" }.into(),
-            &tag.key,
-        ));
     }
     if (!heading_label.is_empty()
         && (labels != 1
@@ -2386,6 +2382,39 @@ mod econ_slot_tests {
 mod paper_tag_tests {
     use super::*;
     use crate::corpus::import_source;
+
+    #[test]
+    fn statement_tracks_paragraph_tags_in_source_order() {
+        let path = "documents/paper/parts/appendices.tex";
+        let bytes = b"\\begin{statement}{}{Love and wisdom}\nA \\ftag{pr:agg}.\n\\end{statement}\n";
+        let source = import_source(path, bytes, "digest".into(), &[]).unwrap();
+        let slot = SlotDraft {
+            schema: 1,
+            id: "block:statement:fixture".into(),
+            document: "paper-pilot".into(),
+            composition: "corpus-slot".into(),
+            language: "en".into(),
+            paper_mint: None,
+            handle_mints: Vec::new(),
+            equation_mints: Vec::new(),
+            blocks: vec![SlotBlock::Statement {
+                label: String::new(),
+                title: vec![SlotRun::Text("Love and wisdom".into())],
+                grade: None,
+                children: vec![ResultChild::Paragraph(vec![
+                    SlotRun::Text("A ".into()),
+                    SlotRun::PaperTag {
+                        command: "\\ftag".into(),
+                        star: false,
+                        key: "pr:agg".into(),
+                    },
+                    SlotRun::Text(".".into()),
+                ])],
+            }],
+        };
+        let checked = admit_slot(slot, path, |_, _, _| false).unwrap();
+        check_transfer(&checked, &source, path, bytes, 1, 3).unwrap();
+    }
 
     #[test]
     fn checked_paragraph_tags_keep_each_command_star_key_and_site() {

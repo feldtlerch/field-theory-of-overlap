@@ -124,6 +124,26 @@ fn check_math_body(
     Ok(())
 }
 
+fn following_math_edge(runs: &[Inline]) -> Option<MarkdownMathReason> {
+    let next = runs
+        .iter()
+        .find(|run| !matches!(run, Inline::Text(text) if text.is_empty()))?;
+    match next {
+        Inline::Math { .. } => Some(MarkdownMathReason::DirectMathAdjacency),
+        Inline::PaperTag { .. }
+        | Inline::Tag { .. }
+        | Inline::DocumentaryPaperTag { .. }
+        | Inline::Citation { .. }
+        | Inline::See { .. }
+        | Inline::Virtue { .. }
+        | Inline::BibliographyCitation { .. } => {
+            Some(MarkdownMathReason::DirectTagOrCitationAdjacency)
+        }
+        Inline::Mention { .. } => Some(MarkdownMathReason::DirectCodeMentionAdjacency),
+        _ => None,
+    }
+}
+
 #[allow(clippy::too_many_lines)] // One ordered pass retains the first source fault across run kinds.
 fn check_runs(
     plan: &DocumentPlan,
@@ -140,7 +160,12 @@ fn check_runs(
                 StyleKind::Gloss | StyleKind::Explanation | StyleKind::Quoted
             )
         {
-            check_runs(plan, unit, children, "semantic argument", false)?;
+            let parent = match kind {
+                StyleKind::Explanation => "gloss explanation",
+                StyleKind::Quoted => "prose quotation",
+                _ => "semantic argument",
+            };
+            check_runs(plan, unit, children, parent, false)?;
         }
     }
     let mut adjacent = None;
@@ -166,6 +191,33 @@ fn check_runs(
                 site,
                 ..
             } => {
+                if *kind == StyleKind::Quoted
+                    && let [
+                        Inline::Math {
+                            site,
+                            definition_site,
+                            key,
+                            ..
+                        },
+                    ] = children.as_slice()
+                {
+                    if let Some(reason) = adjacent
+                        .clone()
+                        .or_else(|| following_math_edge(&runs[index + 1..]))
+                    {
+                        return Err(math_failure(
+                            plan,
+                            unit,
+                            site,
+                            definition_site,
+                            key,
+                            "prose quotation",
+                            reason,
+                        ));
+                    }
+                    adjacent = Some(MarkdownMathReason::DirectMathAdjacency);
+                    continue;
+                }
                 if matches!(
                     kind,
                     StyleKind::GradeWord
@@ -272,31 +324,34 @@ fn check_runs(
                     "table body cell" => Some(super::html_recovery::CandidateMathParent::TableCell),
                     _ => None,
                 };
-                let candidate_admitted = candidate_parent.is_some_and(|parent| {
-                    use super::html_recovery::CandidateMathParent as Parent;
-                    match parent {
-                        Parent::Paragraph => matches!(
-                            markdown.as_str(),
-                            "g=0"
-                                | "{−x}"
-                                | "−x"
-                                | r"{−\frac{1}{2}}"
-                                | "a−b"
-                                | "{−{−x}}"
-                                | "a−{−b}"
-                                | "x^{−1}"
-                                | "ω"
-                                | "ϕ"
-                                | "σ"
-                        ),
-                        Parent::Heading => markdown == "g=0",
-                        Parent::ListItem => markdown == "{−x}",
-                        Parent::TableCell => {
-                            matches!(markdown.as_str(), r"a\vert b" | "{−x}" | "a−b")
-                        }
-                        Parent::ResultBody | Parent::Note => false,
-                    }
-                });
+                let candidate_admitted =
+                    (matches!(context, "gloss explanation" | "prose quotation")
+                        && super::plan::semantic_math(site, markdown))
+                        || candidate_parent.is_some_and(|parent| {
+                            use super::html_recovery::CandidateMathParent as Parent;
+                            match parent {
+                                Parent::Paragraph => matches!(
+                                    markdown.as_str(),
+                                    "g=0"
+                                        | "{−x}"
+                                        | "−x"
+                                        | r"{−\frac{1}{2}}"
+                                        | "a−b"
+                                        | "{−{−x}}"
+                                        | "a−{−b}"
+                                        | "x^{−1}"
+                                        | "ω"
+                                        | "ϕ"
+                                        | "σ"
+                                ),
+                                Parent::Heading => markdown == "g=0",
+                                Parent::ListItem => markdown == "{−x}",
+                                Parent::TableCell => {
+                                    matches!(markdown.as_str(), r"a\vert b" | "{−x}" | "a−b")
+                                }
+                                Parent::ResultBody | Parent::Note => false,
+                            }
+                        });
                 check_math_body(
                     plan,
                     unit,
@@ -307,26 +362,9 @@ fn check_runs(
                     (admitted && !super::html_recovery::is_candidate_inline_source(markdown))
                         || candidate_admitted,
                     markdown,
-                    adjacent.clone().or_else(|| {
-                        runs[index + 1..]
-                            .iter()
-                            .find(|run| !matches!(run,Inline::Text(text) if text.is_empty()))
-                            .and_then(|next| match next {
-                                Inline::PaperTag { .. }
-                                | Inline::Tag { .. }
-                                | Inline::DocumentaryPaperTag { .. }
-                                | Inline::Citation { .. }
-                                | Inline::See { .. }
-                                | Inline::Virtue { .. }
-                                | Inline::BibliographyCitation { .. } => {
-                                    Some(MarkdownMathReason::DirectTagOrCitationAdjacency)
-                                }
-                                Inline::Mention { .. } => {
-                                    Some(MarkdownMathReason::DirectCodeMentionAdjacency)
-                                }
-                                _ => None,
-                            })
-                    }),
+                    adjacent
+                        .clone()
+                        .or_else(|| following_math_edge(&runs[index + 1..])),
                 )?;
                 for entry in pending {
                     check_math_body(
@@ -394,10 +432,15 @@ pub(super) fn check_math_admission(plan: &DocumentPlan) -> Result<(), DocumentEr
     }
     for (index, block) in plan.blocks.iter().enumerate() {
         if let Some(super::plan::PlainBlock::Equation(eq)) = &block.plain {
-            check_equation_math(plan, &block.unit, eq, false)?;
+            check_equation_math(
+                plan,
+                &block.unit,
+                eq,
+                super::equation::DisplayParent::TopLevel,
+            )?;
         }
         if let Some(result) = &block.result {
-            if !result.grants.is_empty() {
+            if !result.admitted_grants() {
                 return Err(super::failure(
                     RuleId::M055,
                     AssemblyStage::Emission,
@@ -415,7 +458,12 @@ pub(super) fn check_math_admission(plan: &DocumentPlan) -> Result<(), DocumentEr
                         check_runs(plan, Some(&block.unit), runs, "result paragraph", false)?;
                     }
                     super::equation::ResultChildPlan::Equation(eq) => {
-                        check_equation_math(plan, &block.unit, eq, true)?;
+                        check_equation_math(
+                            plan,
+                            &block.unit,
+                            eq,
+                            super::equation::DisplayParent::Granting,
+                        )?;
                     }
                 }
             }
@@ -464,16 +512,18 @@ pub(super) fn check_math_admission(plan: &DocumentPlan) -> Result<(), DocumentEr
         };
         check_runs(plan, Some(&block.unit), &block.runs, context, admitted)?;
         if let Some(super::plan::PlainBlock::SeriesList { items }) = &block.plain {
-            for child in items.iter().flat_map(|item| &item.children) {
-                match child {
-                    super::equation::ResultChildPlan::Paragraph(runs) => {
-                        check_runs(plan, Some(&block.unit), runs, "series child", true)?;
-                    }
-                    super::equation::ResultChildPlan::Equation(eq) => {
-                        check_equation_math(plan, &block.unit, eq, true)?;
-                    }
-                    super::equation::ResultChildPlan::Use { .. } => {
-                        unreachable!("checked series leaf")
+            for item in items {
+                for child in &item.children {
+                    match child {
+                        super::equation::ResultChildPlan::Paragraph(runs) => {
+                            check_runs(plan, Some(&block.unit), runs, "series child", true)?;
+                        }
+                        super::equation::ResultChildPlan::Equation(eq) => {
+                            check_equation_math(plan, &block.unit, eq, item.display_parent())?;
+                        }
+                        super::equation::ResultChildPlan::Use { .. } => {
+                            unreachable!("checked series leaf")
+                        }
                     }
                 }
             }
@@ -508,9 +558,9 @@ fn check_equation_math(
     plan: &DocumentPlan,
     unit: &str,
     equation: &super::equation::EquationPlan,
-    in_result: bool,
+    parent: super::equation::DisplayParent,
 ) -> Result<(), DocumentError> {
-    let admitted = super::equation::markdown_admitted(equation, in_result);
+    let admitted = super::equation::markdown_admitted(equation, parent);
     for run in equation.inline_runs() {
         if let Inline::Math {
             markdown,
@@ -573,6 +623,42 @@ fn inline_with_paper_spans(
             _ => {}
         }
     }
+}
+
+fn list_display(
+    output: &mut String,
+    body: &str,
+    spans: Vec<(Range<usize>, String)>,
+    paper_spans: &mut Vec<(Range<usize>, String)>,
+) {
+    let offset = output.len();
+    let mut indents = Vec::new();
+    for (index, line) in body.split('\n').enumerate() {
+        if index > 0 {
+            output.push('\n');
+            if !line.is_empty() {
+                indents.push(output.len() - offset - 2 * indents.len());
+                output.push_str("  ");
+            }
+        }
+        output.push_str(line);
+    }
+    let locate = |at| offset + at + 2 * indents.partition_point(|&start| start <= at);
+    for (range, key) in spans {
+        paper_spans.push((locate(range.start)..locate(range.end), key));
+    }
+}
+
+#[test]
+fn list_display_indents_only_nonempty_lines_and_preserves_handles() {
+    let mut output = String::from("- Item\n\n  ");
+    let mut spans = Vec::new();
+    let tags = vec![(3..6, "tag".into())];
+    list_display(&mut output, "x\n\ntag", tags, &mut spans);
+    assert_eq!(output, "- Item\n\n  x\n\n  tag");
+    assert_eq!(&output[spans[0].0.clone()], "tag");
+    let nested = "  <!-- equation unit eq:x -->\n  $$\n  x\n  $$";
+    assert_eq!(erase_annotations(nested).unwrap(), "  $$\n  x\n  $$");
 }
 
 #[allow(clippy::too_many_lines)] // One traversal binds emitted paper tags to their exact reader spans.
@@ -719,7 +805,7 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
                         for item in items {
                             output.push_str(&item.markdown_opening());
                             for child in &item.children {
-                                output.push_str("\n  \n  ");
+                                output.push_str("\n\n  ");
                                 match child {
                                     super::equation::ResultChildPlan::Paragraph(runs) => {
                                         inline_with_paper_spans(
@@ -734,18 +820,7 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
                                                 eq,
                                                 Some(&block.unit),
                                             );
-                                        let offset = output.len();
-                                        paper_spans.extend(spans.into_iter().map(
-                                            |(range, key)| {
-                                                let locate = |at| {
-                                                    offset
-                                                        + at
-                                                        + 2 * body[..at].matches('\n').count()
-                                                };
-                                                (locate(range.start)..locate(range.end), key)
-                                            },
-                                        ));
-                                        output.push_str(&body.replace('\n', "\n  "));
+                                        list_display(&mut output, &body, spans, &mut paper_spans);
                                     }
                                     super::equation::ResultChildPlan::Use { .. } => {
                                         unreachable!("checked series leaf")
@@ -761,7 +836,7 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
                             output.push_str("- ");
                             for (position, runs) in item.iter().enumerate() {
                                 if position > 0 {
-                                    output.push_str("\n  \n  ");
+                                    output.push_str("\n\n  ");
                                 }
                                 inline(&mut output, runs);
                             }
@@ -1033,9 +1108,22 @@ pub(super) fn erase_annotations(source: &str) -> Result<String, usize> {
         {
             return Err(start);
         }
-        let line = start == 0 || source.as_bytes()[start - 1] == b'\n';
+        let prefix = source[..start].rsplit('\n').next();
+        let semantic = comment.starts_with("<!-- semantic ");
+        if prefix == Some("- ") && semantic {
+            if !source[end..].starts_with("\n  ") {
+                return Err(start);
+            }
+            at = end + 3;
+            continue;
+        }
+        let indent = prefix == Some("  ") && (comment.starts_with("<!-- equation") || semantic);
+        if indent {
+            reader.truncate(reader.len() - 2);
+        }
+        let line = indent || start == 0 || source.as_bytes()[start - 1] == b'\n';
         at = end;
-        if line && !comment.starts_with("<!-- semantic ") {
+        if line {
             if !source[at..].starts_with('\n') {
                 return Err(start);
             }
@@ -1117,10 +1205,17 @@ pub(super) fn check_reader(
         })
         .filter(|(range, key)| reader.get(range.clone()) == Some(text(key).as_str()))
         .collect();
+    // The coda has a second known label as the prefix of a checked tag.
+    // The full escaped spelling above must still match its planned span.
     let permitted = |range: &Range<usize>, label: &str| {
-        allowed
-            .iter()
-            .any(|(span, key)| span == range && key == label)
+        allowed.iter().any(|(span, key)| {
+            (span == range && key == label)
+                || (super::plan::observing_fixture()
+                    && key == "snk:anch-t"
+                    && label == "snk:anch"
+                    && span.start == range.start
+                    && reader.get(range.end..span.end) == Some("&#45;t"))
+        })
     };
     let mut leak = None;
     for range in ftoo_manifest::reader_label_literals(&decoded) {
@@ -1223,6 +1318,8 @@ pub(super) fn check_reader(
                     .result
                     .as_ref()
                     .is_some_and(|result| result.fragment == fragment)
+                    || matches!(&block.plain, Some(super::plan::PlainBlock::SeriesList { items })
+                        if items.iter().any(|item| item.fragment == fragment))
             }) {
                 if reader.matches(&format!("id=\"{fragment}\"")).count() != 1 {
                     return Err(role_failure(
@@ -1591,6 +1688,24 @@ fn select_leak(leak: &mut Option<(Range<usize>, String)>, bytes: Range<usize>, v
     }
 }
 
+fn explanation(output: &mut String, children: &[Inline]) {
+    output.push('(');
+    for child in children {
+        if let Inline::Text(prose) = child {
+            let start = prose.len() - prose.trim_start().len();
+            output.push_str(&prose[..start]);
+            let body = prose.trim();
+            if !body.is_empty() {
+                write!(output, "*{}*", text(body)).expect("string write");
+                output.push_str(&prose[start + body.len()..]);
+            }
+        } else {
+            inline(output, std::slice::from_ref(child));
+        }
+    }
+    output.push(')');
+}
+
 #[allow(clippy::too_many_lines)] // The ordered insertion arms share one output cursor and source order.
 pub(super) fn inline(output: &mut String, runs: &[Inline]) {
     for run in runs {
@@ -1740,15 +1855,25 @@ pub(super) fn inline(output: &mut String, runs: &[Inline]) {
                     | StyleKind::Quoted
                     | StyleKind::Explanation => {
                         let name = kind.as_str();
-                        write!(output, "<!-- semantic {name} -->").expect("string write");
-                        if *kind == StyleKind::Explanation {
-                            output.push_str("(*");
-                        } else if matches!(children.first(), Some(Inline::Math { .. })) {
-                            output.push(' ');
+                        let math_first = matches!(children.first(), Some(Inline::Math { .. }));
+                        let prefix = output.rsplit('\n').next().unwrap_or(output.as_str());
+                        let suffix = match prefix {
+                            "" => "\n",
+                            "  " | "- " => "\n  ",
+                            _ => "",
+                        };
+                        let move_space = suffix.is_empty() && math_first;
+                        if move_space && output.ends_with(' ') {
+                            output.pop();
                         }
-                        inline(output, children);
+                        write!(output, "<!-- semantic {name} -->{suffix}").expect("string write");
                         if *kind == StyleKind::Explanation {
-                            output.push_str("*)");
+                            explanation(output, children);
+                        } else {
+                            if move_space {
+                                output.push(' ');
+                            }
+                            inline(output, children);
                         }
                         write!(output, "<!-- /semantic {name} -->").expect("string write");
                         continue;

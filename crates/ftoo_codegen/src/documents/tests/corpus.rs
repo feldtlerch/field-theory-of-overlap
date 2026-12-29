@@ -86,7 +86,6 @@ fn prefix_fixture() -> Result<NativeFixture, Box<dyn std::error::Error>> {
 #[test]
 fn support_required_078_slot_forms_reach_all_writers_and_recovery()
 -> Result<(), Box<dyn std::error::Error>> {
-    use std::fmt::Write as _;
     const CHILD: &str = "FTOO_SEMANTIC_CHILD";
     if std::env::var_os(CHILD).is_none() {
         let result = std::process::Command::new(std::env::current_exe()?)
@@ -105,6 +104,23 @@ fn support_required_078_slot_forms_reach_all_writers_and_recovery()
         );
         return Ok(());
     }
+    semantic_fixture(false)
+}
+
+#[test]
+fn support_required_079_screen_probes() -> Result<(), Box<dyn std::error::Error>> {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            super::super::plan::SCREEN_PROBE.set(self.0);
+        }
+    }
+    let _reset = Reset(super::super::plan::SCREEN_PROBE.replace(true));
+    semantic_fixture(true)
+}
+
+fn semantic_fixture(probes: bool) -> Result<(), Box<dyn std::error::Error>> {
+    use std::fmt::Write as _;
     let fixture = prefix_fixture()?;
     let root = &fixture.directory.0;
     let support = NativeSupport::from_environment(root).map_err(|error| format!("{error:?}"))?;
@@ -159,7 +175,18 @@ runs = [{{ kind = "text", decoded = "Read " }}, {{ kind = "{kind}", command = '\
             if star { "*" } else { "" }
         ));
     }
-    fs::write(&path, source)?;
+    if probes {
+        tags.push(
+            r#"{"unit":"block:probe:links","key":"pr:agg","star":true,"located":false}"#.into(),
+        );
+        tags.push(
+            r#"{"unit":"block:probe:links","key":"pr:agg","star":false,"located":true}"#.into(),
+        );
+        tags.push(
+            r#"{"unit":"block:probe:links","key":"pr:agg","star":false,"located":false}"#.into(),
+        );
+    }
+    fs::write(&path, &source)?;
     let prints = root.join("tools/paper/fixtures/companion-print.json");
     fs::write(
         prints,
@@ -177,20 +204,53 @@ runs = [{{ kind = "text", decoded = "Read " }}, {{ kind = "{kind}", command = '\
     let mut paragraph = paragraph.trim_end().strip_suffix(']').unwrap().to_string();
     paragraph.push_str(r#", {kind = "text", decoded = " Read "}, {kind = "bibliography-citation", command = '\parencite', keys = ["a:lemons","a:signaling"]}, {kind = "text", decoded = " alongside "}, {kind = "bibliography-citation", command = '\textcite', keys = ["a:screening"]}, {kind = "text", decoded = "."}]
 "#);
+    if probes {
+        let econ = root.join("units/statements/econ-pow.toml");
+        let text = fs::read_to_string(&econ)?;
+        fs::write(
+            econ,
+            text.replace(
+                "@textcite{",
+                "@see{sec:generators} and @zcref{B:salience}. @textcite{",
+            ),
+        )?;
+        source.push_str(r#"
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+ {kind="gloss", term=[{kind="text",decoded="cosines"}], explanation=[{kind="text",decoded="pure direction-numbers between "},{kind="math",source="-1"},{kind="text",decoded=" and "},{kind="math",source="1"},{kind="text",decoded=", with all size divided out"}]},
+ {kind="text",decoded=", and they need not coincide."}
+]
+"#);
+        fs::write(&path, &source)?;
+        paragraph.truncate(paragraph.trim_end().len() - 1);
+        paragraph.push_str(r#", {kind = "text", decoded = " Compare "}, {kind = "bibliography-citation", command = '\parencite', keys = ["foil:duhem","foil:quine"]}, {kind = "text", decoded = " with "}, {kind = "bibliography-citation", command = '\parencite', keys = ["a:sencapability"]}, {kind = "text", decoded = ". Read "}, {kind = "bibliography-citation", command = '\textcite', keys = ["a:sybil"]}, {kind = "text", decoded = " alongside "}, {kind = "bibliography-citation", command = '\parencite', keys = ["a:goodhart"]}, {kind = "text", decoded = "."}]
+"#);
+        let end = paragraph.trim_end().strip_suffix(']').unwrap();
+        paragraph = format!(
+            r#"{end}, {{kind="text",decoded=" Compare "}}, {{kind="reference",command='\see',key="sec:generators"}}, {{kind="text",decoded=" and "}}, {{kind="reference",command='\zcref',key="B:salience"}}, {{kind="text",decoded=" with "}}, {{kind="reference",command='\zcref',key="eq:op:recess"}}, {{kind="text",decoded=". The felt total "}}, {{kind="quoted",children=[{{kind="math",source='\felttotal{{i}}{{j}}'}}]}}, {{kind="text",decoded=" ("}}, {{kind="paper-tag",command='\ftag',star=true,key="f:felt"}}, {{kind="text",decoded="), its capacity gate "}}, {{kind="quoted",children=[{{kind="math",source='\capgate{{i}}{{j}}'}}]}}, {{kind="text",decoded=" ("}}, {{kind="paper-tag",command='\ftag',star=true,key="f:cap"}}, {{kind="text",decoded="), and its realized stake "}}, {{kind="quoted",children=[{{kind="math",source='\realizedstake{{i}}{{j}}'}}]}}, {{kind="text",decoded=" ("}}, {{kind="paper-tag",command='\ftag',star=true,key="f:stake"}}, {{kind="text",decoded="); the three quantities differ."}}]
+"#
+        );
+    }
     fs::write(&paper, paragraph)?;
     let admitted = fs::read_to_string(&path)?;
-    for refused in [
-        r#"{kind = "quoted", children = [{kind = "math", source = "g=0"}]}"#,
-        r#"{kind = "gloss", term = [{kind = "text", decoded = "term"}], explanation = [{kind = "math", source = "g=0"}]}"#,
-        r#"{kind = "gloss", term = [{kind = "text", decoded = "term"}], explanation = [{kind = "text", decoded = "an "}, {kind = "style", style = "emphasis", children = [{kind = "text", decoded = "x"}]}, {kind = "text", decoded = " y"}]}"#,
-    ] {
-        let changed =
-            format!("{admitted}\n[[unit.blocks]]\nkind = \"paragraph\"\nruns = [{refused}]\n");
-        fs::write(&path, changed)?;
-        assert!(generate_documents(root, &support).is_err(), "{refused}");
+    if !probes {
+        for refused in [
+            r#"{kind = "quoted", children = [{kind = "math", source = "g=0"}]}"#,
+            r#"{kind = "gloss", term = [{kind = "text", decoded = "term"}], explanation = [{kind = "math", source = "g=0"}]}"#,
+            r#"{kind = "gloss", term = [{kind = "text", decoded = "term"}], explanation = [{kind = "text", decoded = "an "}, {kind = "style", style = "emphasis", children = [{kind = "text", decoded = "x"}]}, {kind = "text", decoded = " y"}]}"#,
+        ] {
+            let changed =
+                format!("{admitted}\n[[unit.blocks]]\nkind = \"paragraph\"\nruns = [{refused}]\n");
+            fs::write(&path, changed)?;
+            assert!(generate_documents(root, &support).is_err(), "{refused}");
+        }
+        fs::write(&path, &admitted)?;
     }
-    fs::write(&path, admitted)?;
-    direct_notes(root)?;
+    direct_notes(root, probes)?;
+    if probes {
+        paper_probes(root)?;
+    }
     let prepared = generate_documents(root, &support)?;
     for suffix in ["en.md", "en.labels.md", "en.html"] {
         let name = format!("generated/documents/explainer-pilot/{suffix}");
@@ -267,10 +327,357 @@ runs = [{{ kind = "text", decoded = "Read " }}, {{ kind = "{kind}", command = '\
             assert!(text.contains(term), "{suffix}: {term}");
         }
     }
+    if probes {
+        let registry = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../registry/markdown-inline-styles/candidates/079");
+        let output = std::env::var_os("FTOO_WRITE_079_CANDIDATES").map(std::path::PathBuf::from);
+        for pilot in ["paper-pilot", "explainer-pilot"] {
+            let artifact = |file: &str| {
+                let name = format!("generated/documents/{pilot}/{file}");
+                prepared
+                    .artifacts()
+                    .iter()
+                    .find(|item| item.path() == name)
+                    .unwrap()
+                    .bytes()
+            };
+            let labels = std::str::from_utf8(artifact("en.labels.md"))?;
+            if pilot == "explainer-pilot" {
+                let reader = std::str::from_utf8(artifact("en.md"))?;
+                assert!(reader.contains("\n\n  Keep the standing balance apart from each event."));
+                assert!(reader.lines().all(|line| line.trim_end() == line));
+            }
+            assert_eq!(
+                markdown::erase_annotations(labels).unwrap().as_bytes(),
+                artifact("en.md")
+            );
+            for (file, candidate) in [
+                ("en.html", "en.html"),
+                ("en.md", "en.md"),
+                ("en.labels.md", "en.annotated.md"),
+            ] {
+                let relative = Path::new(pilot).join(candidate);
+                if let Some(directory) = &output {
+                    fs::create_dir_all(directory.join(pilot))?;
+                    fs::write(directory.join(&relative), artifact(file))?;
+                }
+                assert_eq!(
+                    fs::read(output.as_ref().unwrap_or(&registry).join(relative))?,
+                    artifact(file)
+                );
+            }
+        }
+    }
     Ok(())
 }
 
-fn direct_notes(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
+fn paper_probes(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    use std::fmt::Write as _;
+    // Use this result’s physical marker for the inherited row counter.
+    let result = root.join("units/corpus/result-recov-scope.toml");
+    let original = fs::read_to_string(&result)?;
+    let (parent, _) = original.split_once("children = ").unwrap();
+    let path = "documents/paper/parts/appendices.tex";
+    let parts = fs::read_to_string(root.join(path))?;
+    let start = parts.find("% generated: result:recov:scope").unwrap();
+    let line = parts[..start].lines().count() + 1;
+    let end = start + 8;
+    let site = format!(
+        r#"{{path="{path}",start-byte={start},end-byte={end},start-line={line},end-line={line}}}"#
+    );
+    let row = |a: &str, b: &str, gap: &str, suppression: &str| {
+        format!(
+            r#"{{cells=[{{kind="math",source="{a}",site={site}}},{{kind="math",source="{b}",site={site}}}],site={site},gap="{gap}",suppression="{suppression}"}}"#
+        )
+    };
+    let top = row("x", "y", "4pt", "notag");
+    let bottom = row("a", "b", "none", "none");
+    fs::write(
+        result,
+        format!(
+            r#"{parent}children = [
+{{kind="paragraph",runs=[{{kind="text",decoded="Compare the two rows under one grant."}}]}},
+{{kind="granting",explanation=[],constants=["c:Gstar"],children=[
+{{kind="equation",equation-kind="align",star=false,rows=[{top},{bottom}],numbering=[{{row=0,kind="notag",site={site}}},{{row=1,kind="automatic",site={site}}}],checking=[],site={site}}}
+]}},
+{{kind="paragraph",runs=[{{kind="text",decoded="The grant ends with the display."}}]}}
+]
+"#
+        ),
+    )?;
+    let coda = root.join("documents/paper/parts/coda.tex");
+    let source = fs::read_to_string(&coda)?;
+    let start = source.find("Three tenses of one verb.").unwrap();
+    let end = source[start..].find("\n\n").unwrap() + start;
+    let key = crate::hex(&sha2::Sha256::digest(&source.as_bytes()[start..end]));
+    let id = format!("sec:corpus:{key}");
+    let marker = format!("% generated: {id}");
+    fs::write(
+        coda,
+        format!("{}{marker}{}", &source[..start], &source[end..]),
+    )?;
+    // The temporary slot replaces the original handle at its source position.
+    let mints = root.join("documents/paper-build/label-mints.tsv");
+    let rows = fs::read_to_string(&mints)?;
+    let owner = "snk:two\tdocuments/paper/parts/coda.tex\n";
+    assert!(rows.contains(owner));
+    fs::write(mints, rows.replace(owner, ""))?;
+    let scope = root.join("units/scopes/coda.toml");
+    let order = fs::read_to_string(&scope)?;
+    let position = order.find("unit = \"sec:coda:audit-bottoms\"").unwrap();
+    let entry = format!("unit = \"{id}\"\nrole = \"corpus-slot\"\n\n[[scope.occurrences]]\n");
+    fs::write(
+        scope,
+        format!("{}{entry}{}", &order[..position], &order[position..]),
+    )?;
+    let body = r#"
+[unit.documentary-targets]
+"snk:two" = "snk:two"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+{kind="text",decoded="Three tenses of one verb. The first two are the feet "},
+{kind="visible-handle",key="snk:two"},
+{kind="text",decoded=": "},
+{kind="paper-tag",command='\ftag',star=false,key="snk:ker"},
+{kind="text",decoded=" is the still center, what an instrument reads only through the holder’s own transactions; "},
+{kind="paper-tag",command='\ftag',star=false,key="snk:anch"},
+{kind="text",decoded=" is the fabrication line and the forward predicate, what no instrument settles now but time may settle later (both halves; the self-applied case at "},
+{kind="reference",command='\see',key="app:self-limit"},
+{kind="text",decoded=" carries only "},
+{kind="paper-tag",command='\ftag',star=true,key="snk:anch-t"},
+{kind="text",decoded="). There is no third foot. The third tense is not a foot but the ground the feet stand on: a converter spent into no currency is not slow to read; there is nothing to read, by type. The one thread that escapes both feet — the deontic — escapes them not as a third terminus but onto that ground: it runs to "},
+{kind="paper-tag",command='\ftag',star=false,key="src:nd"},
+{kind="text",decoded=", and terminating there "},
+{kind="style",style="emphasis",children=[{kind="text",decoded="is what out-of-scope means"}]},
+{kind="text",decoded=". The record’s instruments run a ladder — persistence, trembling, release, circulation ("},
+{kind="paper-tag",command='\ftag',star=false,key="epi:shadow"},
+{kind="text",decoded=", "},
+{kind="paper-tag",command='\ftag',star=false,key="J:tremble"},
+{kind="text",decoded=", "},
+{kind="paper-tag",command='\ftag',star=false,key="dyn:pitch"},
+{kind="text",decoded=", "},
+{kind="paper-tag",command='\ftag',star=false,key="dyn:loop"},
+{kind="text",decoded=") — and each rung removes something from the dark and "},
+{kind="style",style="emphasis",children=[{kind="text",decoded="nothing from this residue"}]},
+{kind="text",decoded=". That is what a well-founded darkness looks like: not a retreating shadow but a fixed complement, the ledger’s, exactly. And one darkness on this ground is "},
+{kind="style",style="emphasis",children=[{kind="text",decoded="asymmetric"}]},
+{kind="text",decoded=": the bind label is refutable, never verifiable ("},
+{kind="reference",command='\zcref',key="deon:test"},
+{kind="text",decoded=") — neither foot nor ground but a one-way membrane. Nor is it alone: the will’s identification flags misfit and never certifies honesty; the reservoir is bounded and never excluded; the funded fake settles only in arrears; the broker is detected only against an anchored counterfactual. Every deep warrant in this document is one-sided — falsification-bright, verification-dark — and that is not an accident of method but "},
+{kind="paper-tag",command='\ftag',star=false,key="epi:conv"},
+{kind="text",decoded=" applied to the theory itself: a posit is readable only where it is spent, and spending happens in the direction of failure. Whether that is the deepest consistency or the most elegant immunization is the one question this document cannot close — and by its own lights, should not be able to. Duty is the thing a life can only ever fail to prove."}
+]
+"#;
+    fs::write(
+        root.join(format!("units/corpus/paragraph-{}.toml", &key[..24])),
+        format!(
+            "schema = 1\n\n[unit]\nid = \"{id}\"\ndocument = \"paper-pilot\"\ncomposition = \"corpus-slot\"\nlanguage = \"en\"\n{body}"
+        ),
+    )?;
+    let original = fs::read_to_string(root.join("units/corpus/paper-readability.toml"))?;
+    let anchor = original
+        .lines()
+        .find(|line| line.starts_with("id = "))
+        .unwrap();
+    let mut markers = String::new();
+    let mut entries = String::new();
+    for (id, body) in [
+        (
+            "block:probe:gateway",
+            r#"[unit.documentary-targets]
+"part:probe" = "part:probe"
+
+[[unit.blocks]]
+kind = "gateway"
+key = "part:probe"
+title = [{kind="text",decoded="The anchor"}]"#,
+        ),
+        (
+            "block:probe:appendix",
+            r#"[unit.documentary-targets]
+"app:probe" = "app:probe"
+
+[[unit.blocks]]
+kind = "app-block"
+key = "app:probe"
+title = [{kind="text",decoded="The coupling and the spectrum."}]
+children = [{kind="paragraph",runs=[{kind="text",decoded="The derivation graph is acyclic."}]},{kind="paragraph",runs=[{kind="text",decoded="The dynamical graph carries a feedback loop."}]}]"#,
+        ),
+        (
+            "block:probe:display",
+            r#"[unit.documentary-targets]
+"app:alignment" = "app:alignment"
+
+[[unit.blocks]]
+kind = "app-block"
+key = "app:alignment"
+title = [{kind="text",decoded="A display before the first paragraph."}]
+children = [
+{kind="equation",equation-kind="equation",star=false,rows=[{cells=[{kind="boxed",child={kind="math",source="x",site={path="fixture.tex",start-byte=7,end-byte=8,start-line=1,end-line=1}},site={path="fixture.tex",start-byte=0,end-byte=9,start-line=1,end-line=1}}],site={path="fixture.tex",start-byte=0,end-byte=29,start-line=1,end-line=1},gap="none",suppression="none",label={key="eq:op:recess",owner-row=0,site={path="fixture.tex",start-byte=9,end-byte=29,start-line=1,end-line=1}}}],numbering=[{row=0,kind="automatic",site={path="fixture.tex",start-byte=0,end-byte=29,start-line=1,end-line=1}}],checking=[],site={path="fixture.tex",start-byte=0,end-byte=29,start-line=1,end-line=1}},
+{kind="paragraph",runs=[{kind="text",decoded="The first sentence follows the display."}]}
+]"#,
+        ),
+        (
+            "block:probe:graded",
+            r#"[[unit.blocks]]
+kind = "statement"
+label = ""
+title = [{kind="text",decoded="The directive"}]
+grade = "cont-anch"
+children = [{kind="paragraph",runs=[{kind="text",decoded="The qualification follows the premise."}]},{kind="paragraph",runs=[{kind="text",decoded="It stays within the statement."}]}]"#,
+        ),
+        (
+            "block:probe:epistemology",
+            r#"[unit.documentary-targets]
+"epist:sample" = "epist:sample"
+
+[[unit.blocks]]
+kind = "epist"
+label = "epist:sample"
+title = [{kind="text",decoded="Underdetermination over a known palette"}]
+ref = "op:recess"
+children = [{kind="paragraph",runs=[{kind="text",decoded="A theory meets experience as a whole."}]},{kind="paragraph",runs=[{kind="text",decoded="No experiment tests one hypothesis in isolation."}]}]"#,
+        ),
+        (
+            "result:probe:ordinal",
+            r#"[[unit.blocks]]
+kind = "result-title-only"
+result-kind = "insight"
+title = "An ordinal without a destination"
+children = [{kind="paragraph",runs=[{kind="text",decoded="Read both premises."}]},{kind="paragraph",runs=[{kind="text",decoded="Keep their order."}]}]"#,
+        ),
+        (
+            "result:probe:graded",
+            r#"[[unit.blocks]]
+kind = "result-unbacked"
+result-kind = "remark"
+title = "A qualified inference"
+key = "probe:graded"
+grade = "feas"
+children = [{kind="paragraph",runs=[{kind="text",decoded="The grade qualifies the inference."}]}]"#,
+        ),
+        (
+            "block:probe:statement",
+            r#"[[unit.blocks]]
+kind = "statement"
+label = ""
+title = [{kind="text",decoded="Love and wisdom"}]
+children = [{kind="paragraph",runs=[{kind="text",decoded="Two virtues."}]}]"#,
+        ),
+        (
+            "block:probe:refrain",
+            r#"[[unit.blocks]]
+kind = "refrain-body"
+companion = false
+label = ""
+runs = [{kind="text",decoded="What does the premise buy?"}]"#,
+        ),
+    ] {
+        let unit = format!(
+            r#"schema = 1
+
+[unit]
+id = "{id}"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+{body}
+"#
+        );
+        let mut unit = unit;
+        if id == "block:probe:display" {
+            // Transfer the existing row label to a bounded fixture display in its own part.
+            let file = "documents/paper/parts/partF.tex";
+            let path = root.join(file);
+            let mut source = fs::read_to_string(&path)?;
+            let label = r"\label{eq:op:recess}";
+            let at = source.find(r"\begin{equation}").unwrap();
+            let stop = source[at..].find(r"\end{equation}").unwrap() + at + r"\end{equation}".len();
+            assert!(source[at..stop].contains(label));
+            let display = format!(r"\boxed{{x}}{label}");
+            let evidence = format!("% {display}");
+            let after = source.find(r"\end{definition}").unwrap() + r"\end{definition}".len();
+            source.insert_str(after, &format!("\n\n% generated: {id}"));
+            source.replace_range(at..stop, &evidence);
+            let offset = at + evidence.find(r"\boxed{x}").unwrap();
+            let line = source[..at].lines().count() + 1;
+            for (lo, hi) in [(7, 8), (9, 29), (0, 29)] {
+                let start = offset + lo;
+                let end = offset + hi;
+                unit = unit.replace(
+                    &format!(r#"path="fixture.tex",start-byte={lo},end-byte={hi},start-line=1,end-line=1"#),
+                    &format!(r#"path="{file}",start-byte={start},end-byte={end},start-line={line},end-line={line}"#),
+                );
+            }
+            fs::write(path, source)?;
+            let scope = root.join("units/scopes/partf.toml");
+            let mut order = fs::read_to_string(&scope)?;
+            let next = order.find("unit = \"subsec:decep:Lrestrict\"").unwrap();
+            let at = order[..next].rfind("[[scope.occurrences]]").unwrap();
+            order.insert_str(
+                at,
+                &format!("[[scope.occurrences]]\nunit = \"{id}\"\nrole = \"corpus-slot\"\n\n"),
+            );
+            fs::write(scope, order)?;
+        }
+        fs::write(
+            root.join(format!("units/corpus/{}.toml", id.replace(':', "-"))),
+            unit,
+        )?;
+        if id == "block:probe:display" {
+            continue;
+        }
+        if id == "block:probe:epistemology" {
+            let path = root.join("documents/paper/parts/partF.tex");
+            let mut text = fs::read_to_string(&path)?;
+            let start = text.find(r"\begin{epist}").unwrap();
+            let stop = text.find(r"\end{epist}").unwrap() + r"\end{epist}".len();
+            text.replace_range(start..stop, &format!("% generated: {id}"));
+            fs::write(path, text)?;
+            let scope = root.join("units/scopes/partf.toml");
+            let mut order = fs::read_to_string(&scope)?;
+            let next = order
+                .find("unit = \"subsec:decep:second-prediction\"")
+                .unwrap();
+            let at = order[..next].rfind("[[scope.occurrences]]").unwrap();
+            order.insert_str(
+                at,
+                &format!("[[scope.occurrences]]\nunit = \"{id}\"\nrole = \"corpus-slot\"\n\n"),
+            );
+            fs::write(scope, order)?;
+            continue;
+        }
+        writeln!(markers, "% generated: {id}")?;
+        writeln!(
+            entries,
+            "[[scope.occurrences]]\nunit = \"{id}\"\nrole = \"corpus-slot\"\n"
+        )?;
+    }
+    let id = anchor.split('"').nth(1).unwrap();
+    for (file, marker, extra) in [
+        (
+            "documents/paper/parts/partA.tex",
+            format!("% generated: {id}"),
+            markers,
+        ),
+        (
+            "units/scopes/parta.toml",
+            format!("[[scope.occurrences]]\nunit = \"{id}\""),
+            entries,
+        ),
+    ] {
+        let path = root.join(file);
+        let source = fs::read_to_string(&path)?;
+        assert_eq!(source.matches(&marker).count(), 1);
+        fs::write(path, source.replace(&marker, &format!("{extra}{marker}")))?;
+    }
+    Ok(())
+}
+
+fn direct_notes(root: &Path, probes: bool) -> Result<(), Box<dyn std::error::Error>> {
     use std::fmt::Write as _;
     let path = root.join("documents/paper/explainer/explainer.tex");
     let text = fs::read_to_string(&path)?;
@@ -279,6 +686,21 @@ fn direct_notes(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let mut markers = String::new();
     let mut entries = String::new();
     for (name, body) in [
+        (
+            "list",
+            r#"kind = "itemize"
+items = [
+{children=[{kind="paragraph",runs=[{kind="style",style="strong",children=[{kind="text",decoded="Ambivalence"}]},{kind="text",decoded=": real stake, but the components cancel."}]},{kind="paragraph",runs=[{kind="text",decoded="Keep the standing balance apart from each event."}]}]},
+{runs=[{kind="style",style="strong",children=[{kind="text",decoded="Felt-zero"}]},{kind="text",decoded=": you do not feel the tie, but it exists."}]},
+{runs=[{kind="style",style="strong",children=[{kind="text",decoded="The seal"}]},{kind="text",decoded=": no co-movement. This is the only true wall."}]},
+]"#,
+        ),
+        (
+            "links",
+            r#"kind = "formal-note"
+layout = ["stretch=2em","wholewords"]
+runs = [{kind="text",decoded="First "},{kind="paper-tag",command='\ptg',star=true,key="pr:agg"},{kind="text",decoded=". Compare "},{kind="paper-tag",command='\ptg',star=false,key="pr:agg"},{kind="text",decoded=" with "},{kind="companion-reference",command='\papercref',star=false,key="sec:generators"},{kind="text",decoded=". Return to "},{kind="paper-tag",command='\ptg',star=false,key="pr:agg"},{kind="text",decoded="."}]"#,
+        ),
         (
             "note",
             r#"kind = "formal-note"
@@ -293,6 +715,9 @@ label = ""
 runs = [{kind="text",decoded="What does the premise buy?"}]"#,
         ),
     ] {
+        if matches!(name, "list" | "links") && !probes {
+            continue;
+        }
         let id = format!("block:probe:{name}");
         let unit = format!(
             r#"schema = 1
@@ -1092,7 +1517,7 @@ fn support_required_formal_note_layout_and_gateway_navigation_recover()
         .unwrap();
     // Exercise each checked block at the same physical position in the paper excerpt.
     let position = inclusions.iter_mut().find(|row| row.unit == id).unwrap();
-    position.unit = "block:probe:entry".into();
+    position.unit = "block:probe:gateway".into();
     position.fragment = input::fragment_path("paper-pilot", &position.unit);
     let probe_id = position.unit.clone();
     let owner = slots[id].source().to_owned();
@@ -1105,12 +1530,12 @@ fn support_required_formal_note_layout_and_gateway_navigation_recover()
     };
     let prose = |value: &str| vec![SlotRun::Text(value.into())];
     let child = |value: &str| ResultChild::Paragraph(prose(value));
-    let series = SlotBlock::SeriesList {
+    let series = |children| SlotBlock::SeriesList {
         items: vec![SeriesItem {
             family: SeriesFamily::Theorem,
             key: "T:sample".into(),
             title: prose("Sample"),
-            children: vec![child("Before."), child("After.")],
+            children,
         }],
     };
     let source =
@@ -1137,7 +1562,20 @@ fn support_required_formal_note_layout_and_gateway_navigation_recover()
             "Display heading.",
             "Following.",
         ),
-        (series, "Sample", "After."),
+        (
+            series(vec![
+                child("Before."),
+                ResultChild::Equation(draft.clone()),
+                child("After."),
+            ]),
+            "Sample",
+            "After.",
+        ),
+        (
+            series(vec![child("Before."), child("After.")]),
+            "Sample",
+            "After.",
+        ),
         (
             SlotBlock::AppBlock {
                 key: "app:sample".into(),
@@ -1254,9 +1692,8 @@ fn support_required_formal_note_layout_and_gateway_navigation_recover()
             }
             let wrong = tex.replace(body, "Corrupted.");
             assert!(plan::recover_plain_latex(&wrong, entry).is_none());
-            // Nested displays have no admitted Markdown shape.
-            if heading == "Display heading." {
-                assert!(tex.contains(r"\begin{equation}"));
+            // This unboxed series display falls outside the observed appendix profile.
+            if tex.contains(r"\begin{equation}") {
                 assert!(plan::check_excerpt_shape(plan, &entry.site).is_err());
                 continue;
             }

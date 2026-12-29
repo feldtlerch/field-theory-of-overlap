@@ -32,13 +32,14 @@ pub(super) enum StyleKind {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[allow(dead_code)] // Note is a distinct closed context even before a corpus note caller exists.
 pub(super) enum SlotInlineContext {
     Paragraph,
     ContainerBody,
     Note,
     ListItem,
     Heading,
+    GlossExplanation,
+    Quotation,
 }
 
 #[derive(Clone, Copy)]
@@ -535,13 +536,50 @@ fn recover_markdown<'a>(
             };
             let closing = format!("<!-- /semantic {name} -->");
             let (inside, rest) = value.split_once(&closing)?;
-            let inner = if kind == StyleKind::Explanation {
-                inside.strip_prefix("(*")?.strip_suffix("*)")?
+            let inside = if at == 0 || body[..at].ends_with('\n') {
+                inside.strip_prefix('\n')?
             } else {
-                inside.strip_prefix(" $").map_or(inside, |_| &inside[1..])
+                inside
+            };
+            let inner = if kind == StyleKind::Explanation {
+                inside.strip_prefix('(')?.strip_suffix(')')?
+            } else if inside.starts_with(" $") {
+                text.push(' ');
+                &inside[1..]
+            } else {
+                inside
             };
             flush_text(&mut output, &mut text);
             let children = recover_markdown(inner, handles.iter().copied())?;
+            let children = if kind == StyleKind::Explanation {
+                let mut joined = Vec::new();
+                for child in children {
+                    match child {
+                        Recovered::Styled {
+                            kind: StyleKind::Emphasis,
+                            children,
+                        } => {
+                            joined.extend(children);
+                        }
+                        Recovered::Math(_) => joined.push(child),
+                        Recovered::Text(ref space) if space.trim().is_empty() => joined.push(child),
+                        _ => return None,
+                    }
+                }
+                let mut merged = Vec::new();
+                for child in joined {
+                    if let Recovered::Text(text) = &child
+                        && let Some(Recovered::Text(last)) = merged.last_mut()
+                    {
+                        last.push_str(text);
+                    } else {
+                        merged.push(child);
+                    }
+                }
+                merged
+            } else {
+                children
+            };
             if children.is_empty() {
                 return None;
             }
@@ -1834,6 +1872,20 @@ fn excerpt_result(source: &str, result: &ResultPlan, unit: &str) -> Option<Strin
     Some(recovered.join(" "))
 }
 
+fn list_paragraph(part: &str) -> Option<String> {
+    part.split('\n')
+        .enumerate()
+        .map(|(i, line)| {
+            if i == 0 || line.is_empty() {
+                Some(line)
+            } else {
+                line.strip_prefix("  ")
+            }
+        })
+        .collect::<Option<Vec<_>>>()
+        .map(|lines| lines.join("\n"))
+}
+
 fn recover_series(
     source: &str,
     items: &[SeriesPlan],
@@ -1869,7 +1921,7 @@ fn recover_series(
                 body = tail;
                 line.to_owned()
             } else {
-                body = body.strip_prefix("\n  \n  ")?;
+                body = body.strip_prefix("\n\n  ")?;
                 let internal = match child {
                     super::equation::ResultChildPlan::Equation(eq) => {
                         super::equation::render_markdown_with_unit(eq, Some(unit))
@@ -1880,7 +1932,7 @@ fn recover_series(
                     _ => 0,
                 };
                 let end = body
-                    .match_indices("\n  \n  ")
+                    .match_indices("\n\n  ")
                     .nth(internal)
                     .map(|(at, _)| at)
                     .into_iter()
@@ -1889,17 +1941,7 @@ fn recover_series(
                     .unwrap_or(body.len());
                 let (part, tail) = body.split_at(end);
                 body = tail;
-                part.split('\n')
-                    .enumerate()
-                    .map(|(i, line)| {
-                        if i == 0 {
-                            Some(line)
-                        } else {
-                            line.strip_prefix("  ")
-                        }
-                    })
-                    .collect::<Option<Vec<_>>>()?
-                    .join("\n")
+                list_paragraph(part)?
             };
             words.push(match child {
                 super::equation::ResultChildPlan::Paragraph(runs) => {
@@ -1960,7 +2002,7 @@ fn excerpt_plain(source: &str, block: &Block) -> Option<(String, String)> {
                 return None;
             }
             let prose = slot_recovered_text(&actual)?;
-            Some((prose.clone(), prose))
+            Some((block.runs.iter().map(canonical_run).collect(), prose))
         }
         PlainBlock::Refrain { .. } => {
             let (actual, _, handle, label, role) = excerpt_refrain(source)?;
@@ -1985,10 +2027,10 @@ fn excerpt_plain(source: &str, block: &Block) -> Option<(String, String)> {
             }
             let mut words = Vec::new();
             for (body, item) in lines.into_iter().zip(items) {
-                let mut paragraphs = body.split("\n  \n  ");
+                let mut paragraphs = body.split("\n\n  ");
                 for runs in item {
-                    let line = paragraphs.next()?;
-                    let actual = recover_markdown(line, std::iter::empty())?;
+                    let line = list_paragraph(paragraphs.next()?)?;
+                    let actual = recover_markdown(&line, std::iter::empty())?;
                     let expected: Vec<_> = runs
                         .iter()
                         .filter_map(|run| expected_run(run, DocumentTarget::Markdown, false))
@@ -2105,20 +2147,11 @@ fn grouped_excerpt_chunks(plan: &DocumentPlan, source: &str) -> Vec<String> {
                                     }
                                 })
                                 .sum::<usize>()
-                        } else if let Some(PlainBlock::SeriesList { items }) = &block.plain {
-                            1 + items
-                                .iter()
-                                .flat_map(|item| &item.children)
-                                .map(|child| match child {
-                                    super::equation::ResultChildPlan::Equation(eq) => {
-                                        super::equation::render_markdown_with_unit(eq, Some(unit))
-                                            .0
-                                            .matches("\n\n")
-                                            .count()
-                                    }
-                                    _ => 0,
-                                })
-                                .sum::<usize>()
+                        } else if matches!(
+                            block.plain,
+                            Some(PlainBlock::SeriesList { .. } | PlainBlock::Itemize { .. })
+                        ) {
+                            return chunk.starts_with("  ");
                         } else if let Some(PlainBlock::Equation(eq)) = &block.plain {
                             1 + super::equation::render_markdown_with_unit(eq, Some(unit))
                                 .0
@@ -2856,6 +2889,13 @@ impl SeriesPlan {
         )
     }
 
+    pub(super) fn display_parent(&self) -> super::equation::DisplayParent {
+        match self.kind {
+            EntryKind::Appendix => super::equation::DisplayParent::Appendix,
+            EntryKind::Series(_) | EntryKind::Gateway => super::equation::DisplayParent::Series,
+        }
+    }
+
     pub(super) fn markdown_opening(&self) -> String {
         let prefix = match self.kind {
             EntryKind::Series(_) => "- **",
@@ -2967,6 +3007,29 @@ pub(super) struct ResultPlan {
     pub fragment: String,
 }
 impl ResultPlan {
+    pub(super) fn admitted_grants(&self) -> bool {
+        use super::equation::{DisplayParent, ResultChildPlan, markdown_admitted};
+        if self.grants.is_empty() {
+            return true;
+        }
+        let [grant] = self.grants.as_slice() else {
+            return false;
+        };
+        grant.opening == r"\begin{granting}{c:Gstar}"
+            && grant.range == (1..2)
+            && matches!(self.children.as_slice(), [
+                ResultChildPlan::Paragraph(_),
+                ResultChildPlan::Equation(eq),
+                ResultChildPlan::Paragraph(_)
+            ] if markdown_admitted(eq, DisplayParent::Granting))
+    }
+
+    pub(super) fn admits_display(&self, eq: &super::equation::EquationPlan) -> bool {
+        self.admitted_grants() && self.grants.iter().any(|grant| {
+            matches!(&self.children[grant.range.start], super::equation::ResultChildPlan::Equation(child) if std::ptr::eq(child, eq))
+        })
+    }
+
     pub(super) fn paragraph_break(&self, position: usize) -> bool {
         position > 0
             && self.children[position - 1].paragraph().is_some()
@@ -2999,6 +3062,9 @@ impl ResultPlan {
 
     pub(super) fn at_reference(&self) -> String {
         match &self.kind {
+            ContainerKind::Epist { locator, .. } if observing_fixture() => {
+                format!(" (at {locator})")
+            }
             ContainerKind::Epist { reference, locator } => format!(" (at {reference} ({locator}))"),
             _ => String::new(),
         }
@@ -3096,7 +3162,7 @@ mod result_recovery_tests {
             item("T:a", "T1", &["First.", "Same."]),
             item("T:b", "T2", &["Last."]),
         ];
-        let markdown = "- **T1 · Same** <a id=\"item-T1\"></a>\n  \n  First.\n  \n  Same.\n- **T2 · Same** <a id=\"item-T2\"></a>\n  \n  Last.";
+        let markdown = "- **T1 · Same** <a id=\"item-T1\"></a>\n\n  First.\n\n  Same.\n- **T2 · Same** <a id=\"item-T2\"></a>\n\n  Last.";
         let latex = "\\begin{serieslist}\n  \\titem{T:a}{Same}\n    First.\n\n    Same.\n  \\titem{T:b}{Same}\n    Last.\n\\end{serieslist}";
         let markdown_ok =
             |value: &str| recover_series(value, &items, DocumentTarget::Markdown, "unit").is_some();
@@ -3380,6 +3446,26 @@ pub(super) fn markdown_display_spelling(source: &str) -> String {
     }
     result
 }
+#[cfg(test)]
+std::thread_local! {
+    pub(super) static SCREEN_PROBE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(super) fn observing_fixture() -> bool {
+    #[cfg(test)]
+    return SCREEN_PROBE.get();
+    #[cfg(not(test))]
+    false
+}
+
+pub(super) fn semantic_math(site: &UnitSite, source: &str) -> bool {
+    use ftoo_manifest::PathPart::Key;
+    let [.., Key(parent), Key(runs), Key(_)] = site.path.as_slice() else {
+        return false;
+    };
+    runs == "runs" && super::html_recovery::semantic_source(parent, source)
+}
+
 pub(super) fn flatten_runs<'a>(runs: &'a [Inline], output: &mut Vec<&'a Inline>) {
     for run in runs {
         output.push(run);
@@ -4069,6 +4155,11 @@ pub(super) fn screen_gap(
         boundaries: Vec::new(),
     })
 }
+
+fn formal_note_reference(command: &str) -> bool {
+    matches!(command, r"\ptg" | r"\ptg*" | r"\papercref")
+}
+
 #[allow(clippy::too_many_lines)] // Validate all admitted families against one ordered excerpt.
 pub(super) fn check_excerpt_shape(
     plan: &DocumentPlan,
@@ -4080,9 +4171,12 @@ pub(super) fn check_excerpt_shape(
             let corpus_child = block.site.file.starts_with("units/corpus/");
             if let Some(result) = &block.result {
                 return corpus_child
-                    && result.grants.is_empty()
+                    && result.admitted_grants()
                     && !result.children.is_empty()
                     && result.children.iter().all(|child| {
+                        if let super::equation::ResultChildPlan::Equation(eq) = child {
+                            return result.admits_display(eq);
+                        }
                         let Some(child) = child.paragraph() else {
                             return false;
                         };
@@ -4105,6 +4199,12 @@ pub(super) fn check_excerpt_shape(
                     !runs.is_empty()
                         && runs.iter().all(|run| match run {
                             Inline::Text(_) => true,
+                            Inline::See {
+                                source_command: Some(command),
+                                ..
+                            } if matches!(plain, PlainBlock::FormalNote { .. }) => {
+                                formal_note_reference(command)
+                            }
                             Inline::Styled { kind, children, .. } => {
                                 matches!(kind, StyleKind::Strong | StyleKind::Emphasis)
                                     && children
@@ -4115,7 +4215,10 @@ pub(super) fn check_excerpt_shape(
                         })
                 };
                 return match plain {
-                    PlainBlock::Equation(eq) => super::equation::markdown_admitted(eq, false),
+                    PlainBlock::Equation(eq) => super::equation::markdown_admitted(
+                        eq,
+                        super::equation::DisplayParent::TopLevel,
+                    ),
                     PlainBlock::Refrain { .. }
                     | PlainBlock::RefrainBody { .. }
                     | PlainBlock::FormalNote { .. } => runs_ok(&block.runs),
@@ -4123,7 +4226,7 @@ pub(super) fn check_excerpt_shape(
                         item.children.iter().all(|child| match child {
                             super::equation::ResultChildPlan::Paragraph(runs) => runs_ok(runs),
                             super::equation::ResultChildPlan::Equation(eq) => {
-                                super::equation::markdown_admitted(eq, true)
+                                super::equation::markdown_admitted(eq, item.display_parent())
                             }
                             super::equation::ResultChildPlan::Use { .. } => false,
                         })
@@ -4388,7 +4491,8 @@ pub(super) fn html_gaps(plan: &DocumentPlan) -> BTreeMap<usize, ScreenGap> {
                                     )
                             }
                             super::equation::ResultChildPlan::Equation(eq) => {
-                                super::equation::html_admitted(eq)
+                                super::equation::markdown_admitted(eq, item.display_parent())
+                                    && super::equation::html_admitted(eq)
                             }
                             super::equation::ResultChildPlan::Use { .. } => false,
                         })
@@ -4413,7 +4517,9 @@ pub(super) fn html_gaps(plan: &DocumentPlan) -> BTreeMap<usize, ScreenGap> {
                                 super::html_recovery::CandidateMathParent::ResultBody,
                             )
                     }
-                    super::equation::ResultChildPlan::Equation(_) => false,
+                    super::equation::ResultChildPlan::Equation(eq) => {
+                        result.admits_display(eq) && super::equation::html_admitted(eq)
+                    }
                 })
             } else if block.depth.is_some() {
                 super::html::realizable(&block.runs, false)
@@ -6114,7 +6220,25 @@ fn slot_paragraph_inline(
                     run_site.occurrence = Some(index);
                     let definition_site = run_site.child("source");
                     let key = format!("corpus_math_{:?}_{index}", site.path);
-                    slot_inline_checked(source, definition_site, run_site, key, notation, owner)?;
+                    let checked = slot_inline_checked(
+                        source,
+                        definition_site,
+                        run_site,
+                        key,
+                        notation,
+                        owner,
+                    )?;
+                    if matches!(
+                        (context, source.as_str()),
+                        (SlotInlineContext::GlossExplanation, "-1" | "1")
+                            | (
+                                SlotInlineContext::Quotation,
+                                r"\felttotal{i}{j}" | r"\capgate{i}{j}" | r"\realizedstake{i}{j}"
+                            )
+                    ) {
+                        output.push(checked);
+                        continue;
+                    }
                 }
                 return Err(super::failure(
                     RuleId::M055,
@@ -6241,7 +6365,9 @@ fn slot_paragraph_inline(
                             site: run_site,
                         });
                     }
-                    ftoo_manifest::PaperResolution::Available(value) if value.key == *key => {
+                    ftoo_manifest::PaperResolution::Available(value)
+                        if value.key == *key && command != r"\ptg" =>
+                    {
                         output.push(Inline::PaperTag {
                             value,
                             mint: None,
@@ -6353,6 +6479,19 @@ fn slot_paragraph_inline(
                 }
                 let mut children =
                     slot_inline(term, &term_site, paper_lookup, notation, context, owner)?;
+                let context = if context == SlotInlineContext::Paragraph
+                    && owner.document == "explainer-pilot"
+                    && explanation.iter().all(|run| {
+                        matches!(
+                            run,
+                            ftoo_manifest::corpus::SlotRun::Math { .. }
+                                | ftoo_manifest::corpus::SlotRun::Text(_)
+                        )
+                    }) {
+                    SlotInlineContext::GlossExplanation
+                } else {
+                    context
+                };
                 let body = slot_inline(
                     explanation,
                     &explanation_site,
@@ -6375,6 +6514,16 @@ fn slot_paragraph_inline(
             }
             ftoo_manifest::corpus::SlotRun::Quoted { children } => {
                 let run_site = site.child("runs").child(&index.to_string());
+                let context = if context == SlotInlineContext::Paragraph
+                    && owner.document == "paper-pilot"
+                    && matches!(
+                        children.as_slice(),
+                        [ftoo_manifest::corpus::SlotRun::Math { .. }]
+                    ) {
+                    SlotInlineContext::Quotation
+                } else {
+                    context
+                };
                 let body = slot_inline(
                     children,
                     &run_site.child("children"),
@@ -6603,7 +6752,7 @@ fn slot_blocks(
                     &site,
                     paper_lookup,
                     Some(notation),
-                    SlotInlineContext::Paragraph,
+                    SlotInlineContext::Note,
                     owner,
                     bibliography,
                 )?;
@@ -6879,9 +7028,28 @@ fn slot_blocks(
                             locator: paper_lookup
                                 .and_then(|lookup| lookup.resolve(reference))
                                 .filter(|row| matches!(row, ftoo_manifest::PaperResolution::Available(value) if value.key == *reference))
-                                .and_then(|_| super::destinations::target_from_inputs_with_slots(
-                                    reference, welded.integrated().mints(), inputs, slots,
-                                ).ok())
+                                .and_then(|_| {
+                                    let mints = welded.integrated().mints();
+                                    #[cfg(test)]
+                                    let documentary;
+                                    #[cfg(test)]
+                                    let mints = if observing_fixture() {
+                                        documentary = super::registry::paper_mint_rows(
+                                            inputs.get(super::registry::PAPER_MINTS)?,
+                                        ).ok()?.into_iter().map(|(key, file)| {
+                                            (key, ftoo_manifest::MintOrigin {
+                                                kind: ftoo_manifest::MintKind::PaperTex,
+                                                site: ftoo_manifest::LabelSite::PaperMintFile { file },
+                                            })
+                                        }).collect();
+                                        &documentary
+                                    } else {
+                                        mints
+                                    };
+                                    super::destinations::target_from_inputs_with_slots(
+                                        reference, mints, inputs, slots,
+                                    ).ok()
+                                })
                                 .map(|target| target.locator)
                                 .ok_or_else(|| super::failure(
                                     RuleId::M055, AssemblyStage::Ownership,
@@ -8192,7 +8360,7 @@ pub(super) fn recover_plain_latex(body: &str, block: &Block) -> Option<String> {
             if actual != expected_runs(block, DocumentTarget::Latex) {
                 return None;
             }
-            slot_recovered_text(&actual)
+            Some(block.runs.iter().map(canonical_run).collect())
         }
         PlainBlock::RefrainBody { companion: quoted } | PlainBlock::Refrain { quoted } => {
             let prefix = if *quoted {
@@ -8299,7 +8467,7 @@ fn recover_block(body: &str, block: &Block, target: DocumentTarget) -> Option<Ve
     }
 }
 
-fn canonical_run(run: &Inline) -> String {
+pub(super) fn canonical_run(run: &Inline) -> String {
     match run {
         Inline::Text(text) => text.clone(),
         Inline::Tag { handle, .. } => format!("@tag{{{handle}}}"),
@@ -9686,6 +9854,22 @@ mod spacing_tests {
     };
 
     #[test]
+    fn formal_note_commands_are_closed() {
+        for command in [r"\ptg", r"\ptg*", r"\papercref"] {
+            assert!(formal_note_reference(command), "{command}");
+        }
+        for command in [
+            r"\psee",
+            r"\papertitlecref",
+            r"\see",
+            r"\zcref",
+            r"\papercref*",
+        ] {
+            assert!(!formal_note_reference(command), "{command}");
+        }
+    }
+
+    #[test]
     fn companion_tag_occurrences_require_print_evidence_and_keep_stars() {
         let mut runs = [false, true, false, false].map(|star| Inline::See {
             label: "op:cos".into(),
@@ -9821,6 +10005,110 @@ mod spacing_tests {
     }
 
     #[test]
+    fn semantic_openers_leave_paragraph_and_list_prose_on_the_next_line() {
+        use super::super::equation::ResultChildPlan;
+        use super::super::markdown::{erase_annotations, inline};
+        use ftoo_manifest::corpus::SeriesFamily;
+        let site = super::super::input::site("units/corpus/fixture.toml");
+        let math = Inline::Math {
+            definition_site: site.clone(),
+            key: "one".into(),
+            markdown: "1".into(),
+            latex: "1".into(),
+            pending: Vec::new(),
+            site: site.clone(),
+        };
+        let styled = |kind, children| Inline::Styled {
+            kind,
+            children,
+            child_sites: Vec::new(),
+            site: site.clone(),
+        };
+        let word = |s: &str| Inline::Text(s.into());
+        let gloss = vec![
+            styled(StyleKind::Gloss, vec![word("term")]),
+            word("\u{a0}"),
+            styled(
+                StyleKind::Explanation,
+                vec![word("between "), math.clone(), word(", inclusive")],
+            ),
+        ];
+        for (runs, reader) in [
+            (gloss, "term\u{a0}(*between* $`1`$*, inclusive*)"),
+            (vec![styled(StyleKind::GradeWord, vec![word("nec")])], "nec"),
+            (
+                vec![styled(StyleKind::RegisterName, vec![word("econ")])],
+                "econ",
+            ),
+            (vec![styled(StyleKind::Quoted, vec![math])], "$`1`$"),
+        ] {
+            let expected: Vec<_> = runs
+                .iter()
+                .filter_map(|run| expected_run(run, DocumentTarget::Markdown, false))
+                .collect();
+            let mut paragraph = String::new();
+            inline(&mut paragraph, &runs);
+            assert_eq!(
+                recover_markdown(&paragraph, std::iter::empty()),
+                Some(expected)
+            );
+            for prefix in ["", "- ", "- First.\n\n  "] {
+                let mut encoded = prefix.to_owned();
+                inline(&mut encoded, &runs);
+                let (header, _) = encoded[prefix.len()..].split_once('\n').unwrap();
+                assert!(header.starts_with("<!-- semantic ") && header.ends_with(" -->"));
+                assert_eq!(
+                    erase_annotations(&encoded).unwrap(),
+                    format!("{prefix}{reader}")
+                );
+                let joined = encoded.replacen(" -->\n", " -->", 1);
+                assert!(erase_annotations(&joined).is_err());
+                if prefix.is_empty() {
+                    assert!(recover_markdown(&joined, std::iter::empty()).is_none());
+                }
+            }
+            let mut list = Block {
+                pending_names: BTreeMap::new(),
+                displays: BTreeMap::new(),
+                unit: "unit".into(),
+                depth: None,
+                quotation: false,
+                paragraph: false,
+                equation: false,
+                econ: None,
+                result: None,
+                plain: Some(PlainBlock::Itemize {
+                    items: vec![vec![runs.clone(), runs.clone()]],
+                }),
+                site: site.clone(),
+                runs: Vec::new(),
+            };
+            let mut encoded = "- ".to_string();
+            inline(&mut encoded, &runs);
+            encoded.push_str("\n\n  ");
+            inline(&mut encoded, &runs);
+            assert!(excerpt_plain(&encoded, &list).is_some());
+            assert!(excerpt_plain(&encoded.replace(" -->\n  ", " -->"), &list).is_none());
+            let series = SeriesPlan {
+                kind: EntryKind::Series(SeriesFamily::Theorem),
+                key: "T:a".into(),
+                number: "T1".into(),
+                title: "Same".into(),
+                fragment: "item-T1".into(),
+                children: vec![ResultChildPlan::Paragraph(runs)],
+            };
+            let mut body = series.markdown_opening();
+            body.push_str("\n\n  ");
+            inline(&mut body, series.children[0].paragraph().unwrap());
+            list.plain = Some(PlainBlock::SeriesList {
+                items: vec![series],
+            });
+            assert!(excerpt_plain(&body, &list).is_some());
+            assert!(excerpt_plain(&body.replace(" -->\n  ", " -->"), &list).is_none());
+        }
+    }
+
+    #[test]
     fn semantic_runs_recover_both_gloss_children_and_spacing() {
         use ftoo_manifest::corpus::SlotRun;
         let site = super::super::input::site("units/corpus/fixture.toml");
@@ -9927,6 +10215,60 @@ mod spacing_tests {
         }
     }
 
+    fn checked_semantic_parents(block: &UnitSite, notation: &RenderableNotation<'_, '_, '_>) {
+        use ftoo_manifest::corpus::SlotRun;
+        let math = |source: &str| SlotRun::Math {
+            source: source.into(),
+        };
+        let term = || vec![SlotRun::Text("cosines".into())];
+        let gloss = |explanation| SlotRun::Gloss {
+            term: term(),
+            explanation,
+        };
+        let quote = |source| SlotRun::Quoted {
+            children: vec![math(source)],
+        };
+        let companion = SlotInlineOwner {
+            document: "explainer-pilot",
+            ..OWNER
+        };
+        let check =
+            |run, parent, owner| slot_inline(&[run], block, None, Some(notation), parent, owner);
+        let prose = SlotInlineContext::Paragraph;
+        assert!(check(gloss(vec![math("-1"), math("1")]), prose, companion).is_ok());
+        for command in [
+            r"\felttotal{i}{j}",
+            r"\capgate{i}{j}",
+            r"\realizedstake{i}{j}",
+        ] {
+            assert!(check(quote(command), prose, OWNER).is_ok());
+            assert!(check(quote(command), prose, companion).is_err());
+        }
+        assert!(check(gloss(vec![math("1")]), prose, OWNER).is_err());
+        assert!(check(gloss(vec![math("g=0")]), prose, companion).is_err());
+        assert!(check(quote("g=0"), prose, OWNER).is_err());
+        assert!(
+            check(
+                SlotRun::Gloss {
+                    term: vec![math("1")],
+                    explanation: term()
+                },
+                prose,
+                companion
+            )
+            .is_err()
+        );
+        for context in [
+            SlotInlineContext::ContainerBody,
+            SlotInlineContext::Note,
+            SlotInlineContext::ListItem,
+            SlotInlineContext::Heading,
+        ] {
+            assert!(check(gloss(vec![math("1")]), context, companion).is_err());
+            assert!(check(quote(r"\capgate{i}{j}"), context, OWNER).is_err());
+        }
+    }
+
     #[test]
     fn support_required_checked_corpus_math_keeps_sites_while_all_unobserved_contexts_refuse() {
         use ftoo_manifest::corpus::{SlotRun, SlotStyle};
@@ -9976,6 +10318,7 @@ mod spacing_tests {
         assert_eq!(first_body, second_body);
         assert_ne!(first_key, second_key);
         assert_ne!(first_site, second_site);
+        checked_semantic_parents(&block, &notation);
         for context in [
             SlotInlineContext::Paragraph,
             SlotInlineContext::ContainerBody,

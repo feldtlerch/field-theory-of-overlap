@@ -426,7 +426,7 @@ pub(super) fn prepare_math(
             else {
                 continue;
             };
-            if !admitted_math(source, latex) {
+            if !admitted_math(source, latex) && !super::plan::semantic_math(site, source) {
                 return Err(math_failure(site, source, "realizable mathematical source"));
             }
             let adapter =
@@ -439,7 +439,13 @@ pub(super) fn prepare_math(
                 .map_err(|error| math_failure(site, &error, "strict MathML expression"))?;
             let fragment = html_recovery::library_fragment(&returned)
                 .ok_or_else(|| math_failure(site, source, "bounded MathML fragment"))?;
-            let node = checked_math_fragment(&fragment, source, site)?;
+            let candidate = super::plan::semantic_math(site, source)
+                .then(|| html_recovery::semantic_math(&fragment, source))
+                .flatten();
+            let node = match candidate {
+                Some(node) => node,
+                None => checked_math_fragment(&fragment, source, site)?,
+            };
             prepared.push(MathRun {
                 block,
                 run,
@@ -786,19 +792,21 @@ fn inline_at(
                     }
                     _ => vec![],
                 };
-                let body = inline_at(children, prepared, block, position);
                 if *kind == StyleKind::Explanation {
-                    element(
-                        name,
-                        &attrs,
-                        vec![
-                            Node::Text("(".into()),
-                            element("em", &[], body),
-                            Node::Text(")".into()),
-                        ],
-                    )
-                } else {
+                    let mut body = vec![Node::Text("(".into())];
+                    for child in children {
+                        let content =
+                            inline_at(std::slice::from_ref(child), prepared, block, position);
+                        if matches!(child, Inline::Math { .. }) {
+                            body.extend(content);
+                        } else {
+                            body.push(element("em", &[], content));
+                        }
+                    }
+                    body.push(Node::Text(")".into()));
                     element(name, &attrs, body)
+                } else {
+                    element(name, &attrs, inline_at(children, prepared, block, position))
                 }
             }
             Inline::Math { .. } => prepared
@@ -927,8 +935,13 @@ pub(super) fn unrealizable_kinds(runs: &[Inline], math_allowed: bool) -> BTreeSe
                 kinds.extend(unrealizable_kinds(children, false));
             }
             Inline::Math {
-                markdown, latex, ..
-            } if !math_allowed || !admitted_math(markdown, latex) => {
+                markdown,
+                latex,
+                site,
+                ..
+            } if (!math_allowed || !admitted_math(markdown, latex))
+                && !super::plan::semantic_math(site, markdown) =>
+            {
                 kinds.insert("mathematics");
             }
             Inline::See {
@@ -1108,7 +1121,9 @@ pub(super) fn prose_only(plan: &DocumentPlan) -> Result<(), DocumentError> {
                                             html_recovery::CandidateMathParent::ResultBody,
                                         )
                                 }
-                                super::equation::ResultChildPlan::Equation(_) => false,
+                                super::equation::ResultChildPlan::Equation(eq) => {
+                                    result.admits_display(eq) && super::equation::html_admitted(eq)
+                                }
                             })
                         } else if block.depth.is_some() {
                             realizable(&block.runs, false)

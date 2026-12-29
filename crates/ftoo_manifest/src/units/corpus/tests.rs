@@ -1868,6 +1868,21 @@ fn gateway_stops_at_title_and_appendix_owns_only_its_body() {
 }
 
 #[test]
+fn container_display_targets_precede_later_paragraph_tags() {
+    let source = "\\appblock{app:unit}{A lead.}\n\\begin{align}x&=y &:& \\eqtag{eq:test}{some text}\\end{align}\nFollowing \\ftag{pr:agg}.\n";
+    let list = "\\begin{serieslist}\n  \\bitem{B:first}{First}\n  \\begin{align}x&=y &:& \\eqtag{eq:test}{some text}\\end{align}\n  Following \\ftag{pr:agg}.\n\\end{serieslist}\n";
+    for body in [source, list] {
+        let imported = draft(body);
+        let commands: Vec<_> = imported
+            .metadata_targets
+            .iter()
+            .map(|target| target.source_command.as_str())
+            .collect();
+        assert!(commands.ends_with(&["\\eqtag", "\\ftag"]), "{commands:?}");
+    }
+}
+
+#[test]
 fn formal_note_transfer_keeps_layout_and_text() {
     let source = "\\formalfoot{\\PaperParagraph{stretch=2em,wholewords}One breath.}\n";
     let decoded = draft(source);

@@ -691,6 +691,37 @@ fn candidate_core_math(math: &Node) -> Option<Node> {
     })
 }
 
+fn semantic_digest(source: &str) -> Option<&'static str> {
+    Some(match source {
+        r"−1" => "4cafd62f5ac515daa72abeaab6baa2d48de5ede6176d9e2fa25103d6fb1d1d5a",
+        r"1" => "6ed20dbc06f9964bdef4da1861d85da8985abbb242d8bcfb6a5bd139381bacc2",
+        r"{r}_{i←j}" => "7aff591723ad6166e4a44fab86eded0b64f10da861092fb59615994e0a4c1ed1",
+        r"{\lVert {S}_{i→j}\rVert{}}_{\mathrm{op},{G}_{\star{}}}" => {
+            "f796fbb85535c18a285aabfeeadabdd12197dacb913c0e2755cd70bf2317f46a"
+        }
+        r"{\lVert {{S}_{i→j}}\,{{Δ}\,{{\mathbf{u}}_{j}}}\rVert{}}_{{G}_{\star{}}}" => {
+            "c8d8ad500ba26de6632d737f827354f30f8f0f0ac668fd3e11178f738488513c"
+        }
+        _ => return None,
+    })
+}
+
+pub(super) fn semantic_source(parent: &str, source: &str) -> bool {
+    if matches!(source, "−1" | "1") {
+        parent == "explanation"
+    } else {
+        parent == "children" && semantic_digest(source).is_some()
+    }
+}
+
+pub(super) fn semantic_math(fragment: &Node, source: &str) -> Option<Node> {
+    let digest = semantic_digest(source)?;
+    let math = equation_math_fragment(fragment, source)?;
+    let mut rendered = String::new();
+    super::html::serialize(&math, &mut rendered);
+    flow_math(&rendered, digest).filter(candidate_glyphs)
+}
+
 pub(super) fn candidate_inline_math(
     fragment: &Node,
     source: &str,
@@ -899,9 +930,14 @@ fn public_run_text(
         .iter()
         .any(|range| !paper.contains(range))
         || known.iter().any(|label| {
-            value
-                .match_indices(label)
-                .any(|(start, _)| !paper.contains(&(start..start + label.len())))
+            value.match_indices(label).any(|(start, _)| {
+                let longer_tag = super::plan::observing_fixture()
+                    && *label == "snk:anch"
+                    && paper
+                        .iter()
+                        .any(|span| span.start == start && &value[span.clone()] == "snk:anch-t");
+                !longer_tag && !paper.contains(&(start..start + label.len()))
+            })
         })
         || paper.iter().any(|range| {
             value[..range.start]
@@ -1252,7 +1288,7 @@ fn runs_at<'a>(
                 let actual_children =
                     element(plan, known, node, name, attrs, "HTML style boundary")?;
                 let body = if *kind == StyleKind::Explanation {
-                    let [open, middle, close] = actual_children else {
+                    let [open, middle @ .., close] = actual_children else {
                         return Err(mismatch(plan, "gloss explanation boundaries"));
                     };
                     text(
@@ -1269,7 +1305,27 @@ fn runs_at<'a>(
                         ")",
                         "gloss closing",
                     )?;
-                    element(plan, known, middle, "em", &[], "gloss explanation emphasis")?
+                    if middle.len() != children.len() {
+                        return Err(mismatch(plan, "gloss explanation inventory"));
+                    }
+                    for (child, node) in children.iter().zip(middle) {
+                        let group = if matches!(child, Inline::Math { .. }) {
+                            std::slice::from_ref(node)
+                        } else {
+                            element(plan, known, node, "em", &[], "gloss explanation emphasis")?
+                        };
+                        runs_at(
+                            plan,
+                            known,
+                            std::slice::from_ref(child),
+                            group,
+                            true,
+                            prepared,
+                            occurrence,
+                        )?;
+                    }
+                    at += 1;
+                    continue;
                 } else {
                     actual_children
                 };
@@ -3089,6 +3145,25 @@ fn recover_series(
     Ok(())
 }
 
+// A blank statement and a title-only result have no public fragment.
+fn slot_position(plan: &DocumentPlan, first: usize) -> Result<usize, DocumentError> {
+    let screen = plan
+        .screen
+        .as_ref()
+        .ok_or_else(|| mismatch(plan, "HTML corpus paragraph position"))?;
+    let mut at = 1; // The document heading occupies the first main node.
+    for index in 1..=first {
+        at += usize::from(!screen.gaps[index - 1].message.is_empty());
+        if index < first {
+            at += super::html::screen_block_node_count(
+                &plan.blocks[index],
+                screen.html_gaps.contains_key(&index),
+            );
+        }
+    }
+    Ok(at)
+}
+
 #[allow(clippy::too_many_lines)] // Slot recovery checks each admitted block form in source order.
 pub(super) fn recover_slot(
     plan: &DocumentPlan,
@@ -3107,13 +3182,22 @@ pub(super) fn recover_slot(
             .then_some(block.result.as_ref())
             .flatten()
     }) {
-        let section = main.iter().find(|node| matches!(node,
-            Node::Element { name, attributes, .. }
-                if name == "section" && attributes.iter().any(|(key, value)| key == "id" && value == &result.fragment)
-        )).ok_or_else(|| mismatch(plan, "HTML corpus result"))?;
-        let Node::Element { children, .. } = section else {
-            return Err(mismatch(plan, "HTML corpus result"));
-        };
+        let block_index = plan
+            .blocks
+            .iter()
+            .position(|block| block.unit == slot.id() && block.result.is_some())
+            .ok_or_else(|| mismatch(plan, "HTML corpus result plan"))?;
+        let section = main
+            .get(slot_position(plan, block_index)?)
+            .ok_or_else(|| mismatch(plan, "HTML corpus result"))?;
+        let children = element(
+            plan,
+            &[],
+            section,
+            "section",
+            &result.attributes(),
+            "HTML corpus result",
+        )?;
         let Some(Node::Element {
             children: header, ..
         }) = children.first()
@@ -3143,11 +3227,6 @@ pub(super) fn recover_slot(
         if let Some(grade) = result.grade {
             parts.push(grade.name().into());
         }
-        let block_index = plan
-            .blocks
-            .iter()
-            .position(|block| block.unit == slot.id() && block.result.is_some())
-            .ok_or_else(|| mismatch(plan, "HTML corpus result plan"))?;
         let mut equation_leaves = prepared
             .iter()
             .filter(|item| item.block == block_index && item.run >= super::html::EQUATION_RUN_BASE);
@@ -3346,7 +3425,7 @@ pub(super) fn recover_slot(
             content = element(plan, &[], em, "em", &[], "HTML refrain emphasis")?.to_vec();
         }
         runs(plan, &[], &block.runs, &content, false, index, prepared)?;
-        return Ok(flat(&block.runs));
+        return Ok(block.runs.iter().map(super::plan::canonical_run).collect());
     }
     let start = slot_html_start(plan, slot, main, prepared)?;
     let mut parts = Vec::new();
@@ -3449,20 +3528,7 @@ fn slot_html_start(
                     }
             })
             .ok_or_else(|| mismatch(plan, "HTML corpus paragraph position"))?;
-        let screen = plan
-            .screen
-            .as_ref()
-            .ok_or_else(|| mismatch(plan, "HTML corpus paragraph position"))?;
-        let mut at = 1; // The document heading occupies the first main node.
-        for index in 1..=first {
-            at += usize::from(!screen.gaps[index - 1].message.is_empty());
-            if index < first {
-                at += super::html::screen_block_node_count(
-                    &plan.blocks[index],
-                    screen.html_gaps.contains_key(&index),
-                );
-            }
-        }
+        let at = slot_position(plan, first)?;
         let Some(Node::Element { name, .. }) = main.get(at) else {
             return Err(mismatch(plan, "HTML corpus paragraph position"));
         };

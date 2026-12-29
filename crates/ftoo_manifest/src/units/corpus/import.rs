@@ -4014,13 +4014,15 @@ pub fn import_source_with_headings(
                     } else if let Some((start, end, reason)) = fault {
                         importer.refuse(at, stop, start, end, &kind, command, &reason);
                     } else {
-                        importer.targets(references);
+                        let mut combined = references;
                         for child in &children {
                             if let BlockFields::Equation { draft } = &child.fields {
-                                importer.targets(equation_targets(text, draft));
+                                combined.extend(equation_targets(text, draft));
                                 display = true;
                             }
                         }
+                        combined.sort_by_key(|target| target.site.start_byte);
+                        importer.targets(combined);
                         importer.block(at, stop, kind, fields, false);
                         let block = importer.draft.blocks.last_mut().expect("inserted appendix");
                         block.children = children;
@@ -4179,15 +4181,17 @@ pub fn import_source_with_headings(
                                     .any(|child| {
                                         matches!(child.fields, BlockFields::Equation { .. })
                                     });
-                                importer.targets(targets);
+                                let mut combined = targets;
                                 for child in children
                                     .iter()
                                     .flat_map(|child| std::iter::once(child).chain(&child.children))
                                 {
                                     if let BlockFields::Equation { draft } = &child.fields {
-                                        importer.targets(equation_targets(text, draft));
+                                        combined.extend(equation_targets(text, draft));
                                     }
                                 }
+                                combined.sort_by_key(|target| target.site.start_byte);
+                                importer.targets(combined);
                                 importer.block(begin, end, environment_kind(&name), fields, false);
                                 let block = importer
                                     .draft

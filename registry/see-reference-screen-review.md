@@ -21,3 +21,22 @@ Observer: a desktop application's embedded Electron pane (Chromium 156.0.8078.10
 | PDF pair | Record the current hashes of both PDFs and compare their visible readings with the accepted baseline. | Not observed: the viewer did not open or hash the PDFs | n/a | Not judged here |
 | Findings and evidence references | Record any defects or notes with the evidence used to judge them. | No incorrect words, misplaced notices, broken links or overflow found. Notes: the unavailable entry and the passage notice are plain text with no distinguishing style; the arrow link text includes the arrow so it reads "→ appendix G" (screen-reader name not observed); single colour scheme in the HTML; the forge's jump to the entry cannot align it at the top on short pages; the annotated-page link was read but not clicked | Rows above | Notes only; no defect |
 | Overall correctness and appearance judgment | State the judgment only after the observations above. | ACCEPT WITH NOTES. Both Markdown renderings and the HTML place the paragraphs, notices, link, unavailable-content section and References as the sheet expects; the arrow link lands on `method-self-limit`; the HTML shows the one expected notice at the see-reference position with the rest intact. Not observed: file hashes, PDFs, other engines, the forge's mobile app, signed-in views, zoom levels, screen-reader speech | Rows above | ACCEPT WITH NOTES |
+
+## ADR 079 Stage A
+
+The independent screen check used an embedded Chromium-class webview at 1024 × 768 and 375 × 812. GitHub showed the Sign in link in the header. The HTML and Markdown comparison at `4ed4046` used the files from `c9ffaae9`. Five files carry the same bytes at `dec5f51d`. The signed-out GitHub check at `c9c0655` covered the corrected annotated explainer and a second reading of its reader Markdown. The temporary branches were removed after capture.
+
+All six surfaces passed at both widths. The HTML bounding box measured 1009.2px within 1024px and 360px within 375px. Both local HTML pages returned HTTP 200 with zero external requests, console errors, `.merror` elements, raw dollar signs or literal `\hline` commands. At 375 × 812 the wide explainer display scrolled inside a 328.01px container with a visible focus outline. The page held its width.
+
+**ACCEPT WITH NOTES** under (`dec:documents:typed-multi-child-containers`). The viewer exposed neither `navigator.userAgent` nor `document.fonts`. Other engines, browser zoom, screen-reader speech and a light/dark comparison remain unobserved. The grade in the front table at line 275, nested series displays, math-mode `\quoted`, heading math and table math remain outside this admission. Plain prose already passes in series items. Every authored series item still contains unsupported content. The epistemology heading and the coda paragraph with overlapping `snk:anch` and `snk:anch-t` use the test-only `observing_fixture()` switch. Both remain closed in release builds.
+
+Each destination resolved once. The checked fragments were `#the-object-the-stance-the-generators`, `#result-b-salience`, `#equation-eq-op-recess`, `#method-self-limit` and `#result-deon-test`.
+
+| Pilot | Candidate | SHA-256 | Status |
+| --- | --- | --- | --- |
+| explainer-pilot | [en.annotated.md](markdown-inline-styles/candidates/079/explainer-pilot/en.annotated.md) | `c40d743f91cfc6bfa2c193c4dd7ddc1ec5d9a40d0971b2bf3e1692c3668b29f3` | ACCEPT WITH NOTES |
+| explainer-pilot | [en.html](markdown-inline-styles/candidates/079/explainer-pilot/en.html) | `8452aa7e8fb9de4ff7f7d4e37c2ef5c5de9652a97b8f2d35bea2f62e0ebc6c99` | ACCEPT WITH NOTES |
+| explainer-pilot | [en.md](markdown-inline-styles/candidates/079/explainer-pilot/en.md) | `12cb05c48cc871bc9d8b033658ebee9f491b3f45d374575f0763a7d09ae86f98` | ACCEPT WITH NOTES |
+| paper-pilot | [en.annotated.md](markdown-inline-styles/candidates/079/paper-pilot/en.annotated.md) | `c28a3ced75bea8363baabafc2b7e37847ddde5ae9dee389228d6ab90e8791bc2` | ACCEPT WITH NOTES |
+| paper-pilot | [en.html](markdown-inline-styles/candidates/079/paper-pilot/en.html) | `10d0c34466c5cd28e81b133fe6bd4f7332fd69b2ef6786fb5a1a5c90f2dc3eb6` | ACCEPT WITH NOTES |
+| paper-pilot | [en.md](markdown-inline-styles/candidates/079/paper-pilot/en.md) | `19567448e0173d18f2a8222104fd75df6b0d974c6a861d40e49f1639eeda7eb5` | ACCEPT WITH NOTES |

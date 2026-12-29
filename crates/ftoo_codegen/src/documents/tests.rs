@@ -4270,6 +4270,73 @@ fn styled_tag_keeps_its_checked_identity_through_both_writers() {
 }
 
 #[test]
+fn quoted_math_requires_space_at_both_edges() {
+    use ftoo_manifest::{PaperEvidenceSite, PaperTagValue};
+    use plan::{Inline, StyleKind};
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = reader_fixture_book(&graph);
+    let mut plan = fixture_plan_from_text(&book, "See @tag{c:1} today.");
+    let site = super::input::site("units/corpus/fixture.toml")
+        .child("children")
+        .child("runs")
+        .child("0");
+    let quoted = Inline::Styled {
+        kind: StyleKind::Quoted,
+        children: vec![Inline::Math {
+            definition_site: site.clone(),
+            key: "capgate".into(),
+            markdown: r"{\lVert {S}_{i→j}\rVert{}}_{\mathrm{op},{G}_{\star{}}}".into(),
+            latex: r"\capgate{i}{j}".into(),
+            pending: vec![],
+            site: site.clone(),
+        }],
+        child_sites: vec![site.clone()],
+        site: site.clone(),
+    };
+    let evidence = PaperEvidenceSite {
+        file: "documents/paper-build/paper-tags.tsv".into(),
+        line: 1,
+    };
+    let tag = Inline::PaperTag {
+        value: PaperTagValue {
+            key: "f:cap".into(),
+            spelling: "f:cap".into(),
+            target: "node".into(),
+            target_kind: "node".into(),
+            lookup_site: evidence.clone(),
+            alias_site: None,
+            declaration_sites: vec![evidence],
+        },
+        mint: None,
+        source_command: Some(r"\ftag".into()),
+        star: true,
+        site: site.clone(),
+    };
+    for (neighbor, reason) in [
+        (tag, "DirectTagOrCitationAdjacency"),
+        (quoted.clone(), "DirectMathAdjacency"),
+        (
+            Inline::Mention {
+                text: "code".into(),
+                site,
+            },
+            "DirectCodeMentionAdjacency",
+        ),
+    ] {
+        for (left, right) in [
+            (neighbor.clone(), quoted.clone()),
+            (quoted.clone(), neighbor),
+        ] {
+            plan.blocks[0].runs = vec![left, Inline::Text(" ".into()), right];
+            markdown::check_math_admission(&plan).unwrap();
+            plan.blocks[0].runs.remove(1);
+            let error = markdown::check_math_admission(&plan).unwrap_err();
+            assert!(format!("{error:?}").contains(reason), "{error:?}");
+        }
+    }
+}
+
+#[test]
 fn semantic_math_keeps_outer_tag_neighbors() {
     let graph = ftoo_manifest::seed().unwrap();
     let book = reader_fixture_book(&graph);
