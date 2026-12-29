@@ -144,6 +144,9 @@ class Identities(unittest.TestCase):
         self.assertEqual(native_target_requests(files, files.__getitem__), {
             'nrm:good': ('units/corpus/one.toml', 'sec:corpus:one', 'nrm:good'),
             'nrm:wise': ('units/corpus/one.toml', 'sec:corpus:one', 'nrm:wise')})
+        mixed = source.replace('invisible-handle", key = "nrm:wise"', 'visible-handle", key = "nrm:wise"')
+        self.assertEqual(native_target_requests(files, lambda _: mixed),
+                         native_target_requests(files, files.__getitem__))
         for changed in (source.replace('"nrm:wise" = "nrm:wise"\n', ''),
                         source.replace('key = "nrm:wise"', 'key = "nrm:good"')):
             with self.assertRaisesRegex(ValueError, 'native target selectors differ'):
@@ -152,7 +155,7 @@ class Identities(unittest.TestCase):
 
     def test_virtue_ledger_inventory_refusals(self):
         position = ('documents/paper/parts/coda.tex', 8)
-        native = {position: ('sec:coda:eight-words', [('virtue', 'wonder')])}
+        native = {position: ('sec:coda:eight-words', 'paragraph', [('virtue', 'wonder')])}
         seen = collections.Counter({(*position, 0): 1})
         first = collections.Counter({'v:wonder': 1})
         roster = {'v:wonder': {}}
@@ -182,7 +185,7 @@ class Identities(unittest.TestCase):
                 auxiliary(root, 'main')
             fragments = root/'generated/documents'
             fragments.mkdir(parents=True)
-            write(fragments/'virtue.tex', '\\virtue{wonder}')
+            write(fragments/'virtue.tex', '\\virtue{wonder}\n')
             row = 'documents/paper/parts/coda.tex\tsec:coda:eight-words\tgenerated/documents/virtue.tex\tparagraph\t8\n'
             write(fragments/'inclusions.tsv', row + row)
             with self.assertRaisesRegex(ValueError, 'duplicate native virtue inclusion'):
@@ -194,9 +197,29 @@ class Identities(unittest.TestCase):
             shifted = native_virtue_plan(root)
             self.assertEqual(shifted,
                              {('documents/paper/parts/coda.tex', 10):
-                              ('sec:coda:eight-words', [('virtue', 'wonder')])})
+                              ('sec:coda:eight-words', 'paragraph', [('virtue', 'wonder')])})
             with self.assertRaisesRegex(ValueError, 'native virtue occurrence missing'):
                 check_virtue_inventory(shifted, seen, first, roster, paper_auxiliary)
+
+    def test_paper_slot_virtue_modes_join_each_prepared_line(self):
+        import ledger
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            fragments = root/'generated/documents'
+            fragments.mkdir(parents=True)
+            write(fragments/'slot.tex', 'Here \\virtue{wonder}.\n\nLater \\virtue{wonder}.\n\\par\n')
+            write(fragments/'inclusions.tsv',
+                  'documents/paper/parts/coda.tex\tsec:fixture:slot\t'
+                  'generated/documents/slot.tex\tcorpus-slot\t3\n')
+            shipped = ('main|1|virtue-first|v:wonder|||parts/coda.tex:3#virtue=0\n'
+                       'main|2|virtue-later|v:wonder|||parts/coda.tex:5#virtue=0')
+            sites = ledger.slot_sites(root)
+            modes = ledger.slot_virtues(root, shipped, sites)
+            self.assertEqual([(row['unit'], row['first']) for row in modes],
+                             [('sec:fixture:slot::paragraph:0', True),
+                              ('sec:fixture:slot::paragraph:1', False)])
+            with self.assertRaises(ValueError):
+                ledger.slot_virtues(root, shipped.replace('v:wonder', 'v:beauty'), sites)
 
     def test_virtue_site_and_native_mode_refuse_changed_occurrences(self):
         self.assertEqual(virtue_site('parts/coda.tex:86#virtue=0'),
@@ -207,15 +230,16 @@ class Identities(unittest.TestCase):
             with self.subTest(site=site), self.assertRaisesRegex(ValueError, 'M064:'):
                 virtue_site(site)
         calls = [('virtue', 'wonder'), ('virtue', 'beauty')]
-        check_native_virtue_row('v:wonder', 'virtue-later', 0, 'sec:coda:eight-words', calls)
+        check_native_virtue_row('v:wonder', 'virtue-later', 0, 'sec:coda:eight-words', calls, 'paragraph')
+        check_native_virtue_row('v:wonder', 'virtue-first', 0, 'slot', calls, 'corpus-slot')
         for key, kind, index, fault in [
             ('v:beauty', 'virtue-later', 0, 'mode/word differs'),
-            ('v:wonder', 'virtue-first', 0, 'mode/word differs'),
+
             ('v:wonder', 'virtue-companion', 0, 'mode/word differs'),
             ('v:wonder', 'virtue-later', 2, 'extra native virtue occurrence'),
         ]:
             with self.subTest(key=key, kind=kind, index=index), self.assertRaisesRegex(ValueError, fault):
-                check_native_virtue_row(key, kind, index, 'sec:coda:eight-words', calls)
+                check_native_virtue_row(key, kind, index, 'sec:coda:eight-words', calls, 'paragraph')
         check_companion_mints({}, {'v:wonder': {}})
         for key in ('v:wonder', 'FTOO-v:wonder'):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'companion virtue minted'):

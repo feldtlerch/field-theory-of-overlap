@@ -58,13 +58,13 @@ documents_verified = custom_target('documents-verified',
     '--output', '@OUTPUT@'], env: notation_env)
 pair = custom_target('pair', build_subdir: 'paper',
   input: [paper_record, documents_verified, codegen],
-  output: ['paper.pdf', 'explainer.pdf', 'inputs.json', 'identity-ledger.json', 'pair.json'],
+  output: ['paper.pdf', 'explainer.pdf', 'inputs.json', 'companion-targets.json', 'identity-ledger.json', 'pair.json'],
   command: [codegen, 'produce', '--repository', source, '--support', support,
     '--work', '@PRIVATE_DIR@/work', '--output-dir', '@OUTDIR@'],
   install: true,
-  install_dir: ['generated/paper', 'generated/paper', 'generated/paper', false, false],
+  install_dir: ['generated/paper', 'generated/paper', 'generated/paper', 'generated/paper', false, false],
   install_mode: ['rw-r--r--'],
-  install_tag: ['doc', 'doc', 'doc', 'doc', 'doc'])
+  install_tag: ['doc', 'doc', 'doc', 'doc', 'doc', 'doc'])
 t40_fixture = custom_target('fixture-T40-identities', build_subdir: 't40',
   input: [paper_record, t40_record], output: 't40-identities.json',
   command: [python, t40, 'fixture', '--repository', source, '--support', support,

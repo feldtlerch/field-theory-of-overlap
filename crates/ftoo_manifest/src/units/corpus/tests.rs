@@ -359,12 +359,32 @@ fn corpus_reference_runs_keep_command_key_and_order() {
         ),
         Ok(())
     );
-    assert!(
-        draft("See \\papertitlecref{sec:generators}.\n\n")
-            .refusals
-            .iter()
-            .any(|row| row.code == "unsupported command \\papertitlecref")
+    assert_eq!(
+        draft("See \\papertitlecref{sec:generators}.\n\n").refusals,
+        []
     );
+}
+
+#[test]
+fn semantic_runs_preserve_two_gloss_slots_and_quoted_scope() {
+    let source = draft("\\gloss{term}{meaning} and \\quoted{$x$}.\n");
+    let BlockFields::Paragraph { runs, .. } = &source.blocks[0].fields else {
+        panic!("expected paragraph")
+    };
+    assert!(matches!(&runs[0], Run::Gloss { term, explanation }
+        if matches!(term.as_slice(), [Run::Text { decoded, .. }] if decoded == "term")
+        && matches!(explanation.as_slice(), [Run::Text { decoded, .. }] if decoded == "meaning")));
+    assert!(
+        matches!(&runs[2], Run::Quoted { children } if matches!(children.as_slice(), [Run::Math { .. }]))
+    );
+    for source in [
+        "\\gloss{only}",
+        "\\gloss{}{x}",
+        "\\quoted{}",
+        "\\quoted*{x}",
+    ] {
+        assert_ne!(draft(source).refusals, []);
+    }
 }
 
 #[test]
@@ -955,7 +975,13 @@ fn result_header_and_child_faults_remain_located() {
         draft("\\begin{definition}[\\hdr{x}]\\PaperGradeGap{-2pt}\nText.\n\\end{definition}\n");
     assert_eq!(no_grade.refusals[0].code, "unsupported result layout");
     let long_grade = draft("\\begin{insight}[\\hdr{x}]\\gradeword{nec}\nText.\n\\end{insight}\n");
-    assert_ne!(long_grade.refusals[0].code, "unsupported result grade");
+    assert!(
+        long_grade
+            .refusals
+            .iter()
+            .all(|row| row.code != "unsupported result grade")
+    );
+    assert!(long_grade.blocks[0].children.iter().any(|child| matches!(&child.fields, BlockFields::Paragraph { runs, .. } if runs.iter().any(|run| matches!(run, Run::GradeWord { .. })))));
     let long_header = draft("\\begin{insight}[\\hdrunbacked{x}{y}]\nText.\n\\end{insight}\n");
     assert_eq!(long_header.refusals[0].code, "unsupported result header");
 }
@@ -1076,8 +1102,13 @@ fn en_space_is_a_named_intent_and_following_words_remain_content() {
         if decoded == " " && spacing_intent == "en-space" && following == "Next word.\n")
     );
     assert_ne!(first.blocks[0].fields, changed.blocks[0].fields);
-    let unsupported = draft("Words \\quad follow.\n");
-    assert_eq!(unsupported.refusals[0].code, "unsupported command \\quad");
+    let spaced = draft("Words \\quad and \\qquad follow.\n");
+    assert_eq!(spaced.refusals, []);
+    let BlockFields::Paragraph { runs, .. } = &spaced.blocks[0].fields else {
+        panic!("paragraph fields")
+    };
+    assert!(matches!(&runs[1], Run::Text { spacing_intent, .. } if spacing_intent == "quad"));
+    assert!(matches!(&runs[3], Run::Text { spacing_intent, .. } if spacing_intent == "qquad"));
     let nested = draft("\\emph{word \\quad} remains.\n");
     assert_eq!(nested.blocks[0].status, BlockStatus::Unresolved);
     let line_end = draft("\\textbf{Ties.}\\enspace\nNext word.\n");
@@ -1093,7 +1124,8 @@ fn en_space_is_a_named_intent_and_following_words_remain_content() {
 #[test]
 fn one_command_table_distinguishes_exact_names() {
     assert_eq!(production("\\enspace"), Some(Production::Spacing));
-    assert_eq!(production("\\gradeword"), None);
+    assert_eq!(production("\\gradeword"), Some(Production::Mention));
+    assert_eq!(production("\\gradewordx"), None);
     assert_eq!(production("\\parencite"), Some(Production::Citation));
     let names: std::collections::BTreeSet<_> = COMMANDS.iter().map(|(name, _)| name).collect();
     assert_eq!(names.len(), COMMANDS.len());
@@ -1264,8 +1296,11 @@ fn paragraph_hooks_join_following_lines_and_prefix_commands_do_not_split() {
     assert_eq!(joined.blocks[0].site.end_line, 2);
     let prefix = draft("The first line\n\\gradeword{nec} appears here\nand continues.\n");
     assert_eq!(prefix.blocks.len(), 1);
-    assert_eq!(prefix.refusals.len(), 1);
-    assert_eq!(prefix.refusals[0].reason, "unsupported command \\gradeword");
+    assert_eq!(prefix.refusals, []);
+    assert!(
+        matches!(&prefix.blocks[0].fields, BlockFields::Paragraph { runs, .. }
+        if runs.iter().any(|run| matches!(run, Run::GradeWord { word } if word == "nec")))
+    );
     assert_eq!(prefix.blocks[0].site.end_line, 3);
     let citation = draft("The first line\n\\parencite{a:key} continues here.\n");
     assert_eq!(citation.blocks.len(), 1);

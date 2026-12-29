@@ -16,6 +16,35 @@ pub enum SlotStyle {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SlotRun {
+    Gloss {
+        term: Vec<Self>,
+        explanation: Vec<Self>,
+    },
+    Quoted {
+        children: Vec<Self>,
+    },
+    GradeWord {
+        word: String,
+    },
+    RegisterName {
+        word: String,
+    },
+    Virtue {
+        word: String,
+        companion: bool,
+    },
+    VisibleHandle {
+        key: String,
+    },
+    BibliographyCitation {
+        command: String,
+        keys: Vec<String>,
+    },
+    CompanionReference {
+        command: String,
+        star: bool,
+        key: String,
+    },
     Text(String),
     InvisibleHandle {
         key: String,
@@ -38,6 +67,8 @@ pub enum SlotRun {
         children: Vec<Self>,
     },
     EnSpace,
+    Quad,
+    QQuad,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -219,6 +250,94 @@ fn merges_tex_text(text: &str) -> bool {
     })
 }
 
+fn paragraph_semantic(run: &SlotRun) -> bool {
+    matches!(
+        run,
+        SlotRun::Gloss { .. }
+            | SlotRun::Quoted { .. }
+            | SlotRun::GradeWord { .. }
+            | SlotRun::RegisterName { .. }
+            | SlotRun::Virtue { .. }
+            | SlotRun::VisibleHandle { .. }
+            | SlotRun::BibliographyCitation { .. }
+            | SlotRun::CompanionReference { .. }
+            | SlotRun::Quad
+            | SlotRun::QQuad
+    ) || matches!(run, SlotRun::PaperTag { command, .. } if command == "\\ptg")
+}
+
+fn semantic_argument(children: &[SlotRun]) -> bool {
+    !children.is_empty()
+        && children.iter().all(|child| match child {
+            SlotRun::Text(value) => {
+                !value.trim().is_empty()
+                    && !merges_tex_text(value)
+                    && !value.chars().any(char::is_control)
+            }
+            SlotRun::Math { source } => {
+                !source.trim().is_empty() && !source.chars().any(char::is_control)
+            }
+            SlotRun::Style { children, .. } => valid_runs(children, true),
+            _ => false,
+        })
+}
+
+fn valid_prose_key(key: &str) -> bool {
+    !key.is_empty()
+        && key
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'-' | b'_'))
+}
+
+fn semantic_run(run: &SlotRun, companion: bool) -> bool {
+    match run {
+        SlotRun::GradeWord { word } => matches!(
+            word.as_str(),
+            "nec" | "feas" | "cont" | "cont-anch" | "cont-comm"
+        ),
+        SlotRun::RegisterName { word } => word == "[econ]",
+        SlotRun::Gloss { term, explanation } => {
+            companion && semantic_argument(term) && semantic_argument(explanation)
+        }
+        SlotRun::Quoted { children } => {
+            matches!(children.as_slice(), [SlotRun::Math { .. }]) && semantic_argument(children)
+        }
+        SlotRun::Virtue {
+            word,
+            companion: external,
+        } => {
+            companion == *external
+                && !word.is_empty()
+                && word.bytes().all(|b| b.is_ascii_lowercase())
+        }
+        SlotRun::VisibleHandle { key } => !companion && valid_prose_key(key),
+        SlotRun::PaperTag { command, key, .. } => {
+            companion && command == "\\ptg" && valid_prose_key(key)
+        }
+        SlotRun::CompanionReference { command, star, key } => {
+            companion
+                && valid_prose_key(key)
+                && (matches!(command.as_str(), "\\papercref" | "\\papertitlecref")
+                    || (command == "\\psee" && !star))
+        }
+        SlotRun::BibliographyCitation { command, keys } => {
+            let mut seen = std::collections::BTreeSet::new();
+            matches!(command.as_str(), "\\textcite" | "\\parencite")
+                && !keys.is_empty()
+                && keys.iter().all(|key| {
+                    seen.insert(key.to_ascii_lowercase())
+                        && key.split_once(':').is_some_and(|(prefix, name)| {
+                            matches!(prefix, "a" | "foil")
+                                && !name.is_empty()
+                                && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                        })
+                })
+        }
+        SlotRun::Quad | SlotRun::QQuad => true,
+        _ => false,
+    }
+}
+
 fn valid_runs(runs: &[SlotRun], inside_style: bool) -> bool {
     if runs.is_empty() {
         return false;
@@ -272,35 +391,32 @@ fn valid_runs(runs: &[SlotRun], inside_style: bool) -> bool {
                 adjacent_text.clear();
                 visible = true;
             }
-            SlotRun::EnSpace => {
-                if merges_tex_text(&adjacent_text) || inside_style {
+            SlotRun::Gloss { .. }
+            | SlotRun::Quoted { .. }
+            | SlotRun::GradeWord { .. }
+            | SlotRun::RegisterName { .. }
+            | SlotRun::Virtue { .. }
+            | SlotRun::VisibleHandle { .. }
+            | SlotRun::BibliographyCitation { .. }
+            | SlotRun::CompanionReference { .. }
+            | SlotRun::Quad
+            | SlotRun::QQuad
+            | SlotRun::EnSpace => {
+                if inside_style || merges_tex_text(&adjacent_text) {
                     return false;
                 }
                 adjacent_text.clear();
                 visible = true;
             }
-            SlotRun::PaperTag { command, key, .. } => {
-                if merges_tex_text(&adjacent_text)
+            SlotRun::PaperTag { command, key, .. } | SlotRun::Reference { command, key } => {
+                let allowed = match run {
+                    SlotRun::PaperTag { .. } => matches!(command.as_str(), "\\ftag" | "\\ptg"),
+                    _ => matches!(command.as_str(), "\\see" | "\\zcref"),
+                };
+                if !allowed
                     || inside_style
-                    || command != "\\ftag"
-                    || key.is_empty()
-                    || !key.bytes().all(|byte| {
-                        byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'-' | b'_')
-                    })
-                {
-                    return false;
-                }
-                adjacent_text.clear();
-                visible = true;
-            }
-            SlotRun::Reference { command, key } => {
-                if merges_tex_text(&adjacent_text)
-                    || inside_style
-                    || !matches!(command.as_str(), "\\see" | "\\zcref")
-                    || key.is_empty()
-                    || !key.bytes().all(|byte| {
-                        byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'-' | b'_')
-                    })
+                    || merges_tex_text(&adjacent_text)
+                    || !valid_prose_key(key)
                 {
                     return false;
                 }
@@ -320,7 +436,17 @@ fn has_invisible_handle(runs: &[SlotRun]) -> bool {
         | SlotRun::Text(_)
         | SlotRun::Mention(_)
         | SlotRun::Math { .. }
+        | SlotRun::Gloss { .. }
+        | SlotRun::Quoted { .. }
+        | SlotRun::GradeWord { .. }
+        | SlotRun::RegisterName { .. }
+        | SlotRun::Virtue { .. }
+        | SlotRun::VisibleHandle { .. }
+        | SlotRun::BibliographyCitation { .. }
+        | SlotRun::CompanionReference { .. }
         | SlotRun::EnSpace
+        | SlotRun::Quad
+        | SlotRun::QQuad
         | SlotRun::Reference { .. } => false,
     })
 }
@@ -332,7 +458,17 @@ fn has_paper_tag(runs: &[SlotRun]) -> bool {
         SlotRun::Text(_)
         | SlotRun::Mention(_)
         | SlotRun::Math { .. }
+        | SlotRun::Gloss { .. }
+        | SlotRun::Quoted { .. }
+        | SlotRun::GradeWord { .. }
+        | SlotRun::RegisterName { .. }
+        | SlotRun::Virtue { .. }
+        | SlotRun::VisibleHandle { .. }
+        | SlotRun::BibliographyCitation { .. }
+        | SlotRun::CompanionReference { .. }
         | SlotRun::EnSpace
+        | SlotRun::Quad
+        | SlotRun::QQuad
         | SlotRun::Reference { .. } => false,
     })
 }
@@ -491,7 +627,9 @@ fn admit_slot_inner(
         for (index, child) in children.iter().enumerate() {
             match child {
                 ResultChild::Paragraph(runs)
-                    if valid_runs(runs, false) && !has_invisible_handle(runs) => {}
+                    if valid_runs(runs, false)
+                        && !runs.iter().any(paragraph_semantic)
+                        && !has_invisible_handle(runs) => {}
                 ResultChild::Equation(equation) => {
                     let parser = parse_math
                         .as_deref_mut()
@@ -521,7 +659,7 @@ fn admit_slot_inner(
         })
         .flat_map(|runs| runs.iter())
         .filter_map(|run| match run {
-            SlotRun::InvisibleHandle { key } => Some(key),
+            SlotRun::InvisibleHandle { key } | SlotRun::VisibleHandle { key } => Some(key),
             _ => None,
         })
         .collect();
@@ -564,7 +702,10 @@ fn admit_slot_inner(
             return Err(SlotFault::ChildOrder { index: 0 });
         }
         for (index, runs) in items.iter().enumerate() {
-            if !valid_runs(runs, false) || has_paper_tag(runs) {
+            if !valid_runs(runs, false)
+                || runs.iter().any(paragraph_semantic)
+                || has_paper_tag(runs)
+            {
                 return Err(SlotFault::UnsupportedRun { index });
             }
         }
@@ -637,7 +778,13 @@ fn admit_slot_inner(
                     return Err(SlotFault::ChildOwner);
                 }
             }
-            SlotBlock::Paragraph { runs } if !valid_runs(runs, false) => {
+            SlotBlock::Paragraph { runs }
+                if !valid_runs(runs, false)
+                    || runs.iter().any(|run| {
+                        paragraph_semantic(run)
+                            && !semantic_run(run, draft.document == "explainer-pilot")
+                    }) =>
+            {
                 return Err(SlotFault::UnsupportedRun { index });
             }
             SlotBlock::Paragraph { .. } => {}
@@ -686,7 +833,12 @@ fn imported_runs(runs: &[Run], final_paragraph: bool, math: &[MathDraft]) -> Opt
             Run::Text {
                 decoded,
                 spacing_intent,
-            } if spacing_intent == "en-space" && decoded == " " => Some(SlotRun::EnSpace),
+            } if decoded == " " && spacing_intent != "source" => match spacing_intent.as_str() {
+                "en-space" => Some(SlotRun::EnSpace),
+                "quad" => Some(SlotRun::Quad),
+                "qquad" => Some(SlotRun::QQuad),
+                _ => None,
+            },
             Run::Text {
                 decoded,
                 spacing_intent,
@@ -694,6 +846,51 @@ fn imported_runs(runs: &[Run], final_paragraph: bool, math: &[MathDraft]) -> Opt
                 decoded,
                 final_paragraph && index + 1 == runs.len(),
             ))),
+            Run::Gloss { term, explanation } => Some(SlotRun::Gloss {
+                term: imported_runs(term, false, math)?,
+                explanation: imported_runs(explanation, false, math)?,
+            }),
+            Run::Quoted { children } => Some(SlotRun::Quoted {
+                children: imported_runs(children, false, math)?,
+            }),
+            Run::GradeWord { word } => Some(SlotRun::GradeWord { word: word.clone() }),
+            Run::RegisterName { word } => Some(SlotRun::RegisterName { word: word.clone() }),
+            Run::Virtue { command, word } => Some(SlotRun::Virtue {
+                word: word.clone(),
+                companion: command == "\\papervirtue",
+            }),
+            Run::Citation {
+                command,
+                ordered_keys,
+            } => Some(SlotRun::BibliographyCitation {
+                command: command.clone(),
+                keys: ordered_keys.clone(),
+            }),
+            Run::Handle {
+                star: false,
+                selector,
+            } => Some(SlotRun::VisibleHandle {
+                key: selector.clone(),
+            }),
+            Run::Reference { command, star, key } if command == "\\ptg" => {
+                Some(SlotRun::PaperTag {
+                    command: command.clone(),
+                    star: *star,
+                    key: key.clone(),
+                })
+            }
+            Run::Reference { command, star, key }
+                if matches!(
+                    command.as_str(),
+                    "\\papercref" | "\\papertitlecref" | "\\psee"
+                ) =>
+            {
+                Some(SlotRun::CompanionReference {
+                    command: command.clone(),
+                    star: *star,
+                    key: key.clone(),
+                })
+            }
             Run::Style { style, runs } => Some(SlotRun::Style {
                 kind: match style.as_str() {
                     "textbf" => SlotStyle::Strong,
@@ -1418,10 +1615,11 @@ fn check_selected_accounting(
         })
         .flat_map(|runs| runs.iter())
         .filter_map(|run| match run {
-            SlotRun::PaperTag { command, star, key } => {
+            SlotRun::PaperTag { command, star, key } if command != "\\ptg" => {
                 Some((format!("{command}{}", if *star { "*" } else { "" }), key))
             }
             SlotRun::InvisibleHandle { key } => Some(("\\handle*".into(), key)),
+            SlotRun::VisibleHandle { key } => Some(("\\handle".into(), key)),
             _ => None,
         })
         .collect();
@@ -2073,5 +2271,41 @@ mod result_tests {
             check_transfer(&checked, &source, path, text.as_bytes(), 1, 6),
             Err(SlotFault::SourceContent { index: 0 })
         );
+    }
+}
+
+#[test]
+fn companion_commands_refuse_wrong_document_and_star() {
+    for command in ["\\papercref", "\\papertitlecref", "\\psee"] {
+        for star in [false, true] {
+            let run = SlotRun::CompanionReference {
+                command: command.into(),
+                star,
+                key: "sec:generators".into(),
+            };
+            assert!(!semantic_run(&run, false));
+            assert_eq!(semantic_run(&run, true), command != "\\psee" || !star);
+        }
+    }
+}
+
+#[test]
+fn semantic_arguments_reject_tex_merges_and_control_bytes() {
+    for text in ["a--b", "a\tb", "a\u{7}b"] {
+        for term in [true, false] {
+            let mut run = SlotRun::Gloss {
+                term: vec![SlotRun::Text("term".into())],
+                explanation: vec![SlotRun::Text("definition".into())],
+            };
+            if let SlotRun::Gloss {
+                term: left,
+                explanation: right,
+            } = &mut run
+            {
+                let body = if term { left } else { right };
+                body[0] = SlotRun::Text(text.into());
+            }
+            assert!(!semantic_run(&run, true));
+        }
     }
 }

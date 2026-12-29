@@ -293,14 +293,59 @@ def tap_for_sites(expected):
     return template.replace('% SELECTED_SITES', selected)
 
 
-def typeset(repository, support, work, expected, plain_pdf=None):
+def companion_capture(repository, support, work, plain_pdf):
+    """Tap the actual mode branches, retaining source site and shipout order."""
+    paper = typeset(repository, support, work, [], plain_pdf, job='main_explainer')
+    rows = []
+    for line in read(paper/'main_explainer.tag-positions').splitlines():
+        site, key, star, mode, page = line.split('|')
+        require(star in ('0','1') and mode in ('bare','located') and page.isdecimal()
+                and (star == '0' or mode == 'bare'), 'Bad companion print row: '+line)
+        rows.append(dict(site=site, key=key, star=star == '1', mode=mode, page=int(page)))
+    require(rows, 'No companion tag positions')
+    from ledger import slot_sites, companion_rows, slot_virtues
+    sites = slot_sites(repository)
+    return dict(capture=rows,
+                tags=companion_rows(rows, read(paper/'main_explainer.identities'), sites),
+                virtues=slot_virtues(repository, read(plain_pdf.parent/'paper/main.identities'), sites))
+
+
+def typeset(repository, support, work, expected, plain_pdf=None, job='main'):
     """Prepare the tapped paper; a compared PDF uses the first pass's auxiliary state."""
     require(not work.exists(), 'Tag capture work area must be new')
     paper = work / 'paper'
     prepare(repository, support, paper)
-    hook = paper / 'reader-hooks.tex'
-    hook.write_text(hook.read_text(encoding='utf-8') + '\n' +
-                    tap_for_sites(expected), encoding='utf-8')
+    if job == 'main':
+        hook = paper / 'reader-hooks.tex'
+        hook.write_text(read(hook) + '\n' + tap_for_sites(expected), encoding='utf-8')
+    else:
+        from shutil import copyfile
+        for name in ('paper_xref.tex', 'main.aux', 'main_explainer.bbl', 'main_explainer.aux',
+                     'main_explainer.out', 'main_explainer.toc'):
+            copyfile(plain_pdf.parent/'paper'/name, paper/name)
+        source = paper / 'main_explainer.tex'
+        tap = r"""
+\ExplSyntaxOn
+\newwrite\CompanionPositions
+\immediate\openout\CompanionPositions=\jobname.tag-positions
+\NewCommandCopy\OriginalCompanionTag\ptg
+\cs_new_eq:NN \original_bare:n \ftoo_ptag_bare:n
+\cs_new_eq:NN \original_located:n \ftoo_ptag_located:n
+\cs_new_protected:Npn \record_mode:nn #1#2 {
+  \exp_args:Nx \record_row:n
+    {\CurrentFilePath/\CurrentFile\c_colon_str\the\inputlineno|#1|\CompanionStar|#2|\exp_not:N\thepage}}
+\cs_new_protected:Npn \record_row:n #1 {\write\CompanionPositions{#1}}
+\cs_set_protected:Npn \ftoo_ptag_bare:n #1
+  {\original_bare:n{#1}\record_mode:nn{#1}{bare}}
+\cs_set_protected:Npn \ftoo_ptag_located:n #1
+  {\original_located:n{#1}\record_mode:nn{#1}{located}}
+\RenewDocumentCommand\ptg{s m}{
+  \IfBooleanTF{#1}{\def\CompanionStar{1}\OriginalCompanionTag*{#2}}
+                  {\def\CompanionStar{0}\OriginalCompanionTag{#2}}}
+\ExplSyntaxOff
+"""
+        source.write_text(read(source).replace(r'\begin{document}', tap+r'\begin{document}'),
+                          encoding='utf-8')
     settings, _, engine, bundle = runtime(repository, support)
     environment = dict(settings['environment'])
     environment.update(SOURCE_DATE_EPOCH=str(settings['source-date-epoch']),
@@ -309,16 +354,16 @@ def typeset(repository, support, work, expected, plain_pdf=None):
         path = work / value
         path.mkdir(parents=True, exist_ok=True)
         environment[key] = str(path)
-    command = [str(engine), '--bundle', str(bundle), *settings['flags'], 'main.tex']
+    command = [str(engine), '--bundle', str(bundle), *settings['flags'], (job+'.tex')]
     for _ in range(2 if plain_pdf is not None else 1):
         result = checking_capture.run_engine(command, paper, environment, work / 'engine.txt',
                                              settings['invocation-timeout'])
-        require(result.returncode == 0 and (paper / 'main.pdf').is_file() and
-                (paper / 'main.tag-positions').is_file(), 'Tag capture typeset failed')
-        require(re.search(r'Output written on main\.xdv \(\d+ pages, \d+ bytes\)\.\s*\Z',
-                          read(paper / 'main.log')), 'Tag capture typeset incomplete')
+        require(result.returncode == 0 and (paper / (job+'.pdf')).is_file() and
+                (paper / (job+'.tag-positions')).is_file(), 'Tag capture typeset failed')
+        require(re.search(r'Output written on '+job+r'\.xdv \(\d+ pages, \d+ bytes\)\.\s*\Z',
+                          read(paper / (job+'.log'))), 'Tag capture typeset incomplete')
     if plain_pdf is not None:
-        compare_pdf_layout(plain_pdf, paper / 'main.pdf')
+        compare_pdf_layout(plain_pdf, paper / (job+'.pdf'))
     return paper
 
 
@@ -338,7 +383,7 @@ def main():
         parser.add_argument('repository', type=pathlib.Path)
         parser.add_argument('support', type=pathlib.Path)
         parser.add_argument('work', type=pathlib.Path)
-        parser.add_argument('selection', type=pathlib.Path)
+        parser.add_argument('selection', nargs='?', type=pathlib.Path)
         parser.add_argument('--fixture', type=pathlib.Path)
         parser.add_argument('--plain-pdf', type=pathlib.Path)
         mode = parser.add_mutually_exclusive_group()
@@ -347,6 +392,15 @@ def main():
         args = parser.parse_args()
         require(not (args.write_fixture or args.check) or args.fixture is not None,
                 'Tag fixture path required')
+        if args.selection is None:
+            require(args.plain_pdf and (args.write_fixture or args.check),
+                    'Companion capture requires the paired PDF and fixture action')
+            capture = companion_capture(args.repository, args.support, args.work, args.plain_pdf)
+            if args.check:
+                require(capture == json.loads(read(args.fixture)), 'Companion print fixture differs')
+            else:
+                args.fixture.write_text(json.dumps(capture, indent=2)+'\n', encoding='utf-8')
+            return
         selection = json.loads(args.selection.read_text(encoding='utf-8'))
         stored = None
         if args.check:

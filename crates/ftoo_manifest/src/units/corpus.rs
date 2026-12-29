@@ -57,6 +57,19 @@ pub enum BlockKind {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Run {
+    Gloss {
+        term: Vec<Self>,
+        explanation: Vec<Self>,
+    },
+    Quoted {
+        children: Vec<Self>,
+    },
+    GradeWord {
+        word: String,
+    },
+    RegisterName {
+        word: String,
+    },
     Text {
         decoded: String,
         spacing_intent: String,

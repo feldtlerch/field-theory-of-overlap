@@ -371,7 +371,7 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                 'M055: Corpus handle owner differs: '+fragment)
         owner_blocks = owner['blocks'][int(headed):]
         declared_mints = [run['key'] for block in owner_blocks if block['kind'] == 'paragraph'
-                          for run in block['runs'] if run['kind'] == 'invisible-handle']
+                          for run in block['runs'] if run['kind'] in ('invisible-handle', 'visible-handle')]
         require(set(declared_mints) == {row['key'] for row in mint_rows},
                 'M055: Corpus handle inventory differs: '+fragment)
     for part_index, body in enumerate(parts[int(headed):]):
@@ -387,10 +387,15 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                 corpus_reference=True, get_bindings=get_bindings,
                 get_mints=get_mints, get_virtue_words=get_virtue_words))
         else:
-            prefix = re.match(rb'(?:\\handle\*\{[A-Za-z][A-Za-z0-9_:-]*\})*', body).group()
-            found_mints = [key.decode('ascii') for key in re.findall(rb'\\handle\*\{([^{}]+)\}', prefix)]
+            handles = list(re.finditer(rb'\\handle(\*?)\{([A-Za-z][A-Za-z0-9_:-]*)\}', body))
+            found_mints = [handle[2].decode('ascii') for handle in handles]
+            leading = 0
+            for handle in handles:
+                if handle[1]:
+                    require(handle.start() == leading, 'M055: Invisible handle after prose: '+fragment)
+                    leading = handle.end()
             expected_mints = ([run['key'] for run in owner_blocks[part_index]['runs']
-                               if run['kind'] == 'invisible-handle']
+                               if run['kind'] in ('invisible-handle', 'visible-handle')]
                               if owner_blocks and part_index < len(owner_blocks)
                               and owner_blocks[part_index]['kind'] == 'paragraph' else [])
             require(found_mints == expected_mints,
@@ -398,10 +403,14 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
             for key in found_mints:
                 require(key not in auxiliary_keys, 'M055: Duplicate auxiliary handle: '+key)
                 auxiliary_keys.add(key)
-            prose = body[len(prefix):]
-            require(prose and not re.search(rb'\\(?!textbf\b|emph\b|enspace\b|ftag\b|texttt\b|see\b|zcref\b)[A-Za-z]+', prose)
+            prose = re.sub(rb'\\handle\{[A-Za-z][A-Za-z0-9_:-]*\}', b'handle', body[leading:])
+            require(prose and not re.search(rb'\\(?!textbf\b|emph\b|enspace\b|ftag\b|texttt\b|see\b|zcref\b|gloss\b|quoted\b|gradeword\b|registername\b|virtue\b|papervirtue\b|quad\b|qquad\b|papercref\b|papertitlecref\b|ptg\b|psee\b|textcite\b|parencite\b)[A-Za-z]+', prose)
                     and b'\\label{' not in body and b'% generated:' not in body,
                     'M055: Corpus slot paragraph differs: '+fragment)
+            for key in re.findall(rb'\\ptg\*?\{([^{}]+)\}', prose):
+                row = get_bindings().get(key.decode('ascii'))
+                require(row and row['source_status'] in ('paper', 'alias'),
+                        'M042: Corpus slot companion binding differs: '+fragment)
             tag_keys = re.findall(rb'\\ftag\*?\{([^{}]+)\}', prose)
             available = get_bindings() if tag_keys else {}
             for raw_key in tag_keys:

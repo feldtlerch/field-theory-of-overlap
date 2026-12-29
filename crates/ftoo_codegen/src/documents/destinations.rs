@@ -41,6 +41,84 @@ pub(super) struct IndexEntry {
     pub locator: String,
     pub message: &'static str,
 }
+/// Resolve the current source identity before attaching the installed page to a starred form.
+pub(super) fn companion_locator(
+    command: &str,
+    target: &Target,
+    language: &str,
+    paired_page: Option<usize>,
+) -> Result<String, &'static str> {
+    use std::fmt::Write as _;
+    if language != "en"
+        || target.document != Reading::Paper
+        || target.locator.is_empty()
+        || (!target.available && matches!(target.address, Address::Equation))
+        || fragment(target).is_err()
+    {
+        return Err("unavailable companion paper target");
+    }
+    let title = command.starts_with("\\papertitlecref");
+    let page = command.ends_with('*');
+    if !matches!(
+        command.trim_end_matches('*'),
+        "\\papercref" | "\\papertitlecref" | "\\psee"
+    ) || command.ends_with("**")
+        || command == "\\psee*"
+    {
+        return Err("unsupported companion command");
+    }
+    let mut printed = target.locator.clone();
+    if title {
+        if target.decoded_title.is_empty() || target.decoded_title == target.label {
+            return Err("missing companion title");
+        }
+        printed.push_str(" (");
+        printed.push_str(&target.decoded_title);
+    }
+    if page {
+        let auxiliary = paired_page
+            .filter(|page| *page > 0)
+            .ok_or("missing paired paper page")?;
+        write!(printed, ", p.\u{a0}{auxiliary}").expect("string write");
+    }
+    if title {
+        printed.push(')');
+    }
+    Ok(printed)
+}
+
+#[test]
+fn companion_title_page_and_first_locator_mutations_refuse() {
+    let target = Target {
+        document: Reading::Paper,
+        label: "sec:generators".into(),
+        decoded_title: "Generators".into(),
+        address: Address::Heading {
+            override_fragment: None,
+        },
+        available: true,
+        locator: "§3".into(),
+    };
+    let command = "\\papertitlecref*";
+    assert_eq!(
+        companion_locator(command, &target, "en", Some(9)).unwrap(),
+        "§3 (Generators, p.\u{a0}9)"
+    );
+    for page in [None, Some(0)] {
+        assert!(companion_locator(command, &target, "en", page).is_err());
+    }
+    let missing = Target {
+        decoded_title: String::new(),
+        ..target.clone()
+    };
+    assert!(companion_locator(command, &missing, "en", Some(9)).is_err());
+    let missing = Target {
+        locator: String::new(),
+        ..target
+    };
+    assert!(companion_locator(command, &missing, "en", Some(9)).is_err());
+}
+
 pub(super) fn index_text(entry: &IndexEntry) -> String {
     if entry.locator.is_empty() {
         format!("{}. {}", entry.title, entry.message)

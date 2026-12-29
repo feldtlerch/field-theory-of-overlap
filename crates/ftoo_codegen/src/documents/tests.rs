@@ -4224,6 +4224,49 @@ fn styled_tag_keeps_its_checked_identity_through_both_writers() {
 }
 
 #[test]
+fn semantic_math_keeps_outer_tag_neighbors() {
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = reader_fixture_book(&graph);
+    for kind in [
+        plan::StyleKind::Quoted,
+        plan::StyleKind::Gloss,
+        plan::StyleKind::Explanation,
+    ] {
+        let mut plan = fixture_plan_from_text(&book, "See @tag{c:1} today.");
+        let plan::Inline::Tag { site, .. } = &plan.blocks[0].runs[1] else {
+            panic!("tag fixture")
+        };
+        let site = site.clone();
+        let math = plan::Inline::Math {
+            definition_site: site.clone(),
+            key: "g".into(),
+            markdown: "g=0".into(),
+            latex: "g=0".into(),
+            pending: vec![],
+            site: site.clone(),
+        };
+        let styled = plan::Inline::Styled {
+            kind,
+            children: vec![math],
+            child_sites: vec![site.clone()],
+            site,
+        };
+        plan.blocks[0].runs.insert(2, styled);
+        assert!(
+            format!("{:?}", markdown::check_math_admission(&plan).unwrap_err())
+                .contains("UnobservedContext")
+        );
+        let kinds = super::html::unrealizable_kinds(&plan.blocks[0].runs, true);
+        assert!(kinds.contains("mathematics"));
+        plan.blocks[0].runs.swap(1, 2);
+        assert!(
+            format!("{:?}", markdown::check_math_admission(&plan).unwrap_err())
+                .contains("UnobservedContext")
+        );
+    }
+}
+
+#[test]
 fn markdown_styles_refuse_unobserved_context_edges_and_math_adjacency() {
     let graph = ftoo_manifest::seed().unwrap();
     let book = reader_fixture_book(&graph);

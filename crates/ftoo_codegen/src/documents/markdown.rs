@@ -132,6 +132,17 @@ fn check_runs(
     context: &str,
     admitted: bool,
 ) -> Result<(), DocumentError> {
+    // Check each argument in its own context before checking outer boundaries.
+    for run in runs {
+        if let Inline::Styled { kind, children, .. } = run
+            && matches!(
+                kind,
+                StyleKind::Gloss | StyleKind::Explanation | StyleKind::Quoted
+            )
+        {
+            check_runs(plan, unit, children, "semantic argument", false)?;
+        }
+    }
     let mut adjacent = None;
     for (index, run) in runs.iter().enumerate() {
         match run {
@@ -155,6 +166,17 @@ fn check_runs(
                 site,
                 ..
             } => {
+                if matches!(
+                    kind,
+                    StyleKind::GradeWord
+                        | StyleKind::RegisterName
+                        | StyleKind::Gloss
+                        | StyleKind::Explanation
+                        | StyleKind::Quoted
+                ) {
+                    adjacent = None;
+                    continue;
+                }
                 if !matches!(*kind, StyleKind::Emphasis | StyleKind::Strong) {
                     return Err(style_failure(
                         plan,
@@ -285,7 +307,26 @@ fn check_runs(
                     (admitted && !super::html_recovery::is_candidate_inline_source(markdown))
                         || candidate_admitted,
                     markdown,
-                    adjacent.clone(),
+                    adjacent.clone().or_else(|| {
+                        runs[index + 1..]
+                            .iter()
+                            .find(|run| !matches!(run,Inline::Text(text) if text.is_empty()))
+                            .and_then(|next| match next {
+                                Inline::PaperTag { .. }
+                                | Inline::Tag { .. }
+                                | Inline::DocumentaryPaperTag { .. }
+                                | Inline::Citation { .. }
+                                | Inline::See { .. }
+                                | Inline::Virtue { .. }
+                                | Inline::BibliographyCitation { .. } => {
+                                    Some(MarkdownMathReason::DirectTagOrCitationAdjacency)
+                                }
+                                Inline::Mention { .. } => {
+                                    Some(MarkdownMathReason::DirectCodeMentionAdjacency)
+                                }
+                                _ => None,
+                            })
+                    }),
                 )?;
                 for entry in pending {
                     check_math_body(
@@ -485,6 +526,18 @@ fn inline_with_paper_spans(
                 start..start + text(&value.spelling).len(),
                 value.key.clone(),
             )),
+            Inline::See {
+                label,
+                source_command: Some(command),
+                locator,
+                ..
+            } if matches!(command.as_str(), "\\ptg" | "\\ptg*")
+                && (locator == label || locator.starts_with(&format!("{label} ("))) =>
+            {
+                let visible =
+                    output[start..].find("\">").expect("checked companion link") + start + 2;
+                spans.push((visible..visible + text(label).len(), label.clone()));
+            }
             Inline::DocumentaryPaperTag { value, .. } => spans.push((
                 start..start + text(&value.spelling).len(),
                 value.key.clone(),
@@ -878,6 +931,15 @@ pub(super) fn erase_annotations(source: &str) -> Result<String, usize> {
             "<!-- handle ",
             "<!-- cite ",
             "<!-- see ",
+            "<!-- semantic ",
+            "<!-- /semantic ",
+            "<!-- psee ",
+            "<!-- ptg ",
+            "<!-- ptg* ",
+            "<!-- papercref ",
+            "<!-- papercref* ",
+            "<!-- papertitlecref ",
+            "<!-- papertitlecref* ",
             "<!-- zcref ",
             "<!-- virtue ",
             "<!-- bibcite ",
@@ -894,7 +956,7 @@ pub(super) fn erase_annotations(source: &str) -> Result<String, usize> {
         }
         let line = start == 0 || source.as_bytes()[start - 1] == b'\n';
         at = end;
-        if line {
+        if line && !comment.starts_with("<!-- semantic ") {
             if !source[at..].starts_with('\n') {
                 return Err(start);
             }
@@ -1279,7 +1341,7 @@ fn check_quotation_links(
                 let mut runs = Vec::new();
                 super::plan::flatten_runs(&block.runs, &mut runs);
                 runs.iter().any(|run| matches!(run, Inline::See { source_command: Some(command), locator: number, owner, language, fragment, .. }
-                    if command == "\\zcref" && locator == number && href == super::plan::markdown_document_href(owner, language, fragment)))
+                    if matches!(command.as_str(), "\\zcref" | "\\ptg" | "\\ptg*" | "\\papercref" | "\\papercref*" | "\\papertitlecref" | "\\papertitlecref*") && locator == number && href == super::plan::markdown_document_href(owner, language, fragment)))
             });
             if known {
                 continue;
@@ -1526,19 +1588,31 @@ pub(super) fn inline(output: &mut String, runs: &[Inline]) {
                 ..
             } => {
                 let href = super::plan::markdown_document_href(owner, language, fragment);
-                if source_command.as_deref() == Some("\\zcref") {
-                    write!(
-                        output,
-                        "<a href=\"{href}\">{locator}</a><!-- zcref {label} -->"
-                    )
-                    .expect("string write");
+                let command = source_command.as_deref().unwrap_or("\\see");
+                let arrow = if matches!(command, "\\see" | "\\psee") {
+                    "→ "
                 } else {
-                    write!(
-                        output,
-                        "<a href=\"{href}\">→ {locator}</a><!-- see {label} -->"
-                    )
-                    .expect("string write");
-                }
+                    ""
+                };
+                let name = command.trim_start_matches('\\');
+                write!(
+                    output,
+                    "<a href=\"{href}\">{arrow}{locator}</a><!-- {name} {label} -->"
+                )
+                .expect("string write");
+            }
+            Inline::Virtue {
+                first_use: true,
+                word,
+                key,
+                fragment,
+                ..
+            } => {
+                write!(
+                    output,
+                    "<a id=\"{fragment}\"><strong>{word}</strong></a><!-- virtue {key} -->"
+                )
+                .expect("string write");
             }
             Inline::Virtue {
                 word,
@@ -1597,6 +1671,25 @@ pub(super) fn inline(output: &mut String, runs: &[Inline]) {
                 let delimiter = match *kind {
                     StyleKind::Emphasis => "*",
                     StyleKind::Strong => "**",
+                    StyleKind::Gloss
+                    | StyleKind::GradeWord
+                    | StyleKind::RegisterName
+                    | StyleKind::Quoted
+                    | StyleKind::Explanation => {
+                        let name = kind.as_str();
+                        write!(output, "<!-- semantic {name} -->").expect("string write");
+                        if *kind == StyleKind::Explanation {
+                            output.push_str("(*");
+                        } else if matches!(children.first(), Some(Inline::Math { .. })) {
+                            output.push(' ');
+                        }
+                        inline(output, children);
+                        if *kind == StyleKind::Explanation {
+                            output.push_str("*)");
+                        }
+                        write!(output, "<!-- /semantic {name} -->").expect("string write");
+                        continue;
+                    }
                     StyleKind::Smallcaps | StyleKind::Regular => {
                         unreachable!("Markdown style admission precedes writing")
                     }

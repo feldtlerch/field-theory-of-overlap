@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
 from prepare import scope_fragments, declared_fragments, apply_fragment_replacements, corpus_slot_bodies, checked_econ_fragment, checked_equation_body
 from identities import input_paths
 import meson_adapter
@@ -180,7 +182,7 @@ class Composition(unittest.TestCase):
         repository = pathlib.Path(__file__).resolve().parents[2]
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
-            fixed = ['units/documents.toml', 'registry/documentary-tags.toml',
+            fixed = ['tools/paper/fixtures/companion-print.json', 'generated/paper/companion-targets.json', 'units/documents.toml', 'registry/documentary-tags.toml',
                      'generated/manifest.json', 'generated/notation.tex',
                      'generated/notation-status.json', 'generated/native-paper-support.tex',
                      'generated/addressing.tex', 'tools/assembly/native-lock.toml',
@@ -448,7 +450,22 @@ class CorpusSlotPreparation(unittest.TestCase):
                 pathlib.Path('.'), set(), [])
         self.assertEqual(corpus_slot_bodies(body, *args)[0],
                          [b'See \\see{subsec:one} and \\zcref{app:two}.'])
-        for command in (b'\\papertitlecref', b'\\cref'):
+        for fragment in (rb'\gloss{term}{meaning}', rb'\quoted{$g=0$}', rb'\gradeword{nec}',
+                         rb'\registername{[econ]}', rb'\quad A\qquad B', rb'\papervirtue{wonder}',
+                         rb'\virtue{wonder}', rb'\parencite{a:a,foil:b}', rb'\textcite{a:a}',
+                         rb'\papertitlecref*{sec:generators}', rb'\papercref*{pr:agg}'):
+            paragraph = b'Read '+fragment+b'.\n\\par\n'
+            self.assertEqual(corpus_slot_bodies(paragraph, *args)[0], [paragraph.splitlines()[0]])
+        for command in (b'\\papercref', b'\\papertitlecref', b'\\ptg', b'\\psee'):
+            changed = body.replace(b'\\zcref', command)
+            self.assertEqual(corpus_slot_bodies(changed, *args,
+                get_bindings=lambda: {'app:two': dict(source_status='paper')})[0],
+                [changed.splitlines()[0]])
+        for status in ('admitted', 'candidate'):
+            with self.assertRaisesRegex(ValueError, 'companion binding'):
+                corpus_slot_bodies(body.replace(b'\\zcref', b'\\ptg'), *args,
+                                   get_bindings=lambda: {'app:two': dict(source_status=status)})
+        for command in (b'\\cref', b'\\papertitlecrefx'):
             with self.assertRaisesRegex(ValueError, 'Corpus slot paragraph differs'):
                 corpus_slot_bodies(body.replace(b'\\zcref', command), *args)
 
@@ -468,6 +485,14 @@ class CorpusSlotPreparation(unittest.TestCase):
             self.assertEqual(corpus_slot_bodies(body, unit, 'fragment.tex',
                 'documents/paper/parts/partA.tex', root, set(), [], rows)[0],
                 [b'\\handle*{nrm:good}\\handle*{nrm:wise}Words.'])
+            original = (root/path).read_text()
+            (root/path).write_text(original.replace('invisible-handle", key = "nrm:wise"',
+                                                    'visible-handle", key = "nrm:wise"'))
+            visible = b'\\handle*{nrm:good}Read \\handle{nrm:wise}.\n\\par\n'
+            self.assertEqual(corpus_slot_bodies(visible, unit, 'fragment.tex',
+                'documents/paper/parts/partA.tex', root, set(), [], rows)[0],
+                [visible.splitlines()[0]])
+            (root/path).write_text(original)
             for changed in (body.replace(b'nrm:wise', b'nrm:good'),
                             body.replace(b'\\handle*{nrm:wise}', b''),
                             body.replace(b'nrm:good}\\handle*{nrm:wise}',

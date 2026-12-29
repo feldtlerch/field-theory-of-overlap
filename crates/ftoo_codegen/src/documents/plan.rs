@@ -24,6 +24,11 @@ pub(super) enum StyleKind {
     Strong,
     Smallcaps,
     Regular,
+    Gloss,
+    Explanation,
+    GradeWord,
+    RegisterName,
+    Quoted,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -234,6 +239,11 @@ impl StyleKind {
             Self::Emphasis => "emphasis",
             Self::Strong => "strong",
             Self::Smallcaps => "smallcaps",
+            Self::Gloss => "gloss",
+            Self::Explanation => "explanation",
+            Self::GradeWord => "grade-word",
+            Self::RegisterName => "register-name",
+            Self::Quoted => "quoted",
             Self::Regular => "regular",
         }
     }
@@ -288,6 +298,7 @@ pub(super) enum Inline {
     Virtue {
         word: String,
         companion: bool,
+        first_use: bool,
         key: String,
         semantic: String,
         owner: String,
@@ -486,6 +497,49 @@ fn recover_markdown<'a>(
     let mut at = 0;
     while at < body.len() {
         let tail = &body[at..];
+        if let Some(marked) = tail.strip_prefix("<!-- semantic ") {
+            let (name, value) = marked.split_once(" -->")?;
+            let kind = match name {
+                "gloss" => StyleKind::Gloss,
+                "explanation" => StyleKind::Explanation,
+                "grade-word" => StyleKind::GradeWord,
+                "register-name" => StyleKind::RegisterName,
+                "quoted" => StyleKind::Quoted,
+                _ => return None,
+            };
+            let closing = format!("<!-- /semantic {name} -->");
+            let (inside, rest) = value.split_once(&closing)?;
+            let inner = if kind == StyleKind::Explanation {
+                inside.strip_prefix("(*")?.strip_suffix("*)")?
+            } else {
+                inside.strip_prefix(" $").map_or(inside, |_| &inside[1..])
+            };
+            flush_text(&mut output, &mut text);
+            let children = recover_markdown(inner, handles.iter().copied())?;
+            if children.is_empty() {
+                return None;
+            }
+            output.push(Recovered::Styled { kind, children });
+            at = body.len() - rest.len();
+            continue;
+        }
+        if let Some(after) = tail.strip_prefix("<a id=\"virtue-")
+            && let Some((word, rest)) = after.split_once("\"><strong>")
+        {
+            let rest = rest
+                .strip_prefix(word)?
+                .strip_prefix("</strong></a><!-- virtue ")?;
+            let (key, rest) = rest.split_once(" -->")?;
+            flush_text(&mut output, &mut text);
+            output.push(Recovered::Virtue {
+                word: word.into(),
+                key: Some(key.into()),
+                href: Some(format!("#virtue-{word}")),
+                companion: None,
+            });
+            at = body.len() - rest.len();
+            continue;
+        }
         if let Some(anchor_tail) = tail.strip_prefix("<a id=\"") {
             let (anchor, rest) = anchor_tail.split_once("\"></a><!-- handle ")?;
             let (declaration, _) = rest.split_once(" -->")?;
@@ -591,16 +645,19 @@ fn recover_markdown<'a>(
         } else if let Some(after) = tail.strip_prefix("<a href=\"") {
             let (inside, after) = after.split_once("</a>")?;
             let (href, visible) = inside.split_once("\">")?;
-            let (locator, source_command, comment) =
-                if let Some(locator) = visible.strip_prefix("→ ") {
-                    (locator, None, "<!-- see ")
-                } else {
-                    (visible, Some("\\zcref".into()), "<!-- zcref ")
-                };
+            let (name, _) = after.strip_prefix("<!-- ")?.split_once(' ')?;
+            let (locator, source_command) = match name {
+                "see" => (visible.strip_prefix("→ ")?, None),
+                "psee" => (visible.strip_prefix("→ ")?, Some("\\psee".into())),
+                "ptg" | "ptg*" | "zcref" | "papercref" | "papertitlecref" | "papercref*"
+                | "papertitlecref*" => (visible, Some(format!("\\{name}"))),
+                _ => return None,
+            };
+            let comment = format!("<!-- {name} ");
             if locator.contains('<') || locator.contains('>') {
                 return None;
             }
-            let label = after.strip_prefix(comment)?.split_once(" -->")?.0;
+            let label = after.strip_prefix(&comment)?.split_once(" -->")?.0;
             flush_text(&mut output, &mut text);
             output.push(Recovered::See {
                 label: Some(label.into()),
@@ -862,7 +919,50 @@ fn recover_tex(body: &str, prose: bool, initial_line: TexLine) -> Option<Vec<Rec
     let mut line = initial_line;
     while at < body.len() {
         let tail = &body[at..];
+        if let Some((prefix, spacing)) = [
+            (r"\enspace ", " "),
+            (r"\quad ", "\u{2003}"),
+            (r"\qquad ", "\u{2003}\u{2003}"),
+        ]
+        .into_iter()
+        .find(|(prefix, _)| tail.starts_with(prefix))
+        {
+            text.push_str(spacing);
+            at += prefix.len();
+            line = TexLine::SkipBlanks;
+            continue;
+        }
+        if let Some(inside) = tail.strip_prefix(r"\gloss{") {
+            flush_text(&mut output, &mut text);
+            let end = tex_group_end(inside)?;
+            let mut children = recover_tex(&inside[..end], prose, TexLine::MidLine)?;
+            let second = inside[end..].strip_prefix("}{")?;
+            let close = tex_group_end(second)?;
+            let explanation = recover_tex(&second[..close], prose, TexLine::MidLine)?;
+            if children.is_empty() || explanation.is_empty() {
+                return None;
+            }
+            if let Some(Recovered::Text(last)) = children.last_mut() {
+                last.push('\u{a0}');
+            } else {
+                children.push(Recovered::Text("\u{a0}".into()));
+            }
+            children.push(Recovered::Styled {
+                kind: StyleKind::Explanation,
+                children: explanation,
+            });
+            output.push(Recovered::Styled {
+                kind: StyleKind::Gloss,
+                children,
+            });
+            at += tail.len() - second.len() + close + 1;
+            line = TexLine::MidLine;
+            continue;
+        }
         if let Some((kind, prefix)) = [
+            (StyleKind::GradeWord, r"\gradeword{"),
+            (StyleKind::RegisterName, r"\registername{"),
+            (StyleKind::Quoted, r"\quoted{"),
             (StyleKind::Emphasis, r"\emph{"),
             (StyleKind::Strong, r"\textbf{"),
             (StyleKind::Smallcaps, r"{\scshape "),
@@ -988,12 +1088,21 @@ fn recover_tex(body: &str, prose: bool, initial_line: TexLine) -> Option<Vec<Rec
             });
             at += r"\handle{".len() + end + 1;
             line = TexLine::MidLine;
-        } else if tail.starts_with(r"\see{") || tail.starts_with(r"\zcref{") {
-            let (prefix, source_command) = if tail.starts_with(r"\zcref{") {
-                (r"\zcref{", Some("\\zcref".into()))
-            } else {
-                (r"\see{", None)
-            };
+        } else if let Some(prefix) = [
+            r"\see{",
+            r"\zcref{",
+            r"\ptg{",
+            r"\ptg*{",
+            r"\papercref{",
+            r"\papercref*{",
+            r"\papertitlecref{",
+            r"\papertitlecref*{",
+            r"\psee{",
+        ]
+        .into_iter()
+        .find(|prefix| tail.starts_with(prefix))
+        {
+            let source_command = (prefix != r"\see{").then(|| prefix[..prefix.len() - 1].into());
             let rest = tail.strip_prefix(prefix)?;
             let end = rest.find('}')?;
             if rest[..end].contains('{') {
@@ -1137,7 +1246,7 @@ fn expected_run(run: &Inline, target: DocumentTarget, prose: bool) -> Option<Rec
             label: Some(label.clone()),
             source_command: source_command
                 .as_ref()
-                .filter(|command| command.as_str() == "\\zcref")
+                .filter(|command| command.as_str() != "\\see")
                 .cloned(),
             locator: (target == DocumentTarget::Markdown).then(|| locator.clone()),
             href: (target == DocumentTarget::Markdown)
@@ -1145,6 +1254,7 @@ fn expected_run(run: &Inline, target: DocumentTarget, prose: bool) -> Option<Rec
         },
         Inline::Virtue {
             word,
+            first_use,
             key,
             companion,
             owner,
@@ -1154,8 +1264,13 @@ fn expected_run(run: &Inline, target: DocumentTarget, prose: bool) -> Option<Rec
         } => Recovered::Virtue {
             word: word.clone(),
             key: (target == DocumentTarget::Markdown).then(|| key.clone()),
-            href: (target == DocumentTarget::Markdown)
-                .then(|| markdown_document_href(owner, language, fragment)),
+            href: (target == DocumentTarget::Markdown).then(|| {
+                if *first_use {
+                    format!("#{fragment}")
+                } else {
+                    markdown_document_href(owner, language, fragment)
+                }
+            }),
             companion: (target == DocumentTarget::Latex).then_some(*companion),
         },
         Inline::Math {
@@ -1409,7 +1524,7 @@ fn slot_recovered_text(runs: &[Recovered]) -> Option<String> {
                 source_command,
                 ..
             } => {
-                if source_command.is_none() {
+                if source_command.is_none() || source_command.as_deref() == Some("\\psee") {
                     text.push_str("→ ");
                 }
                 text.push_str(locator);
@@ -2058,7 +2173,19 @@ fn check_excerpt_emission(plan: &DocumentPlan, source: &str) -> Result<(), Docum
                         } else {
                             recover_markdown(body, block.runs.iter().flat_map(inline_handles))
                         } {
-                            for (run, recovered) in block.runs.iter().zip(found) {
+                            let mut planned = Vec::new();
+                            flatten_runs(&block.runs, &mut planned);
+                            let mut parts = Vec::new();
+                            recovery_parts(&found, &mut parts);
+                            let leaves = parts.into_iter().filter_map(|part| match part {
+                                RecoveryPart::Run(run) => Some(run),
+                                _ => None,
+                            });
+                            for (run, recovered) in planned
+                                .into_iter()
+                                .filter(|run| !matches!(run, Inline::Styled { .. }))
+                                .zip(leaves.cloned())
+                            {
                                 let (kind, value, site) = match (run, recovered) {
                                     (
                                         Inline::PaperTag { site, .. },
@@ -3458,11 +3585,18 @@ pub(super) fn check_excerpt_shape(
                             | Inline::Virtue { .. } => true,
                             Inline::Math { latex, .. } => native_paragraph_command(latex),
                             Inline::Styled { kind, children, .. } => {
-                                (*kind == StyleKind::Emphasis
-                                    || (*kind == StyleKind::Strong && corpus_child))
-                                    && children
-                                        .iter()
-                                        .all(|child| matches!(child, Inline::Text(_)))
+                                (matches!(
+                                    kind,
+                                    StyleKind::Gloss
+                                        | StyleKind::Quoted
+                                        | StyleKind::GradeWord
+                                        | StyleKind::RegisterName
+                                ) && corpus_child)
+                                    || (*kind == StyleKind::Emphasis
+                                        || (*kind == StyleKind::Strong && corpus_child))
+                                        && children
+                                            .iter()
+                                            .all(|child| matches!(child, Inline::Text(_)))
                             }
                             _ => false,
                         })
@@ -3744,6 +3878,76 @@ fn reading(document: &str) -> Option<super::destinations::Reading> {
         _ => None,
     }
 }
+fn apply_companion_modes(
+    runs: &mut [Inline],
+    flags: &[(String, bool, bool)],
+) -> Result<(), (String, UnitSite)> {
+    let mut modes = flags.iter();
+    for run in runs {
+        if let Inline::See {
+            source_command: Some(command),
+            site,
+            label,
+            locator,
+            ..
+        } = run
+            && matches!(command.as_str(), "\\ptg" | "\\ptg*")
+        {
+            let Some((key, star, located)) = modes.next() else {
+                return Err((label.clone(), site.clone()));
+            };
+            if key != label || *star != (command == "\\ptg*") || (*star && *located) {
+                return Err((label.clone(), site.clone()));
+            }
+            if !located && !star {
+                let Some((spelling, _)) = locator.rsplit_once(" (") else {
+                    return Err((label.clone(), site.clone()));
+                };
+                locator.truncate(spelling.len());
+            }
+        }
+    }
+    if let Some((key, _, _)) = modes.next() {
+        return Err((
+            key.clone(),
+            super::input::site("tools/paper/fixtures/companion-print.json"),
+        ));
+    }
+    Ok(())
+}
+
+fn apply_virtue_modes(
+    runs: &mut [Inline],
+    rows: &[(String, bool)],
+) -> Result<(), (String, UnitSite)> {
+    let mut modes = rows.iter();
+    for run in runs {
+        if let Inline::Virtue {
+            word,
+            first_use,
+            companion: false,
+            site,
+            ..
+        } = run
+        {
+            let Some((key, first)) = modes.next() else {
+                return Err((word.clone(), site.clone()));
+            };
+            if *key != format!("v:{word}") {
+                return Err((key.clone(), site.clone()));
+            }
+            *first_use = *first;
+        }
+    }
+    if let Some((key, _)) = modes.next() {
+        return Err((
+            key.clone(),
+            super::input::site("tools/paper/fixtures/companion-print.json"),
+        ));
+    }
+    Ok(())
+}
+
 fn bind_see(
     runs: &mut [Inline],
     links: &BTreeMap<String, (String, String, String, String)>,
@@ -3753,6 +3957,7 @@ fn bind_see(
         match run {
             Inline::See {
                 label,
+                source_command,
                 locator,
                 owner,
                 language,
@@ -3760,14 +3965,46 @@ fn bind_see(
                 site,
                 ..
             } => {
-                let Some((number, document, lang, anchor)) = links.get(label) else {
+                let printed = source_command
+                    .as_deref()
+                    .map(|command| format!("{command}{{{label}}}"));
+                let Some((number, document, lang, anchor)) = printed
+                    .as_ref()
+                    .and_then(|printed| links.get(printed))
+                    .or_else(|| {
+                        let command = source_command.as_deref().unwrap_or("\\see");
+                        if matches!(command, "\\see" | "\\zcref" | "\\ptg" | "\\ptg*") {
+                            links.get(label)
+                        } else {
+                            None
+                        }
+                    })
+                else {
                     return Err((label.clone(), site.clone()));
                 };
                 if number.is_empty() || document.is_empty() || lang.is_empty() || anchor.is_empty()
                 {
                     return Err((label.clone(), site.clone()));
                 }
-                locator.clone_from(number);
+                if source_command
+                    .as_deref()
+                    .is_some_and(|command| command.starts_with("\\paper") || command == "\\psee")
+                    && document != "paper-pilot"
+                {
+                    return Err((label.clone(), site.clone()));
+                }
+                if matches!(source_command.as_deref(), Some("\\ptg" | "\\ptg*")) {
+                    if document != "paper-pilot" || locator.is_empty() {
+                        return Err((label.clone(), site.clone()));
+                    }
+                    if source_command.as_deref() == Some("\\ptg") {
+                        locator.push_str(" (");
+                        locator.push_str(number);
+                        locator.push(')');
+                    }
+                } else {
+                    locator.clone_from(number);
+                }
                 owner.clone_from(document);
                 language.clone_from(lang);
                 fragment.clone_from(anchor);
@@ -3803,7 +4040,7 @@ fn bind_see(
 }
 type SeeLinks = BTreeMap<String, BTreeMap<String, (String, String, String, String)>>;
 type SeeIndexes = BTreeMap<String, Vec<super::destinations::IndexEntry>>;
-#[allow(clippy::too_many_lines)] // Resolution retains each reference's source plan and site through one checked destination pass.
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // Resolution retains each reference's source plan and site through one checked destination pass.
 fn resolve_see(
     plans: &[DocumentPlan],
     selected: &BTreeMap<String, Vec<ftoo_manifest::DocumentOutput>>,
@@ -3812,9 +4049,11 @@ fn resolve_see(
     slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
     anchors: &BTreeSet<(String, String, String)>,
     virtues: &BTreeMap<String, super::registry::VirtueBinding>,
+    paired: &BTreeMap<String, super::registry::CompanionTarget>,
 ) -> Result<(SeeLinks, SeeIndexes), DocumentError> {
     use super::destinations::{self, Reference, Target};
     let mut by_language: BTreeMap<String, Vec<(Reference, UnitSite, usize)>> = BTreeMap::new();
+    let mut companion_sites = Vec::new();
     let mut heading_only = BTreeSet::new();
     for (plan_index, plan) in plans.iter().enumerate() {
         if !selected[&plan.document].contains(&ftoo_manifest::DocumentOutput::Markdown) {
@@ -3848,7 +4087,23 @@ fn resolve_see(
                     ..
                 } = run
                 {
-                    if source_command.as_deref() != Some(r"\zcref") {
+                    if let Some(command) = source_command.as_deref()
+                        && matches!(
+                            command,
+                            "\\papercref"
+                                | "\\papertitlecref"
+                                | "\\papercref*"
+                                | "\\papertitlecref*"
+                                | "\\psee"
+                        )
+                    {
+                        companion_sites.push((
+                            plan.language.clone(),
+                            label.clone(),
+                            command.to_owned(),
+                        ));
+                    }
+                    if matches!(source_command.as_deref(), None | Some("\\see")) {
                         heading_only.insert(label.clone());
                     }
                     if label.starts_with("v:") {
@@ -3958,7 +4213,11 @@ fn resolve_see(
                     label: binding.key.clone(),
                     decoded_title: binding.word.clone(),
                     address: destinations::Address::Virtue,
-                    available: false,
+                    available: anchors.contains(&(
+                        "paper-pilot".into(),
+                        language.clone(),
+                        format!("virtue-{word}"),
+                    )),
                     locator: String::new(),
                 }
             } else {
@@ -4070,6 +4329,17 @@ fn resolve_see(
             };
             if !valid_see_href(owner, &language, &fragment) {
                 return Err(fault(&target.label, "invalid public href".into()));
+            }
+            for (lang, key, command) in &companion_sites {
+                if lang == &language && key == &target.label {
+                    let page = paired.get(key).map(|proof| proof.page);
+                    let printed = destinations::companion_locator(command, target, lang, page)
+                        .map_err(|why| fault(key, why.into()))?;
+                    resolved.insert(
+                        format!("{command}{{{key}}}"),
+                        (printed, owner.into(), language.clone(), fragment.clone()),
+                    );
+                }
             }
             resolved.insert(
                 target.label.clone(),
@@ -4304,7 +4574,57 @@ pub(super) fn plan_screens_with_slots(
             }
         }
     }
-    let (links, indexes) = resolve_see(plans, selected, inputs, mints, slots, &anchors, virtues)?;
+    let empty_targets = BTreeMap::new();
+    let paired = lookup.map_or(&empty_targets, |lookup| &lookup.paired);
+    let empty_prints = super::registry::PrintEvidence::default();
+    let prints = lookup.map_or(&empty_prints, |lookup| &lookup.prints);
+    for plan in plans.iter_mut() {
+        for block in &mut plan.blocks {
+            let rows = prints
+                .virtues
+                .get(&block.unit)
+                .map_or(&[][..], Vec::as_slice);
+            if block.unit.contains("::paragraph:")
+                && let Err((label, site)) = apply_virtue_modes(&mut block.runs, rows)
+            {
+                return Err(super::failure(
+                    RuleId::M055,
+                    AssemblyStage::Emission,
+                    AssemblySite::Source(site),
+                    AssemblyFault::ReferenceDestination {
+                        label,
+                        reason: "missing shipped virtue mode".into(),
+                    },
+                ));
+            }
+            for run in &block.runs {
+                if let Inline::Virtue {
+                    first_use: true,
+                    word,
+                    site,
+                    ..
+                } = run
+                    && !anchors.insert((
+                        plan.document.clone(),
+                        plan.language.clone(),
+                        format!("virtue-{word}"),
+                    ))
+                {
+                    return Err(super::failure(
+                        RuleId::M055,
+                        AssemblyStage::Emission,
+                        AssemblySite::Source(site.clone()),
+                        AssemblyFault::DuplicatePublicAnchor {
+                            fragment: format!("virtue-{word}"),
+                        },
+                    ));
+                }
+            }
+        }
+    }
+    let (links, indexes) = resolve_see(
+        plans, selected, inputs, mints, slots, &anchors, virtues, paired,
+    )?;
     for plan in plans.iter_mut() {
         let targets = &selected[&plan.document];
         if !targets.contains(&ftoo_manifest::DocumentOutput::Markdown)
@@ -4316,7 +4636,10 @@ pub(super) fn plan_screens_with_slots(
         let empty_links = BTreeMap::new();
         let link = links.get(&plan.language).unwrap_or(&empty_links);
         for block in &mut plan.blocks {
-            if let Err((label, site)) = bind_see(&mut block.runs, link, virtues) {
+            let flags = prints.tags.get(&block.unit).map_or(&[][..], Vec::as_slice);
+            if let Err((label, site)) = bind_see(&mut block.runs, link, virtues)
+                .and_then(|()| apply_companion_modes(&mut block.runs, flags))
+            {
                 return Err(screen_failure(
                     plan,
                     &site,
@@ -4690,6 +5013,7 @@ impl DocumentPlan {
                         continue;
                     }
                     Inline::Virtue {
+                        first_use,
                         word,
                         key,
                         owner,
@@ -4707,7 +5031,11 @@ impl DocumentPlan {
                             value: if target == DocumentTarget::Markdown {
                                 format!(
                                     "{word}\t{}",
-                                    markdown_document_href(owner, language, fragment)
+                                    if *first_use {
+                                        format!("#{fragment}")
+                                    } else {
+                                        markdown_document_href(owner, language, fragment)
+                                    }
                                 )
                             } else {
                                 word.clone()
@@ -5130,6 +5458,18 @@ pub(super) fn slot_inline_checked(
     })
 }
 
+fn semantic_span(kind: StyleKind, children: Vec<Inline>, site: UnitSite) -> Inline {
+    let child_sites = (0..children.len())
+        .map(|index| site.child("runs").child(&index.to_string()))
+        .collect();
+    Inline::Styled {
+        kind,
+        children,
+        child_sites,
+        site,
+    }
+}
+
 #[allow(clippy::too_many_lines)] // Each admitted run kind keeps its own located decoding arm.
 fn slot_inline(
     source: &[ftoo_manifest::corpus::SlotRun],
@@ -5138,6 +5478,19 @@ fn slot_inline(
     notation: Option<&RenderableNotation<'_, '_, '_>>,
     context: SlotInlineContext,
     owner: SlotInlineOwner<'_>,
+) -> Result<Vec<Inline>, DocumentError> {
+    slot_paragraph_inline(source, site, paper_lookup, notation, context, owner, "")
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // Keep each checked run near its source diagnostic.
+fn slot_paragraph_inline(
+    source: &[ftoo_manifest::corpus::SlotRun],
+    site: &UnitSite,
+    paper_lookup: Option<&super::registry::CheckedPaperLookup>,
+    notation: Option<&RenderableNotation<'_, '_, '_>>,
+    context: SlotInlineContext,
+    owner: SlotInlineOwner<'_>,
+    bibliography: &str,
 ) -> Result<Vec<Inline>, DocumentError> {
     let mut output = Vec::new();
     for (index, run) in source.iter().enumerate() {
@@ -5148,14 +5501,7 @@ fn slot_inline(
                     run_site.occurrence = Some(index);
                     let definition_site = run_site.child("source");
                     let key = format!("corpus_math_{:?}_{index}", site.path);
-                    let _checked = slot_inline_checked(
-                        source,
-                        definition_site,
-                        run_site,
-                        key,
-                        notation,
-                        owner,
-                    )?;
+                    slot_inline_checked(source, definition_site, run_site, key, notation, owner)?;
                 }
                 return Err(super::failure(
                     RuleId::M055,
@@ -5182,6 +5528,29 @@ fn slot_inline(
                     site: run_site,
                 });
             }
+            ftoo_manifest::corpus::SlotRun::Quad | ftoo_manifest::corpus::SlotRun::QQuad => {
+                if context != SlotInlineContext::Paragraph {
+                    return Err(super::failure(
+                        RuleId::M055,
+                        AssemblyStage::Ownership,
+                        AssemblySite::Source(site.child("runs").child(&index.to_string())),
+                        AssemblyFault::UnknownToken {
+                            value: "wide spacing".into(),
+                            expected: vec!["prose paragraph".into()],
+                        },
+                    ));
+                }
+                let space = if matches!(run, ftoo_manifest::corpus::SlotRun::Quad) {
+                    "\u{2003}"
+                } else {
+                    "\u{2003}\u{2003}"
+                };
+                if let Some(Inline::Text(previous)) = output.last_mut() {
+                    previous.push_str(space);
+                } else {
+                    output.push(Inline::Text(space.into()));
+                }
+            }
             ftoo_manifest::corpus::SlotRun::EnSpace => {
                 if let Some(Inline::Text(previous)) = output.last_mut() {
                     previous.push(' ');
@@ -5204,15 +5573,25 @@ fn slot_inline(
                         },
                     ));
                 }
-                let children = slot_inline(children, site, paper_lookup, notation, context, owner)?;
+                let span_site = site.child("runs").child(&index.to_string());
+                let children = slot_inline(
+                    children,
+                    &span_site.child("children"),
+                    paper_lookup,
+                    notation,
+                    context,
+                    owner,
+                )?;
                 output.push(Inline::Styled {
                     kind: match kind {
                         ftoo_manifest::corpus::SlotStyle::Strong => StyleKind::Strong,
                         ftoo_manifest::corpus::SlotStyle::Emphasis => StyleKind::Emphasis,
                     },
-                    child_sites: vec![site.clone(); children.len()],
+                    child_sites: (0..children.len())
+                        .map(|i| span_site.child("children").child(&i.to_string()))
+                        .collect(),
                     children,
-                    site: site.clone(),
+                    site: span_site,
                 });
             }
             ftoo_manifest::corpus::SlotRun::PaperTag { command, star, key } => {
@@ -5232,6 +5611,23 @@ fn slot_inline(
                         )
                     })?;
                 match resolution {
+                    ftoo_manifest::PaperResolution::Available(value)
+                        if command == "\\ptg"
+                            && value.key == *key
+                            && matches!(value.target_kind.as_str(), "node" | "evidence")
+                            && owner.document == "explainer-pilot"
+                            && owner.language == "en" =>
+                    {
+                        output.push(Inline::See {
+                            label: key.clone(),
+                            source_command: Some(if *star { "\\ptg*" } else { "\\ptg" }.into()),
+                            locator: value.spelling,
+                            owner: String::new(),
+                            language: String::new(),
+                            fragment: String::new(),
+                            site: run_site,
+                        });
+                    }
                     ftoo_manifest::PaperResolution::Available(value) if value.key == *key => {
                         output.push(Inline::PaperTag {
                             value,
@@ -5241,7 +5637,9 @@ fn slot_inline(
                             site: run_site,
                         });
                     }
-                    ftoo_manifest::PaperResolution::Documentary(value) if value.key == *key => {
+                    ftoo_manifest::PaperResolution::Documentary(value)
+                        if command == "\\ftag" && value.key == *key =>
+                    {
                         output.push(Inline::DocumentaryPaperTag {
                             value,
                             source_command: command.clone(),
@@ -5262,7 +5660,8 @@ fn slot_inline(
                     }
                 }
             }
-            ftoo_manifest::corpus::SlotRun::InvisibleHandle { key } => {
+            ftoo_manifest::corpus::SlotRun::VisibleHandle { key }
+            | ftoo_manifest::corpus::SlotRun::InvisibleHandle { key } => {
                 let mut run_site = site.child("runs").child(&index.to_string());
                 run_site.occurrence = Some(index);
                 let mut value = checked_handle_binding(key, &run_site, |key| {
@@ -5273,7 +5672,140 @@ fn slot_inline(
                     value,
                     mint: Some(key.clone()),
                     source_command: Some("\\handle".into()),
-                    star: true,
+                    star: matches!(run, ftoo_manifest::corpus::SlotRun::InvisibleHandle { .. }),
+                    site: run_site,
+                });
+            }
+            ftoo_manifest::corpus::SlotRun::Virtue { word, companion } => {
+                output.push(Inline::Virtue {
+                    word: word.clone(),
+                    companion: *companion,
+                    first_use: false,
+                    key: String::new(),
+                    semantic: String::new(),
+                    owner: String::new(),
+                    language: String::new(),
+                    fragment: String::new(),
+                    site: site.child("runs").child(&index.to_string()),
+                });
+            }
+            ftoo_manifest::corpus::SlotRun::BibliographyCitation { command, keys } => {
+                let run_site = site.child("runs").child(&index.to_string());
+                let kind = if command == "\\parencite" {
+                    ftoo_manifest::BibliographyCitationKind::Parenthetical
+                } else {
+                    ftoo_manifest::BibliographyCitationKind::Textual
+                };
+                let derived = paper_lookup.map_or(
+                    "",
+                    super::registry::CheckedPaperLookup::derived_bibliography,
+                );
+                let entries = keys
+                    .iter()
+                    .map(|key| {
+                        super::bibliography::resolve_with_lookup(
+                            bibliography,
+                            derived,
+                            key,
+                            &run_site,
+                            kind,
+                            paper_lookup,
+                        )
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                output.push(Inline::BibliographyCitation {
+                    kind,
+                    label: super::bibliography::citation_label(kind, &entries),
+                    entries,
+                    site: run_site,
+                });
+            }
+            ftoo_manifest::corpus::SlotRun::Gloss { term, explanation } => {
+                let run_site = site.child("runs").child(&index.to_string());
+                let term_site = run_site.child("term");
+                let explanation_site = run_site.child("explanation");
+                if explanation
+                    .iter()
+                    .any(|child| matches!(child, ftoo_manifest::corpus::SlotRun::Style { .. }))
+                {
+                    return Err(super::failure(
+                        RuleId::M055,
+                        AssemblyStage::Ownership,
+                        AssemblySite::Source(explanation_site),
+                        AssemblyFault::UnknownToken {
+                            value: "styled gloss explanation".into(),
+                            expected: vec!["plain explanation".into()],
+                        },
+                    ));
+                }
+                let mut children =
+                    slot_inline(term, &term_site, paper_lookup, notation, context, owner)?;
+                let body = slot_inline(
+                    explanation,
+                    &explanation_site,
+                    paper_lookup,
+                    notation,
+                    context,
+                    owner,
+                )?;
+                if let Some(Inline::Text(last)) = children.last_mut() {
+                    last.push('\u{a0}');
+                } else {
+                    children.push(Inline::Text("\u{a0}".into()));
+                }
+                children.push(semantic_span(
+                    StyleKind::Explanation,
+                    body,
+                    explanation_site,
+                ));
+                output.push(semantic_span(StyleKind::Gloss, children, run_site));
+            }
+            ftoo_manifest::corpus::SlotRun::Quoted { children } => {
+                let run_site = site.child("runs").child(&index.to_string());
+                let body = slot_inline(
+                    children,
+                    &run_site.child("children"),
+                    paper_lookup,
+                    notation,
+                    context,
+                    owner,
+                )?;
+                output.push(semantic_span(StyleKind::Quoted, body, run_site));
+            }
+            ftoo_manifest::corpus::SlotRun::GradeWord { word }
+            | ftoo_manifest::corpus::SlotRun::RegisterName { word } => {
+                let kind = if matches!(run, ftoo_manifest::corpus::SlotRun::GradeWord { .. }) {
+                    StyleKind::GradeWord
+                } else {
+                    StyleKind::RegisterName
+                };
+                output.push(semantic_span(
+                    kind,
+                    vec![Inline::Text(word.clone())],
+                    site.child("runs").child(&index.to_string()),
+                ));
+            }
+            ftoo_manifest::corpus::SlotRun::CompanionReference { command, star, key } => {
+                let mut run_site = site.child("runs").child(&index.to_string());
+                run_site.occurrence = Some(index);
+                if owner.document != "explainer-pilot" || owner.language != "en" {
+                    return Err(super::failure(
+                        RuleId::M055,
+                        AssemblyStage::Ownership,
+                        AssemblySite::Source(run_site),
+                        AssemblyFault::UnknownToken {
+                            value: key.clone(),
+                            expected: vec!["English companion occurrence".into()],
+                        },
+                    ));
+                }
+                output.push(Inline::See {
+                    label: key.clone(),
+                    source_command: Some(format!("{command}{}", if *star { "*" } else { "" })),
+                    locator: String::new(),
+                    owner: String::new(),
+                    language: String::new(),
+                    fragment: String::new(),
                     site: run_site,
                 });
             }
@@ -5562,13 +6094,14 @@ fn slot_blocks(
                 format!("{}::paragraph:{child_index}", slot.id()),
                 None,
                 true,
-                slot_inline(
+                slot_paragraph_inline(
                     runs,
                     &site,
                     paper_lookup,
                     Some(notation),
                     SlotInlineContext::Paragraph,
                     owner,
+                    bibliography,
                 )?,
             ),
             ftoo_manifest::corpus::SlotBlock::Use { unit, role } => {
@@ -6450,6 +6983,7 @@ fn runs(
             Inline::Virtue {
                 word: occurrence.word().into(),
                 companion: unit.document() == "explainer-pilot",
+                first_use: false,
                 key: String::new(),
                 semantic: String::new(),
                 owner: String::new(),
@@ -6785,11 +7319,10 @@ fn canonical_run(run: &Inline) -> String {
             ..
         } => format!(
             "@{}{{{label}}}",
-            if source_command.as_deref() == Some("\\zcref") {
-                "zcref"
-            } else {
-                "see"
-            }
+            source_command
+                .as_deref()
+                .unwrap_or("\\see")
+                .trim_start_matches('\\')
         ),
         Inline::Virtue { word, .. } => format!("@virtue{{{word}}}"),
         Inline::Math { key, .. } => format!("@math{{{key}}}"),
@@ -7079,11 +7612,10 @@ fn recovered_records(
                 href,
             } => {
                 let reference = label.as_deref().unwrap_or("");
-                let kind = if source_command.as_deref() == Some(r"\zcref") {
-                    "zcref"
-                } else {
-                    "see"
-                };
+                let kind = source_command
+                    .as_deref()
+                    .unwrap_or("\\see")
+                    .trim_start_matches('\\');
                 write!(body, "@{kind}{{{reference}}}").expect("string write");
                 (
                     EmissionKind::See {
@@ -8155,6 +8687,248 @@ mod spacing_tests {
         unit: "sec:fixture",
         language: "en",
     };
+
+    #[test]
+    fn companion_tag_occurrences_require_print_evidence_and_keep_stars() {
+        let mut runs = [false, true, false, false].map(|star| Inline::See {
+            label: "op:cos".into(),
+            source_command: Some(if star { "\\ptg*" } else { "\\ptg" }.into()),
+            locator: "cos".into(),
+            owner: String::new(),
+            language: String::new(),
+            fragment: String::new(),
+            site: super::super::input::site("units/corpus/fixture.toml"),
+        });
+        let links = BTreeMap::from([(
+            "op:cos".into(),
+            (
+                "Eq. 2".into(),
+                "paper-pilot".into(),
+                "en".into(),
+                "equation-op-cos".into(),
+            ),
+        )]);
+        bind_see(&mut runs, &links, &BTreeMap::new()).unwrap();
+        apply_companion_modes(
+            &mut runs,
+            &[(false, true), (true, false), (false, false), (false, true)]
+                .map(|(star, located)| ("op:cos".into(), star, located)),
+        )
+        .unwrap();
+        let locators = runs
+            .iter()
+            .map(|run| match run {
+                Inline::See { locator, .. } => locator.as_str(),
+                _ => panic!("expected companion tag"),
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(locators, ["cos (Eq. 2)", "cos", "cos", "cos (Eq. 2)"]);
+        let mut paper = String::new();
+        super::super::latex::inline(&mut paper, &runs);
+        assert_eq!(paper, r"\ptg{op:cos}\ptg*{op:cos}\ptg{op:cos}\ptg{op:cos}");
+        assert!(apply_companion_modes(&mut runs, &[]).is_err());
+    }
+
+    #[test]
+    fn companion_commands_keep_print_form_and_public_target() {
+        use ftoo_manifest::corpus::SlotRun;
+        let site = super::super::input::site("units/corpus/fixture.toml");
+        let label = "sec:generators";
+        let owner = SlotInlineOwner {
+            document: "explainer-pilot",
+            ..OWNER
+        };
+        for (command, star) in [
+            ("\\papercref", false),
+            ("\\papertitlecref", false),
+            ("\\psee", false),
+            ("\\papercref", true),
+            ("\\papertitlecref", true),
+        ] {
+            let source = [SlotRun::CompanionReference {
+                command: command.into(),
+                star,
+                key: label.into(),
+            }];
+            let mut planned = slot_inline(
+                &source,
+                &site,
+                None,
+                None,
+                SlotInlineContext::Paragraph,
+                owner,
+            )
+            .unwrap();
+            let spelling = format!("{command}{}", if star { "*" } else { "" });
+            let mut links = BTreeMap::new();
+            assert!(bind_see(&mut planned, &links, &BTreeMap::new()).is_err());
+            links.insert(
+                format!("{spelling}{{{label}}}"),
+                (
+                    "§3".into(),
+                    "paper-pilot".into(),
+                    "en".into(),
+                    "generators".into(),
+                ),
+            );
+            bind_see(&mut planned, &links, &BTreeMap::new()).unwrap();
+            let mut tex = String::new();
+            super::super::latex::inline(&mut tex, &planned);
+            assert_eq!(tex, format!("{spelling}{{{label}}}"));
+            let mut annotated = String::new();
+            super::super::markdown::inline(&mut annotated, &planned);
+            assert_eq!(annotated.contains("→ "), command == "\\psee");
+            let expected = vec![expected_run(&planned[0], DocumentTarget::Markdown, true).unwrap()];
+            assert_eq!(
+                recover_markdown(&annotated, std::iter::empty()).as_ref(),
+                Some(&expected)
+            );
+            for changed in [
+                annotated.replace("§3", "§2"),
+                annotated.replace("#generators", "#other"),
+            ] {
+                assert_ne!(
+                    recover_markdown(&changed, std::iter::empty()).as_ref(),
+                    Some(&expected)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn semantic_arguments_refuse_nested_explanation_styles() {
+        use ftoo_manifest::corpus::{SlotRun, SlotStyle};
+        let site = super::super::input::site("units/corpus/negative.toml");
+        let run = SlotRun::Gloss {
+            term: vec![SlotRun::Text("term".into())],
+            explanation: vec![
+                SlotRun::Text("an ".into()),
+                SlotRun::Style {
+                    kind: SlotStyle::Emphasis,
+                    children: vec![SlotRun::Text("x".into())],
+                },
+                SlotRun::Text(" y".into()),
+            ],
+        };
+        let Err(error) = slot_inline(
+            &[run],
+            &site,
+            None,
+            None,
+            SlotInlineContext::Paragraph,
+            OWNER,
+        ) else {
+            panic!("nested emphasis must refuse")
+        };
+        assert!(format!("{error:?}").contains("styled gloss explanation"));
+    }
+
+    #[test]
+    fn semantic_runs_recover_both_gloss_children_and_spacing() {
+        use ftoo_manifest::corpus::SlotRun;
+        let site = super::super::input::site("units/corpus/fixture.toml");
+        let source = [
+            SlotRun::Gloss {
+                term: vec![SlotRun::Text("term".into())],
+                explanation: vec![SlotRun::Text("meaning".into())],
+            },
+            SlotRun::Quad,
+            SlotRun::GradeWord { word: "nec".into() },
+            SlotRun::QQuad,
+            SlotRun::RegisterName {
+                word: "[econ]".into(),
+            },
+        ];
+        let planned = slot_inline(
+            &source,
+            &site,
+            None,
+            None,
+            SlotInlineContext::Paragraph,
+            OWNER,
+        )
+        .unwrap();
+        let mut annotated = String::new();
+        super::super::markdown::inline(&mut annotated, &planned);
+        let mut tex = String::new();
+        super::super::latex::inline(&mut tex, &planned);
+        for (encoded, target) in [
+            (&annotated, DocumentTarget::Markdown),
+            (&tex, DocumentTarget::Latex),
+        ] {
+            let expected = planned
+                .iter()
+                .filter_map(|run| expected_run(run, target, true))
+                .collect::<Vec<_>>();
+            let recover = |text: &str| {
+                if target == DocumentTarget::Markdown {
+                    recover_markdown(text, std::iter::empty())
+                } else {
+                    recover_prose_latex(text)
+                }
+            };
+            assert_eq!(recover(encoded), Some(expected.clone()));
+            for changed in [
+                encoded.replace("term", "meaning"),
+                encoded.replace("meaning", "term"),
+                encoded.replace("nec", "feas"),
+                encoded.replace("econ", "other"),
+            ] {
+                assert_ne!(recover(&changed).as_ref(), Some(&expected));
+            }
+        }
+        assert!(annotated.contains("\u{a0}"));
+        assert!(annotated.contains("\u{2003}\u{2003}"));
+        assert!(
+            recover_markdown(
+                &annotated.replace("(*meaning*)", "meaning"),
+                std::iter::empty()
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn support_required_nested_semantic_math_refuses_with_notation() {
+        use ftoo_manifest::corpus::SlotRun;
+        let graph = ftoo_manifest::seed().unwrap();
+        let book = ftoo_manifest::addressing(&graph).unwrap();
+        let catalogue = ftoo_manifest::notation(&book).unwrap();
+        let notation = crate::notation::prepare_notation(&catalogue).unwrap();
+        let block = super::super::input::site("units/corpus/fixture.toml")
+            .child("unit")
+            .child("blocks")
+            .child("0");
+        let math = || {
+            vec![SlotRun::Math {
+                source: "g=0".into(),
+            }]
+        };
+        let text = || vec![SlotRun::Text("term".into())];
+        for run in [
+            SlotRun::Quoted { children: math() },
+            SlotRun::Gloss {
+                term: math(),
+                explanation: text(),
+            },
+            SlotRun::Gloss {
+                term: text(),
+                explanation: math(),
+            },
+        ] {
+            assert!(
+                slot_inline(
+                    &[run],
+                    &block,
+                    None,
+                    Some(&notation),
+                    SlotInlineContext::Paragraph,
+                    OWNER
+                )
+                .is_err()
+            );
+        }
+    }
 
     #[test]
     fn support_required_checked_corpus_math_keeps_sites_while_all_unobserved_contexts_refuse() {

@@ -143,9 +143,73 @@ fn checked_file(root: &Path, name: &str) -> Result<Vec<u8>, PaperLookupError> {
     }
     std::fs::read(current).map_err(|_| protocol(name, "input read failed"))
 }
+const PRINTS: &str = "tools/paper/fixtures/companion-print.json";
+
+#[derive(Debug, Default)]
+pub(super) struct PrintEvidence {
+    pub tags: BTreeMap<String, Vec<(String, bool, bool)>>,
+    pub virtues: BTreeMap<String, Vec<(String, bool)>>,
+}
+fn boolean(value: &JsonValue) -> Result<bool, PaperLookupError> {
+    match value {
+        JsonValue::Bool(flag) => Ok(*flag),
+        _ => Err(protocol(PRINTS, "expected Boolean print mode")),
+    }
+}
+fn print_evidence(root: &Path) -> Result<PrintEvidence, PaperLookupError> {
+    let bytes = checked_file(root, PRINTS)?;
+    let value =
+        ftoo_manifest::strict_json(&bytes).map_err(|error| protocol(PRINTS, error.to_string()))?;
+    let top = fields(&value, &["capture", "tags", "virtues"], PRINTS)?;
+    let mut result = PrintEvidence::default();
+    for row in array(top[0], PRINTS, 8192)? {
+        let values = fields(row, &["site", "key", "star", "mode", "page"], PRINTS)?;
+        string(values[0], PRINTS)?;
+        string(values[1], PRINTS)?;
+        let star = boolean(values[2])?;
+        let mode = string(values[3], PRINTS)?;
+        if !matches!(mode, "bare" | "located") || (star && mode == "located") {
+            return Err(protocol(PRINTS, "invalid tapped mode"));
+        }
+        positive(values[4], PRINTS)?;
+    }
+    for row in array(top[1], PRINTS, 8192)? {
+        let values = fields(row, &["unit", "key", "star", "located"], PRINTS)?;
+        let unit = string(values[0], PRINTS)?;
+        let key = string(values[1], PRINTS)?;
+        let star = boolean(values[2])?;
+        let located = boolean(values[3])?;
+        if star && located {
+            return Err(protocol(PRINTS, "located starred tag"));
+        }
+        result
+            .tags
+            .entry(unit.into())
+            .or_default()
+            .push((key.into(), star, located));
+    }
+    let mut owners = BTreeSet::new();
+    for row in array(top[2], PRINTS, 8192)? {
+        let values = fields(row, &["unit", "key", "first"], PRINTS)?;
+        let unit = string(values[0], PRINTS)?;
+        let key = string(values[1], PRINTS)?;
+        let first = boolean(values[2])?;
+        if first && !owners.insert(key) {
+            return Err(protocol(PRINTS, "duplicate first virtue"));
+        }
+        result
+            .virtues
+            .entry(unit.into())
+            .or_default()
+            .push((key.into(), first));
+    }
+    Ok(result)
+}
 /// A file-checked lookup can only be constructed after the checker and digest handshake.
 #[derive(Debug)]
 pub(crate) struct CheckedPaperLookup {
+    pub(super) prints: PrintEvidence,
+    pub(super) paired: BTreeMap<String, CompanionTarget>,
     entries: BTreeMap<String, PaperResolution>,
     virtues: BTreeMap<String, VirtueBinding>,
     inputs: BTreeMap<String, Vec<u8>>,
@@ -173,6 +237,93 @@ pub(crate) struct VirtueBinding {
     pub class_site: PaperEvidenceSite,
     pub slug_site: PaperEvidenceSite,
 }
+#[derive(Clone, Debug)]
+pub(super) struct CompanionTarget {
+    pub page: usize,
+}
+
+const COMPANION: &str = "generated/paper/companion-targets.json";
+
+fn companion_prefix(kind: &str) -> Option<&'static str> {
+    match kind {
+        "appendix" => Some("appendix "),
+        "buildable" => Some("Buildable "),
+        "corollary" => Some("Cor. "),
+        "definition" => Some("Def. "),
+        "epistemology" => Some("Epistemology "),
+        "equation" => Some("Eq. "),
+        "evidence" => Some("Evidence "),
+        "postulate" => Some("Post. "),
+        "proposition" => Some("Prop. "),
+        "refusal" => Some("Refusal "),
+        "remark" => Some("Rem. "),
+        "section" => Some("§"),
+        "statement" => Some("Statement "),
+        "table" => Some("Table "),
+        "theorem" | "wtheorem" => Some("Thm. "),
+        "willitem" => Some("Item "),
+        _ => None,
+    }
+}
+
+fn companion_targets(root: &Path) -> Result<BTreeMap<String, CompanionTarget>, PaperLookupError> {
+    let bytes = checked_file(root, COMPANION)?;
+    let value = ftoo_manifest::strict_json(&bytes)
+        .map_err(|error| protocol(COMPANION, error.to_string()))?;
+    let head = fields(&value, &["schema", "targets"], COMPANION)?;
+    if positive(head[0], COMPANION)? != 1 {
+        return Err(protocol(COMPANION, "unsupported paired target schema"));
+    }
+    let mut targets = BTreeMap::new();
+    let mut anchors = BTreeSet::new();
+    for row in array(head[1], COMPANION, 8192)? {
+        let values = fields(
+            row,
+            &[
+                "external",
+                "key",
+                "zc_type",
+                "counter",
+                "locator",
+                "title",
+                "anchor",
+                "auxiliary_page",
+                "destination_page",
+            ],
+            COMPANION,
+        )?;
+        let external = string(values[0], COMPANION)?;
+        let key = string(values[1], COMPANION)?;
+        let kind = string(values[2], COMPANION)?;
+        let counter = string(values[3], COMPANION)?;
+        let locator = string(values[4], COMPANION)?;
+        let title = string(values[5], COMPANION)?;
+        let anchor = string(values[6], COMPANION)?;
+        let page = positive(values[7], COMPANION)?;
+        if external.strip_prefix("FTOO-") != Some(key)
+            || key.is_empty()
+            || targets
+                .keys()
+                .next_back()
+                .is_some_and(|last: &String| last.as_str() >= key)
+            || !anchors.insert(anchor)
+            || anchor.is_empty()
+            || companion_prefix(kind).is_none()
+            || counter.is_empty()
+            || locator.strip_suffix(counter) != companion_prefix(kind)
+            || title.trim().is_empty()
+            || page != positive(values[8], COMPANION)?
+        {
+            return Err(protocol(COMPANION, format!("invalid paired target {key}")));
+        }
+        targets.insert(key.to_owned(), CompanionTarget { page });
+    }
+    if targets.is_empty() {
+        return Err(protocol(COMPANION, "empty companion inventory"));
+    }
+    Ok(targets)
+}
+
 impl CheckedPaperLookup {
     #[must_use]
     pub(crate) fn resolve(&self, key: &str) -> Option<PaperResolution> {
@@ -692,6 +843,8 @@ impl CheckedPaperLookup {
             return Err(protocol(source, "bibliography digest differs"));
         }
         Ok(Self {
+            prints: print_evidence(root)?,
+            paired: companion_targets(root)?,
             entries,
             virtues,
             inputs,

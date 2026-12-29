@@ -402,7 +402,9 @@ pub(super) fn prepare_math(
             });
             continue;
         }
-        for (run, item) in section.runs.iter().enumerate() {
+        let mut ordered = Vec::new();
+        super::plan::flatten_runs(&section.runs, &mut ordered);
+        for (run, item) in ordered.into_iter().enumerate() {
             let Inline::Math {
                 markdown: source,
                 latex,
@@ -443,9 +445,13 @@ fn need_faces(plan: &DocumentPlan) -> Vec<Face> {
             match run {
                 Inline::Styled { kind, children, .. } => {
                     let (b, i) = match kind {
-                        StyleKind::Emphasis => (bold, true),
+                        StyleKind::Emphasis | StyleKind::Explanation => (bold, true),
                         StyleKind::Strong => (true, italic),
-                        StyleKind::Smallcaps => (bold, italic),
+                        StyleKind::Gloss
+                        | StyleKind::GradeWord
+                        | StyleKind::RegisterName
+                        | StyleKind::Quoted
+                        | StyleKind::Smallcaps => (bold, italic),
                         StyleKind::Regular => (false, false),
                     };
                     selected.insert(match (b, i) {
@@ -593,6 +599,19 @@ fn css(plan: &DocumentPlan, fonts: &Fonts) -> String {
         .expect("string write");
     }
     result.push_str("body{font-family:'Pagella',serif;max-width:46rem;margin:auto;padding:0 1rem;line-height:1.5}h1{font-weight:700}a:focus-visible,summary:focus-visible{outline:3px solid #a34500;outline-offset:3px}.refrain{text-align:center;font-style:italic}.attribution{text-align:right;font-size:smaller}.gap{color:#444}");
+    if plan.blocks.iter().any(|block| {
+        block.runs.iter().any(|run| {
+            matches!(
+                run,
+                Inline::Styled {
+                    kind: StyleKind::GradeWord | StyleKind::RegisterName,
+                    ..
+                }
+            )
+        })
+    }) {
+        result.push_str(".sc{font-variant:small-caps}");
+    }
     if plan.blocks.iter().any(|block| block.econ.is_some()) {
         result.push_str(
             ".econ{background:#f7f6f3;padding:1rem;margin:1rem 0}.econ footer{text-align:right}",
@@ -702,10 +721,21 @@ pub(super) fn destination(value: Destination<'_>) -> String {
     }
 }
 
-#[allow(clippy::too_many_lines)] // Each checked inline kind retains its own emitted node shape.
 fn inline(runs: &[Inline], prepared: &[MathRun], block: usize) -> Vec<Node> {
+    inline_at(runs, prepared, block, &mut 0)
+}
+
+#[allow(clippy::too_many_lines)] // Each checked inline kind retains its own emitted node shape.
+fn inline_at(
+    runs: &[Inline],
+    prepared: &[MathRun],
+    block: usize,
+    position: &mut usize,
+) -> Vec<Node> {
     let mut nodes = Vec::new();
-    for (run_index, run) in runs.iter().enumerate() {
+    for run in runs {
+        let run_index = *position;
+        *position += 1;
         nodes.push(match run {
             Inline::Text(text) => Node::Text(text.clone()),
             Inline::Tag { handle, .. } => Node::Text(handle.clone()),
@@ -726,16 +756,38 @@ fn inline(runs: &[Inline], prepared: &[MathRun], block: usize) -> Vec<Node> {
                 let name = match kind {
                     StyleKind::Emphasis => "em",
                     StyleKind::Strong => "strong",
-                    StyleKind::Smallcaps | StyleKind::Regular => "span",
+                    StyleKind::Explanation => "small",
+                    StyleKind::Gloss
+                    | StyleKind::Quoted
+                    | StyleKind::GradeWord
+                    | StyleKind::RegisterName
+                    | StyleKind::Smallcaps
+                    | StyleKind::Regular => "span",
                 };
                 let attrs = match kind {
+                    StyleKind::Gloss => vec![("class", "gloss")],
+                    StyleKind::Quoted => vec![("class", "quoted")],
+                    StyleKind::GradeWord | StyleKind::RegisterName => vec![("class", "sc")],
                     StyleKind::Smallcaps => vec![("style", "font-variant:small-caps")],
                     StyleKind::Regular => {
                         vec![("style", "font-weight:normal;font-style:normal")]
                     }
                     _ => vec![],
                 };
-                element(name, &attrs, inline(children, &[], block))
+                let body = inline_at(children, prepared, block, position);
+                if *kind == StyleKind::Explanation {
+                    element(
+                        name,
+                        &attrs,
+                        vec![
+                            Node::Text("(".into()),
+                            element("em", &[], body),
+                            Node::Text(")".into()),
+                        ],
+                    )
+                } else {
+                    element(name, &attrs, body)
+                }
             }
             Inline::Math { .. } => prepared
                 .iter()
@@ -792,7 +844,7 @@ fn inline(runs: &[Inline], prepared: &[MathRun], block: usize) -> Vec<Node> {
                     language,
                     fragment,
                 });
-                let visible = if command == "\\see" {
+                let visible = if matches!(command.as_str(), "\\see" | "\\psee") {
                     format!("→ {locator}")
                 } else {
                     locator.clone()
@@ -800,6 +852,16 @@ fn inline(runs: &[Inline], prepared: &[MathRun], block: usize) -> Vec<Node> {
                 element("a", &[("href", &href)], vec![Node::Text(visible)])
             }
             Inline::See { .. } => unreachable!("unrealizable block withheld before emission"),
+            Inline::Virtue {
+                first_use: true,
+                word,
+                fragment,
+                ..
+            } => element(
+                "a",
+                &[("id", fragment)],
+                vec![element("strong", &[], vec![Node::Text(word.clone())])],
+            ),
             Inline::Virtue {
                 word,
                 owner,
@@ -842,7 +904,16 @@ pub(super) fn unrealizable_kinds(runs: &[Inline], math_allowed: bool) -> BTreeSe
     let mut kinds = BTreeSet::new();
     for run in runs {
         match run {
-            Inline::Styled { children, .. } => kinds.extend(unrealizable_kinds(children, false)),
+            Inline::Styled { kind, children, .. } => {
+                if *kind == StyleKind::Explanation
+                    && children
+                        .iter()
+                        .any(|run| matches!(run, Inline::Styled { .. }))
+                {
+                    kinds.insert("nested style");
+                }
+                kinds.extend(unrealizable_kinds(children, false));
+            }
             Inline::Math {
                 markdown, latex, ..
             } if !math_allowed || !admitted_math(markdown, latex) => {

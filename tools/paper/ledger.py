@@ -13,7 +13,9 @@ from identities import (CapturedInputs, assembly_json, bindings,
                         equation_target_requests, virtue_roster)
 from pdf_text import Pdf
 
-INPUTS = ['tools/paper/ledger.py', 'tools/paper/identities.py', 'tools/paper/pdf_text.py',
+INPUTS = ['generated/paper/companion-targets.json',
+          'tools/paper/fixtures/companion-print.json',
+          'tools/paper/ledger.py', 'tools/paper/identities.py', 'tools/paper/pdf_text.py',
           'generated/manifest.json', 'registry/documentary-tags.toml',
           'documents/paper-build/label-mints.tsv', 'documents/paper/data/ftoo_manifest.tex',
           'documents/paper-build/paper-tags.tsv', 'generated/documents/inclusions.tsv',
@@ -94,14 +96,15 @@ def native_virtue_plan(repo):
     """Join checked inclusions to the prepared source's command positions."""
     native = {}
     for source, unit, fragment, role, prepared_line in prepared_inclusion_lines(repo):
-        if role != 'paragraph':
+        if role not in ('paragraph', 'corpus-slot'):
             continue
         body = read(repo/fragment)
-        calls = re.findall(r'\\(papervirtue|virtue)\{([a-z]+)\}', body)
-        if calls:
-            key = (pathlib.PurePosixPath(source).as_posix(), prepared_line)
-            require(key not in native, 'M064: duplicate native virtue inclusion: '+unit)
-            native[key] = (unit, calls)
+        for offset, line in enumerate(body.splitlines()):
+            calls = re.findall(r'\\(papervirtue|virtue)\{([a-z]+)\}', line)
+            if calls:
+                key = (source, prepared_line + offset)
+                require(key not in native, 'M064: duplicate native virtue inclusion: '+unit)
+                native[key] = (unit, role, calls)
     return native
 
 
@@ -115,12 +118,13 @@ def virtue_site(site):
     return 'documents/paper/'+file.lstrip('/'), int(line), int(index)
 
 
-def check_native_virtue_row(source_key, kind, occurrence, unit, calls):
+def check_native_virtue_row(source_key, kind, occurrence, unit, calls, role):
+    require(kind != 'virtue-first' or role == 'corpus-slot',
+            'M064: native paragraph cannot mint a virtue: '+unit)
     require(occurrence < len(calls), 'M064: extra native virtue occurrence: '+unit)
     form, word = calls[occurrence]
     require(source_key == 'v:'+word and
-            (form == 'papervirtue') == (kind == 'virtue-companion') and
-            kind != 'virtue-first',
+            (form == 'papervirtue') == (kind == 'virtue-companion'),
             'M064: native virtue mode/word differs: '+unit)
 
 
@@ -131,7 +135,7 @@ def check_virtue_context(source_key, kind, job, virtues, key):
 
 
 def check_virtue_inventory(native, native_seen, shipped_first, virtues, paper_auxiliary):
-    for (source,line_number),(unit,calls) in native.items():
+    for (source,line_number),(unit,_,calls) in native.items():
         for index,_ in enumerate(calls):
             require(native_seen[(source,line_number,index)] == 1,
                     'M064: native virtue occurrence missing or repeated: '+unit+'#'+str(index))
@@ -184,6 +188,175 @@ def screen_references(screen, paper_auxiliary):
                 'M055: screen/PDF reference number differs: '+label)
         checked.append((label,target))
     return checked
+
+
+COMPANION_PREFIX = {
+    'appendix': 'appendix ',
+    'buildable': 'Buildable ',
+    'corollary': 'Cor. ',
+    'definition': 'Def. ',
+    'epistemology': 'Epistemology ',
+    'equation': 'Eq. ',
+    'evidence': 'Evidence ',
+    'postulate': 'Post. ',
+    'proposition': 'Prop. ',
+    'refusal': 'Refusal ',
+    'remark': 'Rem. ',
+    'section': '§',
+    'statement': 'Statement ',
+    'table': 'Table ',
+    'theorem': 'Thm. ',
+    'willitem': 'Item ',
+    'wtheorem': 'Thm. ',
+}
+
+
+def companion_targets(auxiliary_rows, pdf):
+    """Project the supported paper label inventory in stable key order."""
+    targets = {}
+    for key, target in sorted(auxiliary_rows.items()):
+        kind = target['zc@type']
+        if (kind not in COMPANION_PREFIX or key.startswith('FTOO-')
+                or not all(target.get(field) for field in ('default', 'anchor', 'title', 'page'))):
+            continue
+        page = int(target['page'])
+        destination = pdf.destination(target['anchor'])
+        check_destination('main', key, target['anchor'], page, destination)
+        targets[key] = dict(external='FTOO-'+key, key=key, zc_type=kind,
+                            counter=target['default'], locator=COMPANION_PREFIX[kind]+target['default'],
+                            title=target['title'], anchor=target['anchor'],
+                            auxiliary_page=page, destination_page=destination)
+    require(targets, 'M055: empty companion inventory')
+    return targets
+
+
+def slot_sites(repo):
+    """The fragment writer separates top-level children with a blank line."""
+    sites = {}
+    for source, unit, fragment, role, start in prepared_inclusion_lines(repo):
+        if role != 'corpus-slot':
+            continue
+        index = 0
+        for offset, line in enumerate(read(repo/fragment).splitlines()):
+            if not line:
+                index += 1
+            else:
+                sites[source.removeprefix('documents/paper/')+':'+str(start+offset)] = (
+                    unit+'::paragraph:'+str(index))
+    return sites
+
+
+def companion_rows(capture, shipped, sites):
+    """Associate each tapped invocation with its own identity and following locator."""
+    identities = collections.defaultdict(list)
+    for line in shipped.splitlines():
+        job, page, kind, key, _, _, site = [item.strip() for item in line.split('|')]
+        if job == 'main_explainer':
+            identities[site].append((int(page), kind, key))
+    cursors = collections.Counter()
+    result = []
+    for row in capture:
+        site, key, page = row['site'], row['key'], row['page']
+        entries = identities[site]
+        cursor = cursors[site]
+        while cursor < len(entries) and entries[cursor][1] != 'identity':
+            cursor += 1
+        require(cursor < len(entries) and entries[cursor][1:] == ('identity', key),
+                'M042: companion identity differs: '+site+':'+key)
+        ink_page = entries[cursor][0]
+        cursor += 1
+        located = entries[cursor:cursor+1] == [(page, 'locator', 'FTOO-'+key)]
+        require(ink_page == page or (located and ink_page + 1 == page),
+                'M042: companion print page differs: '+site+':'+key)
+        require(row['mode'] == ('located' if located else 'bare') and not (located and row['star']),
+                'M042: companion mode differs: '+site+':'+key)
+        cursors[site] = cursor + int(located)
+        if site in sites:
+            result.append(dict(unit=sites[site], key=key, star=row['star'], located=located))
+    for site, entries in identities.items():
+        require(all(kind != 'identity' for _,kind,_ in entries[cursors[site]:]),
+                'M042: companion print evidence missing: '+site)
+    return result
+
+
+def slot_virtues(repo, shipped, sites):
+    rows = []
+    native = native_virtue_plan(repo)
+    for line in shipped.splitlines():
+        job, _, kind, key, _, _, site = [item.strip() for item in line.split('|')]
+        if job == 'main' and kind.startswith('virtue-'):
+            source, number, index = virtue_site(site)
+            unit = sites.get(site.partition('#')[0])
+            if unit:
+                owner, role, calls = native[source, number]
+                check_native_virtue_row(key, kind, index, owner, calls, role)
+                rows.append(dict(unit=unit, key=key, first=kind == 'virtue-first'))
+    return rows
+
+
+def check_installed_companions(repo, targets, shipped, lookup, tags):
+    """Screens precede typesetting. The byte gate compares the fresh pair separately."""
+    inventory = json.loads(read(repo/'generated/paper/companion-targets.json'))
+    installed = {row['key']: row for row in inventory['targets']}
+    require(inventory['schema'] == 1 and len(installed) == len(inventory['targets']),
+            'M055: invalid installed companion inventory')
+    pages = {key: row['auxiliary_page'] for key, row in installed.items()}
+    check_explainer_occurrences(read(repo/'generated/documents/explainer-pilot/en.labels.md'),
+                                targets, shipped, lookup, tags, pages)
+
+
+def check_explainer_occurrences(screen, targets, shipped, lookup, prints=(), pages=None):
+    if pages is None:
+        pages = {key: row['auxiliary_page'] for key, row in targets.items()}
+    occurrences = iter(prints)
+    evidence = collections.Counter()
+    for line in shipped.splitlines():
+        document, _, kind, key, spelling, status, _ = [s.strip() for s in line.split('|')]
+        if document == 'main_explainer':
+            evidence[kind, key, spelling, status] += 1
+    markers = r'<!-- (psee|paper(?:title)?cref\*?|ptg\*?) ([^ ]+) -->'
+    links = list(re.finditer(r'<a href="\.\./paper-pilot/en\.md#[a-z0-9_-]+">([^<>]+)</a>'+markers,
+                             screen))
+    require(len(links) == len(re.findall(r'<!-- (?:psee|paper(?:title)?cref|ptg)', screen)),
+            'M055: malformed companion link')
+    for match in links:
+        visible, command, key = match.groups()
+        target = targets.get(key)
+        require(target is not None, 'M055: absent companion destination: '+key)
+        tag = command.startswith('ptg')
+        if tag:
+            row = lookup.get(key)
+            require(row and row['status'] in ('paper', 'alias'),
+                    'M042: unbound companion tag: '+key)
+            identity = ('identity', key, row['spelling'], row['status'])
+            require(evidence[identity] > 0, 'M042: missing companion identity: '+key)
+            evidence[identity] -= 1
+            bare = row['spelling']
+            located = bare+' ('+target['locator']+')'
+            occurrence = next(occurrences, None)
+            require(occurrence and occurrence['key'] == key and
+                    occurrence['star'] == command.endswith('*') and
+                    visible == (located if occurrence['located'] else bare),
+                    'M055: incorrect companion spelling or locator: '+key)
+            if visible == bare:
+                continue
+        else:
+            printed = target['locator']
+            if command == 'psee':
+                printed = '→ '+printed
+            if command.startswith('papertitlecref'):
+                printed += ' ('+target['title'].replace("'", '’')
+            if command.endswith('*'):
+                page = pages.get(key)
+                require(page is not None, 'M055: absent installed companion page: '+key)
+                printed += ', p.\u00a0'+str(page)
+            if command.startswith('papertitlecref'):
+                printed += ')'
+            require(visible == printed, 'M055: changed printed companion reference: '+key)
+        locator = ('locator', target['external'], '', '')
+        require(evidence[locator] > 0, 'M055: missing companion locator: '+key)
+        evidence[locator] -= 1
+    require(next(occurrences, None) is None, 'M055: companion screen occurrence missing')
 
 
 def check_screen_references(repo, paper_auxiliary, paper_pdf):
@@ -458,6 +631,17 @@ def check(repo, work):
     aux = {job:auxiliary(paper,job, auxiliary_keys if job == 'main' else ()) for job in docs}
     check_auxiliary_destinations(auxiliary_keys, aux['main'], docs['main'])
     check_companion_mints(aux['main_explainer'], virtues)
+    targets = companion_targets(aux['main'], docs['main'])
+    write(work/'companion-targets.json',
+          json.dumps(dict(schema=1, targets=list(targets.values())), ensure_ascii=False, indent=2)+'\n')
+    fixture = json.loads(read(repo/'tools/paper/fixtures/companion-print.json'))
+    sites = slot_sites(repo)
+    shipped = read(paper/'main_explainer.identities')
+    tags = companion_rows(fixture['capture'], shipped, sites)
+    require(tags == fixture['tags'] and
+            slot_virtues(repo, read(paper/'main.identities'), sites) == fixture['virtues'],
+            'M055: slot print fixture differs')
+    check_installed_companions(repo, targets, shipped, lookup, tags)
     check_screen_references(repo,aux['main'],docs['main'])
     check_screen_economics(repo,aux['main'],docs['main'])
     check_screen_results(repo,aux['main'],docs['main'],result_headers)
@@ -477,8 +661,8 @@ def check(repo, work):
                 source, line_number, occurrence = virtue_site(site)
                 expected = native.get((source,line_number))
                 if expected is not None:
-                    unit, calls = expected
-                    check_native_virtue_row(source_key, kind, occurrence, unit, calls)
+                    unit, role, calls = expected
+                    check_native_virtue_row(source_key, kind, occurrence, unit, calls, role)
                     native_seen[(source,line_number,occurrence)] += 1
                 if kind == 'virtue-first':
                     shipped_first[source_key] += 1

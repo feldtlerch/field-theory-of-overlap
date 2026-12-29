@@ -89,6 +89,8 @@ def documents_record(args):
     repo = pathlib.Path(args.repository)
     paths = {
         'units/documents.toml', 'registry/documentary-tags.toml',
+        'tools/paper/fixtures/companion-print.json',
+        'generated/paper/companion-targets.json',
         'documents/paper-build/fontconfig.conf',
         'generated/manifest.json', 'generated/notation.tex',
         'generated/notation-status.json', 'generated/native-paper-support.tex',

@@ -106,6 +106,7 @@ fn corpus_reference_to_unchecked_target_kind_refuses_at_its_site() {
         &BTreeMap::new(),
         &BTreeSet::new(),
         &BTreeMap::new(),
+        &BTreeMap::new(),
     )
     .unwrap_err();
     let DocumentError::Assembly(errors) = fault else {
@@ -143,6 +144,7 @@ fn corpus_reference_to_unchecked_target_kind_refuses_at_its_site() {
         &equation_mints,
         &BTreeMap::new(),
         &BTreeSet::new(),
+        &BTreeMap::new(),
         &BTreeMap::new(),
     )
     .unwrap_err();
@@ -197,6 +199,7 @@ fn checked_equation_reference_requires_zcref_and_a_screen_anchor() {
         &BTreeMap::new(),
         &BTreeSet::new(),
         &BTreeMap::new(),
+        &BTreeMap::new(),
     )
     .unwrap_err();
     assert!(format!("{fault:?}").contains("equation reference requires zcref"));
@@ -211,6 +214,7 @@ fn checked_equation_reference_requires_zcref_and_a_screen_anchor() {
         &mints,
         &BTreeMap::new(),
         &BTreeSet::new(),
+        &BTreeMap::new(),
         &BTreeMap::new(),
     )
     .unwrap_err();
@@ -233,6 +237,7 @@ fn checked_equation_reference_requires_zcref_and_a_screen_anchor() {
         &BTreeMap::new(),
         &anchors,
         &BTreeMap::new(),
+        &BTreeMap::new(),
     )
     .unwrap();
     assert_eq!(links["en"]["eq:one"].3, fragment);
@@ -247,6 +252,7 @@ fn checked_equation_reference_requires_zcref_and_a_screen_anchor() {
         &mints,
         &BTreeMap::new(),
         &BTreeSet::new(),
+        &BTreeMap::new(),
         &BTreeMap::new(),
     )
     .unwrap_err();
@@ -305,6 +311,7 @@ fn reference_fault_uses_the_first_matching_reference_site_and_document() {
         &BTreeMap::new(),
         &BTreeSet::new(),
         &BTreeMap::new(),
+        &BTreeMap::new(),
     )
     .unwrap_err();
     let DocumentError::Assembly(errors) = fault else {
@@ -328,6 +335,7 @@ fn reference_fault_uses_the_first_matching_reference_site_and_document() {
         &mints,
         &BTreeMap::new(),
         &BTreeSet::new(),
+        &BTreeMap::new(),
         &BTreeMap::new(),
     )
     .unwrap_err();
@@ -364,6 +372,7 @@ fn virtue_key_cannot_enter_the_heading_reference_form() {
         &BTreeMap::new(),
         &BTreeSet::new(),
         &BTreeMap::new(),
+        &BTreeMap::new(),
     )
     .unwrap_err();
     let DocumentError::Assembly(errors) = fault else {
@@ -385,6 +394,7 @@ fn virtue_occurrence_requires_a_screen_document() {
     plan.blocks[0].runs[0] = Inline::Virtue {
         word: "wonder".into(),
         companion: false,
+        first_use: false,
         key: String::new(),
         semantic: String::new(),
         owner: String::new(),
@@ -404,6 +414,7 @@ fn virtue_occurrence_requires_a_screen_document() {
         &BTreeMap::new(),
         &BTreeSet::new(),
         &BTreeMap::new(),
+        &BTreeMap::new(),
     )
     .unwrap_err();
     let DocumentError::Assembly(errors) = fault else {
@@ -421,6 +432,7 @@ fn virtue_occurrence_refuses_an_unsupported_reading_at_its_site() {
     plan.blocks[0].runs[0] = Inline::Virtue {
         word: "wonder".into(),
         companion: false,
+        first_use: false,
         key: String::new(),
         semantic: String::new(),
         owner: String::new(),
@@ -454,6 +466,7 @@ fn virtue_occurrence_refuses_an_unsupported_reading_at_its_site() {
         &BTreeMap::new(),
         &BTreeSet::new(),
         &virtues,
+        &BTreeMap::new(),
     )
     .unwrap_err();
     let DocumentError::Assembly(errors) = fault else {
@@ -494,6 +507,7 @@ fn computed_index_entry_requires_an_owning_screen() {
         &mints,
         &BTreeMap::new(),
         &BTreeSet::new(),
+        &BTreeMap::new(),
         &BTreeMap::new(),
     )
     .unwrap_err();
@@ -624,6 +638,7 @@ fn regular_heading_see_uses_real_master_outline_and_unit_scanner() {
         integrated.mints(),
         &BTreeMap::new(),
         &BTreeSet::new(),
+        &BTreeMap::new(),
         &BTreeMap::new(),
     )
     .unwrap();
@@ -770,6 +785,7 @@ fn virtue_binding_refuses_an_unknown_word_at_its_site() {
     let mut runs = [Inline::Virtue {
         word: "unknown".into(),
         companion: true,
+        first_use: false,
         key: String::new(),
         semantic: String::new(),
         owner: String::new(),

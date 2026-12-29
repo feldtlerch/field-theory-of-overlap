@@ -501,10 +501,16 @@ fn run(node: &Node, text: &str) -> Result<SlotRun, Box<UnitDiagnostic>> {
         "space" => {
             let fields = toml::fixed(node, &["kind", "space"])?;
             let value = string(fields[1])?;
-            if value != "en-space" {
-                return Err(token(fields[1].site.clone(), value, &["en-space"]));
+            match value.as_str() {
+                "en-space" => Ok(SlotRun::EnSpace),
+                "quad" => Ok(SlotRun::Quad),
+                "qquad" => Ok(SlotRun::QQuad),
+                _ => Err(token(
+                    fields[1].site.clone(),
+                    value,
+                    &["en-space", "quad", "qquad"],
+                )),
             }
-            Ok(SlotRun::EnSpace)
         }
         "style" => {
             let fields = toml::fixed(node, &["kind", "style", "children"])?;
@@ -546,9 +552,70 @@ fn run(node: &Node, text: &str) -> Result<SlotRun, Box<UnitDiagnostic>> {
                 key: string(fields[2])?,
             })
         }
+        _ => semantic_run(node, text, &kind),
+    }
+}
+
+fn semantic_run(node: &Node, text: &str, kind: &str) -> Result<SlotRun, Box<UnitDiagnostic>> {
+    match kind {
+        "gloss" => {
+            let fields = toml::fixed(node, &["kind", "term", "explanation"])?;
+            Ok(SlotRun::Gloss {
+                term: runs(fields[1], text)?,
+                explanation: runs(fields[2], text)?,
+            })
+        }
+        "quoted" => {
+            let fields = toml::fixed(node, &["kind", "children"])?;
+            Ok(SlotRun::Quoted {
+                children: runs(fields[1], text)?,
+            })
+        }
+        "grade-word" | "register-name" => {
+            let fields = toml::fixed(node, &["kind", "word"])?;
+            let word = string(fields[1])?;
+            Ok(if kind == "grade-word" {
+                SlotRun::GradeWord { word }
+            } else {
+                SlotRun::RegisterName { word }
+            })
+        }
+        "visible-handle" => {
+            let fields = toml::fixed(node, &["kind", "key"])?;
+            Ok(SlotRun::VisibleHandle {
+                key: string(fields[1])?,
+            })
+        }
+        "virtue" => {
+            let fields = toml::fixed(node, &["kind", "word", "companion"])?;
+            Ok(SlotRun::Virtue {
+                word: string(fields[1])?,
+                companion: boolean(fields[2], text)?,
+            })
+        }
+        "bibliography-citation" => {
+            let fields = toml::fixed(node, &["kind", "command", "keys"])?;
+            let keys = toml::typed(fields[2], ShapeKind::Array)?
+                .elements
+                .iter()
+                .map(string)
+                .collect::<Result<_, _>>()?;
+            Ok(SlotRun::BibliographyCitation {
+                command: string(fields[1])?,
+                keys,
+            })
+        }
+        "companion-reference" => {
+            let fields = toml::fixed(node, &["kind", "command", "star", "key"])?;
+            Ok(SlotRun::CompanionReference {
+                command: string(fields[1])?,
+                star: boolean(fields[2], text)?,
+                key: string(fields[3])?,
+            })
+        }
         _ => Err(token(
-            discriminator.site.clone(),
-            kind,
+            field(node, "kind")?.site.clone(),
+            kind.into(),
             &[
                 "text",
                 "mention",
@@ -556,6 +623,14 @@ fn run(node: &Node, text: &str) -> Result<SlotRun, Box<UnitDiagnostic>> {
                 "style",
                 "paper-tag",
                 "invisible-handle",
+                "visible-handle",
+                "grade-word",
+                "register-name",
+                "virtue",
+                "bibliography-citation",
+                "gloss",
+                "quoted",
+                "companion-reference",
                 "reference",
             ],
         )),
@@ -786,7 +861,7 @@ fn parse(source: &UnitSource) -> Result<SlotDraft, Box<UnitDiagnostic>> {
         if let SlotBlock::Paragraph { runs } = block {
             let run_nodes = &toml::typed(field(node, "runs")?, ShapeKind::Array)?.elements;
             for (run, run_node) in runs.iter().zip(run_nodes) {
-                if let SlotRun::InvisibleHandle { key } = run {
+                if let SlotRun::InvisibleHandle { key } | SlotRun::VisibleHandle { key } = run {
                     handle_sites.push((key, field(run_node, "key")?.site.clone()));
                 }
             }

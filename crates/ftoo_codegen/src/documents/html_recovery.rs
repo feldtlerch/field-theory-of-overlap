@@ -975,7 +975,8 @@ fn flat(runs: &[Inline]) -> String {
         match run {
             Inline::Text(value) | Inline::Mention { text: value, .. } => result.push_str(value),
             Inline::Tag { handle, .. } => result.push_str(handle),
-            Inline::PaperTag {
+            Inline::Math { .. }
+            | Inline::PaperTag {
                 mint: Some(_),
                 star: true,
                 ..
@@ -988,15 +989,14 @@ fn flat(runs: &[Inline]) -> String {
                 source_command,
                 ..
             } => {
-                if source_command.as_deref() != Some(r"\zcref") {
+                if matches!(source_command.as_deref(), None | Some(r"\see" | r"\psee")) {
                     result.push_str("→ ");
                 }
                 result.push_str(locator);
             }
             Inline::Styled { children, .. } => result.push_str(&flat(children)),
-            Inline::Math { .. } | Inline::BibliographyCitation { .. } | Inline::Virtue { .. } => {
-                unreachable!("unrealizable heading refused before recovery")
-            }
+            Inline::Virtue { word, .. } => result.push_str(word),
+            Inline::BibliographyCitation { label, .. } => result.push_str(label),
         }
     }
     result
@@ -1115,8 +1115,28 @@ fn runs(
     block: usize,
     prepared: &[MathRun],
 ) -> Result<(), DocumentError> {
+    runs_at(
+        plan,
+        known,
+        source,
+        actual,
+        inside_style,
+        &mut prepared.iter().filter(|item| item.block == block),
+        &mut 0,
+    )
+}
+
+#[allow(clippy::too_many_lines)] // The comparison position is shared by nested semantic arguments.
+fn runs_at<'a>(
+    plan: &DocumentPlan,
+    known: &[&str],
+    source: &[Inline],
+    actual: &[Node],
+    inside_style: bool,
+    prepared: &mut impl Iterator<Item = &'a MathRun>,
+    occurrence: &mut usize,
+) -> Result<(), DocumentError> {
     let mut at = 0;
-    let mut math_at = 0;
     let mut pending = String::new();
     let mut paper = Vec::new();
     let flush = |pending: &mut String,
@@ -1151,7 +1171,9 @@ fn runs(
         }
         Ok(())
     };
-    for (run_index, run) in source.iter().enumerate() {
+    for run in source {
+        let run_index = *occurrence;
+        *occurrence += 1;
         match run {
             Inline::Text(value) => {
                 pending.push_str(value);
@@ -1218,6 +1240,10 @@ fn runs(
                 let (name, attrs): (&str, &[(&str, &str)]) = match kind {
                     StyleKind::Emphasis => ("em", &[]),
                     StyleKind::Strong => ("strong", &[]),
+                    StyleKind::Gloss => ("span", &[("class", "gloss")]),
+                    StyleKind::Quoted => ("span", &[("class", "quoted")]),
+                    StyleKind::GradeWord | StyleKind::RegisterName => ("span", &[("class", "sc")]),
+                    StyleKind::Explanation => ("small", &[]),
                     StyleKind::Smallcaps => ("span", &[("style", "font-variant:small-caps")]),
                     StyleKind::Regular => {
                         ("span", &[("style", "font-weight:normal;font-style:normal")])
@@ -1225,17 +1251,36 @@ fn runs(
                 };
                 let actual_children =
                     element(plan, known, node, name, attrs, "HTML style boundary")?;
-                runs(plan, known, children, actual_children, true, block, &[])?;
+                let body = if *kind == StyleKind::Explanation {
+                    let [open, middle, close] = actual_children else {
+                        return Err(mismatch(plan, "gloss explanation boundaries"));
+                    };
+                    text(
+                        plan,
+                        known,
+                        std::slice::from_ref(open),
+                        "(",
+                        "gloss opening",
+                    )?;
+                    text(
+                        plan,
+                        known,
+                        std::slice::from_ref(close),
+                        ")",
+                        "gloss closing",
+                    )?;
+                    element(plan, known, middle, "em", &[], "gloss explanation emphasis")?
+                } else {
+                    actual_children
+                };
+                runs_at(plan, known, children, body, true, prepared, occurrence)?;
                 at += 1;
             }
             Inline::Math { markdown, site, .. } => {
                 flush(&mut pending, &mut paper, &mut at)?;
                 let expected = prepared
-                    .iter()
-                    .filter(|item| item.block == block)
-                    .nth(math_at)
+                    .next()
                     .ok_or_else(|| math_mismatch(site, "HTML mathematical occurrence"))?;
-                math_at += 1;
                 if expected.run != run_index || expected.source != *markdown {
                     return Err(math_mismatch(site, "HTML mathematical source occurrence"));
                 }
@@ -1264,6 +1309,38 @@ fn runs(
                     .get(at)
                     .ok_or_else(|| mismatch(plan, "HTML bibliography citation position"))?;
                 bibliography_citation(plan, known, node, *kind, entries, label)?;
+                at += 1;
+            }
+            Inline::Virtue {
+                first_use: true,
+                word,
+                fragment,
+                ..
+            } => {
+                flush(&mut pending, &mut paper, &mut at)?;
+                let node = actual
+                    .get(at)
+                    .ok_or_else(|| mismatch(plan, "HTML virtue definition position"))?;
+                let anchor = element(
+                    plan,
+                    known,
+                    node,
+                    "a",
+                    &[("id", fragment)],
+                    "HTML virtue definition",
+                )?;
+                let [strong] = anchor else {
+                    return Err(mismatch(plan, "HTML virtue definition nesting"));
+                };
+                let bold = element(
+                    plan,
+                    known,
+                    strong,
+                    "strong",
+                    &[],
+                    "HTML virtue definition strong",
+                )?;
+                text(plan, known, bold, word, "HTML virtue definition word")?;
                 at += 1;
             }
             Inline::Virtue {
@@ -1305,7 +1382,7 @@ fn runs(
                 at += 1;
             }
             Inline::See {
-                label: _,
+                label,
                 source_command: Some(command),
                 locator,
                 owner,
@@ -1330,12 +1407,25 @@ fn runs(
                     &[("href", &href)],
                     "HTML reference link",
                 )?;
-                let visible = if command == "\\see" {
+                let visible = if matches!(command.as_str(), "\\see" | "\\psee") {
                     format!("→ {locator}")
                 } else {
                     locator.clone()
                 };
-                text(plan, known, children, &visible, "HTML reference text")?;
+                if matches!(command.as_str(), "\\ptg" | "\\ptg*")
+                    && (locator == label || locator.starts_with(&format!("{label} (")))
+                {
+                    let [Node::Text(actual)] = children else {
+                        return Err(mismatch(plan, "HTML companion spelling"));
+                    };
+                    if actual != &visible {
+                        return Err(mismatch(plan, "HTML companion locator"));
+                    }
+                    let span = 0..label.len();
+                    public_run_text(plan, known, actual, std::slice::from_ref(&span))?;
+                } else {
+                    text(plan, known, children, &visible, "HTML reference text")?;
+                }
                 at += 1;
             }
             Inline::See { .. } => unreachable!("unrealizable block withheld before recovery"),
@@ -1594,6 +1684,19 @@ fn stylesheet(plan: &DocumentPlan, fonts: &Fonts, nodes: &[Node]) -> Result<(), 
     let mut layout = String::from(
         "body{font-family:'Pagella',serif;max-width:46rem;margin:auto;padding:0 1rem;line-height:1.5}h1{font-weight:700}a:focus-visible,summary:focus-visible{outline:3px solid #a34500;outline-offset:3px}.refrain{text-align:center;font-style:italic}.attribution{text-align:right;font-size:smaller}.gap{color:#444}",
     );
+    if plan.blocks.iter().any(|block| {
+        block.runs.iter().any(|run| {
+            matches!(
+                run,
+                Inline::Styled {
+                    kind: StyleKind::GradeWord | StyleKind::RegisterName,
+                    ..
+                }
+            )
+        })
+    }) {
+        layout.push_str(".sc{font-variant:small-caps}");
+    }
     if plan.blocks.iter().any(|block| block.econ.is_some()) {
         layout.push_str(
             ".econ{background:#f7f6f3;padding:1rem;margin:1rem 0}.econ footer{text-align:right}",
@@ -1652,9 +1755,13 @@ fn check_faces(plan: &DocumentPlan, fonts: &Fonts) -> Result<(), DocumentError> 
             match run {
                 Inline::Styled { kind, children, .. } => {
                     let (bold, italic) = match kind {
-                        StyleKind::Emphasis => (bold, true),
+                        StyleKind::Emphasis | StyleKind::Explanation => (bold, true),
                         StyleKind::Strong => (true, italic),
-                        StyleKind::Smallcaps => (bold, italic),
+                        StyleKind::Gloss
+                        | StyleKind::GradeWord
+                        | StyleKind::RegisterName
+                        | StyleKind::Quoted
+                        | StyleKind::Smallcaps => (bold, italic),
                         StyleKind::Regular => (false, false),
                     };
                     used.insert(match (bold, italic) {
@@ -2601,9 +2708,85 @@ pub(super) fn check(
     Ok(())
 }
 
+fn slot_virtue_link(href: &str, children: &[Node]) -> Option<String> {
+    let [
+        Node::Element {
+            name: strong,
+            attributes: strong_attributes,
+            children: strong_children,
+        },
+    ] = children
+    else {
+        return None;
+    };
+    let [
+        Node::Element {
+            name: emphasis,
+            attributes: emphasis_attributes,
+            children: emphasis_children,
+        },
+    ] = strong_children.as_slice()
+    else {
+        return None;
+    };
+    let [Node::Text(word)] = emphasis_children.as_slice() else {
+        return None;
+    };
+    (strong == "strong"
+        && emphasis == "em"
+        && strong_attributes.is_empty()
+        && emphasis_attributes.is_empty()
+        && href == format!("../paper-pilot/en.html#virtue-{word}"))
+    .then(|| word.clone())
+}
+
+fn slot_virtue_definition(id: &str, children: &[Node]) -> Option<String> {
+    let [
+        Node::Element {
+            name,
+            attributes: bold_attrs,
+            children: bold,
+        },
+    ] = children
+    else {
+        return None;
+    };
+    let [Node::Text(word)] = bold.as_slice() else {
+        return None;
+    };
+    (name == "strong" && bold_attrs.is_empty() && id == format!("virtue-{word}"))
+        .then(|| word.clone())
+}
+
 fn slot_node_text(node: &Node) -> Option<String> {
     match node {
+        Node::Element { name, .. } if name == "math" && math_annotation(node).is_some() => {
+            Some(String::new())
+        }
+        Node::Element {
+            name,
+            attributes,
+            children,
+        } if name == "a"
+            && matches!(attributes.as_slice(),[(attr,href)] if attr=="href" && href.starts_with("#bibliography-")) =>
+        {
+            let [Node::Text(label)] = children.as_slice() else {
+                return None;
+            };
+            Some(label.clone())
+        }
         Node::Text(value) => Some(value.clone()),
+        Node::Element {
+            name,
+            attributes,
+            children,
+        } if name == "a"
+            && attributes.len() == 1
+            && attributes[0].0 == "id"
+            && attributes[0].1.starts_with("virtue-") =>
+        {
+            slot_virtue_definition(&attributes[0].1, children)
+        }
         Node::Element {
             name,
             attributes,
@@ -2653,35 +2836,7 @@ fn slot_node_text(node: &Node) -> Option<String> {
             attributes,
             children,
         } if name == "a" && attributes.len() == 1 && attributes[0].0 == "href" => {
-            let [
-                Node::Element {
-                    name: strong,
-                    attributes: strong_attributes,
-                    children: strong_children,
-                },
-            ] = children.as_slice()
-            else {
-                return None;
-            };
-            let [
-                Node::Element {
-                    name: emphasis,
-                    attributes: emphasis_attributes,
-                    children: emphasis_children,
-                },
-            ] = strong_children.as_slice()
-            else {
-                return None;
-            };
-            let [Node::Text(word)] = emphasis_children.as_slice() else {
-                return None;
-            };
-            (strong == "strong"
-                && emphasis == "em"
-                && strong_attributes.is_empty()
-                && emphasis_attributes.is_empty()
-                && attributes[0].1 == format!("../paper-pilot/en.html#virtue-{word}"))
-            .then(|| word.clone())
+            slot_virtue_link(&attributes[0].1, children)
         }
         Node::Element {
             name,
@@ -2690,7 +2845,11 @@ fn slot_node_text(node: &Node) -> Option<String> {
         } if matches!(
             name.as_str(),
             "strong" | "em" | "p" | "h1" | "h2" | "h3" | "li"
-        ) || (name == "code" && attributes.is_empty()) =>
+        ) || (name == "span"
+            && matches!(attributes.as_slice(), [(key, value)] if key == "class" && matches!(value.as_str(), "gloss" | "quoted" | "sc")))
+            || (name == "span"
+                && matches!(attributes.as_slice(), [(key,value)] if key=="data-kind" && matches!(value.as_str(),"textual"|"parenthetical")))
+            || (matches!(name.as_str(), "code" | "small") && attributes.is_empty()) =>
         {
             let mut text = String::new();
             for child in children {
@@ -2709,6 +2868,14 @@ fn slot_node_math_text(
     prepared: &[super::html::MathRun],
     block_index: usize,
 ) -> Result<String, DocumentError> {
+    if runs.iter().any(|run| matches!(run, Inline::Styled { .. })) {
+        let Node::Element { children, .. } = node else {
+            return Err(mismatch(plan, "HTML semantic paragraph"));
+        };
+        let mut checked = prepared.iter().filter(|item| item.block == block_index);
+        runs_at(plan, &[], runs, children, false, &mut checked, &mut 0)?;
+        return slot_node_text(node).ok_or_else(|| mismatch(plan, "HTML semantic child text"));
+    }
     if !runs.iter().any(|run| matches!(run, Inline::Math { .. })) {
         return slot_node_text(node).ok_or_else(|| mismatch(plan, "HTML corpus child text"));
     }

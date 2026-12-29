@@ -130,10 +130,11 @@ type Result<T> = std::result::Result<T, PaperFault>;
 type Snapshot = BTreeMap<String, Vec<u8>>;
 const OUTPUTS: [(&str, &str); 2] = [("main", "paper.pdf"), ("main_explainer", "explainer.pdf")];
 const RECEIPT: &str = "generated/paper/inputs.json";
-const PAIR_FILES: [&str; 4] = [
+const PAIR_FILES: [&str; 5] = [
     "paper.pdf",
     "explainer.pdf",
     "inputs.json",
+    "companion-targets.json",
     "identity-ledger.json",
 ];
 
@@ -625,7 +626,18 @@ fn compare(root: &Path, work: &Path, receipt: &Value) -> Result<()> {
             actual: None,
         });
     }
-    println!("Paper byte gate: both PDFs and receipt equal");
+    let inventory = "companion-targets.json";
+    let path = format!("generated/paper/{inventory}");
+    let installed = bytes(&root.join(&path))?;
+    let built = bytes(&work.join(inventory))?;
+    if installed != built {
+        return Err(format!(
+            "Paired target bytes differ: {}",
+            difference(&path, &installed, &built)
+        )
+        .into());
+    }
+    println!("Paper byte gate: both PDFs, companion targets and receipt equal");
     Ok(())
 }
 
@@ -747,6 +759,19 @@ fn publish(work: &Path, output: &Path) -> Result<()> {
     save(&staged, &completion)?;
     fs::rename(staged, output.join("pair.json")).map_err(|e| e.to_string())?;
     Ok(())
+}
+fn pair_output(req: &Request) -> Result<PathBuf> {
+    let mut output = PathBuf::from(
+        req.values
+            .get("--output-dir")
+            .ok_or("Pair output directory required")?,
+    );
+    if !output.is_absolute() {
+        output = std::env::current_dir()
+            .map_err(|e| e.to_string())?
+            .join(output);
+    }
+    Ok(output)
 }
 
 struct Request {
@@ -991,16 +1016,7 @@ pub fn run(args: &[OsString]) -> Result<()> {
         return Err("Work area must be absolute".into());
     }
     if ["produce", "publish"].contains(&req.operation.as_str()) {
-        let mut output = PathBuf::from(
-            req.values
-                .get("--output-dir")
-                .ok_or("Pair output directory required")?,
-        );
-        if !output.is_absolute() {
-            output = std::env::current_dir()
-                .map_err(|e| e.to_string())?
-                .join(output);
-        }
+        let output = pair_output(&req)?;
         if req.operation == "publish" {
             return publish(&work, &output);
         }
@@ -1024,7 +1040,12 @@ pub fn run(args: &[OsString]) -> Result<()> {
     }
     if req.operation == "generate" {
         fs::create_dir_all(req.root.join("generated/paper")).map_err(|e| e.to_string())?;
-        for name in ["paper.pdf", "explainer.pdf", "inputs.json"] {
+        for name in [
+            "paper.pdf",
+            "explainer.pdf",
+            "inputs.json",
+            "companion-targets.json",
+        ] {
             fs::copy(work.join(name), req.root.join("generated/paper").join(name))
                 .map_err(|e| e.to_string())?;
         }

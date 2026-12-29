@@ -44,6 +44,19 @@ fn paper_protocol_is_bound() {
     let digest = crate::hex(&sha2::Sha256::digest(b"checked input"));
     let stock = crate::hex(&sha2::Sha256::digest(b"stock"));
     let derived = crate::hex(&sha2::Sha256::digest(b"derived"));
+    std::fs::create_dir_all(root.join("documents/paper-build")).unwrap();
+    std::fs::create_dir_all(root.join("generated/paper")).unwrap();
+    std::fs::write(
+        root.join(COMPANION),
+        r#"{"schema":1,"targets":[{"external":"FTOO-sec:a","key":"sec:a","zc_type":"section","counter":"1","locator":"§1","title":"A","anchor":"section.1","auxiliary_page":1,"destination_page":1}]}"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(root.join("tools/paper/fixtures")).unwrap();
+    std::fs::write(
+        root.join(PRINTS),
+        r#"{"capture":[],"tags":[],"virtues":[]}"#,
+    )
+    .unwrap();
     let baseline = format!(
         r#"{{"schema":3,"inputs":[{{"path":"documents/paper/references.bib","sha256":"{stock}"}},{{"path":"fixtures/input.txt","sha256":"{digest}"}}],"bindings":[{{"key":"src:nd","spelling":"src:nd","status":"paper","target":"node","target_kind":"node","lookup_site":{{"file":"documents/paper-build/paper-tags.tsv","line":1}},"alias_site":null,"declaration_sites":[{{"file":"documents/paper-build/paper-tags.tsv","line":1}}],"corpus_reference":false,"documentary_owner":null,"confirmation":null}},{{"key":"v:wonder","spelling":"v:wonder","status":"paper","target":"sem:weld:wonder","target_kind":"node","lookup_site":{{"file":"documents/paper-build/paper-tags.tsv","line":2}},"alias_site":null,"declaration_sites":[{{"file":"documents/paper/data/ftoo_manifest.tex","line":3}}],"corpus_reference":false,"documentary_owner":null,"confirmation":null}}],"virtues":[{{"word":"wonder","key":"v:wonder","target":"sem:weld:wonder","class_site":{{"file":"documents/paper/data/ftoo_manifest.tex","line":1}},"slug_site":{{"file":"documents/paper/data/ftoo_manifest.tex","line":2}}}}],"departures":[],"native_targets":[],"result_headers":[],"bibliography":{{"source":"documents/paper/references.bib","stock_sha256":"{stock}","derived_sha256":"{derived}","derived_utf8":"derived"}}}}"#
     );
@@ -61,6 +74,7 @@ fn paper_protocol_is_bound() {
     };
     write_response(&baseline);
     let lookup = CheckedPaperLookup::check(root).unwrap();
+    assert_eq!(lookup.paired["sec:a"].page, 1);
     let PaperResolution::Available(value) = lookup.resolve("src:nd").unwrap() else {
         panic!("checked binding absent");
     };

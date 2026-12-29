@@ -267,6 +267,12 @@ fn release_conjunction_refuses_each_failed_condition() {
     save(&work.join("identity-ledger.json"), &ledger).unwrap();
     let receipt = json!({"inputs": {}});
     save(&root.join(RECEIPT), &receipt).unwrap();
+    save(
+        &root.join("generated/paper/companion-targets.json"),
+        &json!({}),
+    )
+    .unwrap();
+    save(&work.join("companion-targets.json"), &json!({})).unwrap();
     for (_, name) in OUTPUTS {
         fs::write(root.join("generated/paper").join(name), b"abcd").unwrap();
         fs::write(work.join(name), b"abcd").unwrap();
@@ -451,6 +457,12 @@ fn real_pdf_and_receipt_comparisons_report_complete_faults() {
     fs::create_dir_all(&work).unwrap();
     let receipt = json!({"inputs":{"a.tex":"before"}});
     save(&root.join(RECEIPT), &receipt).unwrap();
+    save(
+        &root.join("generated/paper/companion-targets.json"),
+        &json!({}),
+    )
+    .unwrap();
+    save(&work.join("companion-targets.json"), &json!({})).unwrap();
     for (_, name) in OUTPUTS {
         fs::write(root.join("generated/paper").join(name), b"abcd").unwrap();
         fs::write(work.join(name), b"abcd").unwrap();
@@ -513,6 +525,12 @@ fn committed_pdf_mutation_reports_the_complete_byte_window() {
     let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../generated/paper");
     let receipt = json!({"inputs":{}});
     save(&root.join(RECEIPT), &receipt).unwrap();
+    save(
+        &root.join("generated/paper/companion-targets.json"),
+        &json!({}),
+    )
+    .unwrap();
+    save(&work.join("companion-targets.json"), &json!({})).unwrap();
     for (_, name) in OUTPUTS {
         fs::copy(source.join(name), root.join("generated/paper").join(name)).unwrap();
         fs::copy(source.join(name), work.join(name)).unwrap();

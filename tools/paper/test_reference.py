@@ -1,14 +1,170 @@
 """Exercise the screen locator comparison against checked paper counter data."""
 import pathlib
+import sys
 import shutil
 import tempfile
 import unittest
+import unittest.mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import identities
 import prepare
 from ledger import auxiliary as paper_auxiliary, check_auxiliary_destinations, check_paragraph_tag_modes
 from ledger import check_screen_equations, screen_references
 from prepare import declared_fragments
+
+
+class CompanionEvidence(unittest.TestCase):
+    def test_statement_paragraph_refuses_first_virtue(self):
+        import ledger
+        calls = [('virtue', 'wonder')]
+        with self.assertRaisesRegex(ValueError, 'cannot mint'):
+            ledger.check_native_virtue_row('v:wonder', 'virtue-first', 0,
+                                           'sec:coda:eight-words', calls, 'paragraph')
+
+    def test_renumbered_companion_converges(self):
+        self.refresh_companion(4, 3)
+
+    def test_shifted_companion_page_converges(self):
+        self.refresh_companion(2, 8)
+
+    def test_combined_companion_shift_converges(self):
+        self.refresh_companion(4, 8)
+
+    def refresh_companion(self, number, page):
+        import json
+        import ledger
+        shipped = 'main_explainer|1|locator|FTOO-sec:a|||explainer/explainer.tex:31'
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            installed = root/'generated/paper/companion-targets.json'
+            screen = root/'generated/documents/explainer-pilot/en.labels.md'
+            for path in (installed, screen):
+                path.parent.mkdir(parents=True, exist_ok=True)
+
+            def pair(counter, leaf):
+                aux = {'sec:a': {'zc@type':'section', 'default':str(counter),
+                                 'title':"Reader's scope", 'anchor':f'section.{counter}',
+                                 'page':str(leaf)}}
+                rows = ledger.companion_targets(aux, unittest.mock.Mock(destination=lambda _: leaf))
+                return json.dumps(dict(schema=1, targets=list(rows.values())))
+
+            identity = 'main_explainer|1|identity|sec:a|Scope|paper|explainer/explainer.tex:31'
+            lookup = {'sec:a': dict(status='paper', spelling='Scope')}
+            tags = [dict(key='sec:a', star=False, located=True)]
+
+            def link(command, text):
+                return f'<a href="../paper-pilot/en.md#scope">{text}</a><!-- {command} sec:a -->'
+
+            def regenerate(counter, leaf):
+                screen.write_text('\n'.join([
+                    link('papertitlecref*', f'§{counter} (Reader’s scope, p.\u00a0{leaf})'),
+                    link('psee', f'→ §{counter}'),
+                    link('ptg', f'Scope (§{counter})')]))
+
+            def check():
+                ledger.check_installed_companions(root, targets, '\n'.join([shipped]*3+[identity]),
+                                                  lookup, tags)
+
+            installed.write_text(pair(2, 3))
+            regenerate(number, 3)
+            fresh = pair(number, page)
+            targets = {row['key']:row for row in json.loads(fresh)['targets']}
+            check()
+            self.assertNotEqual(installed.read_text(), fresh)
+            installed.write_text(fresh)
+            if page != 3:
+                with self.assertRaises(ValueError):
+                    check()
+            regenerate(number, page)
+            check()
+            self.assertEqual(installed.read_text(), fresh)
+
+    def test_companion_stale_locator_and_missing_page(self):
+        import json
+        import ledger
+        locator = 'main_explainer|1|locator|FTOO-sec:a|||explainer/explainer.tex:31'
+        identity = 'main_explainer|1|identity|sec:a|Scope|paper|explainer/explainer.tex:31'
+        lookup = {'sec:a': dict(status='paper', spelling='Scope')}
+        tags = [dict(key='sec:a', star=False, located=True)]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            installed = root/'generated/paper/companion-targets.json'
+            screen = root/'generated/documents/explainer-pilot/en.labels.md'
+            for path in (installed, screen):
+                path.parent.mkdir(parents=True, exist_ok=True)
+            row = dict(key='sec:a', external='FTOO-sec:a', locator='§2', title='Scope', auxiliary_page=3)
+            for command, visible in [('psee', '→ §2'), ('ptg', 'Scope (§2)'),
+                                     ('papertitlecref*', '§2 (Scope, p.\u00a03)'),
+                                     ('papercref*', '§2, p.\u00a03'),
+                                     ('papercref', '§2'), ('papertitlecref', '§2 (Scope)')]:
+                def check(target):
+                    ledger.check_installed_companions(root, {'sec:a': target}, shipped, lookup, prints)
+
+                shipped, prints = (identity+'\n'+locator, tags) if command == 'ptg' else (locator, [])
+                screen.write_text(f'<a href="../paper-pilot/en.md#scope">{visible}</a><!-- {command} sec:a -->')
+                with self.subTest(command=command):
+                    installed.write_text(json.dumps(dict(schema=1, targets=[row])))
+                    check(row)
+                    with self.assertRaisesRegex(ValueError, 'locator|changed printed'):
+                        check(dict(row, locator='§4'))
+                    if command.startswith('papertitle'):
+                        with self.assertRaisesRegex(ValueError, 'changed printed'):
+                            check(dict(row, title='New scope'))
+                    installed.write_text(json.dumps(dict(schema=1, targets=[])))
+                    if command.endswith('*'):
+                        with self.assertRaisesRegex(ValueError, 'absent installed companion page'):
+                            check(row)
+                    else:
+                        check(row)
+
+    def test_paired_target_mutations(self):
+        import json
+        import ledger
+        row = dict(external='FTOO-sec:a', key='sec:a', zc_type='section', counter='2',
+                   locator='§2', title='Scope', anchor='section.2', auxiliary_page=3,
+                   destination_page=3)
+        aux = {'sec:a': {'zc@type':'section','default':'2','title':'Scope',
+                         'anchor':'section.2','page':'3'}}
+        pdf = unittest.mock.Mock(destination=lambda _: 3)
+        self.assertEqual(ledger.companion_targets(aux, pdf), {'sec:a': row})
+        with self.assertRaises(ValueError):
+            ledger.companion_targets(aux, unittest.mock.Mock(destination=lambda _: 4))
+        with self.assertRaises(ValueError):
+            ledger.companion_targets({}, pdf)
+
+    def test_companion_spelling_and_occurrence_evidence(self):
+        import ledger
+        targets = {'sec:a': dict(external='FTOO-sec:a', locator='§2', title='Scope', auxiliary_page=3)}
+        link = '<a href="../paper-pilot/en.md#scope">§2 (Scope, p.\u00a03)</a><!-- papertitlecref* sec:a -->'
+        row = 'main_explainer|1|locator|FTOO-sec:a|||explainer/explainer.tex:31'
+        ledger.check_explainer_occurrences(link, targets, row, {})
+        for changed in [link.replace('Scope', 'Prior'), link.replace('3)', '4)'),
+                        link.replace('paper-pilot', 'other'), link.replace('cref*', 'cref')]:
+            with self.assertRaises(ValueError):
+                ledger.check_explainer_occurrences(changed, targets, row, {})
+        with self.assertRaises(ValueError):
+            ledger.check_explainer_occurrences(link+link, targets, row, {})
+        tag = '<a href="../paper-pilot/en.md#scope">Scope</a><!-- ptg* sec:a -->'
+        identity = 'main_explainer|1|identity|sec:a|Scope|paper|explainer/explainer.tex:31'
+        binding = dict(status='paper', spelling='Scope', target=('node:scope','node'))
+        prints = [dict(key='sec:a', star=True, located=False)]
+        ledger.check_explainer_occurrences(tag, targets, identity, {'sec:a': binding}, prints)
+        located = identity+'\n'+row
+        capture = [dict(site='explainer/explainer.tex:31', page=1, key='sec:a',
+                        star=False, mode='located')]
+        sites = {'explainer/explainer.tex:31': 'paragraph'}
+        proof = ledger.companion_rows(capture, located, sites)
+        with self.assertRaises(ValueError):
+            ledger.check_explainer_occurrences(tag.replace('ptg*', 'ptg'), targets,
+                                                located, {'sec:a': binding}, proof)
+        with self.assertRaises(ValueError):
+            ledger.companion_rows(capture, identity, sites)
+        for status in ('admitted', 'candidate'):
+            with self.assertRaises(ValueError):
+                ledger.check_explainer_occurrences(tag, targets, identity,
+                                                   {'sec:a': dict(binding, status=status)}, prints)
 
 
 class EquationEvidence(unittest.TestCase):

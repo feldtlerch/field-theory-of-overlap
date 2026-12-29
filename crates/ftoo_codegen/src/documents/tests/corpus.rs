@@ -84,6 +84,180 @@ fn prefix_fixture() -> Result<NativeFixture, Box<dyn std::error::Error>> {
 }
 
 #[test]
+fn support_required_078_slot_forms_reach_all_writers_and_recovery()
+-> Result<(), Box<dyn std::error::Error>> {
+    use std::fmt::Write as _;
+    const CHILD: &str = "FTOO_SEMANTIC_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let result = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "support_required_078_slot_forms_reach_all_writers_and_recovery",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()?;
+        assert!(
+            result.status.success()
+                && String::from_utf8_lossy(&result.stdout).contains("1 passed;"),
+            "{}{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
+        return Ok(());
+    }
+    let fixture = prefix_fixture()?;
+    let root = &fixture.directory.0;
+    let support = NativeSupport::from_environment(root).map_err(|error| format!("{error:?}"))?;
+    let path = root.join("units/corpus/explainer-plain.toml");
+    let mut source = fs::read_to_string(&path)?;
+    source.push_str(r#"
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+ { kind = "text", decoded = "Read " },
+ { kind = "gloss", term = [{kind = "text", decoded = "term"}], explanation = [{kind = "text", decoded = "meaning"}] },
+ { kind = "space", space = "quad" },
+ { kind = "grade-word", word = "nec" },
+ { kind = "space", space = "qquad" },
+ { kind = "register-name", word = "[econ]" },
+ { kind = "text", decoded = " and " },
+ { kind = "virtue", word = "wonder", companion = true },
+ { kind = "text", decoded = "." }
+]
+"#);
+    let mut tags = Vec::new();
+    let mut expected = Vec::new();
+    for (command, star, key) in [
+        ("psee", false, "app:self-limit"),
+        ("papertitlecref", true, "app:self-limit"),
+        ("papercref", false, "pr:agg"),
+        ("papercref", true, "pr:detach"),
+        ("papertitlecref", false, "sec:generators"),
+        ("papertitlecref", true, "sec:generators"),
+        ("ptg", true, "pr:agg"),
+        ("ptg", false, "pr:agg"),
+        ("ptg", false, "pr:agg"),
+    ] {
+        let kind = if command == "ptg" {
+            let index = source.matches("[[unit.blocks]]").count();
+            let located = tags.len() == 1;
+            tags.push(format!(r#"{{"unit":"sec:explainer:plain::paragraph:{index}","key":"{key}","star":{star},"located":{located}}}"#));
+            "paper-tag"
+        } else {
+            "companion-reference"
+        };
+        writeln!(
+            source,
+            r#"
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{{ kind = "text", decoded = "Read " }}, {{ kind = "{kind}", command = '\{command}', star = {star}, key = "{key}" }}, {{ kind = "text", decoded = "." }}]"#
+        )?;
+        expected.push(format!(
+            "\\{command}{}{{{key}}}",
+            if star { "*" } else { "" }
+        ));
+    }
+    fs::write(&path, source)?;
+    let prints = root.join("tools/paper/fixtures/companion-print.json");
+    fs::write(
+        prints,
+        format!(
+            r#"{{"capture":[],"tags":[{}],"virtues":[]}}"#,
+            tags.join(",")
+        ),
+    )?;
+    let paper = root.join("units/corpus/paragraph-c4261be9cf21e3180e134bed.toml");
+    let paragraph = fs::read_to_string(&paper)?.replacen(
+        r#"kind = "invisible-handle", key = "nrm:wise""#,
+        r#"kind = "visible-handle", key = "nrm:wise" }, { kind = "text", decoded = ". ""#,
+        1,
+    );
+    let mut paragraph = paragraph.trim_end().strip_suffix(']').unwrap().to_string();
+    paragraph.push_str(r#", {kind = "text", decoded = " Read "}, {kind = "bibliography-citation", command = '\parencite', keys = ["a:lemons","a:signaling"]}, {kind = "text", decoded = " alongside "}, {kind = "bibliography-citation", command = '\textcite', keys = ["a:screening"]}, {kind = "text", decoded = "."}]
+"#);
+    fs::write(&paper, paragraph)?;
+    let admitted = fs::read_to_string(&path)?;
+    for refused in [
+        r#"{kind = "quoted", children = [{kind = "math", source = "g=0"}]}"#,
+        r#"{kind = "gloss", term = [{kind = "text", decoded = "term"}], explanation = [{kind = "math", source = "g=0"}]}"#,
+        r#"{kind = "gloss", term = [{kind = "text", decoded = "term"}], explanation = [{kind = "text", decoded = "an "}, {kind = "style", style = "emphasis", children = [{kind = "text", decoded = "x"}]}, {kind = "text", decoded = " y"}]}"#,
+    ] {
+        let changed =
+            format!("{admitted}\n[[unit.blocks]]\nkind = \"paragraph\"\nruns = [{refused}]\n");
+        fs::write(&path, changed)?;
+        assert!(generate_documents(root, &support).is_err(), "{refused}");
+    }
+    fs::write(&path, admitted)?;
+    let prepared = generate_documents(root, &support)?;
+    for suffix in [
+        "en.labels.md",
+        "en.md",
+        "en.html",
+        "sec-corpus-c4261be9cf21e3180e134bed7a5cd7cec046d707fad49d7156f6575391ea5efa.tex",
+    ] {
+        let path = format!("generated/documents/paper-pilot/{suffix}");
+        let bytes = prepared
+            .artifacts()
+            .iter()
+            .find(|item| item.path() == path)
+            .unwrap()
+            .bytes();
+        let text = std::str::from_utf8(bytes)?;
+        if Path::new(suffix)
+            .extension()
+            .is_some_and(|ext| ext == "tex")
+        {
+            for command in [
+                r"\handle*{nrm:good}\handle{nrm:wise}",
+                r"\parencite{a:lemons,a:signaling}",
+                r"\textcite{a:screening}",
+            ] {
+                assert!(text.contains(command), "{command}");
+            }
+        } else {
+            for word in ["Akerlof", "Spence", "Stiglitz"] {
+                assert!(text.contains(word), "{suffix}: {word}");
+            }
+        }
+    }
+    let bytes = |suffix: &str| {
+        prepared
+            .artifacts()
+            .iter()
+            .find(|artifact| {
+                artifact.path() == format!("generated/documents/explainer-pilot/{suffix}")
+            })
+            .unwrap()
+            .bytes()
+    };
+    let tex = std::str::from_utf8(bytes("sec-explainer-plain.tex"))?;
+    for command in expected.iter().map(String::as_str).chain([
+        r"\gloss{term}{meaning}",
+        r"\gradeword{nec}",
+        r"\registername{[econ]}",
+        r"\papervirtue{wonder}",
+        r"\quad",
+        r"\qquad",
+    ]) {
+        assert!(tex.contains(command), "{command}");
+    }
+    for suffix in ["en.labels.md", "en.md", "en.html"] {
+        let text = std::str::from_utf8(bytes(suffix))?;
+        for term in [
+            "meaning",
+            "econ",
+            "wonder",
+            "generators",
+            "method’s self-limit",
+        ] {
+            assert!(text.contains(term), "{suffix}: {term}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn support_required_corpus_slot_renders_and_recovers_the_real_prefix()
 -> Result<(), Box<dyn std::error::Error>> {
     const CHILD: &str = "FTOO_CORPUS_SLOT_CHILD";

@@ -1157,6 +1157,7 @@ fn support_required_html_virtue_link_recovers_its_destination_style_and_word() {
         plan::Inline::Virtue {
             word: "wonder".into(),
             companion: false,
+            first_use: false,
             key: "v:wonder".into(),
             semantic: "sem:weld:wonder".into(),
             owner: "paper-pilot".into(),

@@ -3,7 +3,7 @@
   "source": "documents/paper/explainer/explainer.tex",
   "source_sha256": "e386f97503c8e88f2dbbe84d38ce88aaa6d376bc023a5edbbd4eee0a27c375dd",
   "source_list_digest": "e3fa37f59b91c9d640737b309e7dcbd72e532fd29d998f6841b0ef117ea111fd",
-  "import_context_digest": "d4fdc12fff885a657a1ee086a34176c690613ee7b1b6f91fe8d1742f416b26b0",
+  "import_context_digest": "07f165b6d584334dc9aa3aa355873ddb452f21cac3c6f46a9e1c547f5ad625fe",
   "source_digests": {
     "documents/paper/explainer/explainer.tex": "e386f97503c8e88f2dbbe84d38ce88aaa6d376bc023a5edbbd4eee0a27c375dd",
     "documents/paper/parts/front.tex": "cd1ab44b4253c67b57f095c36837711444251fc895cade0492b8dca63d8cdf76",
@@ -34,8 +34,8 @@
           "refused": 1
         },
         "paragraph": {
-          "decoded": 4,
-          "refused": 41
+          "decoded": 22,
+          "refused": 23
         },
         "refusal": {
           "decoded": 0,
@@ -53,10 +53,8 @@
       "refusal_kinds": {
         "unsupported command \\addcontentsline": 1,
         "unsupported command \\formalfoot": 12,
-        "unsupported command \\gloss": 17,
         "unsupported command \\hypersetup": 1,
         "unsupported command \\paperrefrain": 9,
-        "unsupported command \\papervirtue": 1,
         "unsupported environment abstract": 1,
         "unsupported environment center": 2,
         "unsupported environment itemize": 1,
@@ -84,8 +82,8 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 11,
-          "refused": 5
+          "decoded": 13,
+          "refused": 3
         },
         "refusal": {
           "decoded": 0,
@@ -103,9 +101,7 @@
       "refusal_kinds": {
         "unsupported command \\ ": 1,
         "unsupported command \\addcontentsline": 1,
-        "unsupported command \\gradeword": 1,
         "unsupported command \\hypersetup": 1,
-        "unsupported command \\registername": 1,
         "unsupported environment abstract": 1,
         "unsupported environment center": 2,
         "unsupported environment corollary": 1,
@@ -130,8 +126,8 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 23,
-          "refused": 5
+          "decoded": 25,
+          "refused": 3
         },
         "refusal": {
           "decoded": 0,
@@ -153,9 +149,7 @@
       "refusal_kinds": {
         "comment in content": 1,
         "unsupported command \\PaperNeedLines": 1,
-        "unsupported command \\gradeword": 1,
         "unsupported command \\refrain": 1,
-        "unsupported command \\virtue": 1,
         "unsupported environment center": 1,
         "unsupported environment corollary": 1,
         "unsupported environment econ": 9,
@@ -184,8 +178,8 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 21,
-          "refused": 6
+          "decoded": 24,
+          "refused": 3
         },
         "statement-box": {
           "decoded": 0,
@@ -202,7 +196,6 @@
       },
       "refusal_kinds": {
         "styled mathematics": 1,
-        "unsupported command \\gradeword": 3,
         "unsupported command \\refrain": 2,
         "unsupported environment corollary": 6,
         "unsupported environment econ": 7,
@@ -229,8 +222,8 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 10,
-          "refused": 5
+          "decoded": 12,
+          "refused": 3
         },
         "theorem-container": {
           "decoded": 0,
@@ -239,7 +232,6 @@
       },
       "refusal_kinds": {
         "unsupported command \\gateway": 2,
-        "unsupported command \\gradeword": 2,
         "unsupported command \\refrain": 1,
         "unsupported environment econ": 2,
         "unsupported environment theorem": 2
@@ -260,8 +252,8 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 15,
-          "refused": 4
+          "decoded": 17,
+          "refused": 2
         },
         "statement-box": {
           "decoded": 0,
@@ -277,7 +269,6 @@
         }
       },
       "refusal_kinds": {
-        "unsupported command \\gradeword": 2,
         "unsupported command \\refrain": 2,
         "unsupported environment econ": 4,
         "unsupported environment lemma": 1,
@@ -303,8 +294,8 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 12,
-          "refused": 3
+          "decoded": 13,
+          "refused": 2
         },
         "theorem-container": {
           "decoded": 3,
@@ -313,7 +304,6 @@
       },
       "refusal_kinds": {
         "unaccounted result byte": 1,
-        "unsupported command \\gradeword": 1,
         "unsupported command \\refrain": 1,
         "unsupported command \\{": 1,
         "unsupported environment corollary": 2,
@@ -380,8 +370,8 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 14,
-          "refused": 5
+          "decoded": 16,
+          "refused": 3
         },
         "statement-box": {
           "decoded": 0,
@@ -401,7 +391,6 @@
         "styled mathematics": 1,
         "unaccounted result byte": 1,
         "unsupported command \\PaperParagraph": 1,
-        "unsupported command \\gradeword": 2,
         "unsupported environment econ": 2,
         "unsupported environment epist": 1,
         "unsupported environment proposition": 1,
@@ -484,8 +473,8 @@
           "refused": 2
         },
         "paragraph": {
-          "decoded": 16,
-          "refused": 25
+          "decoded": 20,
+          "refused": 21
         },
         "refusal": {
           "decoded": 0,
@@ -515,9 +504,6 @@
         "unsupported command \\addcontentsline": 1,
         "unsupported command \\appblock": 9,
         "unsupported command \\auditnote": 3,
-        "unsupported command \\gradeword": 2,
-        "unsupported command \\quoted": 1,
-        "unsupported command \\registername": 1,
         "unsupported command \\texorpdfstring": 2,
         "unsupported command \\verb": 1,
         "unsupported environment center": 1,
@@ -533,28 +519,204 @@
     {
       "blocks": [
         {
+          "first": 181,
+          "kind": "paragraph",
+          "last": 186
+        }
+      ],
+      "first": 181,
+      "last": 186,
+      "stopping_condition": "documents/paper/explainer/explainer.tex:188 ExistingNativeInclusion Decoded",
+      "unit": "sec:corpus:69d5dca45820a9e9d7f75f642746db0250e7d0f1dff6f860549c347ea9e9fff9"
+    },
+    {
+      "blocks": [
+        {
+          "first": 190,
+          "kind": "paragraph",
+          "last": 194
+        }
+      ],
+      "first": 190,
+      "last": 194,
+      "stopping_condition": "documents/paper/explainer/explainer.tex:196 ExistingNativeInclusion Decoded",
+      "unit": "sec:corpus:6608b770181cdcb26a955da7c506090a8c6aecec1a0b901df5b516095f6d9fe1"
+    },
+    {
+      "blocks": [
+        {
+          "first": 214,
+          "kind": "paragraph",
+          "last": 222
+        }
+      ],
+      "first": 214,
+      "last": 222,
+      "stopping_condition": "documents/paper/explainer/explainer.tex:224 ExistingNativeInclusion Decoded",
+      "unit": "sec:corpus:4e82e06281686098bdb0148f3b8bc535af278fe2cef348f5276133ec0838d54e"
+    },
+    {
+      "blocks": [
+        {
+          "first": 255,
+          "kind": "paragraph",
+          "last": 262
+        }
+      ],
+      "first": 255,
+      "last": 262,
+      "stopping_condition": "documents/paper/explainer/explainer.tex:264 ExistingNativeInclusion Decoded",
+      "unit": "sec:corpus:df37c1ee87dcab690397a4ea0d13e3bce8f5c056fb6bea038a74a0afc5cebc9d"
+    },
+    {
+      "blocks": [
+        {
+          "first": 272,
+          "kind": "paragraph",
+          "last": 276
+        }
+      ],
+      "first": 272,
+      "last": 276,
+      "stopping_condition": "documents/paper/explainer/explainer.tex:278 ExistingNativeInclusion Decoded",
+      "unit": "sec:corpus:303cb7730927dbfaf33df908d91aba648a65dc234075efeb5baf0c7dad95731f"
+    },
+    {
+      "blocks": [
+        {
+          "first": 290,
+          "kind": "paragraph",
+          "last": 302
+        }
+      ],
+      "first": 290,
+      "last": 302,
+      "stopping_condition": "documents/paper/explainer/explainer.tex:304 Paragraph Unresolved",
+      "unit": "sec:corpus:e8095afc854cab10840fc1c81ebb8b198e4163ae70037bf633dc41a6bf6cd744"
+    },
+    {
+      "blocks": [
+        {
           "first": 327,
           "kind": "paragraph",
-          "last": 332
+          "last": 333
+        },
+        {
+          "first": 334,
+          "kind": "paragraph",
+          "last": 338
         }
       ],
       "first": 327,
-      "last": 332,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:334 Paragraph Unresolved",
-      "unit": "sec:corpus:40a39c39f2e08f69804da7133200b9c32c98fddabf3ceddc09ee456a7954c0a7"
+      "last": 338,
+      "stopping_condition": "documents/paper/explainer/explainer.tex:340 Paragraph Unresolved",
+      "unit": "sec:corpus:fd0702b7936a0e24d1978ff6159000c49c810983ba906fed98f50622874fd50b"
+    },
+    {
+      "blocks": [
+        {
+          "first": 345,
+          "kind": "paragraph",
+          "last": 354
+        }
+      ],
+      "first": 345,
+      "last": 354,
+      "stopping_condition": "documents/paper/explainer/explainer.tex:356 Paragraph Unresolved",
+      "unit": "sec:corpus:d208924c7d170e1f27de2b427542f70989687b70ef0d0393b9580a082d400019"
     },
     {
       "blocks": [
         {
           "first": 370,
           "kind": "paragraph",
-          "last": 371
+          "last": 372
+        },
+        {
+          "first": 373,
+          "kind": "paragraph",
+          "last": 378
         }
       ],
       "first": 370,
-      "last": 371,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:373 Paragraph Unresolved",
-      "unit": "sec:corpus:ce1e6ed77cf1b025ead076a26ffc5707bcb4f8d7c264c2146cc19b8da70d59c0"
+      "last": 378,
+      "stopping_condition": "documents/paper/explainer/explainer.tex:380 ExistingNativeInclusion Decoded",
+      "unit": "sec:corpus:981a5239186295a82e763bb88a5bd634b88a7f7a99990ff39eed7b4e82581164"
+    },
+    {
+      "blocks": [
+        {
+          "first": 382,
+          "kind": "paragraph",
+          "last": 391
+        },
+        {
+          "first": 392,
+          "kind": "paragraph",
+          "last": 401
+        }
+      ],
+      "first": 382,
+      "last": 401,
+      "stopping_condition": "documents/paper/explainer/explainer.tex:403 Paragraph Unresolved",
+      "unit": "sec:corpus:e1eec757e9909b8f40f02b675f18d13255eafa4e110fb300a69935db02bad9e0"
+    },
+    {
+      "blocks": [
+        {
+          "first": 423,
+          "kind": "paragraph",
+          "last": 429
+        }
+      ],
+      "first": 423,
+      "last": 429,
+      "stopping_condition": "documents/paper/explainer/explainer.tex:431 Paragraph Unresolved",
+      "unit": "sec:corpus:e95bf4ab2d75cd4a1dd3d5fb1e92cd6839a8fa4bbfaa318485375b39c4aa51bf"
+    },
+    {
+      "blocks": [
+        {
+          "first": 440,
+          "kind": "paragraph",
+          "last": 449
+        },
+        {
+          "first": 450,
+          "kind": "paragraph",
+          "last": 459
+        }
+      ],
+      "first": 440,
+      "last": 459,
+      "stopping_condition": "documents/paper/explainer/explainer.tex:461 Paragraph Unresolved",
+      "unit": "sec:corpus:dcb1383ac7c0eaf81904d839376ed55cf4a508321e3ccce24defb8c793edcb0c"
+    },
+    {
+      "blocks": [
+        {
+          "first": 465,
+          "kind": "paragraph",
+          "last": 475
+        }
+      ],
+      "first": 465,
+      "last": 475,
+      "stopping_condition": "documents/paper/explainer/explainer.tex:477 StatementBox Unresolved",
+      "unit": "sec:corpus:2d30bc45f2b8b7adf71090d6c96dbebe72486fa86ff9fe0299fd6a5faa03a984"
+    },
+    {
+      "blocks": [
+        {
+          "first": 528,
+          "kind": "paragraph",
+          "last": 535
+        }
+      ],
+      "first": 528,
+      "last": 535,
+      "stopping_condition": "documents/paper/explainer/explainer.tex:537 ExistingNativeInclusion Decoded",
+      "unit": "sec:corpus:f94a21bc8a7a5aef6b58bd671058f73c291831349a2f06521885ffab019c9e6e"
     }
   ]
 }

@@ -67,7 +67,7 @@ if not output.exists() or output.read_bytes() != data:
 
 PUBLISH_FIXTURE = '''
 published = custom_target('published', output: ['paper.pdf', 'explainer.pdf',
-    'inputs.json', 'identity-ledger.json', 'pair.json'], build_always_stale: true,
+    'inputs.json', 'companion-targets.json', 'identity-ledger.json', 'pair.json'], build_always_stale: true,
   command: [python, meson.project_source_root() / 'publisher.py',
     '@PRIVATE_DIR@', '@OUTDIR@', '@0@', '@1@'])
 '''
@@ -85,7 +85,7 @@ work = private / 'work'
 if work.exists():
     shutil.rmtree(work)
 work.mkdir(parents=True)
-for name in ('paper.pdf', 'explainer.pdf', 'inputs.json'):
+for name in ('paper.pdf', 'explainer.pdf', 'inputs.json', 'companion-targets.json'):
     if name != 'explainer.pdf' or not (private.parent / 'fail').exists():
         shutil.copyfile(repo / 'generated/paper' / name, work / name)
 (work / 'identity-ledger.json').write_text('[]\\n')
@@ -212,6 +212,8 @@ def real_documents_record(parent, adapter):
         'units/displays/one.toml': b'display',
         'registry/documentary-tags.toml': b'events',
         'documents/paper-build/label-mints.tsv': b'mints',
+        'tools/paper/fixtures/companion-print.json': b'{"capture":[],"tags":[],"virtues":[]}',
+        'generated/paper/companion-targets.json': b'{"schema":1,"targets":[]}',
         'documents/paper-build/fontconfig.conf': b'fontconfig',
         'documents/paper-build/sources.tsv': ('\n'.join(source_names) + '\n').encode(),
         'documents/paper-build/paper-tags.tsv': b'paper tags',

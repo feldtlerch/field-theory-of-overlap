@@ -203,8 +203,10 @@ fn paper_runs(
     planned: &[super::plan::Inline],
     source: &str,
 ) -> Result<(), DocumentError> {
-    let mathematics: Vec<_> = planned
-        .iter()
+    let mut ordered = Vec::new();
+    super::plan::flatten_runs(planned, &mut ordered);
+    let mathematics: Vec<_> = ordered
+        .into_iter()
         .filter_map(|run| match run {
             super::plan::Inline::Math { latex, .. } => Some(latex.as_str()),
             _ => None,
@@ -253,15 +255,46 @@ fn paper_runs_inner(
             }
             ftoo_manifest::corpus::SlotRun::Text(value) => output.push_str(&paper_text(value)),
             ftoo_manifest::corpus::SlotRun::EnSpace => output.push_str("\\enspace "),
+            ftoo_manifest::corpus::SlotRun::Quad => output.push_str("\\quad "),
+            ftoo_manifest::corpus::SlotRun::QQuad => output.push_str("\\qquad "),
             ftoo_manifest::corpus::SlotRun::Mention(value) => {
                 write!(output, "\\texttt{{{value}}}").expect("string write");
             }
-            ftoo_manifest::corpus::SlotRun::PaperTag { command, star, key } => {
+            ftoo_manifest::corpus::SlotRun::CompanionReference { command, star, key }
+            | ftoo_manifest::corpus::SlotRun::PaperTag { command, star, key } => {
                 write!(output, "{command}{}{{{key}}}", if *star { "*" } else { "" })
                     .expect("string write");
             }
             ftoo_manifest::corpus::SlotRun::InvisibleHandle { key } => {
                 write!(output, "\\handle*{{{key}}}").expect("string write");
+            }
+            ftoo_manifest::corpus::SlotRun::Gloss { term, explanation } => {
+                output.push_str("\\gloss{");
+                paper_runs_inner(output, term, mathematics, at, source)?;
+                output.push_str("}{");
+                paper_runs_inner(output, explanation, mathematics, at, source)?;
+                output.push('}');
+            }
+            ftoo_manifest::corpus::SlotRun::Quoted { children } => {
+                output.push_str("\\quoted{");
+                paper_runs_inner(output, children, mathematics, at, source)?;
+                output.push('}');
+            }
+            ftoo_manifest::corpus::SlotRun::GradeWord { word } => {
+                write!(output, "\\gradeword{{{word}}}").expect("string write");
+            }
+            ftoo_manifest::corpus::SlotRun::RegisterName { word } => {
+                write!(output, "\\registername{{{word}}}").expect("string write");
+            }
+            ftoo_manifest::corpus::SlotRun::Virtue { word, companion } => {
+                let prefix = if *companion { "paper" } else { "" };
+                write!(output, "\\{prefix}virtue{{{word}}}").expect("string write");
+            }
+            ftoo_manifest::corpus::SlotRun::VisibleHandle { key } => {
+                write!(output, "\\handle{{{key}}}").expect("string write");
+            }
+            ftoo_manifest::corpus::SlotRun::BibliographyCitation { command, keys } => {
+                write!(output, "{command}{{{}}}", keys.join(",")).expect("string write");
             }
             ftoo_manifest::corpus::SlotRun::Reference { command, key } => {
                 write!(output, "{command}{{{key}}}").expect("string write");

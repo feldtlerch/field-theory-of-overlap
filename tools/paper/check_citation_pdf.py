@@ -10,6 +10,7 @@ from pdf_text import Pdf
 
 
 REGISTERED = {
+    ('paper-pilot/en.labels.md', 'a:signaling', 'textual'): '’s signal separates types',
     ('paper-pilot/en.labels.md', 'a:andreoni', 'parenthetical'): 'warm-glow giving ',
     ('paper-pilot/en.labels.md', 'a:sencapability', 'parenthetical'): 'The flourishing pole is Sen’s capability approach ',
 }
@@ -37,8 +38,7 @@ def inventory(labels_root):
 
 def require_registered(found):
     require(len(found) == len(REGISTERED), 'Converted citation inventory differs')
-    for path, key, kind, _ in found:
-        require((path, key, kind) in REGISTERED, 'Converted citation is not registered')
+    require({row[:3] for row in found} == REGISTERED.keys(), 'Converted citation is not registered')
 
 
 def check(root, pdf, labels_root=None):
@@ -51,7 +51,7 @@ def check(root, pdf, labels_root=None):
         registered = REGISTERED[(path, key, kind)]
         destination = printed.destination('cite.0@' + key)
         require(destination is not None, 'Citation bibliography destination is missing')
-        occurrence = registered + ('(' + label + ')' if kind == 'parenthetical' else label)
+        occurrence = registered + '(' + label + ')' if kind == 'parenthetical' else label + registered
         require(any(occurrence in page for page in pages[:destination - 1]),
                 'Screen citation label differs from its printed occurrence')
 
@@ -61,7 +61,9 @@ def selftest():
         labels = pathlib.Path(temporary)
         primary = labels / 'paper-pilot/en.labels.md'
         primary.parent.mkdir()
-        primary.write_text('(<a href="#bibliography-andreoni-1990">Andreoni 1990</a>)'
+        primary.write_text('<a href="#bibliography-spence-1973">Spence (1973)</a>'
+                           '<!-- bibcite a:signaling -->\n'
+                           '(<a href="#bibliography-andreoni-1990">Andreoni 1990</a>)'
                            '<!-- bibcite a:andreoni -->\n'
                            '(<a href="#bibliography-sen-1999">A. Sen 1999</a>)'
                            '<!-- bibcite a:sencapability -->\n', encoding='utf-8')

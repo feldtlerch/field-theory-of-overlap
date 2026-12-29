@@ -101,7 +101,7 @@ def equation_target_requests(files, read_text, load_toml=None):
                 'M063: equation target owner differs: '+file)
         declared = unit.get('documentary-targets', {})
         handles = {run['key'] for parent in blocks if parent['kind'] == 'paragraph'
-                   for run in parent['runs'] if run['kind'] == 'invisible-handle'}
+                   for run in parent['runs'] if run['kind'] in ('invisible-handle', 'visible-handle')}
         keys = set()
         for block in equations:
             for row in block['rows']:
@@ -139,7 +139,7 @@ def native_target_requests(files, read_text, load_toml=None):
             for block in unit['blocks']:
                 if block['kind'] == 'paragraph':
                     selectors.extend(run['key'] for run in block['runs']
-                                     if run['kind'] == 'invisible-handle')
+                                     if run['kind'] in ('invisible-handle', 'visible-handle'))
         declarations = unit.get('documentary-targets', {})
         if not selectors:
             continue

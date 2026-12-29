@@ -1399,7 +1399,18 @@ pub(super) const COMMANDS: &[(&str, Production)] = &[
     ("\\ptg", Production::Reference),
     ("\\parencite", Production::Citation),
     ("\\textcite", Production::Citation),
+    ("\\gloss", Production::Style),
+    ("\\quoted", Production::Style),
+    ("\\gradeword", Production::Mention),
+    ("\\registername", Production::Mention),
+    ("\\virtue", Production::Mention),
+    ("\\papervirtue", Production::Mention),
+    ("\\papercref", Production::Reference),
+    ("\\papertitlecref", Production::Reference),
+    ("\\psee", Production::Reference),
     ("\\enspace", Production::Spacing),
+    ("\\quad", Production::Spacing),
+    ("\\qquad", Production::Spacing),
     ("\\verb", Production::Opaque),
     ("\\%", Production::Escape),
     ("\\#", Production::Escape),
@@ -1700,11 +1711,16 @@ fn inline_with_locations(
             continue;
         }
         if kind == Production::Spacing {
+            let intent = match command {
+                "\\quad" => "quad",
+                "\\qquad" => "qquad",
+                _ => "en-space",
+            };
             pieces.push(LocatedPiece {
                 start: base + cursor,
                 end: base + end,
                 semantic: " ".into(),
-                control: Some("en-space"),
+                control: Some(intent),
             });
             if !plain.is_empty() {
                 runs.push(Run::Text {
@@ -1714,7 +1730,7 @@ fn inline_with_locations(
             }
             runs.push(Run::Text {
                 decoded: " ".into(),
-                spacing_intent: "en-space".into(),
+                spacing_intent: intent.into(),
             });
             while matches!(source.as_bytes().get(walker.cursor), Some(b' ' | b'\t')) {
                 walker.cursor += 1;
@@ -1788,7 +1804,109 @@ fn inline_with_locations(
                 format!("unbalanced argument of {command}"),
             ));
         };
+        if star
+            && !matches!(
+                command,
+                "\\ftag" | "\\ptg" | "\\handle" | "\\papercref" | "\\papertitlecref"
+            )
+        {
+            return Err((
+                base + cursor,
+                base + end + 1,
+                format!("unexpected star on {command}"),
+            ));
+        }
         let run = match kind {
+            Production::Style if matches!(command, "\\gloss" | "\\quoted") => {
+                let gloss = command == "\\gloss";
+                pieces.push(LocatedPiece {
+                    start: base + cursor,
+                    end: base + argument_start + 1,
+                    semantic: String::new(),
+                    control: Some(if gloss { "gloss-open" } else { "quoted-open" }),
+                });
+                let (children, nested) = inline_with_locations(
+                    path,
+                    whole,
+                    argument,
+                    base + argument_start + 1,
+                    pieces,
+                )?;
+                targets.extend(nested);
+                if children.is_empty() {
+                    return Err((base + cursor, base + next, "empty semantic argument".into()));
+                }
+                if gloss {
+                    let Some((body, after)) = braced(source, next) else {
+                        return Err((
+                            base + cursor,
+                            base + next,
+                            "missing gloss explanation".into(),
+                        ));
+                    };
+                    pieces.push(LocatedPiece {
+                        start: base + next - 1,
+                        end: base + next + 1,
+                        semantic: String::new(),
+                        control: Some("gloss-separator"),
+                    });
+                    let (explanation, nested) =
+                        inline_with_locations(path, whole, body, base + next + 1, pieces)?;
+                    if explanation.is_empty() {
+                        return Err((base + next, base + after, "empty gloss explanation".into()));
+                    }
+                    targets.extend(nested);
+                    pieces.push(LocatedPiece {
+                        start: base + after - 1,
+                        end: base + after,
+                        semantic: String::new(),
+                        control: Some("gloss-close"),
+                    });
+                    runs.push(Run::Gloss {
+                        term: children,
+                        explanation,
+                    });
+                    walker.cursor = after;
+                    continue;
+                }
+                pieces.push(LocatedPiece {
+                    start: base + next - 1,
+                    end: base + next,
+                    semantic: String::new(),
+                    control: Some("quoted-close"),
+                });
+                Run::Quoted { children }
+            }
+            Production::Mention
+                if matches!(
+                    command,
+                    "\\gradeword" | "\\registername" | "\\virtue" | "\\papervirtue"
+                ) =>
+            {
+                pieces.push(LocatedPiece {
+                    start: base + cursor,
+                    end: base + next,
+                    semantic: argument.into(),
+                    control: Some(match command {
+                        "\\gradeword" => "grade-word",
+                        "\\registername" => "register-name",
+                        "\\virtue" => "virtue",
+                        _ => "paper-virtue",
+                    }),
+                });
+                match command {
+                    "\\gradeword" => Run::GradeWord {
+                        word: argument.into(),
+                    },
+                    "\\registername" => Run::RegisterName {
+                        word: argument.into(),
+                    },
+                    _ => Run::Virtue {
+                        command: command.into(),
+                        word: argument.into(),
+                    },
+                }
+            }
             Production::Style => {
                 pieces.push(LocatedPiece {
                     start: base + cursor,
@@ -1809,6 +1927,9 @@ fn inline_with_locations(
                     base + argument_start + 1,
                     pieces,
                 )?;
+                if children.iter().any(|run| matches!(run, Run::Text { spacing_intent, .. } if matches!(spacing_intent.as_str(), "quad" | "qquad"))) {
+                    return Err((base + cursor, base + next, "styled spacing".into()));
+                }
                 if children.iter().any(|run| matches!(run, Run::Math { .. })) {
                     return Err((base + cursor, base + next, "styled mathematics".into()));
                 }
@@ -3272,7 +3393,13 @@ fn collected_math(path: &str, text: &str, blocks: &[BlockDraft]) -> Vec<MathDraf
                         });
                     }
                 }
-                Run::Style { runs: children, .. } => runs(path, text, children, output),
+                Run::Gloss { term, explanation } => {
+                    runs(path, text, term, output);
+                    runs(path, text, explanation, output);
+                }
+                Run::Style { runs: children, .. } | Run::Quoted { children } => {
+                    runs(path, text, children, output);
+                }
                 _ => {}
             }
         }

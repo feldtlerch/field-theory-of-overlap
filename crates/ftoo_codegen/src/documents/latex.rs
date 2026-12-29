@@ -248,7 +248,13 @@ fn emit_inline(output: &mut String, runs: &[Inline], prose: bool) {
                 write!(
                     output,
                     "\\{}{}{{{}}}",
-                    if mint.is_some() { "handle" } else { "ftag" },
+                    if mint.is_some() {
+                        "handle"
+                    } else if source_command.as_deref() == Some("\\ptg") {
+                        "ptg"
+                    } else {
+                        "ftag"
+                    },
                     if source_command.is_some() && *star {
                         "*"
                     } else {
@@ -327,7 +333,36 @@ fn emit_inline(output: &mut String, runs: &[Inline], prose: bool) {
                 write!(output, "\\texttt{{{}}}", text(value)).expect("string write");
             }
             Inline::Styled { kind, children, .. } => {
+                if *kind == super::plan::StyleKind::Gloss {
+                    let [
+                        term @ ..,
+                        Inline::Text(last),
+                        Inline::Styled {
+                            children: explanation,
+                            ..
+                        },
+                    ] = children.as_slice()
+                    else {
+                        unreachable!("checked gloss argument boundary")
+                    };
+                    output.push_str("\\gloss{");
+                    emit_inline(output, term, prose);
+                    let end = last
+                        .strip_suffix('\u{a0}')
+                        .expect("checked gloss separator");
+                    output.push_str(&escaped(end, prose));
+                    output.push_str("}{");
+                    emit_inline(output, explanation, prose);
+                    output.push('}');
+                    continue;
+                }
                 output.push_str(match *kind {
+                    super::plan::StyleKind::GradeWord => "\\gradeword{",
+                    super::plan::StyleKind::RegisterName => "\\registername{",
+                    super::plan::StyleKind::Quoted => "\\quoted{",
+                    super::plan::StyleKind::Gloss | super::plan::StyleKind::Explanation => {
+                        unreachable!("paired gloss spelling")
+                    }
                     super::plan::StyleKind::Emphasis => "\\emph{",
                     super::plan::StyleKind::Strong => "\\textbf{",
                     super::plan::StyleKind::Smallcaps => "{\\scshape ",

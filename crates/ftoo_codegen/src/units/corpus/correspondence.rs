@@ -793,7 +793,7 @@ fn native_text(node: &toml::Node, text: &str, buffer: &mut String) -> Result<(),
             let value = toml::string(field(node, "space")?)
                 .map_err(|error| error.to_string())?
                 .value;
-            if value != "en-space" {
+            if !matches!(value.as_str(), "en-space" | "quad" | "qquad") {
                 return Err("unsupported native spacing".into());
             }
             buffer.push(' ');
@@ -808,6 +808,27 @@ fn native_text(node: &toml::Node, text: &str, buffer: &mut String) -> Result<(),
             field(node, "command")?;
             field(node, "key")?;
         }
+        "gloss" | "quoted" => {
+            let names: &[&str] = if kind == "gloss" {
+                &["term", "explanation"]
+            } else {
+                &["children"]
+            };
+            for name in names {
+                for child in &field(node, name)?.elements {
+                    native_text(child, text, buffer)?;
+                }
+            }
+        }
+        "grade-word" | "register-name" | "virtue" => {
+            buffer.push_str(&plain_field(field(node, "word")?, text)?.2);
+        }
+        "visible-handle" | "companion-reference" => {
+            field(node, "key")?;
+        }
+        "bibliography-citation" => {
+            field(node, "keys")?;
+        }
         "math" => {
             plain_field(field(node, "source")?, text)?;
         }
@@ -820,10 +841,24 @@ fn append_native_runs(runs: &[SlotRun], out: &mut String) {
     for run in runs {
         match run {
             SlotRun::Text(text) | SlotRun::Mention(text) => out.push_str(text),
-            SlotRun::EnSpace => out.push(' '),
+            SlotRun::EnSpace | SlotRun::Quad | SlotRun::QQuad => out.push(' '),
             SlotRun::PaperTag { key, .. } => out.push_str(key),
-            SlotRun::Math { .. } | SlotRun::InvisibleHandle { .. } | SlotRun::Reference { .. } => {}
-            SlotRun::Style { children, .. } => append_native_runs(children, out),
+            SlotRun::Gloss { term, explanation } => {
+                append_native_runs(term, out);
+                append_native_runs(explanation, out);
+            }
+            SlotRun::Quoted { children } | SlotRun::Style { children, .. } => {
+                append_native_runs(children, out);
+            }
+            SlotRun::GradeWord { word }
+            | SlotRun::RegisterName { word }
+            | SlotRun::Virtue { word, .. } => out.push_str(word),
+            SlotRun::VisibleHandle { .. }
+            | SlotRun::CompanionReference { .. }
+            | SlotRun::BibliographyCitation { .. }
+            | SlotRun::Math { .. }
+            | SlotRun::InvisibleHandle { .. }
+            | SlotRun::Reference { .. } => {}
         }
     }
 }
@@ -841,6 +876,20 @@ pub(super) fn native_math_controls(
         let kind = toml::string(field(node, "kind")?)
             .map_err(|error| error.to_string())?
             .value;
+        let arguments: &[(&str, &[SlotRun])] = match run {
+            SlotRun::Gloss { term, explanation } => &[("term", term), ("explanation", explanation)],
+            SlotRun::Quoted { children } => &[("children", children)],
+            _ => &[],
+        };
+        for (argument, children) in arguments {
+            for mut event in native_math_controls(children, &field(node, argument)?.elements, text)?
+            {
+                let child = event["run"].take();
+                event["run"] = json!([index, argument, child]);
+                event["occurrence"] = json!(controls.len());
+                controls.push(event);
+            }
+        }
         if let SlotRun::Math { source } = run {
             if kind != "math" {
                 return Err("native math locator is missing or reordered".into());
