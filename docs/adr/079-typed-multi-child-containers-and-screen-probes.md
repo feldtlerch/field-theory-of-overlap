@@ -12,6 +12,12 @@ A statement carries its authored label, title and optional grade. A blank label 
 
 An itemize marker begins one nonempty sequence of paragraphs. The compact runs form represents one paragraph. Each series item owns its command, documentary key, title, source interval and ordered paragraphs and displays. Its family counter restarts with each paper section. The item and child coordinates keep identical sentences and equation rows at their own sites through transfer, fragment emission and recovery.
 
+An appendix block joins its numbered title to the first prose or opens directly onto a display. Its scope ends before the next structural command. Each authored row advances the section counter independently. A gateway contributes one part-level heading and one Roman ordinal. Its second argument closes the owner.
+
+An explainer formal note binds its exact paragraph layout and companion calls to the selected language templates. A direct refrain retains its empty label and paper or companion command through recovery. No direct body supplies a new identity.
+
+Corpus economics reads the single owned unit in source order. The unit spelling `@zcref` distinguishes a numbered reference from `@see`. Preserve the source command, printed locator and link at each occurrence and compare citation groups in order against the declared keys. The ordinary economics form retains its single parenthetical citation.
+
 **Reasons (Why)** · `arg:documents:typed-multi-child-containers-reasons`
 
 A title can identify a result to readers even when the source supplies no public destination. A paragraph inclusion also retains its own physical owner inside a result.

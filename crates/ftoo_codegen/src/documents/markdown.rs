@@ -677,6 +677,16 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
                         output.push_str("\n\n");
                         continue;
                     }
+                    super::plan::PlainBlock::FormalNote { lead, .. } => {
+                        write!(output, "**{lead}** ").expect("string write");
+                        inline_with_paper_spans(&mut output, &mut paper_spans, &block.runs);
+                        output.push_str("\n\n");
+                    }
+                    super::plan::PlainBlock::RefrainBody { .. } => {
+                        output.push_str("<p align=\"center\"><em>");
+                        inline_with_paper_spans(&mut output, &mut paper_spans, &block.runs);
+                        output.push_str("</em></p>\n\n");
+                    }
                     super::plan::PlainBlock::Refrain { .. } => {
                         let refrain =
                             &screen.refrains[super::plan::refrain_index(&plan.blocks, index)
@@ -707,13 +717,7 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
                     }
                     super::plan::PlainBlock::SeriesList { items } => {
                         for item in items {
-                            write!(
-                                output,
-                                "- **{}** <a id=\"{}\"></a>",
-                                text(&item.lead()),
-                                item.fragment
-                            )
-                            .expect("string write");
+                            output.push_str(&item.markdown_opening());
                             for child in &item.children {
                                 output.push_str("\n  \n  ");
                                 match child {

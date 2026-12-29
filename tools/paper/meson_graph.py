@@ -215,6 +215,7 @@ def real_documents_record(parent, adapter):
         'tools/paper/fixtures/companion-print.json': b'{"capture":[],"tags":[],"virtues":[]}',
         'generated/paper/companion-targets.json': b'{"schema":1,"targets":[]}',
         'documents/paper-build/fontconfig.conf': b'fontconfig',
+        'documents/paper-build/templates.toml': b'templates',
         'documents/paper-build/sources.tsv': ('\n'.join(source_names) + '\n').encode(),
         'documents/paper-build/paper-tags.tsv': b'paper tags',
         'documents/paper-build/reader-tags.toml': b'aliases',

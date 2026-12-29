@@ -696,6 +696,21 @@ fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
     let discriminator = field(node, "kind")?;
     let kind = string(discriminator)?;
     match kind.as_str() {
+        "gateway" => {
+            let fields = toml::fixed(node, &["kind", "key", "title"])?;
+            Ok(SlotBlock::Gateway {
+                key: string(fields[1])?,
+                title: runs(fields[2], text)?,
+            })
+        }
+        "app-block" => {
+            toml::fixed(node, &["kind", "key", "title", "children"])?;
+            Ok(SlotBlock::AppBlock {
+                key: string(field(node, "key")?)?,
+                title: runs(field(node, "title")?, text)?,
+                children: container_children(node, text, false)?,
+            })
+        }
         "statement" => {
             let mut keys = vec!["kind", "label", "title", "children"];
             if node.fields.iter().any(|(key, _, _)| key == "grade") {
@@ -723,6 +738,26 @@ fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
             Ok(SlotBlock::Refrain {
                 quoted: boolean(fields[1], text)?,
                 unit: string(fields[2])?,
+            })
+        }
+        "refrain-body" => {
+            let fields = toml::fixed(node, &["kind", "companion", "label", "runs"])?;
+            Ok(SlotBlock::RefrainBody {
+                companion: boolean(fields[1], text)?,
+                label: string(fields[2])?,
+                runs: runs(fields[3], text)?,
+            })
+        }
+        "formal-note" => {
+            let fields = toml::fixed(node, &["kind", "layout", "runs"])?;
+            let layout = toml::typed(fields[1], ShapeKind::Array)?
+                .elements
+                .iter()
+                .map(string)
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(SlotBlock::FormalNote {
+                layout,
+                runs: runs(fields[2], text)?,
             })
         }
         "itemize" => {
@@ -974,6 +1009,9 @@ fn parse(source: &UnitSource) -> Result<SlotDraft, Box<UnitDiagnostic>> {
                 ..
             },
         ] => Some((target, key, "target")),
+        [SlotBlock::Gateway { key, .. } | SlotBlock::AppBlock { key, .. }] => {
+            Some((key, key, "key"))
+        }
         [SlotBlock::Statement { label, .. } | SlotBlock::Epist { label, .. }]
             if !label.is_empty() && string(fields[1])? == "paper-pilot" =>
         {
@@ -1020,7 +1058,7 @@ fn parse(source: &UnitSource) -> Result<SlotDraft, Box<UnitDiagnostic>> {
                     }
                 }
             }
-            SlotBlock::Statement { .. } | SlotBlock::Result { .. } => {
+            SlotBlock::AppBlock { .. } | SlotBlock::Statement { .. } | SlotBlock::Result { .. } => {
                 let children = toml::typed(field(node, "children")?, ShapeKind::Array)?;
                 for child in &children.elements {
                     if string(field(child, "kind")?)? == "granting" {

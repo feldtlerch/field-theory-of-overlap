@@ -468,6 +468,7 @@ pub(crate) fn prepare_context(
     let mut inputs = BTreeMap::from([("generated/manifest.json".into(), projection.clone())]);
     for file in [
         "documents/paper-build/fontconfig.conf",
+        "documents/paper-build/templates.toml",
         inherited_support::COMPARED_PATHS[0],
         inherited_support::COMPARED_PATHS[1],
         inherited_support::COMPARED_PATHS[2],
@@ -1494,6 +1495,13 @@ fn econ_fragment_line(
                         .join(",")
                 )
                 .expect("string write");
+            }
+            plan::Inline::See {
+                label,
+                source_command: Some(command),
+                ..
+            } if corpus_econ && matches!(command.as_str(), "\\see" | "\\zcref") => {
+                write!(body, "{command}{{{label}}}").expect("string write");
             }
             _ => return Err(refuse(&block.site, "unsupported econ body run")),
         }

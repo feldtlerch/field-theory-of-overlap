@@ -176,7 +176,8 @@ pub(super) fn physical_owner<'a>(
             || slot.native_uses().iter().any(|(nested,_,_)| unit==*nested)
             || slot.blocks().iter().any(|child| {
                 matches!(child, SlotBlock::Equation { draft } if draft.rows.iter().any(|row| row.label.as_ref().is_some_and(|label| label.key == unit)))
-                    || matches!(child, SlotBlock::Statement { children, .. } | SlotBlock::Result { children, .. } if children.iter().flat_map(ResultChild::leaves).any(|nested| matches!(nested, ResultChild::Equation(draft) if draft.rows.iter().any(|row| row.label.as_ref().is_some_and(|label| label.key == unit)))))
+                    || matches!(child, SlotBlock::AppBlock { key, .. } | SlotBlock::Gateway { key, .. } if key == unit)
+                    || matches!(child, SlotBlock::AppBlock { children, .. } | SlotBlock::Statement { children, .. } | SlotBlock::Result { children, .. } if children.iter().flat_map(ResultChild::leaves).any(|nested| matches!(nested, ResultChild::Equation(draft) if draft.rows.iter().any(|row| row.label.as_ref().is_some_and(|label| label.key == unit)))))
                     || matches!(child, SlotBlock::SeriesList { items } if items.iter().any(|item| item.key == unit || item.children.iter().any(|nested| matches!(nested, ResultChild::Equation(draft) if draft.rows.iter().any(|row| row.label.as_ref().is_some_and(|label| label.key == unit))))))
             })
         ) {
@@ -360,7 +361,26 @@ pub(super) fn fragment(
                 super::latex::prose_inline(&mut output, &block.runs);
                 output.push_str("}\n");
             }
-            SlotBlock::SeriesList { items } => {
+            ftoo_manifest::corpus::SlotBlock::RefrainBody {
+                companion, runs, ..
+            } => {
+                output.push_str(if *companion {
+                    "\\paperrefrain{}{"
+                } else {
+                    "\\refrain{}{"
+                });
+                paper_runs(&mut output, runs, &block.runs, slot.source())?;
+                output.push_str("}\n");
+            }
+            ftoo_manifest::corpus::SlotBlock::FormalNote { layout, runs } => {
+                output.push_str(&super::plan::formal_opening(layout));
+                paper_runs(&mut output, runs, &block.runs, slot.source())?;
+                output.push_str("}\n");
+            }
+            entry @ (SlotBlock::SeriesList { .. }
+            | SlotBlock::AppBlock { .. }
+            | SlotBlock::Gateway { .. }) => {
+                let items = super::plan::numbered_entries(entry);
                 let Some(super::plan::PlainBlock::SeriesList { items: planned }) = &block.plain
                 else {
                     return Err(refrain_fault(slot, slot.id(), "missing series plan"));
@@ -368,33 +388,29 @@ pub(super) fn fragment(
                 if items.len() != planned.len() {
                     return Err(refrain_fault(slot, slot.id(), "series item count"));
                 }
-                output.push_str("\\begin{serieslist}\n");
-                for (item, term) in items.iter().zip(planned) {
-                    if item.family != term.family
-                        || term.key != item.key
-                        || !matches!(item.title.as_slice(), [ftoo_manifest::corpus::SlotRun::Text(title)] if title == &term.title)
-                        || item.children.len() != term.children.len()
+                let list = matches!(entry, SlotBlock::SeriesList { .. });
+                if list {
+                    output.push_str("\\begin{serieslist}\n");
+                }
+                for ((kind, key, heading, children), term) in items.into_iter().zip(planned) {
+                    if kind != term.kind
+                        || term.key != key
+                        || !matches!(heading, [ftoo_manifest::corpus::SlotRun::Text(title)] if title == &term.title)
+                        || children.len() != term.children.len()
                     {
                         return Err(refrain_fault(slot, slot.id(), "series item owner"));
                     }
-                    writeln!(
-                        output,
-                        "  \\{}{{{}}}{{{}}}",
-                        term.family.command(),
-                        term.key,
-                        term.title
-                    )
-                    .expect("string write");
+                    output.push_str(&term.opening());
                     for (index, (child, projected)) in
-                        item.children.iter().zip(&term.children).enumerate()
+                        children.iter().zip(&term.children).enumerate()
                     {
                         if index > 0
                             && matches!(child, ResultChild::Paragraph(_))
-                            && matches!(item.children[index - 1], ResultChild::Paragraph(_))
+                            && matches!(children[index - 1], ResultChild::Paragraph(_))
                         {
                             output.push('\n');
                         }
-                        output.push_str("    ");
+                        output.push_str(term.indent());
                         match (child, projected) {
                             (
                                 ResultChild::Paragraph(runs),
@@ -409,7 +425,9 @@ pub(super) fn fragment(
                         output.push('\n');
                     }
                 }
-                output.push_str("\\end{serieslist}\n");
+                if list {
+                    output.push_str("\\end{serieslist}\n");
+                }
             }
             ftoo_manifest::corpus::SlotBlock::Itemize { items } => {
                 output.push_str("\\begin{itemize}[leftmargin=*]\n");
@@ -607,7 +625,11 @@ pub(super) fn fragment(
         Some(
             ftoo_manifest::corpus::SlotBlock::Heading { .. }
                 | ftoo_manifest::corpus::SlotBlock::Refrain { .. }
+                | ftoo_manifest::corpus::SlotBlock::RefrainBody { .. }
+                | ftoo_manifest::corpus::SlotBlock::FormalNote { .. }
                 | ftoo_manifest::corpus::SlotBlock::SeriesList { .. }
+                | ftoo_manifest::corpus::SlotBlock::Gateway { .. }
+                | ftoo_manifest::corpus::SlotBlock::AppBlock { .. }
                 | ftoo_manifest::corpus::SlotBlock::Itemize { .. }
                 | ftoo_manifest::corpus::SlotBlock::Statement { .. }
                 | ftoo_manifest::corpus::SlotBlock::Epist { .. }

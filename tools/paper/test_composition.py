@@ -197,6 +197,7 @@ class Composition(unittest.TestCase):
             for folder in ('units/statements', 'units/skeletons', 'units/scopes', 'units/displays', 'units/corpus'):
                 fixed.extend(str(path.relative_to(repository)) for path in
                              (repository/folder).glob('*.toml'))
+            fixed.append('documents/paper-build/templates.toml')
             for file in fixed:
                 target = root/file
                 target.parent.mkdir(parents=True, exist_ok=True)

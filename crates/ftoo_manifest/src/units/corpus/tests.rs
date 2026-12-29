@@ -1841,6 +1841,94 @@ fn unsupported_series_hook_refuses_the_item() {
 }
 
 #[test]
+fn appendix_refusals_keep_the_command_and_child_site() {
+    let empty = draft("\\appblock{app:unit}{Heading}\n\\begin{table}\n\\end{table}\n");
+    assert_eq!(empty.refusals[0].reason, "empty appendix body");
+    let faulty = draft("\\appblock{app:unit}{Heading}First.\n\nSecond\\,word.\n");
+    assert_eq!(faulty.refusals[0].site.start_line, 3);
+    assert_eq!(faulty.refusals[0].reason, "unsupported result child");
+}
+
+#[test]
+fn gateway_stops_at_title_and_appendix_owns_only_its_body() {
+    let gateway = "\\gateway{part:g}{The anchor}\nFollowing sibling.\n";
+    let decoded = draft(gateway);
+    let block = &decoded.blocks[0];
+    assert!(matches!(&block.fields, BlockFields::Gateway { key, .. } if key == "part:g"));
+    assert_eq!(&gateway[block.site.end_byte..], "\nFollowing sibling.\n");
+    let appendix = "\\appblock{app:unit}{A lead.}First.\n\nSecond.\n\\medskip\n";
+    let decoded = draft(appendix);
+    let block = &decoded.blocks[0];
+    assert!(matches!(&block.fields, BlockFields::AppBlock { key, .. } if key == "app:unit"));
+    assert_eq!(block.children.len(), 2);
+    assert_eq!(&appendix[block.site.end_byte..], "\\medskip\n");
+    let display = "\\appblock{app:unit}{A lead.}\n\\begin{equation}x\\end{equation}\n";
+    let decoded = draft(display);
+    assert_eq!(decoded.blocks[0].children[0].kind, BlockKind::Display);
+}
+
+#[test]
+fn formal_note_transfer_keeps_layout_and_text() {
+    let source = "\\formalfoot{\\PaperParagraph{stretch=2em,wholewords}One breath.}\n";
+    let decoded = draft(source);
+    let note = SlotDraft {
+        schema: 1,
+        id: "block:formal:fixture".into(),
+        document: "explainer-pilot".into(),
+        composition: "corpus-slot".into(),
+        language: "en".into(),
+        paper_mint: None,
+        handle_mints: Vec::new(),
+        equation_mints: Vec::new(),
+        blocks: vec![SlotBlock::FormalNote {
+            layout: vec!["stretch=2em".into(), "wholewords".into()],
+            runs: vec![SlotRun::Text("One breath.".into())],
+        }],
+    };
+    for value in [
+        "lastline",
+        "stretch=4em",
+        "rightskip=0pt plus 1em",
+        "wholewords",
+        "wholewords,stretch=2em",
+    ] {
+        let wrong = draft(&source.replace("stretch=2em,wholewords", value));
+        assert_ne!(wrong.refusals, []);
+        let mut proposed = note.clone();
+        let [SlotBlock::FormalNote { layout, .. }] = proposed.blocks.as_mut_slice() else {
+            unreachable!()
+        };
+        *layout = value.split(',').map(str::to_owned).collect();
+        assert!(admit_slot(proposed, "units/corpus/fixture.toml", |_, _, _| false).is_err());
+    }
+    for (companion, label) in [(true, "mint"), (false, "")] {
+        let mut proposed = note.clone();
+        proposed.blocks = vec![SlotBlock::RefrainBody {
+            companion,
+            label: label.into(),
+            runs: vec![SlotRun::Text("One breath.".into())],
+        }];
+        assert!(admit_slot(proposed, "units/corpus/fixture.toml", |_, _, _| false).is_err());
+    }
+    let checked = admit_slot(note, "units/corpus/fixture.toml", |_, _, _| false).unwrap();
+    check_transfer(&checked, &decoded, &decoded.path, source.as_bytes(), 1, 1).unwrap();
+    for changed in [source.replace("2em", "4em"), source.replace("One", "Two")] {
+        let wrong = draft(&changed);
+        assert!(check_transfer(&checked, &wrong, &wrong.path, changed.as_bytes(), 1, 1).is_err());
+    }
+}
+
+#[test]
+fn series_comment_line_keeps_one_paragraph() {
+    let source = "\\begin{serieslist}\n  \\bitem{B:first}{First} Shared.\n  % detail\n  More.\n\\end{serieslist}\n";
+    let parsed = draft(source);
+    assert_eq!(parsed.refusals, []);
+    assert_eq!(parsed.blocks[0].children[0].children.len(), 1);
+    let split = draft(&source.replace("% detail", ""));
+    assert_eq!(split.blocks[0].children[0].children.len(), 2);
+}
+
+#[test]
 fn equal_prose_has_distinct_series_item_ownership() {
     let source = "\\begin{serieslist}\n  \\bitem{B:first}{First} Shared.\n  \\ritem{R:second}{Second} Shared.\n\\end{serieslist}\n";
     let parsed = draft(source);

@@ -1361,6 +1361,21 @@ pub(super) fn model(
                     );
                     continue;
                 }
+                super::plan::PlainBlock::FormalNote { lead, .. } => {
+                    let mut children = vec![
+                        element("strong", &[], vec![Node::Text(lead.clone())]),
+                        Node::Text(" ".into()),
+                    ];
+                    children.extend(inline(&block.runs, prepared, index));
+                    main.push(element("p", &[("class", "formal-note")], children));
+                }
+                super::plan::PlainBlock::RefrainBody { .. } => {
+                    main.push(element(
+                        "p",
+                        &[("class", "refrain")],
+                        vec![element("em", &[], inline(&block.runs, prepared, index))],
+                    ));
+                }
                 super::plan::PlainBlock::Refrain { .. } => {
                     let refrain = &screen.refrains
                         [super::plan::refrain_index(&plan.blocks, index).expect("checked refrain")];
@@ -1380,6 +1395,14 @@ pub(super) fn model(
                         .iter()
                         .filter(|item| item.block == index && item.run >= EQUATION_RUN_BASE);
                     for item in items {
+                        if item.kind == super::plan::EntryKind::Gateway {
+                            main.push(element(
+                                "h1",
+                                &[("id", &item.fragment)],
+                                vec![Node::Text(item.lead())],
+                            ));
+                            continue;
+                        }
                         nodes.push(element(
                             "dt",
                             &[("id", &item.fragment)],
@@ -1403,7 +1426,9 @@ pub(super) fn model(
                             .collect();
                         nodes.push(element("dd", &[], body));
                     }
-                    main.push(element("dl", &[], nodes));
+                    if !nodes.is_empty() {
+                        main.push(element("dl", &[], nodes));
+                    }
                 }
                 super::plan::PlainBlock::Itemize { items } => main.push(element(
                     "ul",

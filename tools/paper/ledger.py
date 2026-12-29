@@ -14,6 +14,7 @@ from identities import (CapturedInputs, assembly_json, bindings,
 from pdf_text import Pdf
 
 INPUTS = ['generated/paper/companion-targets.json',
+          'documents/paper-build/templates.toml',
           'tools/paper/fixtures/companion-print.json',
           'tools/paper/ledger.py', 'tools/paper/identities.py', 'tools/paper/pdf_text.py',
           'generated/manifest.json', 'registry/documentary-tags.toml',
@@ -110,7 +111,8 @@ def fragment_owners(body, owners, unit):
     children = iter(())
     for offset, line in enumerate(body.splitlines()):
         if not line:
-            if environment is None:
+            if environment is None and not (
+                    index < len(blocks) and blocks[index].get('kind') == 'app-block'):
                 index += 1
             continue
         require(not blocks or index < len(blocks), 'M064: missing fragment block: '+unit)
@@ -213,7 +215,8 @@ def screen_references(screen, paper_auxiliary):
     component = r'(?:0|[1-9][0-9]*)'
     result_kind = r'(?:Thm\.|Prop\.|Lem\.|Cor\.|Def\.|Rem\.|Post\.)'
     equation_kind = rf'Eq\. (?:{component}|[A-Z])\.{component}'
-    locator = rf'(?:appendix [A-Z]|§{component}(?:\.{component})?|{result_kind} (?:{component}|[A-Z])\.{component}|{equation_kind})'
+    series = {'B': 'buildable', 'R': 'refusal', 'T': 'wtheorem', 'W': 'willitem'}
+    locator = rf'(?:[BRTW][1-9][0-9]*|appendix [A-Z]|§{component}(?:\.{component})?|{result_kind} (?:{component}|[A-Z])\.{component}|{equation_kind})'
     see = list(re.finditer(rf'<a href="[^"]+">(→ )?({locator})</a><!-- (see|zcref) ([A-Za-z][A-Za-z0-9_:-]*) -->', screen))
     require(len(see)==screen.count('<!-- see ')+screen.count('<!-- zcref '),
             'M055: malformed generated reference')
@@ -228,13 +231,16 @@ def screen_references(screen, paper_auxiliary):
                         'Cor.': 'corollary', 'Def.': 'definition', 'Rem.': 'remark',
                         'Post.': 'postulate'}
         prefix = locator.split(' ', 1)[0]
-        expected_type = result_names.get(prefix, 'equation' if prefix == 'Eq.' else
+        family = series.get(locator[0]) if locator[1:].isdigit() else None
+        expected_type = family or result_names.get(prefix, 'equation' if prefix == 'Eq.' else
                                          'appendix' if locator.startswith('appendix ') else 'section')
         require(expected_type in ('section', 'appendix') or command == 'zcref',
                 'M055: reference command and printed form differ: '+label)
         require(target.get('zc@type') == expected_type,
                 'M055: screen/PDF reference kind differs: '+label)
-        expected = (prefix + ' ' if expected_type != 'section' else '§') + target['default']
+        expected = target['default']
+        if not family:
+            expected = (prefix + ' ' if expected_type != 'section' else '§') + expected
         require(locator == expected,
                 'M055: screen/PDF reference number differs: '+label)
         checked.append((label,target))

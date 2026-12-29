@@ -116,6 +116,23 @@ pub enum Run {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum BlockFields {
+    Gateway {
+        key: String,
+        title: Vec<Run>,
+    },
+    AppBlock {
+        key: String,
+        title: Vec<Run>,
+    },
+    FormalNote {
+        layout: Vec<String>,
+        runs: Vec<Run>,
+    },
+    RefrainBody {
+        companion: bool,
+        label: String,
+        runs: Vec<Run>,
+    },
     List {
         series: bool,
     },

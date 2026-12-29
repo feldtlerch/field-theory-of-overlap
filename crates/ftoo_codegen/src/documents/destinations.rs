@@ -1011,7 +1011,26 @@ pub(super) fn result_numbers(
     slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
 ) -> Result<BTreeMap<String, String>, DestinationError> {
     let (mut numbers, _) = result_inventory(inputs, slots, false)?;
-    number_boxes(inputs, slots, &mut numbers)?;
+    if slots.values().any(|slot| {
+        matches!(
+            slot.blocks(),
+            [ftoo_manifest::corpus::SlotBlock::Statement { .. }
+                | ftoo_manifest::corpus::SlotBlock::Epist { .. }
+                | ftoo_manifest::corpus::SlotBlock::AppBlock { .. }
+                | ftoo_manifest::corpus::SlotBlock::Gateway { .. }
+                | ftoo_manifest::corpus::SlotBlock::SeriesList { .. }]
+        )
+    }) {
+        let mut files = BTreeMap::new();
+        number_boxes(inputs, slots, &mut numbers, &mut files)?;
+        numbers.retain(|key, _| {
+            !files.contains_key(key)
+                || slots.values().any(|slot| {
+                    matches!(slot.blocks(), [ftoo_manifest::corpus::SlotBlock::SeriesList { items }]
+                if items.iter().any(|item| item.key == *key))
+                })
+        });
+    }
     Ok(numbers)
 }
 
@@ -1041,21 +1060,23 @@ fn count_series(
     original: &str,
     file: &str,
     ordinals: &mut BTreeMap<ftoo_manifest::corpus::SeriesFamily, usize>,
-    keys: &mut BTreeSet<String>,
+    keys: &mut BTreeMap<String, String>,
     numbers: &mut BTreeMap<String, String>,
 ) -> Result<Option<String>, DestinationError> {
     use ftoo_manifest::corpus::{SeriesFamily, SlotBlock};
     if let Some([SlotBlock::SeriesList { items }]) = selected {
         let mut first = None;
         for item in items {
-            if !keys.insert(item.key.clone()) {
+            if keys.insert(item.key.clone(), file.into()).is_some() {
                 return Err(DestinationError::DuplicateTarget(item.key.clone()));
             }
             let ordinal = ordinals.entry(item.family).or_default();
             *ordinal += 1;
             let number = format!("{}{ordinal}", item.family.prefix());
             first.get_or_insert_with(|| number.clone());
-            numbers.insert(item.key.clone(), number);
+            if numbers.insert(item.key.clone(), number).is_some() {
+                return Err(DestinationError::DuplicateTarget(item.key.clone()));
+            }
         }
         return Ok(first);
     }
@@ -1066,19 +1087,26 @@ fn count_series(
         let (key, _) = body
             .split_once('}')
             .ok_or_else(|| DestinationError::UnsupportedOutline(file.into()))?;
-        if !family.owns(key) || !keys.insert(key.into()) {
+        if !family.owns(key) || keys.insert(key.into(), file.into()).is_some() {
             return Err(DestinationError::DuplicateTarget(key.into()));
         }
-        *ordinals.entry(family).or_default() += 1;
+        let ordinal = ordinals.entry(family).or_default();
+        *ordinal += 1;
+        let number = format!("{}{ordinal}", family.prefix());
+        if numbers.insert(key.into(), number).is_some() {
+            return Err(DestinationError::DuplicateTarget(key.into()));
+        }
         return Ok(None);
     }
     Ok(None)
 }
 
+#[allow(clippy::too_many_lines)] // Selected markers and authored counter events advance in one traversal.
 fn number_boxes(
     inputs: &BTreeMap<String, Vec<u8>>,
     slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
     numbers: &mut BTreeMap<String, String>,
+    series_files: &mut BTreeMap<String, String>,
 ) -> Result<(), DestinationError> {
     use ftoo_manifest::corpus::{CheckedSlot, SeriesFamily, SlotBlock};
     let boxes = slots
@@ -1092,14 +1120,12 @@ fn number_boxes(
             )
         })
         .collect::<Vec<_>>();
-    if boxes.is_empty() {
-        return Ok(());
-    }
     let mut section = -1;
     let mut appendix = false;
     let mut total = 0;
     let mut ordinals = BTreeMap::<SeriesFamily, usize>::new();
-    let mut keys = BTreeSet::new();
+    let mut gateways = 0;
+    let mut appendix_blocks = 0;
     let (mut statements, mut epistemology) = (0, 0);
     let include_companion = boxes
         .iter()
@@ -1128,10 +1154,37 @@ fn number_boxes(
                 statements = 0;
                 epistemology = 0;
                 ordinals.clear();
+                appendix_blocks = 0;
             }
-            if let Some(number) =
-                count_series(selected, original, file, &mut ordinals, &mut keys, numbers)?
-                && let Some(slot) = native
+            if let Some([SlotBlock::Gateway { key, .. }]) = selected {
+                gateways += 1;
+                let roman = ["I", "II"]
+                    .get(gateways - 1)
+                    .ok_or_else(|| DestinationError::UnsupportedOutline(file.into()))?;
+                if numbers.insert(key.clone(), (*roman).into()).is_some() {
+                    return Err(DestinationError::DuplicateTarget(key.clone()));
+                }
+            } else if original.starts_with("\\gateway{") {
+                gateways += 1;
+            }
+            if let Some([SlotBlock::AppBlock { key, .. }]) = selected {
+                appendix_blocks += 1;
+                let number = result_number(section, appendix_blocks, appendix, file)?;
+                if numbers.insert(key.clone(), number).is_some() {
+                    return Err(DestinationError::DuplicateTarget(key.clone()));
+                }
+            } else if original.starts_with("\\appblock{") || original.starts_with("\\appblockrow{")
+            {
+                appendix_blocks += 1;
+            }
+            if let Some(number) = count_series(
+                selected,
+                original,
+                file,
+                &mut ordinals,
+                series_files,
+                numbers,
+            )? && let Some(slot) = native
             {
                 if numbers.insert(slot.id().into(), number).is_some() {
                     return Err(DestinationError::DuplicateTarget(slot.id().into()));
@@ -1444,6 +1497,7 @@ pub(super) fn slot_displays(
     match block {
         SlotBlock::Equation { draft } => displays.push(draft),
         SlotBlock::Result { children, .. }
+        | SlotBlock::AppBlock { children, .. }
         | SlotBlock::Statement { children, .. }
         | SlotBlock::Epist { children, .. }
         | SlotBlock::Granting { children, .. } => visit(children, &mut displays),
@@ -1453,9 +1507,12 @@ pub(super) fn slot_displays(
             }
         }
         SlotBlock::Heading { .. }
+        | SlotBlock::Gateway { .. }
         | SlotBlock::Use { .. }
         | SlotBlock::Paragraph { .. }
         | SlotBlock::Refrain { .. }
+        | SlotBlock::FormalNote { .. }
+        | SlotBlock::RefrainBody { .. }
         | SlotBlock::Itemize { .. } => {}
     }
     displays
@@ -1806,6 +1863,32 @@ pub(super) fn target_from_inputs_with_slots(
     else {
         return Err(DestinationError::UnknownTarget(label.into()));
     };
+    if [
+        ftoo_manifest::corpus::SeriesFamily::Buildable,
+        ftoo_manifest::corpus::SeriesFamily::Refusal,
+        ftoo_manifest::corpus::SeriesFamily::Theorem,
+        ftoo_manifest::corpus::SeriesFamily::Will,
+    ]
+    .into_iter()
+    .any(|family| family.owns(label))
+    {
+        let mut numbers = BTreeMap::new();
+        let mut files = BTreeMap::new();
+        number_boxes(inputs, slots, &mut numbers, &mut files)?;
+        if let Some(actual) = files.get(label) {
+            if actual != file {
+                return Err(DestinationError::UnsupportedOutline(label.into()));
+            }
+            return Ok(Target {
+                document: Reading::Paper,
+                label: label.into(),
+                decoded_title: format!("Series item {}", numbers[label]),
+                address: Address::Result,
+                available: false,
+                locator: numbers.remove(label).expect("counted series item"),
+            });
+        }
+    }
     let sources = master_sources(label, inputs)?;
     let mut outline = Outline {
         label,
@@ -2403,6 +2486,21 @@ mod tests {
             },
         )]);
         target_from_inputs(label, &mints, inputs)
+    }
+
+    #[test]
+    fn series_reference_counts_authored_items_and_rejects_duplicate_anchors() {
+        let mut inputs = real_outline_inputs();
+        let file = "documents/paper/parts/partG.tex";
+        let target = real_target("B:salience", file, &inputs).unwrap();
+        assert_eq!(target.locator, "B4");
+        assert!(requires_zcref(&target.address));
+        assert_eq!(fragment(&target).unwrap(), "result-b-salience");
+        replace_input(&mut inputs, file, "B:record", "B:salience");
+        assert!(matches!(
+            real_target("B:salience", file, &inputs),
+            Err(DestinationError::DuplicateTarget(_))
+        ));
     }
 
     #[test]

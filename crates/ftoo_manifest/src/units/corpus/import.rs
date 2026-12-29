@@ -1595,6 +1595,14 @@ fn inline_with_locations(
     while let Some((cursor, end, token)) = walker.next() {
         let command = match token {
             Lexeme::Comment if empty_line_join(source, cursor, end, source.len()) => continue,
+            Lexeme::Comment
+                if source[..cursor]
+                    .rsplit_once('\n')
+                    .is_some_and(|(_, indent)| indent.trim().is_empty())
+                    && !source[cursor..end].starts_with("% generated:") =>
+            {
+                continue;
+            }
             Lexeme::Comment => {
                 return Err((
                     base + cursor,
@@ -2588,6 +2596,101 @@ fn decode_list(
     Ok((BlockFields::List { series }, items, targets))
 }
 
+fn appendix_end(text: &str, body: usize) -> usize {
+    let mut at = body;
+    while at < text.len() {
+        let line = text[at..]
+            .split_inclusive('\n')
+            .next()
+            .expect("nonempty appendix tail");
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("\\begin{equation") || trimmed.starts_with("\\begin{align") {
+            let start = at + line.len() - trimmed.len();
+            let Some((closed, _)) = environment_end(text, start) else {
+                break;
+            };
+            at = closed;
+            continue;
+        }
+        if trimmed.starts_with('\\')
+            && !trimmed.starts_with("\\PaperParagraph{")
+            && (boundary_line(trimmed)
+                || trimmed.starts_with("\\appblock")
+                || trimmed.starts_with("\\gateway")
+                || trimmed.starts_with("\\medskip")
+                || trimmed.starts_with("\\begin{"))
+        {
+            break;
+        }
+        at += line.len();
+    }
+    at
+}
+
+fn command_fields(
+    path: &str,
+    text: &str,
+    start: usize,
+) -> Option<(BlockKind, BlockFields, usize, Vec<TargetDraft>)> {
+    let (name, after) = command_at(text, start);
+    let (first, next) = braced(text, after)?;
+    if name == "\\formalfoot" {
+        let mut layout = Vec::new();
+        let mut body = first;
+        if first.starts_with("\\PaperParagraph{") {
+            let (intent, after_intent) = braced(first, "\\PaperParagraph".len())?;
+            if !matches!(intent, "stretch=2em" | "stretch=2em,wholewords") {
+                return None;
+            }
+            layout = intent.split(',').map(str::to_owned).collect();
+            body = &first[after_intent..];
+        }
+        let (runs, targets) = inline(path, text, body, next - 1 - body.len()).ok()?;
+        return (!runs.is_empty()).then_some((
+            BlockKind::FormalNote,
+            BlockFields::FormalNote { layout, runs },
+            next,
+            targets,
+        ));
+    }
+    let (body, end) = braced(text, next)?;
+    let (runs, targets) = inline(path, text, body, next + 1).ok()?;
+    if runs.is_empty() {
+        return None;
+    }
+    match name {
+        "\\gateway" if equation_key(first) => Some((
+            BlockKind::Heading,
+            BlockFields::Gateway {
+                key: first.into(),
+                title: runs,
+            },
+            end,
+            targets,
+        )),
+        "\\appblock" if equation_key(first) => Some((
+            BlockKind::AppendixEvent,
+            BlockFields::AppBlock {
+                key: first.into(),
+                title: runs,
+            },
+            end,
+            targets,
+        )),
+        "\\refrain" | "\\paperrefrain" if first.is_empty() => Some((
+            BlockKind::Refrain,
+            BlockFields::RefrainBody {
+                companion: name == "\\paperrefrain",
+                label: first.to_owned(),
+                runs,
+            },
+            end,
+            targets,
+        )),
+        _ => None,
+    }
+}
+
 fn environment_fields(path: &str, text: &str, at: usize) -> Option<BlockFields> {
     let (_, after) = command_at(text, at);
     let (name, open) = braced(text, after)?;
@@ -2824,6 +2927,11 @@ pub(super) fn list_body(
                 let next_end = text[paragraph_end..close_line]
                     .find('\n')
                     .map_or(close_line, |offset| paragraph_end + offset + 1);
+                let next = text[paragraph_end..next_end].trim_start();
+                if next.starts_with('%') && !next.starts_with("% generated:") {
+                    paragraph_end = next_end;
+                    continue;
+                }
                 if boundary_line(&text[paragraph_end..next_end])
                     || text[paragraph_end..next_end]
                         .trim_start()
@@ -3068,7 +3176,7 @@ fn checked_heading_marker_and_grade_can_precede_a_tail() {
     }
 }
 
-fn admitted_layout(value: &str) -> bool {
+pub(super) fn admitted_layout(value: &str) -> bool {
     value.split(',').all(|part| {
         matches!(
             part,
@@ -3848,7 +3956,100 @@ pub fn import_source_with_headings(
         if trimmed.trim().is_empty() {
             importer.pending_display = false;
         }
-        if trimmed.starts_with("\\begin{document}") {
+        if matches!(
+            trimmed.split_once('{').map(|pair| pair.0),
+            Some("\\formalfoot" | "\\refrain" | "\\paperrefrain" | "\\appblock" | "\\gateway")
+        ) {
+            let at = cursor + line.len() - trimmed.len();
+            let (command, mut after) = command_at(text, at);
+            let kind = match command {
+                "\\formalfoot" => BlockKind::FormalNote,
+                "\\appblock" => BlockKind::AppendixEvent,
+                "\\gateway" => BlockKind::Heading,
+                _ => BlockKind::Refrain,
+            };
+            let count = if kind == BlockKind::FormalNote { 1 } else { 2 };
+            for _ in 0..count {
+                let Some((_, next)) = braced(text, after) else {
+                    break;
+                };
+                after = next;
+            }
+            if cursor < at {
+                importer.event(cursor, at, "lexical-trivia");
+            }
+            let end = text[after..]
+                .find('\n')
+                .map_or(text.len(), |offset| after + offset + 1);
+            let end = if kind == BlockKind::AppendixEvent {
+                appendix_end(text, after).max(end)
+            } else {
+                end
+            };
+            if let Some((kind, fields, closed, targets)) = command_fields(path, text, at)
+                && closed == after
+                && (matches!(
+                    fields,
+                    BlockFields::AppBlock { .. } | BlockFields::Gateway { .. }
+                ) || text[closed..end].trim().is_empty())
+            {
+                importer.targets(targets);
+                if kind == BlockKind::AppendixEvent {
+                    let stop = end;
+                    let (mut children, references) =
+                        list_body(path, text, "appblock", closed, stop, markers);
+                    let mut display = false;
+                    let fault = children.iter_mut().find_map(|child| {
+                        if !matches!(child.kind, BlockKind::Paragraph | BlockKind::Display) {
+                            return Some((
+                                child.site.start_byte,
+                                child.site.end_byte,
+                                format!("unsupported appendix child {:?}", child.kind),
+                            ));
+                        }
+                        super::containers::decode_child(path, text, child).err()
+                    });
+                    if children.is_empty() {
+                        importer.refuse(at, stop, at, after, &kind, command, "empty appendix body");
+                    } else if let Some((start, end, reason)) = fault {
+                        importer.refuse(at, stop, start, end, &kind, command, &reason);
+                    } else {
+                        importer.targets(references);
+                        for child in &children {
+                            if let BlockFields::Equation { draft } = &child.fields {
+                                importer.targets(equation_targets(text, draft));
+                                display = true;
+                            }
+                        }
+                        importer.block(at, stop, kind, fields, false);
+                        let block = importer.draft.blocks.last_mut().expect("inserted appendix");
+                        block.children = children;
+                        if display {
+                            block.status = BlockStatus::ResolutionNeeded;
+                        }
+                    }
+                    cursor = stop;
+                    continue;
+                }
+                importer.block(at, closed, kind.clone(), fields, false);
+                cursor = closed;
+                if end > closed && text[closed..end].trim().is_empty() {
+                    importer.event(closed, end, "lexical-trivia");
+                    cursor = end;
+                }
+                continue;
+            }
+            importer.refuse(
+                at,
+                end,
+                at,
+                after,
+                &kind,
+                command,
+                "unsupported container arguments",
+            );
+            cursor = end;
+        } else if trimmed.starts_with("\\begin{document}") {
             importer.event(cursor, line_end, "document-wrapper");
             cursor = line_end;
         } else if trimmed.starts_with('\\')

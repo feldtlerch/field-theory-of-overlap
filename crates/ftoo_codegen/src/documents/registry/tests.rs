@@ -449,6 +449,7 @@ fn preparation_joint_mints_then_registry_then_authored_tags_restore() {
     for name in [
         "generated/manifest.json",
         "documents/paper-build/fontconfig.conf",
+        "documents/paper-build/templates.toml",
         super::super::inherited_support::COMPARED_PATHS[0],
         super::super::inherited_support::COMPARED_PATHS[1],
         super::super::inherited_support::COMPARED_PATHS[2],

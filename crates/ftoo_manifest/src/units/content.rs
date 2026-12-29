@@ -81,7 +81,10 @@ impl From<ScanFault> for AssemblyScanFault {
     }
 }
 pub(super) fn scan(source: &LocatedString) -> Result<ScannedText, ScanFault> {
-    scan_limited(source, None, true).map_err(|fault| match fault {
+    scan_body(source, false)
+}
+pub(super) fn scan_body(source: &LocatedString, economics: bool) -> Result<ScannedText, ScanFault> {
+    scan_limited(source, None, true, economics).map_err(|fault| match fault {
         AssemblyScanFault::Content(error) => error,
         AssemblyScanFault::Limit(_) => unreachable!("no limit supplied to statement admission"),
     })
@@ -91,6 +94,7 @@ pub(super) fn scan_limited(
     source: &LocatedString,
     maximum: Option<usize>,
     styles: bool,
+    economics: bool,
 ) -> Result<ScannedText, AssemblyScanFault> {
     let mut chars = source.value.char_indices().peekable();
     let mut span_index = 0;
@@ -282,7 +286,7 @@ pub(super) fn scan_limited(
             )
             .into());
         }
-        let insertion = insertion(source, start, index, &mut chars)?;
+        let insertion = insertion(source, start, index, &mut chars, economics)?;
         if !styles
             && matches!(
                 &insertion,
@@ -431,6 +435,7 @@ fn insertion(
     start: usize,
     index: usize,
     chars: &mut impl Iterator<Item = (usize, char)>,
+    economics: bool,
 ) -> Result<Insertion, ScanFault> {
     let virtue = source.value[start..].starts_with("@virtue{");
     if virtue || source.value[start..].starts_with("@handle{") {
@@ -490,8 +495,10 @@ fn insertion(
             InsertionReason::Unclosed,
         ));
     }
-    if source.value[start..].starts_with("@see{") {
-        for _ in 0..4 {
+    let zcref = economics && source.value[start..].starts_with("@zcref{");
+    if zcref || source.value[start..].starts_with("@see{") {
+        let width = if zcref { 7 } else { 5 };
+        for _ in 1..width {
             chars.next();
         }
         for (position, c) in chars.by_ref() {
@@ -505,7 +512,7 @@ fn insertion(
                 ));
             }
             if c == '}' {
-                let label = &source.value[start + 5..position];
+                let label = &source.value[start + width..position];
                 if !label.contains(':')
                     || !label
                         .as_bytes()
@@ -524,6 +531,7 @@ fn insertion(
                     ));
                 }
                 return Ok(Insertion::Reference(ReferenceOccurrence {
+                    zcref,
                     label: label.into(),
                     site: at(source, start, position + 1, Some(index)),
                 }));

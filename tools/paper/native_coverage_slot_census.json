@@ -3,7 +3,7 @@
   "source": "documents/paper/explainer/explainer.tex",
   "source_sha256": "e386f97503c8e88f2dbbe84d38ce88aaa6d376bc023a5edbbd4eee0a27c375dd",
   "source_list_digest": "e3fa37f59b91c9d640737b309e7dcbd72e532fd29d998f6841b0ef117ea111fd",
-  "import_context_digest": "d8b489b0824ca3376a64613c92c891fae2cc6274ed149af35a599ed9be2ccc82",
+  "import_context_digest": "8e733049ac8a140455b8ebf7bab6deead4915d4eb1e9898d522fb01385b26d6d",
   "source_digests": {
     "documents/paper/explainer/explainer.tex": "e386f97503c8e88f2dbbe84d38ce88aaa6d376bc023a5edbbd4eee0a27c375dd",
     "documents/paper/parts/front.tex": "cd1ab44b4253c67b57f095c36837711444251fc895cade0492b8dca63d8cdf76",
@@ -29,13 +29,21 @@
           "decoded": 55,
           "refused": 0
         },
+        "formal-note": {
+          "decoded": 12,
+          "refused": 0
+        },
         "list": {
           "decoded": 1,
           "refused": 0
         },
         "paragraph": {
           "decoded": 22,
-          "refused": 23
+          "refused": 2
+        },
+        "refrain": {
+          "decoded": 9,
+          "refused": 0
         },
         "refusal": {
           "decoded": 0,
@@ -52,9 +60,7 @@
       },
       "refusal_kinds": {
         "unsupported command \\addcontentsline": 1,
-        "unsupported command \\formalfoot": 12,
         "unsupported command \\hypersetup": 1,
-        "unsupported command \\paperrefrain": 9,
         "unsupported environment abstract": 1,
         "unsupported environment center": 2,
         "unsupported environment table": 2,
@@ -124,7 +130,11 @@
         },
         "paragraph": {
           "decoded": 25,
-          "refused": 3
+          "refused": 2
+        },
+        "refrain": {
+          "decoded": 1,
+          "refused": 0
         },
         "refusal": {
           "decoded": 0,
@@ -147,7 +157,6 @@
         "comment in content": 1,
         "unaccounted result byte": 1,
         "unsupported command \\PaperNeedLines": 1,
-        "unsupported command \\refrain": 1,
         "unsupported environment center": 1,
         "unsupported environment econ": 9,
         "unsupported environment table": 3,
@@ -171,7 +180,11 @@
         },
         "paragraph": {
           "decoded": 24,
-          "refused": 3
+          "refused": 1
+        },
+        "refrain": {
+          "decoded": 2,
+          "refused": 0
         },
         "statement-box": {
           "decoded": 1,
@@ -188,7 +201,6 @@
       },
       "refusal_kinds": {
         "styled mathematics": 1,
-        "unsupported command \\refrain": 2,
         "unsupported environment econ": 7,
         "unsupported environment table": 1,
         "unsupported result child": 23
@@ -208,9 +220,17 @@
           "decoded": 8,
           "refused": 0
         },
+        "heading": {
+          "decoded": 2,
+          "refused": 0
+        },
         "paragraph": {
           "decoded": 12,
-          "refused": 3
+          "refused": 0
+        },
+        "refrain": {
+          "decoded": 1,
+          "refused": 0
         },
         "theorem-container": {
           "decoded": 0,
@@ -218,8 +238,6 @@
         }
       },
       "refusal_kinds": {
-        "unsupported command \\gateway": 2,
-        "unsupported command \\refrain": 1,
         "unsupported environment econ": 2,
         "unsupported result child": 1
       }
@@ -240,7 +258,11 @@
         },
         "paragraph": {
           "decoded": 17,
-          "refused": 2
+          "refused": 0
+        },
+        "refrain": {
+          "decoded": 2,
+          "refused": 0
         },
         "statement-box": {
           "decoded": 2,
@@ -256,7 +278,6 @@
         }
       },
       "refusal_kinds": {
-        "unsupported command \\refrain": 2,
         "unsupported environment econ": 4,
         "unsupported environment table": 4,
         "unsupported eqtag prose command": 1
@@ -278,7 +299,11 @@
         },
         "paragraph": {
           "decoded": 13,
-          "refused": 2
+          "refused": 1
+        },
+        "refrain": {
+          "decoded": 1,
+          "refused": 0
         },
         "theorem-container": {
           "decoded": 4,
@@ -287,7 +312,6 @@
       },
       "refusal_kinds": {
         "unaccounted result byte": 2,
-        "unsupported command \\refrain": 1,
         "unsupported command \\{": 1,
         "unsupported environment econ": 4,
         "unsupported result child": 1
@@ -305,7 +329,11 @@
         },
         "paragraph": {
           "decoded": 9,
-          "refused": 2
+          "refused": 1
+        },
+        "refrain": {
+          "decoded": 1,
+          "refused": 0
         },
         "statement-box": {
           "decoded": 1,
@@ -321,7 +349,6 @@
         }
       },
       "refusal_kinds": {
-        "unsupported command \\refrain": 1,
         "unsupported command \\setcounter": 1,
         "unsupported environment econ": 1,
         "unsupported environment table": 2,
@@ -388,7 +415,11 @@
         },
         "paragraph": {
           "decoded": 3,
-          "refused": 1
+          "refused": 0
+        },
+        "refrain": {
+          "decoded": 1,
+          "refused": 0
         },
         "statement-box": {
           "decoded": 1,
@@ -404,7 +435,6 @@
         }
       },
       "refusal_kinds": {
-        "unsupported command \\refrain": 1,
         "unsupported environment econ": 2,
         "unsupported environment table": 1,
         "unsupported result child": 1
@@ -431,9 +461,13 @@
     },
     "documents/paper/parts/appendices.tex": {
       "kinds": {
+        "appendix-event": {
+          "decoded": 6,
+          "refused": 3
+        },
         "display": {
           "decoded": 0,
-          "refused": 2
+          "refused": 1
         },
         "existing-native-inclusion": {
           "decoded": 42,
@@ -444,8 +478,8 @@
           "refused": 2
         },
         "paragraph": {
-          "decoded": 20,
-          "refused": 21
+          "decoded": 19,
+          "refused": 12
         },
         "refusal": {
           "decoded": 0,
@@ -465,6 +499,7 @@
         }
       },
       "refusal_kinds": {
+        "empty appendix body": 1,
         "styled mathematics": 1,
         "unsupported command \\GenerateBranchLedger": 1,
         "unsupported command \\GenerateConcordanceE": 1,
@@ -473,13 +508,13 @@
         "unsupported command \\GenerateLedger": 1,
         "unsupported command \\GenerateRulings": 1,
         "unsupported command \\addcontentsline": 1,
-        "unsupported command \\appblock": 9,
         "unsupported command \\auditnote": 3,
         "unsupported command \\texorpdfstring": 2,
         "unsupported command \\verb": 1,
         "unsupported environment center": 1,
         "unsupported environment table": 18,
-        "unsupported environment xltabular": 1
+        "unsupported environment xltabular": 1,
+        "unsupported result child": 1
       }
     }
   },
@@ -559,7 +594,7 @@
       ],
       "first": 290,
       "last": 302,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:304 Paragraph Unresolved",
+      "stopping_condition": "documents/paper/explainer/explainer.tex:304 Refrain Decoded",
       "unit": "sec:corpus:e8095afc854cab10840fc1c81ebb8b198e4163ae70037bf633dc41a6bf6cd744"
     },
     {
@@ -577,7 +612,7 @@
       ],
       "first": 327,
       "last": 338,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:340 Paragraph Unresolved",
+      "stopping_condition": "documents/paper/explainer/explainer.tex:340 Refrain Decoded",
       "unit": "sec:corpus:fd0702b7936a0e24d1978ff6159000c49c810983ba906fed98f50622874fd50b"
     },
     {
@@ -590,7 +625,7 @@
       ],
       "first": 345,
       "last": 354,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:356 Paragraph Unresolved",
+      "stopping_condition": "documents/paper/explainer/explainer.tex:356 Refrain Decoded",
       "unit": "sec:corpus:d208924c7d170e1f27de2b427542f70989687b70ef0d0393b9580a082d400019"
     },
     {
@@ -626,7 +661,7 @@
       ],
       "first": 382,
       "last": 401,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:403 Paragraph Unresolved",
+      "stopping_condition": "documents/paper/explainer/explainer.tex:403 FormalNote Decoded",
       "unit": "sec:corpus:e1eec757e9909b8f40f02b675f18d13255eafa4e110fb300a69935db02bad9e0"
     },
     {
@@ -639,7 +674,7 @@
       ],
       "first": 423,
       "last": 429,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:431 Paragraph Unresolved",
+      "stopping_condition": "documents/paper/explainer/explainer.tex:431 FormalNote Decoded",
       "unit": "sec:corpus:e95bf4ab2d75cd4a1dd3d5fb1e92cd6839a8fa4bbfaa318485375b39c4aa51bf"
     },
     {
@@ -657,7 +692,7 @@
       ],
       "first": 440,
       "last": 459,
-      "stopping_condition": "documents/paper/explainer/explainer.tex:461 Paragraph Unresolved",
+      "stopping_condition": "documents/paper/explainer/explainer.tex:461 Refrain Decoded",
       "unit": "sec:corpus:dcb1383ac7c0eaf81904d839376ed55cf4a508321e3ccce24defb8c793edcb0c"
     },
     {

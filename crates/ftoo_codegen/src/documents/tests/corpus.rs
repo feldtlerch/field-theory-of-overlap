@@ -190,7 +190,19 @@ runs = [{{ kind = "text", decoded = "Read " }}, {{ kind = "{kind}", command = '\
         assert!(generate_documents(root, &support).is_err(), "{refused}");
     }
     fs::write(&path, admitted)?;
+    direct_notes(root)?;
     let prepared = generate_documents(root, &support)?;
+    for suffix in ["en.md", "en.labels.md", "en.html"] {
+        let name = format!("generated/documents/explainer-pilot/{suffix}");
+        let actual = prepared
+            .artifacts()
+            .iter()
+            .find(|item| item.path() == name)
+            .unwrap();
+        let text = std::str::from_utf8(actual.bytes())?;
+        assert!(text.contains("This conclusion uses the stated premise."));
+        assert!(text.contains("What does the premise buy?"));
+    }
     for suffix in [
         "en.labels.md",
         "en.md",
@@ -255,6 +267,59 @@ runs = [{{ kind = "text", decoded = "Read " }}, {{ kind = "{kind}", command = '\
             assert!(text.contains(term), "{suffix}: {term}");
         }
     }
+    Ok(())
+}
+
+fn direct_notes(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    use std::fmt::Write as _;
+    let path = root.join("documents/paper/explainer/explainer.tex");
+    let text = fs::read_to_string(&path)?;
+    let scope = root.join("units/scopes/explainer.toml");
+    let mut order = fs::read_to_string(&scope)?;
+    let mut markers = String::new();
+    let mut entries = String::new();
+    for (name, body) in [
+        (
+            "note",
+            r#"kind = "formal-note"
+layout = ["stretch=2em","wholewords"]
+runs = [{kind="text",decoded="This conclusion uses the stated premise."}]"#,
+        ),
+        (
+            "body",
+            r#"kind = "refrain-body"
+companion = true
+label = ""
+runs = [{kind="text",decoded="What does the premise buy?"}]"#,
+        ),
+    ] {
+        let id = format!("block:probe:{name}");
+        let unit = format!(
+            r#"schema = 1
+
+[unit]
+id = "{id}"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+{body}
+"#
+        );
+        fs::write(root.join(format!("units/corpus/probe-{name}.toml")), unit)?;
+        writeln!(markers, "% generated: {id}")?;
+        writeln!(
+            entries,
+            "[[scope.occurrences]]\nunit = \"{id}\"\nrole = \"corpus-slot\"\n"
+        )?;
+    }
+    let marker = "% generated: sec:explainer:plain\n";
+    fs::write(path, text.replace(marker, &format!("{marker}{markers}")))?;
+    let at = order.find("unit = \"sec:explainer:plain\"").unwrap();
+    let after = order[at..].find("[[scope.occurrences]]").unwrap() + at;
+    order.insert_str(after, &entries);
+    fs::write(scope, order)?;
     Ok(())
 }
 
@@ -752,8 +817,8 @@ fn support_required_checked_equation_fragments_keep_one_outer_inclusion_and_reco
 #[test]
 fn support_required_mixed_result_equation_children_recover_only_in_source_order()
 -> Result<(), Box<dyn std::error::Error>> {
+    use super::super::plan::ContainerKind;
     use super::super::plan::Inline;
-    use super::super::plan::{ContainerKind, PlainBlock, SeriesPlan, recover_plain_latex};
     use ftoo_manifest::corpus::{
         ResultChild, ResultKind, SlotBlock, SlotDraft, SlotPaperMint, SlotRun,
         admit_slot_with_equations,
@@ -910,7 +975,6 @@ fn support_required_mixed_result_equation_children_recover_only_in_source_order(
     container.key.clear();
     container.fragment.clear();
     container.title = "Sample".into();
-    let series_children = result.children.clone();
     let [mut example] = blocks;
     example.result = Some(container);
     let checked = admit(statement.clone());
@@ -936,20 +1000,329 @@ fn support_required_mixed_result_equation_children_recover_only_in_source_order(
     }];
     let series = admit(series);
     ftoo_manifest::corpus::check_transfer(&series, &imported, path, source, 1, 5).unwrap();
-    example.result = None;
-    example.plain = Some(PlainBlock::SeriesList {
-        items: vec![SeriesPlan {
+    Ok(())
+}
+
+#[test]
+#[allow(clippy::too_many_lines)] // Exercise the real prefix through planning and every writer in one support context.
+fn support_required_formal_note_layout_and_gateway_navigation_recover()
+-> Result<(), Box<dyn std::error::Error>> {
+    use super::super::{corpus, html, html_recovery, input, markdown, plan, registry};
+    use ftoo_manifest::corpus::{
+        ResultChild, SeriesFamily, SeriesItem, SlotBlock, SlotDraft, SlotPaperMint, SlotRun,
+    };
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let support = NativeSupport::from_environment(&root).map_err(|error| format!("{error:?}"))?;
+    let projection = fs::read(root.join("generated/manifest.json"))?;
+    let loaded = ftoo_manifest::load_projection(&projection)?;
+    let book = loaded.addressing().unwrap();
+    let declaration = crate::UnitSource {
+        file: "units/documents.toml".into(),
+        bytes: input::read(&root, "units/documents.toml")?,
+    };
+    let mut statements =
+        input::sources(&root, &input::discover(&root, "units/statements", false)?)?;
+    let pow = statements
+        .iter_mut()
+        .find(|source| source.file == "units/statements/econ-pow.toml")
+        .unwrap();
+    pow.bytes = std::str::from_utf8(&pow.bytes)?
+        .replace(
+            "@textcite{",
+            "@see{sec:generators} and @zcref{B:salience}. @textcite{",
+        )
+        .into_bytes();
+    let corpus = crate::load_unit_sources(declaration.clone(), statements.clone()).unwrap();
+    let markdown = crate::load_markdown_files(&root).unwrap();
+    let joint = ftoo_manifest::collect_joint_mints(&corpus, &markdown).unwrap();
+    let registry_joint = joint
+        .clone()
+        .with_paper_mints(
+            registry::paper_mint_rows(&input::read(&root, registry::PAPER_MINTS)?).unwrap(),
+        )
+        .unwrap();
+    let book = book
+        .with_documentary(
+            &registry_joint,
+            registry::load(&registry::read(&root).unwrap()).unwrap(),
+        )
+        .unwrap();
+    let resolved = crate::units::checked_resolution(&root, &declaration, &corpus, &book).unwrap();
+    let integrated =
+        ftoo_manifest::integrate_joint_labels(&resolved, &joint.strict_units()).unwrap();
+    let welded = ftoo_manifest::weld_units(&integrated).unwrap();
+    let sources = input::sources(&root, &input::discover(&root, "units/skeletons", false)?)?;
+    let displays = input::sources(&root, &input::discover(&root, "units/displays", true)?)?;
+    let (drafts, display_drafts) = input::assembly_sources(&sources, &displays)?;
+    let (metadata, owners) = super::super::metadata(&statements);
+    let document_sites = super::super::document_sites(&corpus);
+    let (mut slots, _) = super::super::corpus::load(&root, &corpus)?;
+    let skeletons = ftoo_manifest::check_skeletons_with_slots(
+        &corpus,
+        &drafts,
+        &metadata,
+        &owners,
+        &document_sites,
+        &slots,
+    )
+    .unwrap();
+    let displays = ftoo_manifest::check_displays(&display_drafts, &skeletons, &welded).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let bibliography = fs::read_to_string(root.join("documents/paper/references.bib"))?;
+    let paper_lookup = registry::CheckedPaperLookup::check(&root)?;
+    let paper_documents = crate::units::toml::paper_contexts(&declaration)
+        .unwrap()
+        .into_keys()
+        .collect();
+
+    let mut inputs = paper_lookup.inputs().clone();
+    inputs.insert(
+        "documents/paper-build/templates.toml".into(),
+        fs::read(root.join("documents/paper-build/templates.toml"))?,
+    );
+    let selected = crate::units::toml::selected_targets(&declaration).unwrap();
+    let scopes = input::sources(&root, &input::discover(&root, "units/scopes", false)?)?;
+    let mut inclusions =
+        input::composition_with_slots(&root, &declaration, &scopes, &drafts, &slots)?;
+    let known: Vec<_> = registry_joint.mints().keys().map(String::as_str).collect();
+    let readability = fs::read_to_string(root.join("units/corpus/paper-readability.toml"))?;
+    let id = readability
+        .lines()
+        .find_map(|line| line.strip_prefix("id = \"")?.strip_suffix('"'))
+        .unwrap();
+    // Exercise each checked block at the same physical position in the paper excerpt.
+    let position = inclusions.iter_mut().find(|row| row.unit == id).unwrap();
+    position.unit = "block:probe:entry".into();
+    position.fragment = input::fragment_path("paper-pilot", &position.unit);
+    let probe_id = position.unit.clone();
+    let owner = slots[id].source().to_owned();
+    let site = input::site(&owner);
+    let mint = |key: &str| SlotPaperMint {
+        selector: key.into(),
+        key: key.into(),
+        declaration: site.clone(),
+        placement: site.clone(),
+    };
+    let prose = |value: &str| vec![SlotRun::Text(value.into())];
+    let child = |value: &str| ResultChild::Paragraph(prose(value));
+    let series = SlotBlock::SeriesList {
+        items: vec![SeriesItem {
             family: SeriesFamily::Theorem,
             key: "T:sample".into(),
-            title: "Sample".into(),
-            number: "T1".into(),
-            fragment: "item-T1".into(),
-            children: series_children,
+            title: prose("Sample"),
+            children: vec![child("Before."), child("After.")],
         }],
-    });
-    let tex = super::super::corpus::fragment(&series, std::slice::from_ref(&example))?;
-    assert!(recover_plain_latex(tex.trim_end(), &example).is_some());
-    assert!(recover_plain_latex(&tex.trim_end().replace("After.", "Other."), &example).is_none());
+    };
+    let source =
+        b"\\appblock{app:display}{Display heading.}\n\\begin{equation}x\\end{equation}\nFollowing.";
+    let imported = ftoo_manifest::corpus::import_source(
+        "documents/paper/parts/appendices.tex",
+        source,
+        crate::hex(&sha2::Sha256::digest(source)),
+        &[],
+    )
+    .unwrap();
+    let ftoo_manifest::corpus::BlockFields::Equation { draft } =
+        &imported.blocks[0].children[0].fields
+    else {
+        unreachable!()
+    };
+    let cases = [
+        (
+            SlotBlock::AppBlock {
+                key: "app:display".into(),
+                title: prose("Display heading."),
+                children: vec![ResultChild::Equation(draft.clone()), child("Following.")],
+            },
+            "Display heading.",
+            "Following.",
+        ),
+        (series, "Sample", "After."),
+        (
+            SlotBlock::AppBlock {
+                key: "app:sample".into(),
+                title: prose("Sample heading."),
+                children: vec![child("Run in."), child("Second body.")],
+            },
+            "Sample heading.",
+            "Run in.",
+        ),
+        (
+            SlotBlock::Gateway {
+                key: "part:sample".into(),
+                title: prose("Sample gateway"),
+            },
+            "Sample gateway",
+            "Sample gateway",
+        ),
+        (
+            SlotBlock::RefrainBody {
+                companion: false,
+                label: String::new(),
+                runs: prose("Sample refrain."),
+            },
+            "Sample refrain.",
+            "Sample refrain.",
+        ),
+    ];
+    crate::notation::with_preparation(None, &catalogue, |notation| -> Result<(), DocumentError> {
+        for (block, heading, body) in cases {
+            let paper_mint = match &block {
+                SlotBlock::AppBlock { key, .. } | SlotBlock::Gateway { key, .. } => Some(mint(key)),
+                _ => None,
+            };
+            let handle_mints = if matches!(block, SlotBlock::SeriesList { .. }) {
+                vec![mint("T:sample")]
+            } else {
+                vec![]
+            };
+            let draft = SlotDraft {
+                schema: 1,
+                id: probe_id.clone(),
+                document: "paper-pilot".into(),
+                composition: "corpus-slot".into(),
+                language: "en".into(),
+                paper_mint,
+                handle_mints,
+                equation_mints: Vec::new(),
+                blocks: vec![block],
+            };
+            if matches!(draft.blocks[0], SlotBlock::RefrainBody { .. }) {
+                let mut invalid = draft.clone();
+                invalid.document = "explainer-pilot".into();
+                assert!(
+                    ftoo_manifest::corpus::admit_slot(invalid, &owner, |_, _, _| false).is_err()
+                );
+                let mut invalid = draft.clone();
+                let SlotBlock::RefrainBody { label, .. } = &mut invalid.blocks[0] else {
+                    unreachable!()
+                };
+                *label = "unexpected".into();
+                assert!(
+                    ftoo_manifest::corpus::admit_slot(invalid, &owner, |_, _, _| false).is_err()
+                );
+            }
+            let checked = ftoo_manifest::corpus::admit_slot_with_equations(
+                draft,
+                &owner,
+                |_, _, _| false,
+                &mut |leaf| {
+                    ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                        .map(|parsed| parsed.draft().clone())
+                        .map_err(|error| format!("{error:?}"))
+                },
+            )
+            .unwrap();
+            slots.insert(id.into(), checked);
+            let mut plans = plan::build_with_slots(
+                &skeletons,
+                &slots,
+                &welded,
+                notation,
+                &metadata,
+                &displays,
+                &bibliography,
+                Some(&paper_lookup),
+                &inputs,
+                &paper_documents,
+            )?;
+            plans.retain(|p| p.document == "paper-pilot");
+            let title = plans[0].blocks[0].unit.clone();
+            plans[0].blocks.retain(|block| {
+                block.unit == title
+                    || block.unit == probe_id
+                    || heading == "Sample" && block.unit == "sec:econ:pow"
+            });
+            let plan = &plans[0];
+            let slot = &slots[id];
+            let entry = plan.blocks.iter().find(|b| b.unit == slot.id()).unwrap();
+            let tex = corpus::fragment(slot, std::slice::from_ref(entry))?;
+            assert!(tex.contains(heading), "{tex}");
+            let tex = if matches!(
+                slot.blocks(),
+                [SlotBlock::AppBlock { .. } | SlotBlock::Gateway { .. }]
+            ) {
+                tex.as_str()
+            } else {
+                tex.trim_end()
+            };
+            assert!(plan::recover_plain_latex(tex, entry).is_some(), "{tex}");
+            let latex = super::super::latex::render(plan);
+            assert!(latex.contains(tex), "{heading}");
+            if heading == "Sample refrain." {
+                assert!(tex.contains(r"\refrain{}{Sample refrain.}"));
+            }
+            let wrong = tex.replace(body, "Corrupted.");
+            assert!(plan::recover_plain_latex(&wrong, entry).is_none());
+            // Nested displays have no admitted Markdown shape.
+            if heading == "Display heading." {
+                assert!(tex.contains(r"\begin{equation}"));
+                assert!(plan::check_excerpt_shape(plan, &entry.site).is_err());
+                continue;
+            }
+            plan::plan_screens_with_slots(
+                &mut plans,
+                &selected,
+                &book,
+                &skeletons,
+                &document_sites,
+                &inclusions,
+                &slots,
+                &inputs,
+                registry_joint.mints(),
+                Some(&paper_lookup),
+            )?;
+            let plan = plans.iter().find(|p| p.document == "paper-pilot").unwrap();
+            let md = markdown::render(plan);
+            if heading == "Sample gateway" {
+                assert!(md.contains("# Gateway I: Sample gateway"));
+            }
+            assert!(plan::slot_markdown_text(plan, slot, &md)?.contains(body));
+            assert!(plan::slot_markdown_text(plan, slot, &md.replace(body, "Corrupted.")).is_err());
+            let (page, prepared) =
+                html::render_with_prepared(plan, &support, &known, Some(notation))?;
+            let recover = |bytes: &str| {
+                let tree = html_recovery::parse_slots(plan, bytes)?;
+                html_recovery::recover_slot(plan, slot, &tree, &prepared)
+            };
+            if heading == "Sample" {
+                let econ = slots.values().find(|slot| matches!(slot.blocks(), [SlotBlock::Use { unit, role }] if unit == "sec:econ:pow" && role == "econ")).unwrap();
+                let block = plan
+                    .blocks
+                    .iter()
+                    .find(|block| block.unit == "sec:econ:pow")
+                    .unwrap();
+                let fragment = corpus::fragment(econ, std::slice::from_ref(block))?;
+                assert!(
+                    fragment.contains(r"\see{sec:generators} and \zcref{B:salience}"),
+                    "{fragment}"
+                );
+                let words = plan::slot_markdown_text(plan, econ, &md)?;
+                assert!(words.contains("→ §0 and B4"), "{words}");
+                assert!(
+                    html_recovery::slot_html_text(plan, econ, &page, &prepared)?
+                        .contains("→ §0 and B4")
+                );
+                for (before, after) in [("→ ", ""), ("B4", "B7")] {
+                    assert!(
+                        plan::slot_markdown_text(plan, econ, &md.replace(before, after)).is_err()
+                    );
+                    assert!(
+                        html_recovery::slot_html_text(
+                            plan,
+                            econ,
+                            &page.replace(before, after),
+                            &prepared
+                        )
+                        .is_err()
+                    );
+                }
+            }
+            assert!(recover(&page)?.contains(body));
+            assert!(recover(&page.replace(body, "Corrupted.")).is_err());
+        }
+        Ok(())
+    })?;
     Ok(())
 }
 

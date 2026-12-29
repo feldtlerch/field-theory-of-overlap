@@ -169,6 +169,24 @@ pub struct SeriesItem {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SlotBlock {
+    Gateway {
+        key: String,
+        title: Vec<SlotRun>,
+    },
+    AppBlock {
+        key: String,
+        title: Vec<SlotRun>,
+        children: Vec<ResultChild>,
+    },
+    FormalNote {
+        layout: Vec<String>,
+        runs: Vec<SlotRun>,
+    },
+    RefrainBody {
+        companion: bool,
+        label: String,
+        runs: Vec<SlotRun>,
+    },
     Statement {
         label: String,
         title: Vec<SlotRun>,
@@ -226,7 +244,8 @@ impl SlotBlock {
         match self {
             Self::Use { unit, role } => uses.push((unit, role, false)),
             Self::Refrain { unit, quoted } => uses.push((unit, "refrain", *quoted)),
-            Self::Statement { children, .. }
+            Self::AppBlock { children, .. }
+            | Self::Statement { children, .. }
             | Self::Epist { children, .. }
             | Self::Result { children, .. } => {
                 for child in children {
@@ -682,6 +701,10 @@ fn admit_slot_inner(
     let unaddressed = matches!(
         draft.blocks.as_slice(),
         [SlotBlock::Refrain { .. }
+            | SlotBlock::AppBlock { .. }
+            | SlotBlock::Gateway { .. }
+            | SlotBlock::RefrainBody { .. }
+            | SlotBlock::FormalNote { .. }
             | SlotBlock::Itemize { .. }
             | SlotBlock::SeriesList { .. }
             | SlotBlock::Statement { .. }
@@ -730,16 +753,16 @@ fn admit_slot_inner(
                         _ => None,
                     })
                     .collect(),
-                SlotBlock::Statement { children, .. } | SlotBlock::Result { children, .. } => {
-                    children
-                        .iter()
-                        .flat_map(ResultChild::leaves)
-                        .filter_map(|child| match child {
-                            ResultChild::Equation(draft) => Some(draft),
-                            ResultChild::Paragraph(_) | ResultChild::Block(_) => None,
-                        })
-                        .collect()
-                }
+                SlotBlock::AppBlock { children, .. }
+                | SlotBlock::Statement { children, .. }
+                | SlotBlock::Result { children, .. } => children
+                    .iter()
+                    .flat_map(ResultChild::leaves)
+                    .filter_map(|child| match child {
+                        ResultChild::Equation(draft) => Some(draft),
+                        ResultChild::Paragraph(_) | ResultChild::Block(_) => None,
+                    })
+                    .collect(),
                 _ => Vec::new(),
             };
             equations
@@ -777,8 +800,25 @@ fn admit_slot_inner(
         return Err(SlotFault::SourceMint);
     }
     let mut checked_equations = Vec::new();
+    if let [SlotBlock::Gateway { key, title }] = draft.blocks.as_slice() {
+        if draft.document != "paper-pilot"
+            || !super::import::equation_key(key)
+            || !result_mint(&draft, key, key, source)
+            || !draft.handle_mints.is_empty()
+            || !matches!(title.as_slice(), [SlotRun::Text(value)] if !value.trim().is_empty())
+            || !valid_runs(title, false)
+        {
+            return Err(SlotFault::SourceMint);
+        }
+        return Ok(CheckedSlot {
+            draft,
+            source: source.into(),
+            equations: checked_equations,
+        });
+    }
     if let [
         container @ (SlotBlock::Result { children, .. }
+        | SlotBlock::AppBlock { children, .. }
         | SlotBlock::Statement { children, .. }
         | SlotBlock::Epist { children, .. }),
     ] = draft.blocks.as_slice()
@@ -826,6 +866,11 @@ fn admit_slot_inner(
         } else {
             let (label, title) = match container {
                 SlotBlock::Statement { label, title, .. } => (label, title),
+                SlotBlock::AppBlock { key, title, .. }
+                    if draft.document == "paper-pilot" && !key.is_empty() =>
+                {
+                    (key, title)
+                }
                 SlotBlock::Epist {
                     label,
                     title,
@@ -863,6 +908,9 @@ fn admit_slot_inner(
         let mut owners = std::collections::BTreeSet::new();
         for (index, child) in children.iter().enumerate() {
             match child {
+                ResultChild::Block(_) if matches!(container, SlotBlock::AppBlock { .. }) => {
+                    return Err(SlotFault::ChildOrder { index });
+                }
                 ResultChild::Block(block) => {
                     if matches!(container, SlotBlock::Result { .. })
                         && let SlotBlock::Granting {
@@ -965,6 +1013,47 @@ fn admit_slot_inner(
         })
     {
         return Err(SlotFault::SourceMint);
+    }
+    if let [
+        SlotBlock::RefrainBody {
+            companion,
+            label,
+            runs,
+        },
+    ] = draft.blocks.as_slice()
+    {
+        if !label.is_empty()
+            || *companion != (draft.document == "explainer-pilot")
+            || !valid_runs(runs, false)
+            || runs
+                .iter()
+                .any(|run| paragraph_semantic(run) && !semantic_run(run, *companion))
+        {
+            return Err(SlotFault::UnsupportedRun { index: 0 });
+        }
+        return Ok(CheckedSlot {
+            draft,
+            source: source.into(),
+            equations: checked_equations,
+        });
+    }
+    if let [SlotBlock::FormalNote { layout, runs }] = draft.blocks.as_slice() {
+        if draft.document != "explainer-pilot"
+            || !layout.is_empty()
+                && !matches!(layout.as_slice(), [one] if one == "stretch=2em")
+                && !matches!(layout.as_slice(), [one, two] if one == "stretch=2em" && two == "wholewords")
+            || !valid_runs(runs, false)
+            || runs
+                .iter()
+                .any(|run| paragraph_semantic(run) && !semantic_run(run, true))
+        {
+            return Err(SlotFault::UnsupportedRun { index: 0 });
+        }
+        return Ok(CheckedSlot {
+            draft,
+            source: source.into(),
+            equations: checked_equations,
+        });
     }
     if let [SlotBlock::Refrain { quoted, unit }] = draft.blocks.as_slice() {
         if !unit.strip_prefix("sec:refrain:").is_some_and(|slug| {
@@ -1715,6 +1804,7 @@ pub fn check_transfer_with_headings(
                     && matches!(
                         block.fields,
                         BlockFields::Equation { .. }
+                            | BlockFields::AppBlock { .. }
                             | BlockFields::Statement { .. }
                             | BlockFields::List { series: true }
                             | BlockFields::Result { .. }
@@ -1723,6 +1813,56 @@ pub fn check_transfer_with_headings(
             return Err(SlotFault::SourceBlock { index });
         }
         match (proposed, &block.kind, &block.fields) {
+            (
+                SlotBlock::Gateway { key, title },
+                BlockKind::Heading,
+                BlockFields::Gateway {
+                    key: actual,
+                    title: body,
+                },
+            ) if actual == key
+                && imported_runs(body, false, &source.math).as_ref() == Some(title)
+                && block.children.is_empty() => {}
+            (
+                SlotBlock::AppBlock {
+                    key,
+                    title,
+                    children,
+                },
+                BlockKind::AppendixEvent,
+                BlockFields::AppBlock {
+                    key: actual,
+                    title: body,
+                },
+            ) if actual == key
+                && imported_runs(body, false, &source.math).as_ref() == Some(title) =>
+            {
+                check_container_children(children, &block.children, source, index)?;
+            }
+            (
+                SlotBlock::RefrainBody {
+                    companion,
+                    label,
+                    runs,
+                },
+                BlockKind::Refrain,
+                BlockFields::RefrainBody {
+                    companion: mode,
+                    label: actual,
+                    runs: body,
+                },
+            ) if mode == companion
+                && actual == label
+                && imported_runs(body, false, &source.math).as_deref() == Some(runs) => {}
+            (
+                SlotBlock::FormalNote { layout, runs },
+                BlockKind::FormalNote,
+                BlockFields::FormalNote {
+                    layout: original,
+                    runs: body,
+                },
+            ) if original == layout
+                && imported_runs(body, false, &source.math).as_deref() == Some(runs) => {}
             (
                 SlotBlock::Itemize { items },
                 BlockKind::List,
@@ -1921,8 +2061,8 @@ fn check_container_children(
                 },
             ) if actual.kind == BlockKind::Paragraph
                 && actual.status == BlockStatus::Decoded
-                && (!continuation
-                    || position > 0
+                && *continuation
+                    == (position > 0
                         && matches!(children[position - 1], ResultChild::Equation(_)))
                 && layout.is_empty()
                 && imported_runs(runs, true, &source.math).as_deref() == Some(expected) => {}
@@ -2082,7 +2222,9 @@ fn check_selected_accounting(
                     }
                 }
             }
-            SlotBlock::Statement { children, .. } | SlotBlock::Result { children, .. } => {
+            SlotBlock::Statement { children, .. }
+            | SlotBlock::AppBlock { children, .. }
+            | SlotBlock::Result { children, .. } => {
                 for child in children.iter().flat_map(ResultChild::leaves) {
                     if let ResultChild::Equation(draft) = child {
                         visit(draft);
@@ -2104,32 +2246,44 @@ fn check_selected_accounting(
     let mut expected_tags = Vec::new();
     let mut nested_tags = equation_tags.iter();
     for block in slot.blocks() {
-        match block {
-            SlotBlock::Paragraph { runs } => expected_tags.extend(run_tags(runs)),
-            SlotBlock::SeriesList { items } => {
-                for item in items {
-                    expected_tags.push((format!("\\{}", item.family.command()), &item.key));
-                    expected_tags.extend(run_tags(&item.title));
-                    for child in &item.children {
-                        match child {
-                            ResultChild::Paragraph(runs) => expected_tags.extend(run_tags(runs)),
-                            ResultChild::Equation(draft) => {
-                                for tag in draft.rows.iter().filter_map(|row| row.tag.as_ref()) {
-                                    if nested_tags.next() != Some(tag) {
-                                        return Err(SlotFault::SourceMint);
-                                    }
-                                    expected_tags.push((
-                                        if tag.star { "\\eqtag*" } else { "\\eqtag" }.into(),
-                                        &tag.key,
-                                    ));
-                                }
+        let entries = match block {
+            SlotBlock::Paragraph { runs } => {
+                expected_tags.extend(run_tags(runs));
+                continue;
+            }
+            SlotBlock::AppBlock {
+                title, children, ..
+            } => {
+                vec![(None, title, children)]
+            }
+            SlotBlock::SeriesList { items } => items
+                .iter()
+                .map(|item| (Some((item.family, &item.key)), &item.title, &item.children))
+                .collect(),
+            _ => continue,
+        };
+        for (marker, title, children) in entries {
+            if let Some((family, key)) = marker {
+                expected_tags.push((format!("\\{}", family.command()), key));
+            }
+            expected_tags.extend(run_tags(title));
+            for child in children {
+                match child {
+                    ResultChild::Paragraph(runs) => expected_tags.extend(run_tags(runs)),
+                    ResultChild::Equation(draft) => {
+                        for tag in draft.rows.iter().filter_map(|row| row.tag.as_ref()) {
+                            if nested_tags.next() != Some(tag) {
+                                return Err(SlotFault::SourceMint);
                             }
-                            ResultChild::Block(_) => return Err(SlotFault::SourceMint),
+                            expected_tags.push((
+                                if tag.star { "\\eqtag*" } else { "\\eqtag" }.into(),
+                                &tag.key,
+                            ));
                         }
                     }
+                    ResultChild::Block(_) => return Err(SlotFault::SourceMint),
                 }
             }
-            _ => {}
         }
     }
     for tag in nested_tags {
@@ -2379,6 +2533,53 @@ mod result_tests {
     }
 
     #[test]
+    fn appendix_transfer_preserves_text_tags_and_display_labels() {
+        use crate::corpus::BlockStatus;
+        let path = "documents/paper/parts/appendices.tex";
+        let text = "\\appblock{app:unit}{Heading.}A \\ftag{g:knock}.\n\\begin{equation}x\\label{eq:unit}\\end{equation}\n";
+        let source = import_source(path, text.as_bytes(), "fixture".into(), &[]).unwrap();
+        let block = &source.blocks[0];
+        assert_eq!(block.status, BlockStatus::ResolutionNeeded);
+        let BlockFields::Equation { draft } = &block.children[1].fields else {
+            panic!("appendix equation");
+        };
+        let slot = SlotDraft {
+            schema: 1,
+            id: "block:appendix:fixture".into(),
+            document: "paper-pilot".into(),
+            composition: "corpus-slot".into(),
+            language: "en".into(),
+            paper_mint: Some(SlotPaperMint {
+                selector: "app:unit".into(),
+                ..mint(path, "app:unit")
+            }),
+            handle_mints: Vec::new(),
+            equation_mints: Vec::new(),
+            blocks: vec![SlotBlock::AppBlock {
+                key: "app:unit".into(),
+                title: vec![SlotRun::Text("Heading.".into())],
+                children: vec![
+                    ResultChild::Paragraph(vec![
+                        SlotRun::Text("A ".into()),
+                        SlotRun::PaperTag {
+                            command: "\\ftag".into(),
+                            star: false,
+                            key: "g:knock".into(),
+                        },
+                        SlotRun::Text(".".into()),
+                    ]),
+                    ResultChild::Equation(draft.clone()),
+                ],
+            }],
+        };
+        let checked = admit_slot_with_equations(slot, path, |_, _, _| false, &mut |_| {
+            Ok(crate::ExprDraft::Literal { value: "x".into() })
+        })
+        .unwrap();
+        check_transfer(&checked, &source, path, text.as_bytes(), 1, 2).unwrap();
+    }
+
+    #[test]
     fn part_g_series_displays_transfer_with_continuation_and_label_sites() {
         let path = "documents/paper/parts/partG.tex";
         let text = include_str!("../../../../../documents/paper/parts/partG.tex");
@@ -2448,12 +2649,29 @@ mod result_tests {
             Ok(crate::ExprDraft::Literal { value: "x".into() })
         })
         .unwrap();
-        let lines: Vec<_> = checked
+        let sites = checked
             .equations()
             .iter()
-            .map(|(_, eq)| eq.site().start_line)
-            .collect();
-        assert_eq!(lines, [92, 101, 122]);
+            .map(|(_, eq)| eq.site().start_line);
+        assert!(sites.eq([92, 101, 122]));
+        let separated = text.replacen(
+            "\\end{equation}\n    and this",
+            "\\end{equation}\n\n    and this",
+            1,
+        );
+        assert_ne!(separated, text);
+        let altered = import_source(path, separated.as_bytes(), "digest".into(), &[]).unwrap();
+        assert!(
+            check_transfer(
+                &checked,
+                &altered,
+                path,
+                separated.as_bytes(),
+                list.site.start_line,
+                text[..end].lines().count() + 1,
+            )
+            .is_err()
+        );
         check_transfer(
             &checked,
             &source,

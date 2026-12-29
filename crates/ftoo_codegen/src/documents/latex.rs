@@ -150,7 +150,13 @@ pub(super) fn render(plan: &DocumentPlan) -> String {
         }
         if let Some(plain) = &block.plain {
             match plain {
-                super::plan::PlainBlock::Refrain { quoted } => {
+                super::plan::PlainBlock::FormalNote { layout, .. } => {
+                    output.push_str(&super::plan::formal_opening(layout));
+                    prose_inline(&mut output, &block.runs);
+                    output.push_str("}\n\n");
+                }
+                super::plan::PlainBlock::RefrainBody { companion: quoted }
+                | super::plan::PlainBlock::Refrain { quoted } => {
                     output.push_str(if *quoted {
                         "\\paperrefrain{}{"
                     } else {
@@ -160,16 +166,12 @@ pub(super) fn render(plan: &DocumentPlan) -> String {
                     output.push_str("}\n\n");
                 }
                 super::plan::PlainBlock::SeriesList { items } => {
-                    output.push_str("\\begin{serieslist}\n");
+                    let list = items.first().is_some_and(|item| item.kind.is_list());
+                    if list {
+                        output.push_str("\\begin{serieslist}\n");
+                    }
                     for item in items {
-                        writeln!(
-                            output,
-                            "  \\{}{{{}}}{{{}}}",
-                            item.family.command(),
-                            item.key,
-                            item.title
-                        )
-                        .expect("string write");
+                        output.push_str(&item.opening());
                         for (position, child) in item.children.iter().enumerate() {
                             if position > 0
                                 && child.paragraph().is_some()
@@ -177,7 +179,7 @@ pub(super) fn render(plan: &DocumentPlan) -> String {
                             {
                                 output.push('\n');
                             }
-                            output.push_str("    ");
+                            output.push_str(item.indent());
                             match child {
                                 super::equation::ResultChildPlan::Paragraph(runs) => {
                                     prose_inline(&mut output, runs);
@@ -192,7 +194,10 @@ pub(super) fn render(plan: &DocumentPlan) -> String {
                             output.push('\n');
                         }
                     }
-                    output.push_str("\\end{serieslist}\n\n");
+                    if list {
+                        output.push_str("\\end{serieslist}\n");
+                    }
+                    output.push('\n');
                 }
                 super::plan::PlainBlock::Itemize { items } => {
                     output.push_str("\\begin{itemize}[leftmargin=*]\n");

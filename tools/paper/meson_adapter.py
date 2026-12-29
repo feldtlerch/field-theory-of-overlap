@@ -92,6 +92,7 @@ def documents_record(args):
         'tools/paper/fixtures/companion-print.json',
         'generated/paper/companion-targets.json',
         'documents/paper-build/fontconfig.conf',
+        'documents/paper-build/templates.toml',
         'generated/manifest.json', 'generated/notation.tex',
         'generated/notation-status.json', 'generated/native-paper-support.tex',
         'generated/addressing.tex', 'tools/assembly/native-lock.toml',

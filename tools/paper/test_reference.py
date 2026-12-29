@@ -16,6 +16,27 @@ from prepare import declared_fragments
 
 
 class CompanionEvidence(unittest.TestCase):
+    def test_appendix_body_keeps_one_owner(self):
+        import ledger
+        block = {'kind': 'app-block'}
+        body = r'\appblock{app:unit}{Heading}First.' + '\n\nSecond.\n'
+        rows = list(ledger.fragment_owners(body, [{'blocks': [block]}], 'app:unit'))
+        self.assertEqual([(row[0], row[2], row[3]) for row in rows], [(0, 0, block), (2, 0, block)])
+
+    def test_series_locators_require_their_counter_and_command(self):
+        for locator, kind in [('B4', 'buildable'), ('T1', 'wtheorem'),
+                              ('R2', 'refusal'), ('W3', 'willitem')]:
+            key = locator[0] + ':sample'
+            target = {'default': locator, 'page': '7', 'anchor': 'item', 'zc@type': kind}
+            screen = f'<a href="#item">{locator}</a><!-- zcref {key} -->'
+            self.assertEqual(screen_references(screen, {key: target}), [(key, target)])
+            for wrong in [screen.replace('zcref', 'see').replace('">', '">→ '),
+                          screen.replace(locator, locator + '1')]:
+                with self.assertRaises(ValueError):
+                    screen_references(wrong, {key: target})
+            with self.assertRaises(ValueError):
+                screen_references(screen, {key: {**target, 'zc@type': 'section'}})
+
     def test_statement_paragraph_refuses_first_virtue(self):
         import ledger
         calls = [('virtue', 'wonder')]

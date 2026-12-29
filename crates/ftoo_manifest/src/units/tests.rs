@@ -165,6 +165,13 @@ fn see_insertion_refuses_malformed_forms_at_their_sites() {
 
 #[test]
 fn see_and_bibliography_insertions_share_source_order() {
+    let source = located("@textcite{foil:duhem} @zcref{B:salience}", &["text"]);
+    assert!(content::scan(&source).is_err());
+    let scanned = content::scan_body(&source, true).unwrap();
+    let reference = &scanned.references[0];
+    assert_eq!(reference.source_command(), "\\zcref");
+    assert_eq!(reference.site().occurrence, Some(1));
+    assert_eq!(reference.site().decoded, Some(22..source.value.len()));
     for (body, see, bibliography) in [
         ("@see{app:self-limit} @parencite{a:andreoni}", 0, 1),
         ("@parencite{a:andreoni} @see{app:self-limit}", 1, 0),
@@ -195,7 +202,9 @@ fn see_and_bibliography_insertions_share_source_order() {
 #[test]
 fn see_insertion_refuses_assembly_context_at_its_site() {
     let source = located("See @see{app:self-limit}.", &["text"]);
-    let error = content::scan_limited(&source, None, false).err().unwrap();
+    let error = content::scan_limited(&source, None, false, false)
+        .err()
+        .unwrap();
     let content::AssemblyScanFault::Content(error) = error else {
         panic!("assembly insertion")
     };

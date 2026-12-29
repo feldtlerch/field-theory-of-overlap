@@ -113,6 +113,7 @@ impl HandleOccurrence {
 /// One located authored see reference.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ReferenceOccurrence {
+    zcref: bool,
     label: String,
     site: UnitSite,
 }
@@ -133,6 +134,11 @@ impl VirtueOccurrence {
     }
 }
 impl ReferenceOccurrence {
+    #[must_use]
+    pub fn source_command(&self) -> &'static str {
+        if self.zcref { "\\zcref" } else { "\\see" }
+    }
+
     #[must_use]
     pub fn label(&self) -> &str {
         &self.label
@@ -934,7 +940,7 @@ fn check_texts(
                 },
             ));
         }
-        match content::scan(&entry.value) {
+        match content::scan_body(&entry.value, unit.econ.is_some()) {
             Ok(content::ScannedText {
                 prose,
                 math: occurrences,
@@ -1271,6 +1277,6 @@ pub(crate) fn assembly_inline(
     source: &LocatedString,
     maximum: usize,
 ) -> Result<(Vec<MathOccurrence>, Vec<TagOccurrence>), AssemblyScanFault> {
-    let scanned = content::scan_limited(source, Some(maximum), false)?;
+    let scanned = content::scan_limited(source, Some(maximum), false, false)?;
     Ok((scanned.math, scanned.tags))
 }

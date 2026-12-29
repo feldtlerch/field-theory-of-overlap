@@ -1924,6 +1924,49 @@ fn check_main(
                         return Err(mismatch(plan, "HTML equation structure"));
                     }
                 }
+                super::plan::PlainBlock::FormalNote { lead, .. } => {
+                    let body = element(
+                        plan,
+                        known,
+                        body,
+                        "p",
+                        &[("class", "formal-note")],
+                        "HTML formal note",
+                    )?;
+                    let Some((heading, rest)) = body.split_first() else {
+                        return Err(mismatch(plan, "HTML formal lead"));
+                    };
+                    let prefix = element(plan, known, heading, "strong", &[], "HTML formal lead")?;
+                    text(plan, known, prefix, lead, "HTML formal lead")?;
+                    let mut content = rest.to_vec();
+                    let Some(Node::Text(first)) = content.first_mut() else {
+                        return Err(mismatch(plan, "HTML formal separation"));
+                    };
+                    *first = first
+                        .strip_prefix(' ')
+                        .ok_or_else(|| mismatch(plan, "HTML formal separation"))?
+                        .to_owned();
+                    if first.is_empty() {
+                        content.remove(0);
+                    }
+                    runs(plan, known, &block.runs, &content, false, index, prepared)?;
+                }
+                super::plan::PlainBlock::RefrainBody { .. } => {
+                    let content = element(
+                        plan,
+                        known,
+                        body,
+                        "p",
+                        &[("class", "refrain")],
+                        "HTML direct refrain",
+                    )?;
+                    let [italic] = content else {
+                        return Err(mismatch(plan, "HTML direct refrain structure"));
+                    };
+                    let children =
+                        element(plan, known, italic, "em", &[], "HTML refrain emphasis")?;
+                    runs(plan, known, &block.runs, children, false, index, prepared)?;
+                }
                 super::plan::PlainBlock::Refrain { .. } => {
                     let refrain = &screen.refrains[super::plan::refrain_index(&plan.blocks, index)
                         .ok_or_else(|| mismatch(plan, "HTML refrain position"))?];
@@ -2983,6 +3026,19 @@ fn recover_series(
     index: usize,
     prepared: &[super::html::MathRun],
 ) -> Result<(), DocumentError> {
+    if let [gateway] = items
+        && gateway.kind == super::plan::EntryKind::Gateway
+    {
+        let heading = element(
+            plan,
+            known,
+            body,
+            "h1",
+            &[("id", &gateway.fragment)],
+            "HTML gateway",
+        )?;
+        return text(plan, known, heading, &gateway.lead(), "HTML gateway title");
+    }
     let pairs = element(plan, known, body, "dl", &[], "HTML series")?;
     if pairs.len() != items.len() * 2 {
         return Err(mismatch(plan, "HTML series inventory"));
@@ -3144,6 +3200,16 @@ pub(super) fn recover_slot(
             match run {
                 Inline::Text(value) => expected.push_str(value),
                 Inline::BibliographyCitation { label, .. } => expected.push_str(label),
+                Inline::See {
+                    source_command: Some(command),
+                    locator,
+                    ..
+                } => {
+                    if command == "\\see" {
+                        expected.push_str("→ ");
+                    }
+                    expected.push_str(locator);
+                }
                 _ => return Err(mismatch(plan, "HTML corpus economics body")),
             }
         }
@@ -3159,7 +3225,9 @@ pub(super) fn recover_slot(
         slot.blocks(),
         [ftoo_manifest::corpus::SlotBlock::Refrain { .. }
             | ftoo_manifest::corpus::SlotBlock::Itemize { .. }
-            | ftoo_manifest::corpus::SlotBlock::SeriesList { .. }]
+            | ftoo_manifest::corpus::SlotBlock::SeriesList { .. }
+            | ftoo_manifest::corpus::SlotBlock::AppBlock { .. }
+            | ftoo_manifest::corpus::SlotBlock::Gateway { .. }]
     ) {
         let start = slot_html_start(plan, slot, main, prepared)?;
         if let Some((index, super::plan::PlainBlock::SeriesList { items })) =
@@ -3231,6 +3299,55 @@ pub(super) fn recover_slot(
             _ => slot_node_text(node).ok_or_else(|| mismatch(plan, "HTML corpus refrain")),
         };
     }
+    if let [
+        ftoo_manifest::corpus::SlotBlock::FormalNote { .. }
+        | ftoo_manifest::corpus::SlotBlock::RefrainBody { .. },
+    ] = slot.blocks()
+    {
+        let start = slot_html_start(plan, slot, main, prepared)?;
+        let index = plan
+            .blocks
+            .iter()
+            .position(|block| block.unit == slot.id())
+            .ok_or_else(|| mismatch(plan, "HTML corpus note owner"))?;
+        let block = &plan.blocks[index];
+        let Node::Element { children, .. } = &main[start] else {
+            return Err(mismatch(plan, "HTML corpus note"));
+        };
+        let mut content = children.clone();
+        if let Some(super::plan::PlainBlock::FormalNote { lead, .. }) = &block.plain {
+            let Some((heading, rest)) = content.split_first_mut() else {
+                return Err(mismatch(plan, "HTML note heading"));
+            };
+            let prefix = element(plan, &[], heading, "strong", &[], "HTML note lead")?;
+            text(plan, &[], prefix, lead, "HTML note lead")?;
+            let Some(Node::Text(first)) = rest.first_mut() else {
+                return Err(mismatch(plan, "HTML note separator"));
+            };
+            *first = first
+                .strip_prefix(' ')
+                .ok_or_else(|| mismatch(plan, "HTML note separator"))?
+                .to_owned();
+            let skip = if first.is_empty() { 2 } else { 1 };
+            content.drain(..skip);
+        } else {
+            content = element(
+                plan,
+                &[],
+                &main[start],
+                "p",
+                &[("class", "refrain")],
+                "HTML refrain body",
+            )?
+            .to_vec();
+            let [em] = content.as_slice() else {
+                return Err(mismatch(plan, "HTML refrain emphasis"));
+            };
+            content = element(plan, &[], em, "em", &[], "HTML refrain emphasis")?.to_vec();
+        }
+        runs(plan, &[], &block.runs, &content, false, index, prepared)?;
+        return Ok(flat(&block.runs));
+    }
     let start = slot_html_start(plan, slot, main, prepared)?;
     let mut parts = Vec::new();
     let first_block = plan
@@ -3272,6 +3389,7 @@ pub(super) fn recover_slot(
     Ok(parts.join(" "))
 }
 
+#[allow(clippy::too_many_lines)] // Slot ownership and position share one ordered screen walk.
 fn slot_html_start(
     plan: &DocumentPlan,
     slot: &ftoo_manifest::corpus::CheckedSlot,
@@ -3299,8 +3417,12 @@ fn slot_html_start(
             slot.blocks().first(),
             Some(
                 ftoo_manifest::corpus::SlotBlock::Refrain { .. }
+                    | ftoo_manifest::corpus::SlotBlock::FormalNote { .. }
+                    | ftoo_manifest::corpus::SlotBlock::RefrainBody { .. }
                     | ftoo_manifest::corpus::SlotBlock::Itemize { .. }
                     | ftoo_manifest::corpus::SlotBlock::SeriesList { .. }
+                    | ftoo_manifest::corpus::SlotBlock::AppBlock { .. }
+                    | ftoo_manifest::corpus::SlotBlock::Gateway { .. }
                     | ftoo_manifest::corpus::SlotBlock::Equation { .. }
             )
         );
@@ -3349,13 +3471,26 @@ fn slot_html_start(
             Some(ftoo_manifest::corpus::SlotBlock::Equation { .. })
         );
         let expected_element = match slot.blocks().first() {
-            Some(ftoo_manifest::corpus::SlotBlock::SeriesList { .. }) => "dl",
+            Some(
+                ftoo_manifest::corpus::SlotBlock::SeriesList { .. }
+                | ftoo_manifest::corpus::SlotBlock::AppBlock { .. },
+            ) => "dl",
+            Some(ftoo_manifest::corpus::SlotBlock::Gateway { .. }) => "h1",
             Some(ftoo_manifest::corpus::SlotBlock::Itemize { .. }) => "ul",
             _ if equation => "div",
             _ => "p",
         };
         if name != expected_element {
             return Err(mismatch(plan, "HTML corpus paragraph position"));
+        }
+        if matches!(
+            plan.blocks[first].plain,
+            Some(
+                super::plan::PlainBlock::FormalNote { .. }
+                    | super::plan::PlainBlock::RefrainBody { .. }
+            )
+        ) {
+            return Ok(at);
         }
         let expected_runs = plan.blocks[first]
             .runs
