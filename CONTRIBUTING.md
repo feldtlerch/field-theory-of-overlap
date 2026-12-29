@@ -1,5 +1,21 @@
 # Contributing · `guide:ftoo:contributing`
 
+## For visitors
+
+**Where can I report a fault or suggest a change?** This repository has yet to decide where to take reports and suggestions. If another project could request a capability without naming this theory, ask for it in the pinned engine's public issues under [ADR 007](docs/adr/007-audit-on-the-engine.md).
+
+**What should I include?** Requirements for external reports are still undecided. A commit hash, the command you ran and the output you observed identify the state of a check or rendering.
+
+**What if posting it could put someone at risk?** This repository has no established private reporting route. Keep sensitive details private until this guide names one.
+
+**What happens next?** The follow-up process is still undecided.
+
+**Do you take code, and on what terms?** Whether to accept external contributions and on what terms, including any DCO or CLA, is still undecided. The repository licenses its crates and tooling under MIT-0 and dedicates the paper, its explainers and the decision records to the public domain under CC0. See [LICENSING.md](LICENSING.md).
+
+**What can I count on if I use another system?** Typesetting and the full paper gate run only on `x86_64` Linux. Guarantees for other platforms are still undecided.
+
+Changes land on `main`. Its history is linear, with no merge commits. Every published commit is signed. See [SIGNING.md](SIGNING.md).
+
 ## Read first
 
 Read the [README](README.md) for what is built, the [ADR register](docs/adr/README.md) for decisions and their governing clauses, and the [glossary](docs/glossary.md) for vocabulary. The **pair** means the paper and explainer PDFs; their **receipt**, `generated/paper/inputs.json`, records the tracked byte-input hashes.
