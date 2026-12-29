@@ -206,13 +206,17 @@ fn support_required_observed_parent_blocks_emit_exact_sources() {
             "list" => {
                 plan.blocks[1].runs = vec![plan::Inline::Text("List.".into())];
                 plan.blocks[1].plain = Some(plan::PlainBlock::Itemize {
-                    items: vec![vec![plan::Inline::Text("Value ".into()), math()]],
+                    items: vec![vec![vec![plan::Inline::Text("Value ".into()), math()]]],
                 });
             }
             "result" => {
                 plan.blocks[1].runs = vec![plan::Inline::Text("Result.".into())];
                 plan.blocks[1].result = Some(plan::ResultPlan {
-                    kind: ftoo_manifest::corpus::ResultKind::Definition,
+                    grants: Vec::new(),
+                    registered: true,
+                    kind: plan::ContainerKind::Result(
+                        ftoo_manifest::corpus::ResultKind::Definition,
+                    ),
                     key: "fixture".into(),
                     title: "A result".into(),
                     number: "2.1".into(),
@@ -381,7 +385,9 @@ fn support_required_checked_equation_screens_render_and_refuse_mutations()
             nested.blocks[1].paragraph = false;
             nested.blocks[1].runs.clear();
             nested.blocks[1].result = Some(plan::ResultPlan {
-                kind: ftoo_manifest::corpus::ResultKind::Definition,
+                grants: Vec::new(),
+                registered: true,
+                kind: plan::ContainerKind::Result(ftoo_manifest::corpus::ResultKind::Definition),
                 key: "fixture".into(),
                 title: "A result".into(),
                 number: "2.1".into(),

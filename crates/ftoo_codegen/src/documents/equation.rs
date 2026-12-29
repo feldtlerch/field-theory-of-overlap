@@ -157,6 +157,11 @@ pub(super) enum EquationAnnotationPlan {
 
 #[derive(Clone)]
 pub(super) enum ResultChildPlan {
+    Use {
+        unit: String,
+        site: UnitSite,
+        runs: Vec<Inline>,
+    },
     Paragraph(Vec<Inline>),
     Equation(EquationPlan),
 }
@@ -164,7 +169,7 @@ pub(super) enum ResultChildPlan {
 impl ResultChildPlan {
     pub(super) fn paragraph(&self) -> Option<&[Inline]> {
         match self {
-            Self::Paragraph(runs) => Some(runs),
+            Self::Use { runs, .. } | Self::Paragraph(runs) => Some(runs),
             Self::Equation(_) => None,
         }
     }
@@ -174,7 +179,7 @@ impl std::ops::Deref for ResultChildPlan {
     type Target = [Inline];
     fn deref(&self) -> &Self::Target {
         match self {
-            Self::Paragraph(runs) => runs,
+            Self::Use { runs, .. } | Self::Paragraph(runs) => runs,
             Self::Equation(eq) => &eq.inline,
         }
     }

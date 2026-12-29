@@ -328,8 +328,10 @@ fn heading_marker_owners_exclude_other_slot_kinds_and_documents() {
         SlotBlock::Paragraph { runs: vec![] },
         SlotBlock::Result {
             kind: ResultKind::Remark,
-            target: String::new(),
-            key: String::new(),
+            header: ftoo_manifest::corpus::SlotResultHeader::Registered {
+                target: String::new(),
+                key: String::new(),
+            },
             grade: None,
             grade_gap: false,
             children: vec![],

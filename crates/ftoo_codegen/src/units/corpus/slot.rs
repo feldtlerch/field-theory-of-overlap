@@ -7,8 +7,9 @@ use ftoo_manifest::{
     corpus::{
         AnnotationRun, ArrayColumns, CheckingScope, DisplayChecking, EquationDraft, EquationKind,
         EquationLabel, EquationNodeDraft, EquationRowDraft, EquationTagCells, GridKind,
-        NumberingEvent, NumberingKind, ResultChild, ResultGradeCode, ResultKind, RowGap, Site,
-        SlotBlock, SlotDraft, SlotPaperMint, SlotRun, SlotStyle, Suppression,
+        NumberingEvent, NumberingKind, ResultChild, ResultGradeCode, ResultKind, RowGap,
+        SeriesFamily, SeriesItem, Site, SlotBlock, SlotDraft, SlotPaperMint, SlotResultHeader,
+        SlotRun, SlotStyle, Suppression,
     },
 };
 use toml::Node;
@@ -637,12 +638,86 @@ fn semantic_run(node: &Node, text: &str, kind: &str) -> Result<SlotRun, Box<Unit
     }
 }
 
+fn optional_grade(node: &Node) -> Result<Option<ResultGradeCode>, Box<UnitDiagnostic>> {
+    node.fields
+        .iter()
+        .find(|(name, _, _)| name == "grade")
+        .map(|(_, _, value)| {
+            let name = string(value)?;
+            ResultGradeCode::from_name(&name).ok_or_else(|| {
+                token(
+                    value.site.clone(),
+                    name,
+                    &["nec", "cont-anch", "feas", "cont-comm", "cont"],
+                )
+            })
+        })
+        .transpose()
+}
+
+fn container_children(
+    node: &Node,
+    text: &str,
+    result: bool,
+) -> Result<Vec<ResultChild>, Box<UnitDiagnostic>> {
+    toml::typed(field(node, "children")?, ShapeKind::Array)?
+        .elements
+        .iter()
+        .map(|child| {
+            let kind = string(field(child, "kind")?)?;
+            if !(matches!(kind.as_str(), "paragraph" | "equation" | "use")
+                || result && kind == "granting")
+            {
+                return Err(token(
+                    child.site.clone(),
+                    kind,
+                    &["paragraph", "equation", "use"],
+                ));
+            }
+            match block(child, text)? {
+                inclusion @ (SlotBlock::Use { .. } | SlotBlock::Granting { .. }) => {
+                    Ok(ResultChild::Block(Box::new(inclusion)))
+                }
+                SlotBlock::Paragraph { runs } => Ok(ResultChild::Paragraph(runs)),
+                SlotBlock::Equation { draft } => Ok(ResultChild::Equation(draft)),
+                _ => Err(token(
+                    child.site.clone(),
+                    "result child".into(),
+                    &["paragraph", "equation", "use"],
+                )),
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()
+}
+
 #[allow(clippy::too_many_lines)] // One parser keeps every closed corpus child kind on the same source node.
 fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
     toml::typed(node, ShapeKind::Table)?;
     let discriminator = field(node, "kind")?;
     let kind = string(discriminator)?;
     match kind.as_str() {
+        "statement" => {
+            let mut keys = vec!["kind", "label", "title", "children"];
+            if node.fields.iter().any(|(key, _, _)| key == "grade") {
+                keys.push("grade");
+            }
+            toml::fixed(node, &keys)?;
+            Ok(SlotBlock::Statement {
+                label: string(field(node, "label")?)?,
+                title: runs(field(node, "title")?, text)?,
+                grade: optional_grade(node)?,
+                children: container_children(node, text, false)?,
+            })
+        }
+        "epist" => {
+            let fields = toml::fixed(node, &["kind", "label", "title", "ref", "children"])?;
+            Ok(SlotBlock::Epist {
+                label: string(fields[1])?,
+                title: runs(fields[2], text)?,
+                reference: string(fields[3])?,
+                children: container_children(node, text, false)?,
+            })
+        }
         "refrain" => {
             let fields = toml::fixed(node, &["kind", "quoted", "unit"])?;
             Ok(SlotBlock::Refrain {
@@ -657,11 +732,51 @@ fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
                 .iter()
                 .map(|item| {
                     toml::typed(item, ShapeKind::Table)?;
-                    let fields = toml::fixed(item, &["runs"])?;
-                    runs(fields[0], text)
+                    if item.fields.iter().any(|(key, _, _)| key == "runs") {
+                        return runs(toml::fixed(item, &["runs"])?[0], text)
+                            .map(|paragraph| vec![paragraph]);
+                    }
+                    let data = toml::fixed(item, &["children"])?;
+                    toml::typed(data[0], ShapeKind::Array)?
+                        .elements
+                        .iter()
+                        .map(|child| {
+                            let fields = toml::fixed(child, &["kind", "runs"])?;
+                            let name = string(fields[0])?;
+                            if name != "paragraph" {
+                                return Err(token(fields[0].site.clone(), name, &["paragraph"]));
+                            }
+                            runs(fields[1], text)
+                        })
+                        .collect()
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(SlotBlock::Itemize { items })
+        }
+        "series-list" => {
+            let fields = toml::fixed(node, &["kind", "items"])?;
+            let items = toml::typed(fields[1], ShapeKind::Array)?
+                .elements
+                .iter()
+                .map(|item| {
+                    let fields = toml::fixed(item, &["family", "key", "title", "children"])?;
+                    let name = string(fields[0])?;
+                    let family = SeriesFamily::from_name(&name).ok_or_else(|| {
+                        token(
+                            fields[0].site.clone(),
+                            name,
+                            &["bitem", "ritem", "titem", "witem"],
+                        )
+                    })?;
+                    Ok(SeriesItem {
+                        family,
+                        key: string(fields[1])?,
+                        title: runs(fields[2], text)?,
+                        children: container_children(item, text, false)?,
+                    })
+                })
+                .collect::<Result<Vec<_>, Box<UnitDiagnostic>>>()?;
+            Ok(SlotBlock::SeriesList { items })
         }
         "heading" => {
             let fields = toml::fixed(node, &["kind", "level", "star", "title", "label"])?;
@@ -696,8 +811,53 @@ fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
                 role: string(fields[2])?,
             })
         }
-        "result" => {
-            let mut keys = vec!["kind", "result-kind", "target", "key", "children"];
+        "granting" => {
+            let fields = toml::fixed(node, &["kind", "explanation", "constants", "children"])?;
+            let explanation = if toml::typed(fields[1], ShapeKind::Array)?
+                .elements
+                .is_empty()
+            {
+                Vec::new()
+            } else {
+                runs(fields[1], text)?
+            };
+            let constants = toml::typed(fields[2], ShapeKind::Array)?
+                .elements
+                .iter()
+                .map(string)
+                .collect::<Result<Vec<_>, _>>()?;
+            let children = toml::typed(fields[3], ShapeKind::Array)?
+                .elements
+                .iter()
+                .map(|child| {
+                    let name = string(field(child, "kind")?)?;
+                    match name.as_str() {
+                        "paragraph" => {
+                            let data = toml::fixed(child, &["kind", "runs"])?;
+                            Ok(ResultChild::Paragraph(runs(data[1], text)?))
+                        }
+                        "equation" => Ok(ResultChild::Equation(equation(child, text)?)),
+                        _ => Err(token(child.site.clone(), name, &["paragraph", "equation"])),
+                    }
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(SlotBlock::Granting {
+                explanation,
+                constants,
+                children,
+            })
+        }
+        "result" | "result-unbacked" | "result-title-only" => {
+            let mut keys = vec!["kind", "result-kind", "children"];
+            if kind == "result" {
+                keys.push("target");
+            } else {
+                keys.push("title");
+            }
+            if kind != "result-title-only" {
+                keys.push("key");
+            }
+
             if node.fields.iter().any(|(name, _, _)| name == "grade") {
                 keys.push("grade");
             }
@@ -714,21 +874,7 @@ fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
                     &["insight", "remark", "definition"],
                 )
             })?;
-            let grade = node
-                .fields
-                .iter()
-                .find(|(name, _, _)| name == "grade")
-                .map(|(_, _, value)| {
-                    let name = string(value)?;
-                    ResultGradeCode::from_name(&name).ok_or_else(|| {
-                        token(
-                            value.site.clone(),
-                            name,
-                            &["nec", "cont-anch", "feas", "cont-comm", "cont"],
-                        )
-                    })
-                })
-                .transpose()?;
+            let grade = optional_grade(node)?;
             let grade_gap = node
                 .fields
                 .iter()
@@ -736,23 +882,22 @@ fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
                 .map(|(_, _, value)| boolean(value, text))
                 .transpose()?
                 .unwrap_or(false);
-            let children = toml::typed(field(node, "children")?, ShapeKind::Array)?
-                .elements
-                .iter()
-                .map(|child| match block(child, text)? {
-                    SlotBlock::Paragraph { runs } => Ok(ResultChild::Paragraph(runs)),
-                    SlotBlock::Equation { draft } => Ok(ResultChild::Equation(draft)),
-                    _ => Err(token(
-                        child.site.clone(),
-                        "result child".into(),
-                        &["paragraph", "equation"],
-                    )),
-                })
-                .collect::<Result<Vec<_>, _>>()?;
+            let children = container_children(node, text, true)?;
             Ok(SlotBlock::Result {
                 kind: result_kind,
-                target: string(field(node, "target")?)?,
-                key: string(field(node, "key")?)?,
+                header: match kind.as_str() {
+                    "result" => SlotResultHeader::Registered {
+                        target: string(field(node, "target")?)?,
+                        key: string(field(node, "key")?)?,
+                    },
+                    "result-unbacked" => SlotResultHeader::Unbacked {
+                        title: string(field(node, "title")?)?,
+                        key: string(field(node, "key")?)?,
+                    },
+                    _ => SlotResultHeader::TitleOnly {
+                        title: string(field(node, "title")?)?,
+                    },
+                },
                 grade,
                 grade_gap,
                 children,
@@ -822,7 +967,21 @@ fn parse(source: &UnitSource) -> Result<SlotDraft, Box<UnitDiagnostic>> {
         .iter()
         .map(|node| block(node, text))
         .collect::<Result<Vec<_>, _>>()?;
-    let paper_mint = if let [SlotBlock::Result { target, key, .. }] = blocks.as_slice() {
+    let header = match blocks.as_slice() {
+        [
+            SlotBlock::Result {
+                header: SlotResultHeader::Registered { target, key },
+                ..
+            },
+        ] => Some((target, key, "target")),
+        [SlotBlock::Statement { label, .. } | SlotBlock::Epist { label, .. }]
+            if !label.is_empty() && string(fields[1])? == "paper-pilot" =>
+        {
+            Some((label, label, "label"))
+        }
+        _ => None,
+    };
+    let paper_mint = if let Some((target, key, placement)) = header {
         let targets = field(root[1], "documentary-targets")?;
         toml::typed(targets, ShapeKind::Table)?;
         let declared = field(targets, target)?;
@@ -835,7 +994,7 @@ fn parse(source: &UnitSource) -> Result<SlotDraft, Box<UnitDiagnostic>> {
             selector: target.clone(),
             key: key.clone(),
             declaration: declared.site.clone(),
-            placement: field(result_node, "target")?.site.clone(),
+            placement: field(result_node, placement)?.site.clone(),
         })
     } else {
         None
@@ -848,10 +1007,31 @@ fn parse(source: &UnitSource) -> Result<SlotDraft, Box<UnitDiagnostic>> {
     {
         match block {
             SlotBlock::Equation { .. } => outer_equation_sites.extend(equation_sites(node)?),
-            SlotBlock::Result { .. } => {
+            SlotBlock::SeriesList { items } => {
+                let sources = toml::typed(field(node, "items")?, ShapeKind::Array)?;
+                for (item, item_node) in items.iter().zip(&sources.elements) {
+                    handle_sites.push((&item.key, field(item_node, "key")?.site.clone()));
+                    for child in
+                        &toml::typed(field(item_node, "children")?, ShapeKind::Array)?.elements
+                    {
+                        if string(field(child, "kind")?)? == "equation" {
+                            outer_equation_sites.extend(equation_sites(child)?);
+                        }
+                    }
+                }
+            }
+            SlotBlock::Statement { .. } | SlotBlock::Result { .. } => {
                 let children = toml::typed(field(node, "children")?, ShapeKind::Array)?;
                 for child in &children.elements {
-                    if string(field(child, "kind")?)? == "equation" {
+                    if string(field(child, "kind")?)? == "granting" {
+                        for inner in
+                            &toml::typed(field(child, "children")?, ShapeKind::Array)?.elements
+                        {
+                            if string(field(inner, "kind")?)? == "equation" {
+                                outer_equation_sites.extend(equation_sites(inner)?);
+                            }
+                        }
+                    } else if string(field(child, "kind")?)? == "equation" {
                         outer_equation_sites.extend(equation_sites(child)?);
                     }
                 }

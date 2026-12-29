@@ -92,19 +92,70 @@ def prepared_inclusion_lines(repo):
             shifts[source] += body.count('\n') - 1
 
 
+def corpus_owners(repo):
+    corpus_by_id = collections.defaultdict(list)
+    for path in (repo / 'units/corpus').glob('*.toml'):
+        owner = tomllib.loads(path.read_text(encoding='utf-8'))['unit']
+        corpus_by_id[owner['id']].append(owner)
+    return corpus_by_id
+
+
+def fragment_owners(body, owners, unit):
+    """Match the writer's container boundaries and ordered child lines to their owners."""
+    require(len(owners) <= 1, 'M064: ambiguous virtue owner: '+unit)
+    blocks = owners[0]['blocks'] if owners else []
+    index = 0
+    environment = None
+    leaves = []
+    children = iter(())
+    for offset, line in enumerate(body.splitlines()):
+        if not line:
+            if environment is None:
+                index += 1
+            continue
+        require(not blocks or index < len(blocks), 'M064: missing fragment block: '+unit)
+        block = blocks[index] if blocks else {}
+        if environment is None and line.startswith(r'\begin{'):
+            name = line.partition('{')[2].partition('}')[0]
+            if not line.endswith(r'\end{'+name+'}'):
+                environment = name
+                leaves = [
+                    leaf
+                    for child in block.get('children', [])
+                    for leaf in (child.get('children', []) if child.get('kind') == 'granting' else [child])
+                ]
+                children = iter(leaves)
+        elif environment and line == r'\end{'+environment+'}':
+            require(not leaves or next(children, None) is None,
+                    'M064: unconsumed container child: '+unit)
+            environment = None
+            leaves = []
+        elif environment and not line.startswith(
+                (r'  \begin{granting}', r'  \end{granting}')):
+            if leaves:
+                block = next(children, None)
+                require(block is not None, 'M064: missing container child: '+unit)
+        yield offset, line, index, block
+
+
 def native_virtue_plan(repo):
     """Join checked inclusions to the prepared source's command positions."""
     native = {}
+    owners = corpus_owners(repo)
     for source, unit, fragment, role, prepared_line in prepared_inclusion_lines(repo):
         if role not in ('paragraph', 'corpus-slot'):
             continue
         body = read(repo/fragment)
-        for offset, line in enumerate(body.splitlines()):
+        declarations = owners[unit] if role == 'corpus-slot' else []
+        for offset, line, _, block in fragment_owners(body, declarations, unit):
             calls = re.findall(r'\\(papervirtue|virtue)\{([a-z]+)\}', line)
             if calls:
                 key = (source, prepared_line + offset)
                 require(key not in native, 'M064: duplicate native virtue inclusion: '+unit)
-                native[key] = (unit, role, calls)
+                physical = unit, role
+                if block.get('kind') == 'use':
+                    physical = block['unit'], block['role']
+                native[key] = (*physical, calls)
     return native
 
 
@@ -231,18 +282,14 @@ def companion_targets(auxiliary_rows, pdf):
 
 
 def slot_sites(repo):
-    """The fragment writer separates top-level children with a blank line."""
+    owners = corpus_owners(repo)
     sites = {}
     for source, unit, fragment, role, start in prepared_inclusion_lines(repo):
         if role != 'corpus-slot':
             continue
-        index = 0
-        for offset, line in enumerate(read(repo/fragment).splitlines()):
-            if not line:
-                index += 1
-            else:
-                sites[source.removeprefix('documents/paper/')+':'+str(start+offset)] = (
-                    unit+'::paragraph:'+str(index))
+        for offset, _, index, _ in fragment_owners(read(repo/fragment), owners[unit], unit):
+            sites[source.removeprefix('documents/paper/')+':'+str(start+offset)] = (
+                unit+'::paragraph:'+str(index))
     return sites
 
 
@@ -483,10 +530,7 @@ def check_corpus_slot_tag_modes(repo, rows, lookup, targets, pdf):
     """Pair each corpus reference with its own captured identity and locator rows."""
     fixture = json.loads((repo / 'tools/paper/fixtures/tag-print-real.json').read_text(
         encoding='utf-8'))
-    corpus_by_id = collections.defaultdict(list)
-    for path in (repo / 'units/corpus').glob('*.toml'):
-        owner = tomllib.loads(path.read_text(encoding='utf-8'))['unit']
-        corpus_by_id[owner['id']].append(owner)
+    corpus_by_id = corpus_owners(repo)
     for line in (repo / 'generated/documents/inclusions.tsv').read_text(
             encoding='utf-8').splitlines():
         source, unit, fragment, role, marker = line.split('\t')

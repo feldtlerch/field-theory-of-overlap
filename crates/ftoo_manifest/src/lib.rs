@@ -39,7 +39,7 @@ pub use notation::{
     INHERITED_SOURCE_DECLARATIONS, INHERITED_SOURCE_FILES, INHERITED_VARIANCE_DECLARATION,
     inherited_decoded_declarations,
 };
-pub use notation::{RenderOwner, RenderTarget};
+pub use notation::{RenderOwner, RenderTarget, native_register_sections};
 mod labels;
 pub use labels::READ_KIND;
 pub use labels::{

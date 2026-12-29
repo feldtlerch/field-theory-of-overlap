@@ -46,6 +46,85 @@ blocks = [{{ kind = "equation", equation-kind = "equation", star = false, rows =
 }
 
 #[test]
+fn itemize_legacy_and_ordered_paragraphs_are_exclusive() {
+    let source = r#"schema = 1
+[unit]
+id = "block:itemize:sample"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+[[unit.blocks]]
+kind = "itemize"
+items = [{ runs = [{kind = "text", decoded = "Body."}] }]
+"#;
+    let nested = source
+        .replace("runs = [{", "children = [{kind = \"paragraph\", runs = [{")
+        .replace("}] }]", "}] }] }]");
+    assert_eq!(parsed(source).unwrap(), parsed(&nested).unwrap());
+    assert!(parsed(&source.replace("runs =", "children = [], runs =")).is_err());
+    assert!(parsed(&nested.replace("paragraph", "equation")).is_err());
+}
+
+#[test]
+fn series_declarations_are_placed_per_item() {
+    use ftoo_manifest::corpus::{SlotBlock, admit_slot};
+    let text = r#"schema = 1
+[unit]
+id = "block:series:sample"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+[unit.documentary-targets]
+"B:one" = "B:one"
+"R:two" = "R:two"
+[[unit.blocks]]
+kind = "series-list"
+items = [
+{ family = "bitem", key = "B:one", title = [{kind = "text", decoded = "One"}], children = [{kind = "paragraph", runs = [{kind = "text", decoded = "Same."}]}] },
+{ family = "ritem", key = "R:two", title = [{kind = "text", decoded = "Two"}], children = [{kind = "paragraph", runs = [{kind = "text", decoded = "Same."}]}] },
+]
+"#;
+    let slot = parsed(text).unwrap();
+    let file = slot.handle_mints[0].placement.file.clone();
+    assert_eq!(slot.handle_mints.len(), 2);
+    assert_ne!(
+        slot.handle_mints[0].placement,
+        slot.handle_mints[1].placement
+    );
+    let admit = |draft| admit_slot(draft, &file, |_, _, _| false);
+    assert!(admit(slot.clone()).is_ok());
+    let mut changed = slot.clone();
+    let [SlotBlock::SeriesList { items }] = changed.blocks.as_mut_slice() else {
+        panic!("series list")
+    };
+    for run in [
+        ftoo_manifest::corpus::SlotRun::VisibleHandle {
+            key: "B:other".into(),
+        },
+        ftoo_manifest::corpus::SlotRun::Virtue {
+            word: "wonder".into(),
+            companion: false,
+        },
+    ] {
+        let mut invalid = slot.clone();
+        let [SlotBlock::SeriesList { items }] = invalid.blocks.as_mut_slice() else {
+            panic!("series list")
+        };
+        items[0].children = vec![ResultChild::Paragraph(vec![run])];
+        assert!(admit(invalid).is_err());
+    }
+    let path = "documents/paper/parts/partG.tex";
+    let bytes = b"\\begin{serieslist}\n  \\bitem{B:one}{One} Same.\n  \\ritem{R:two}{Two} Same.\n\\end{serieslist}\n";
+    let source = import_source(path, bytes, digest(bytes), &[]).unwrap();
+    check_transfer(&admit(slot.clone()).unwrap(), &source, path, bytes, 1, 4).unwrap();
+    items.swap(0, 1);
+    assert!(admit(changed).is_err());
+    assert!(parsed(&text.replace("ritem", "unknown")).is_err());
+    assert!(admit(parsed(&text.replace("ritem", "witem")).unwrap()).is_err());
+    assert!(parsed(&text.replace("R:two", "B:one")).is_err());
+}
+
+#[test]
 fn equation_documentary_mint_is_optional_and_exact() {
     let site =
         r#"{ path = "fixture.tex", start-byte = 0, end-byte = 8, start-line = 1, end-line = 1 }"#;
@@ -189,11 +268,11 @@ fn registered_result_shape_keeps_kind_grade_gap_and_ordered_plain_children() {
     assert!(
         matches!(&draft.blocks[..], [ftoo_manifest::corpus::SlotBlock::Result {
         kind: ftoo_manifest::corpus::ResultKind::Insight,
-        key, grade: Some(ftoo_manifest::corpus::ResultGradeCode::ContAnch),
+        header: ftoo_manifest::corpus::SlotResultHeader::Registered{key,..}, grade: Some(ftoo_manifest::corpus::ResultGradeCode::ContAnch),
         grade_gap: false, children, ..
     }] if key == "f:pool" && children.len() == 1)
     );
-    let changed = source.replace("result-kind = \"insight\"", "result-kind = \"theorem\"");
+    let changed = source.replace("result-kind = \"insight\"", "result-kind = \"proof\"");
     assert!(parsed(&changed).unwrap_err().contains("UnknownToken"));
     let changed = source.replace("kind = \"paragraph\"", "kind = \"heading\"");
     assert!(parsed(&changed).is_err());

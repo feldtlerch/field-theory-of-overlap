@@ -72,13 +72,129 @@ pub enum SlotRun {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub enum SlotResultHeader {
+    Registered { target: String, key: String },
+    Unbacked { title: String, key: String },
+    TitleOnly { title: String },
+}
+
+impl SlotResultHeader {
+    #[must_use]
+    pub fn key(&self) -> Option<&str> {
+        match self {
+            Self::Registered { key, .. } | Self::Unbacked { key, .. } => Some(key),
+            Self::TitleOnly { .. } => None,
+        }
+    }
+
+    fn corresponds(&self, source: &ResultHeader) -> bool {
+        match (self, source) {
+            (Self::Registered { key, .. }, ResultHeader::Registered { key: observed, .. }) => {
+                key == observed
+            }
+            (
+                Self::Unbacked { key, title },
+                ResultHeader::Unbacked {
+                    key: actual,
+                    title: heading,
+                    ..
+                },
+            ) => key == actual && title == heading,
+            (
+                Self::TitleOnly { title },
+                ResultHeader::TitleOnly {
+                    title: observed, ..
+                },
+            ) => title == observed,
+            _ => false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum SeriesFamily {
+    Buildable,
+    Refusal,
+    Theorem,
+    Will,
+}
+
+impl SeriesFamily {
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "bitem" => Some(Self::Buildable),
+            "ritem" => Some(Self::Refusal),
+            "titem" => Some(Self::Theorem),
+            "witem" => Some(Self::Will),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn command(self) -> &'static str {
+        match self {
+            Self::Buildable => "bitem",
+            Self::Refusal => "ritem",
+            Self::Theorem => "titem",
+            Self::Will => "witem",
+        }
+    }
+
+    #[must_use]
+    pub fn prefix(self) -> &'static str {
+        match self {
+            Self::Buildable => "B",
+            Self::Refusal => "R",
+            Self::Theorem => "T",
+            Self::Will => "W",
+        }
+    }
+
+    #[must_use]
+    pub fn owns(self, key: &str) -> bool {
+        key.split_once(':').is_some_and(|(prefix, suffix)| {
+            prefix == self.prefix() && super::import::equation_key(suffix)
+        })
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SeriesItem {
+    pub family: SeriesFamily,
+    pub key: String,
+    pub title: Vec<SlotRun>,
+    pub children: Vec<ResultChild>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SlotBlock {
+    Statement {
+        label: String,
+        title: Vec<SlotRun>,
+        grade: Option<ResultGradeCode>,
+        children: Vec<ResultChild>,
+    },
+    Epist {
+        label: String,
+        title: Vec<SlotRun>,
+        reference: String,
+        children: Vec<ResultChild>,
+    },
+    Granting {
+        explanation: Vec<SlotRun>,
+        constants: Vec<String>,
+        children: Vec<ResultChild>,
+    },
     Refrain {
         quoted: bool,
         unit: String,
     },
+    SeriesList {
+        items: Vec<SeriesItem>,
+    },
     Itemize {
-        items: Vec<Vec<SlotRun>>,
+        items: Vec<Vec<Vec<SlotRun>>>,
     },
     Heading {
         level: String,
@@ -98,18 +214,50 @@ pub enum SlotBlock {
     },
     Result {
         kind: ResultKind,
-        target: String,
-        key: String,
+        header: SlotResultHeader,
         grade: Option<ResultGradeCode>,
         grade_gap: bool,
         children: Vec<ResultChild>,
     },
 }
 
+impl SlotBlock {
+    fn native_uses<'a>(&'a self, uses: &mut Vec<(&'a str, &'a str, bool)>) {
+        match self {
+            Self::Use { unit, role } => uses.push((unit, role, false)),
+            Self::Refrain { unit, quoted } => uses.push((unit, "refrain", *quoted)),
+            Self::Statement { children, .. }
+            | Self::Epist { children, .. }
+            | Self::Result { children, .. } => {
+                for child in children {
+                    if let ResultChild::Block(block) = child {
+                        block.native_uses(uses);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ResultChild {
+    Block(Box<SlotBlock>),
     Paragraph(Vec<SlotRun>),
     Equation(EquationDraft),
+}
+
+impl ResultChild {
+    /// Visit each leaf once in source order, preserving the enclosing grant in the slot.
+    pub fn leaves(&self) -> impl Iterator<Item = &Self> {
+        match self {
+            Self::Block(inner) if let SlotBlock::Granting { children, .. } = inner.as_ref() => {
+                children.as_slice()
+            }
+            _ => std::slice::from_ref(self),
+        }
+        .iter()
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -164,6 +312,15 @@ impl CheckedSlot {
     }
 
     #[must_use]
+    pub fn native_uses(&self) -> Vec<(&str, &str, bool)> {
+        let mut uses = Vec::new();
+        for block in self.blocks() {
+            block.native_uses(&mut uses);
+        }
+        uses
+    }
+
+    #[must_use]
     pub fn source(&self) -> &str {
         &self.source
     }
@@ -203,6 +360,10 @@ pub enum SlotFault {
     Equation {
         index: usize,
         fault: EquationAdmissionFault,
+    },
+    GrantKey {
+        child: usize,
+        constant: usize,
     },
     Source(ImportFault),
     SourceSelection,
@@ -520,7 +681,11 @@ fn admit_slot_inner(
         matches!(draft.blocks.as_slice(), [SlotBlock::Use { role, .. }] if role == "econ");
     let unaddressed = matches!(
         draft.blocks.as_slice(),
-        [SlotBlock::Refrain { .. } | SlotBlock::Itemize { .. }]
+        [SlotBlock::Refrain { .. }
+            | SlotBlock::Itemize { .. }
+            | SlotBlock::SeriesList { .. }
+            | SlotBlock::Statement { .. }
+            | SlotBlock::Epist { .. }]
     );
     let headed = matches!(draft.blocks.first(), Some(SlotBlock::Heading { .. }));
     let heading_only = matches!(draft.blocks.as_slice(), [SlotBlock::Heading { .. }]);
@@ -557,13 +722,24 @@ fn admit_slot_inner(
         .flat_map(|block| {
             let equations: Vec<_> = match block {
                 SlotBlock::Equation { draft } => vec![draft],
-                SlotBlock::Result { children, .. } => children
+                SlotBlock::SeriesList { items } => items
                     .iter()
+                    .flat_map(|item| &item.children)
                     .filter_map(|child| match child {
                         ResultChild::Equation(draft) => Some(draft),
-                        ResultChild::Paragraph(_) => None,
+                        _ => None,
                     })
                     .collect(),
+                SlotBlock::Statement { children, .. } | SlotBlock::Result { children, .. } => {
+                    children
+                        .iter()
+                        .flat_map(ResultChild::leaves)
+                        .filter_map(|child| match child {
+                            ResultChild::Equation(draft) => Some(draft),
+                            ResultChild::Paragraph(_) | ResultChild::Block(_) => None,
+                        })
+                        .collect()
+                }
                 _ => Vec::new(),
             };
             equations
@@ -602,34 +778,145 @@ fn admit_slot_inner(
     }
     let mut checked_equations = Vec::new();
     if let [
-        SlotBlock::Result {
-            target,
-            key,
-            grade,
-            grade_gap,
-            children,
-            ..
-        },
+        container @ (SlotBlock::Result { children, .. }
+        | SlotBlock::Statement { children, .. }
+        | SlotBlock::Epist { children, .. }),
     ] = draft.blocks.as_slice()
     {
-        if !draft.handle_mints.is_empty() || !result_mint(&draft, target, key, source) {
-            return Err(SlotFault::SourceMint);
-        }
-        if key.is_empty()
-            || !key
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'-' | b'_'))
-            || *grade_gap && grade.is_none()
-            || children.is_empty()
+        if let SlotBlock::Result {
+            header,
+            grade,
+            grade_gap,
+            ..
+        } = container
         {
-            return Err(SlotFault::ChildOrder { index: 0 });
+            let valid_mint = match header {
+                SlotResultHeader::Registered { target, key } => {
+                    result_mint(&draft, target, key, source)
+                }
+                SlotResultHeader::Unbacked { .. } | SlotResultHeader::TitleOnly { .. } => {
+                    draft.paper_mint.is_none()
+                }
+            };
+            if !draft.handle_mints.is_empty() || !valid_mint {
+                return Err(SlotFault::SourceMint);
+            }
+            let valid_title = match header {
+                SlotResultHeader::Registered { .. } => true,
+                SlotResultHeader::Unbacked { title, .. }
+                | SlotResultHeader::TitleOnly { title } => {
+                    !title.trim().is_empty()
+                        && !title.contains([
+                            '\\', '$', '{', '}', '%', '#', '&', '^', '_', '~', '\n', '\r',
+                        ])
+                }
+            };
+            if !valid_title
+                || header.key().is_some_and(|key| {
+                    key.is_empty()
+                        || !key.bytes().all(|byte| {
+                            byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'-' | b'_')
+                        })
+                })
+                || *grade_gap && grade.is_none()
+                || children.is_empty()
+            {
+                return Err(SlotFault::ChildOrder { index: 0 });
+            }
+        } else {
+            let (label, title) = match container {
+                SlotBlock::Statement { label, title, .. } => (label, title),
+                SlotBlock::Epist {
+                    label,
+                    title,
+                    reference,
+                    ..
+                } if draft.document == "paper-pilot"
+                    && !label.is_empty()
+                    && super::import::equation_key(reference)
+                    && label != reference =>
+                {
+                    (label, title)
+                }
+                _ => return Err(SlotFault::ChildOrder { index: 0 }),
+            };
+            if !draft.handle_mints.is_empty()
+                || if label.is_empty() || draft.document == "explainer-pilot" {
+                    draft.paper_mint.is_some()
+                } else {
+                    !result_mint(&draft, label, label, source)
+                }
+            {
+                return Err(SlotFault::SourceMint);
+            }
+            if !matches!(title.as_slice(), [SlotRun::Text(value)] if !value.trim().is_empty()
+                && !value.contains(['\\', '$', '{', '}', '%', '#', '&', '^', '_', '~', '\n', '\r']))
+                || (!label.is_empty() && !super::import::equation_key(label))
+                || !valid_runs(title, false)
+                || title.iter().any(paragraph_semantic)
+                || has_invisible_handle(title)
+                || children.is_empty()
+            {
+                return Err(SlotFault::ChildOrder { index: 0 });
+            }
         }
+        let mut owners = std::collections::BTreeSet::new();
         for (index, child) in children.iter().enumerate() {
             match child {
+                ResultChild::Block(block) => {
+                    if matches!(container, SlotBlock::Result { .. })
+                        && let SlotBlock::Granting {
+                            constants,
+                            explanation,
+                            children,
+                        } = block.as_ref()
+                    {
+                        grant_mask(constants).map_err(|constant| SlotFault::GrantKey {
+                            child: index,
+                            constant,
+                        })?;
+                        if children.is_empty() || (!explanation.is_empty() && !valid_runs(explanation, false)) || explanation.iter().any(|run| !matches!(run, SlotRun::Text(value) if !value.contains([']','[']))) || has_invisible_handle(explanation) {
+                            return Err(SlotFault::ChildOrder { index });
+                        }
+                        for (position, nested) in children.iter().enumerate() {
+                            match nested {
+                                ResultChild::Paragraph(runs)
+                                    if valid_runs(runs, false)
+                                        && !runs.iter().any(paragraph_semantic)
+                                        && !has_invisible_handle(runs) => {}
+                                ResultChild::Equation(equation) => {
+                                    let parser = parse_math
+                                        .as_deref_mut()
+                                        .ok_or(SlotFault::UnsupportedRun { index })?;
+                                    let checked = EquationContainer::admit_with_parser(
+                                        equation.clone(),
+                                        parser,
+                                    )
+                                    .map_err(|fault| SlotFault::Equation { index, fault })?;
+                                    checked_equations.push((vec![0, index, position], checked));
+                                }
+                                _ => return Err(SlotFault::ChildOrder { index }),
+                            }
+                        }
+                        continue;
+                    }
+                    let SlotBlock::Use { unit, role } = block.as_ref() else {
+                        return Err(SlotFault::ChildOrder { index });
+                    };
+                    if role != "paragraph" || unit == &draft.id || !owners.insert(unit) {
+                        return Err(SlotFault::ChildOrder { index });
+                    }
+                    if !has_child(unit, &draft.document, &draft.language) {
+                        return Err(SlotFault::ChildOwner);
+                    }
+                }
                 ResultChild::Paragraph(runs)
                     if valid_runs(runs, false)
                         && !runs.iter().any(paragraph_semantic)
                         && !has_invisible_handle(runs) => {}
+                ResultChild::Equation(_) if matches!(container, SlotBlock::Epist { .. }) => {
+                    return Err(SlotFault::ChildOrder { index });
+                }
                 ResultChild::Equation(equation) => {
                     let parser = parse_math
                         .as_deref_mut()
@@ -650,7 +937,7 @@ fn admit_slot_inner(
     if draft.paper_mint.is_some() {
         return Err(SlotFault::SourceMint);
     }
-    let handles: Vec<_> = draft
+    let mut handles: Vec<_> = draft
         .blocks
         .iter()
         .filter_map(|block| match block {
@@ -663,6 +950,9 @@ fn admit_slot_inner(
             _ => None,
         })
         .collect();
+    if let [SlotBlock::SeriesList { items }] = draft.blocks.as_slice() {
+        handles.extend(items.iter().map(|item| &item.key));
+    }
     let unique: std::collections::BTreeSet<_> = handles.iter().copied().collect();
     if !handles.is_empty() && draft.document != "paper-pilot"
         || unique.len() != handles.len()
@@ -697,16 +987,72 @@ fn admit_slot_inner(
             equations: checked_equations,
         });
     }
+    if let [SlotBlock::SeriesList { items }] = draft.blocks.as_slice() {
+        if draft.document != "paper-pilot"
+            || draft.paper_mint.is_some()
+            || items.is_empty()
+            || draft.handle_mints.len() != items.len()
+        {
+            return Err(SlotFault::SourceMint);
+        }
+        let mut keys = std::collections::BTreeSet::new();
+        for (index, (item, mint)) in items.iter().zip(&draft.handle_mints).enumerate() {
+            if !item.family.owns(&item.key)
+                || !keys.insert(&item.key)
+                || mint.selector != item.key
+                || mint.key != item.key
+                || mint.declaration.file != source
+                || mint.placement.file != source
+            {
+                return Err(SlotFault::SourceMint);
+            }
+            if !valid_runs(&item.title, false)
+                || item.title.iter().any(paragraph_semantic)
+                || has_invisible_handle(&item.title)
+                || item.children.is_empty()
+            {
+                return Err(SlotFault::ChildOrder { index });
+            }
+            for (position, child) in item.children.iter().enumerate() {
+                match child {
+                    ResultChild::Paragraph(runs)
+                        if valid_runs(runs, false)
+                            && !runs.iter().any(paragraph_semantic)
+                            && !has_invisible_handle(runs) => {}
+                    ResultChild::Equation(equation) => {
+                        let parser = parse_math
+                            .as_deref_mut()
+                            .ok_or(SlotFault::UnsupportedRun { index })?;
+                        let checked =
+                            EquationContainer::admit_with_parser(equation.clone(), parser)
+                                .map_err(|fault| SlotFault::Equation { index, fault })?;
+                        checked_equations.push((vec![0, index, position], checked));
+                    }
+                    _ => return Err(SlotFault::ChildOrder { index }),
+                }
+            }
+        }
+        return Ok(CheckedSlot {
+            draft,
+            source: source.into(),
+            equations: checked_equations,
+        });
+    }
     if let [SlotBlock::Itemize { items }] = draft.blocks.as_slice() {
         if draft.document != "explainer-pilot" || items.is_empty() {
             return Err(SlotFault::ChildOrder { index: 0 });
         }
-        for (index, runs) in items.iter().enumerate() {
-            if !valid_runs(runs, false)
-                || runs.iter().any(paragraph_semantic)
-                || has_paper_tag(runs)
-            {
-                return Err(SlotFault::UnsupportedRun { index });
+        for (index, paragraphs) in items.iter().enumerate() {
+            if paragraphs.is_empty() {
+                return Err(SlotFault::ChildOrder { index });
+            }
+            for runs in paragraphs {
+                if !valid_runs(runs, false)
+                    || runs.iter().any(paragraph_semantic)
+                    || has_paper_tag(runs)
+                {
+                    return Err(SlotFault::UnsupportedRun { index });
+                }
             }
         }
         return Ok(CheckedSlot {
@@ -1368,32 +1714,110 @@ pub fn check_transfer_with_headings(
                 || block.status == BlockStatus::ResolutionNeeded
                     && matches!(
                         block.fields,
-                        BlockFields::Equation { .. } | BlockFields::Result { .. }
+                        BlockFields::Equation { .. }
+                            | BlockFields::Statement { .. }
+                            | BlockFields::List { series: true }
+                            | BlockFields::Result { .. }
                     ))
         {
             return Err(SlotFault::SourceBlock { index });
         }
         match (proposed, &block.kind, &block.fields) {
             (
+                SlotBlock::Itemize { items },
+                BlockKind::List,
+                BlockFields::List { series: false },
+            ) if items.len() == block.children.len() => {
+                for (paragraphs, item) in items.iter().zip(&block.children) {
+                    if !matches!(&item.fields, BlockFields::ListItem { family, label, title }
+                        if family == "item" && label.is_empty() && title.is_empty())
+                        || item.children.len() != paragraphs.len()
+                        || !item.children.iter().zip(paragraphs).all(|(child, expected)| {
+                            matches!(&child.fields, BlockFields::Paragraph { runs, layout, continuation: false }
+                                if layout.is_empty() && imported_runs(runs, true, &source.math).as_ref() == Some(expected))
+                        })
+                    {
+                        return Err(SlotFault::SourceContent { index });
+                    }
+                }
+            }
+            (
+                SlotBlock::SeriesList { items },
+                BlockKind::List,
+                BlockFields::List { series: true },
+            ) if items.len() == block.children.len() => {
+                for (item, original) in items.iter().zip(&block.children) {
+                    let BlockFields::ListItem {
+                        family,
+                        label,
+                        title,
+                    } = &original.fields
+                    else {
+                        return Err(SlotFault::SourceContent { index });
+                    };
+                    if item.family.command() != family
+                        || item.key != *label
+                        || imported_runs(title, false, &source.math).as_ref() != Some(&item.title)
+                    {
+                        return Err(SlotFault::SourceContent { index });
+                    }
+                    check_container_children(&item.children, &original.children, source, index)?;
+                }
+            }
+            (
+                SlotBlock::Statement {
+                    label,
+                    title,
+                    grade,
+                    children,
+                },
+                BlockKind::StatementBox,
+                BlockFields::Statement {
+                    label: actual,
+                    title: heading,
+                    grade: code,
+                },
+            ) if label == actual
+                && grade == code
+                && imported_runs(heading, false, &source.math).as_ref() == Some(title) =>
+            {
+                check_container_children(children, &block.children, source, index)?;
+            }
+            (
+                SlotBlock::Epist {
+                    label,
+                    title,
+                    reference,
+                    children,
+                },
+                BlockKind::EpistemologyBox,
+                BlockFields::Epist {
+                    label: actual,
+                    title: heading,
+                    reference: target,
+                },
+            ) if label == actual
+                && reference == target
+                && imported_runs(heading, false, &source.math).as_ref() == Some(title) =>
+            {
+                check_container_children(children, &block.children, source, index)?;
+            }
+            (
                 SlotBlock::Result {
                     kind,
-                    key,
+                    header,
                     grade,
                     grade_gap,
                     children,
-                    ..
                 },
                 BlockKind::TheoremContainer,
                 BlockFields::Result {
                     result_kind,
-                    header:
-                        ResultHeader::Registered {
-                            key: actual_key, ..
-                        },
+                    header: actual_header,
                     grade: actual_grade,
                     parts,
                 },
-            ) if kind == result_kind && key == actual_key => {
+            ) if kind == result_kind && header.corresponds(actual_header) => {
                 if grade != &actual_grade.as_ref().map(|value| value.code)
                     || *grade_gap
                         != parts
@@ -1403,27 +1827,7 @@ pub fn check_transfer_with_headings(
                 {
                     return Err(SlotFault::SourceContent { index });
                 }
-                for (expected, actual) in children.iter().zip(&block.children) {
-                    match (expected, &actual.fields) {
-                        (
-                            ResultChild::Paragraph(expected),
-                            BlockFields::Paragraph {
-                                continuation: false,
-                                layout,
-                                runs,
-                            },
-                        ) if actual.kind == BlockKind::Paragraph
-                            && actual.status == BlockStatus::Decoded
-                            && layout.is_empty()
-                            && imported_runs(runs, true, &source.math).as_deref()
-                                == Some(expected) => {}
-                        (ResultChild::Equation(expected), BlockFields::Equation { draft })
-                            if actual.kind == BlockKind::Display
-                                && actual.status == BlockStatus::ResolutionNeeded
-                                && expected == draft => {}
-                        _ => return Err(SlotFault::SourceContent { index }),
-                    }
-                }
+                check_container_children(children, &block.children, source, index)?;
             }
             (
                 SlotBlock::Equation { draft: expected },
@@ -1497,6 +1901,90 @@ pub fn check_transfer_with_headings(
 }
 
 // Keep the ordered source-event proof in one pass over the selected interval.
+fn check_container_children(
+    children: &[ResultChild],
+    blocks: &[super::BlockDraft],
+    source: &SourceDraft,
+    index: usize,
+) -> Result<(), SlotFault> {
+    if children.len() != blocks.len() {
+        return Err(SlotFault::SourceContent { index });
+    }
+    for (position, (expected, actual)) in children.iter().zip(blocks).enumerate() {
+        match (expected, &actual.fields) {
+            (
+                ResultChild::Paragraph(expected),
+                BlockFields::Paragraph {
+                    continuation,
+                    layout,
+                    runs,
+                },
+            ) if actual.kind == BlockKind::Paragraph
+                && actual.status == BlockStatus::Decoded
+                && (!continuation
+                    || position > 0
+                        && matches!(children[position - 1], ResultChild::Equation(_)))
+                && layout.is_empty()
+                && imported_runs(runs, true, &source.math).as_deref() == Some(expected) => {}
+            (ResultChild::Block(inner), BlockFields::NativeInclusion { unit, role, marker })
+                if actual.kind == BlockKind::ExistingNativeInclusion
+                    && matches!(inner.as_ref(),SlotBlock::Use {unit:expected,role:owner} if expected==unit && owner==role && marker==&format!("% generated: {unit}")) =>
+                {}
+            (
+                ResultChild::Block(inner),
+                BlockFields::Granting {
+                    constants,
+                    explanation,
+                },
+            ) if let SlotBlock::Granting {
+                constants: keys,
+                explanation: lead,
+                children: nested,
+            } = inner.as_ref()
+                && keys == constants
+                && (explanation.is_empty() && lead.is_empty()
+                    || imported_runs(explanation, false, &source.math).as_ref() == Some(lead))
+                && nested.len() == actual.children.len()
+                && nested.iter().zip(&actual.children).all(|(item, original)| {
+                    match (item, &original.fields) {
+                        (ResultChild::Equation(value), BlockFields::Equation { draft }) => {
+                            value == draft
+                        }
+                        (
+                            ResultChild::Paragraph(value),
+                            BlockFields::Paragraph {
+                                runs,
+                                layout,
+                                continuation: false,
+                            },
+                        ) => {
+                            layout.is_empty()
+                                && imported_runs(runs, true, &source.math).as_ref() == Some(value)
+                        }
+                        _ => false,
+                    }
+                }) => {}
+            (ResultChild::Equation(expected), BlockFields::Equation { draft })
+                if actual.kind == BlockKind::Display
+                    && actual.status == BlockStatus::ResolutionNeeded
+                    && expected == draft => {}
+            _ => return Err(SlotFault::SourceContent { index }),
+        }
+    }
+    Ok(())
+}
+
+fn run_tags(runs: &[SlotRun]) -> impl Iterator<Item = (String, &String)> {
+    runs.iter().filter_map(|run| match run {
+        SlotRun::PaperTag { command, star, key } if command != "\\ptg" => {
+            Some((format!("{command}{}", if *star { "*" } else { "" }), key))
+        }
+        SlotRun::InvisibleHandle { key } => Some(("\\handle*".into(), key)),
+        SlotRun::VisibleHandle { key } => Some(("\\handle".into(), key)),
+        _ => None,
+    })
+}
+
 #[allow(clippy::too_many_lines)]
 fn check_selected_accounting(
     slot: &CheckedSlot,
@@ -1587,8 +2075,15 @@ fn check_selected_accounting(
         };
         match block {
             SlotBlock::Equation { draft } => visit(draft),
-            SlotBlock::Result { children, .. } => {
-                for child in children {
+            SlotBlock::SeriesList { items } => {
+                for child in items.iter().flat_map(|item| &item.children) {
+                    if let ResultChild::Equation(draft) = child {
+                        visit(draft);
+                    }
+                }
+            }
+            SlotBlock::Statement { children, .. } | SlotBlock::Result { children, .. } => {
+                for child in children.iter().flat_map(ResultChild::leaves) {
                     if let ResultChild::Equation(draft) = child {
                         visit(draft);
                     }
@@ -1606,24 +2101,38 @@ fn check_selected_accounting(
     {
         return Err(SlotFault::SourceMint);
     }
-    let mut expected_tags: Vec<_> = slot
-        .blocks()
-        .iter()
-        .filter_map(|block| match block {
-            SlotBlock::Paragraph { runs } => Some(runs),
-            _ => None,
-        })
-        .flat_map(|runs| runs.iter())
-        .filter_map(|run| match run {
-            SlotRun::PaperTag { command, star, key } if command != "\\ptg" => {
-                Some((format!("{command}{}", if *star { "*" } else { "" }), key))
+    let mut expected_tags = Vec::new();
+    let mut nested_tags = equation_tags.iter();
+    for block in slot.blocks() {
+        match block {
+            SlotBlock::Paragraph { runs } => expected_tags.extend(run_tags(runs)),
+            SlotBlock::SeriesList { items } => {
+                for item in items {
+                    expected_tags.push((format!("\\{}", item.family.command()), &item.key));
+                    expected_tags.extend(run_tags(&item.title));
+                    for child in &item.children {
+                        match child {
+                            ResultChild::Paragraph(runs) => expected_tags.extend(run_tags(runs)),
+                            ResultChild::Equation(draft) => {
+                                for tag in draft.rows.iter().filter_map(|row| row.tag.as_ref()) {
+                                    if nested_tags.next() != Some(tag) {
+                                        return Err(SlotFault::SourceMint);
+                                    }
+                                    expected_tags.push((
+                                        if tag.star { "\\eqtag*" } else { "\\eqtag" }.into(),
+                                        &tag.key,
+                                    ));
+                                }
+                            }
+                            ResultChild::Block(_) => return Err(SlotFault::SourceMint),
+                        }
+                    }
+                }
             }
-            SlotRun::InvisibleHandle { key } => Some(("\\handle*".into(), key)),
-            SlotRun::VisibleHandle { key } => Some(("\\handle".into(), key)),
-            _ => None,
-        })
-        .collect();
-    for tag in &equation_tags {
+            _ => {}
+        }
+    }
+    for tag in nested_tags {
         expected_tags.push((
             if tag.star { "\\eqtag*" } else { "\\eqtag" }.into(),
             &tag.key,
@@ -1870,6 +2379,93 @@ mod result_tests {
     }
 
     #[test]
+    fn part_g_series_displays_transfer_with_continuation_and_label_sites() {
+        let path = "documents/paper/parts/partG.tex";
+        let text = include_str!("../../../../../documents/paper/parts/partG.tex");
+        let start = text[..text.find("\\titem{T:").unwrap()]
+            .rfind("\\begin{serieslist}")
+            .unwrap();
+        let end =
+            start + text[start..].find("\\end{serieslist}").unwrap() + "\\end{serieslist}\n".len();
+        let bytes = text.as_bytes();
+        let source = import_source(path, bytes, "digest".into(), &[]).unwrap();
+        let list = source
+            .blocks
+            .iter()
+            .find(|block| block.site.start_byte == start)
+            .unwrap();
+        let mut handles = Vec::new();
+        let mut equations = Vec::new();
+        let mut items = Vec::new();
+        for item in &list.children {
+            let BlockFields::ListItem {
+                family,
+                label,
+                title,
+            } = &item.fields
+            else {
+                panic!("series item")
+            };
+            let mut handle = mint(path, label);
+            handle.selector = label.clone();
+            handles.push(handle);
+            let mut children = Vec::new();
+            for child in &item.children {
+                children.push(match &child.fields {
+                    BlockFields::Paragraph { runs, .. } => {
+                        ResultChild::Paragraph(imported_runs(runs, true, &source.math).unwrap())
+                    }
+                    BlockFields::Equation { draft } => {
+                        for label in draft.rows.iter().filter_map(|row| row.label.as_ref()) {
+                            let mut declaration = mint(path, &label.key);
+                            declaration.selector = label.key.clone();
+                            equations.push(declaration);
+                        }
+                        ResultChild::Equation(draft.clone())
+                    }
+                    _ => panic!("series leaf"),
+                });
+            }
+            items.push(SeriesItem {
+                family: SeriesFamily::from_name(family).unwrap(),
+                key: label.clone(),
+                title: imported_runs(title, false, &source.math).unwrap(),
+                children,
+            });
+        }
+        let draft = SlotDraft {
+            schema: 1,
+            id: "block:series:displays".into(),
+            document: "paper-pilot".into(),
+            composition: "corpus-slot".into(),
+            language: "en".into(),
+            paper_mint: None,
+            handle_mints: handles,
+            equation_mints: equations,
+            blocks: vec![SlotBlock::SeriesList { items }],
+        };
+        let checked = admit_slot_with_equations(draft, path, |_, _, _| false, &mut |_| {
+            Ok(crate::ExprDraft::Literal { value: "x".into() })
+        })
+        .unwrap();
+        let lines: Vec<_> = checked
+            .equations()
+            .iter()
+            .map(|(_, eq)| eq.site().start_line)
+            .collect();
+        assert_eq!(lines, [92, 101, 122]);
+        check_transfer(
+            &checked,
+            &source,
+            path,
+            bytes,
+            list.site.start_line,
+            text[..end].lines().count(),
+        )
+        .unwrap();
+    }
+
+    #[test]
     #[allow(clippy::too_many_lines)] // One live equation owner supplies the transfer mutation matrix.
     fn real_definition_equation_needs_a_checked_leaf_callback() {
         let path = "documents/paper/parts/front.tex";
@@ -1893,8 +2489,10 @@ mod result_tests {
             equation_mints: Vec::new(),
             blocks: vec![SlotBlock::Result {
                 kind: ResultKind::Definition,
-                target: "header".into(),
-                key: "gen:trich".into(),
+                header: SlotResultHeader::Registered {
+                    target: "header".into(),
+                    key: "gen:trich".into(),
+                },
                 grade: Some(ResultGradeCode::Nec),
                 grade_gap: false,
                 children: vec![ResultChild::Equation(equation)],
@@ -1969,7 +2567,7 @@ mod result_tests {
         orphan.blocks.push(SlotBlock::Equation {
             draft: match children.into_iter().next().unwrap() {
                 ResultChild::Equation(draft) => draft,
-                ResultChild::Paragraph(_) => unreachable!(),
+                ResultChild::Paragraph(_) | ResultChild::Block(_) => unreachable!(),
             },
         });
         let mut top_level_mint = orphan.clone();
@@ -2081,8 +2679,10 @@ mod result_tests {
             equation_mints: Vec::new(),
             blocks: vec![SlotBlock::Result {
                 kind: *result_kind,
-                target: "header".into(),
-                key: key.into(),
+                header: SlotResultHeader::Registered {
+                    target: "header".into(),
+                    key: key.into(),
+                },
                 grade: grade.as_ref().map(|value| value.code),
                 grade_gap: parts
                     .iter()
@@ -2118,7 +2718,11 @@ mod result_tests {
             );
 
             let mut wrong_selector = draft.clone();
-            let SlotBlock::Result { target, .. } = &mut wrong_selector.blocks[0] else {
+            let SlotBlock::Result {
+                header: SlotResultHeader::Registered { target, .. },
+                ..
+            } = &mut wrong_selector.blocks[0]
+            else {
                 unreachable!()
             };
             *target = "other".into();
@@ -2128,7 +2732,11 @@ mod result_tests {
             );
 
             let mut changed = draft.clone();
-            let SlotBlock::Result { key, .. } = &mut changed.blocks[0] else {
+            let SlotBlock::Result {
+                header: SlotResultHeader::Registered { key, .. },
+                ..
+            } = &mut changed.blocks[0]
+            else {
                 unreachable!()
             };
             key.push('x');
@@ -2240,8 +2848,10 @@ mod result_tests {
             equation_mints: Vec::new(),
             blocks: vec![SlotBlock::Result {
                 kind: ResultKind::Remark,
-                target: "header".into(),
-                key: "r:plain".into(),
+                header: SlotResultHeader::Registered {
+                    target: "header".into(),
+                    key: "r:plain".into(),
+                },
                 grade: None,
                 grade_gap: false,
                 children,
@@ -2307,5 +2917,49 @@ fn semantic_arguments_reject_tex_merges_and_control_bytes() {
             }
             assert!(!semantic_run(&run, true));
         }
+    }
+}
+
+/// Resolve the ordered mask against the declaration bytes selected for native use.
+/// The environment owns its mask, so a failed lookup cannot alter the enclosing scope.
+fn grant_mask(keys: &[String]) -> Result<BTreeSet<&str>, usize> {
+    let (prefix, _) =
+        crate::native_register_sections(crate::INHERITED_SOURCE_FILES[2].1).ok_or(0usize)?;
+    let mut mask = BTreeSet::new();
+    if keys.is_empty() {
+        return Err(0);
+    }
+    for (index, key) in keys.iter().enumerate() {
+        let mut declarations = prefix
+            .lines()
+            .filter_map(|line| {
+                let tail = line
+                    .strip_prefix("\\PostConstant")
+                    .or_else(|| line.strip_prefix("\\HoldConstant"))?;
+                let body = tail.strip_prefix("[generate]").unwrap_or(tail);
+                Some(body.strip_prefix('{')?.split_once("}{")?.0)
+            })
+            .filter(|name| *name == key.as_str());
+        if declarations.next().is_none()
+            || declarations.next().is_some()
+            || !mask.insert(key.as_str())
+        {
+            return Err(index);
+        }
+    }
+    Ok(mask)
+}
+
+#[test]
+fn granting_uses_the_compared_register_boundary() {
+    let keys = "c:Gstar c:exch c:kappa0 c:q c:Wstar c:tau c:W0 c:Npool c:burn c:mu c:Da c:lam"
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let mask = grant_mask(&keys).unwrap();
+    assert_eq!(mask.len(), 12);
+    assert_eq!(grant_mask(&[]), Err(0));
+    for unsupported in ["c:nu", "c:missing", "c:q", ""] {
+        assert_eq!(grant_mask(&["c:q".into(), unsupported.into()]), Err(1));
     }
 }

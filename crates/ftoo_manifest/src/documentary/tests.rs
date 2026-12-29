@@ -32,8 +32,10 @@ fn checked_result_header_is_one_documentary_mint_and_absent_from_strict_scope() 
             equation_mints: Vec::new(),
             blocks: vec![corpus::SlotBlock::Result {
                 kind: corpus::ResultKind::Insight,
-                target: "header".into(),
-                key: key.into(),
+                header: crate::corpus::SlotResultHeader::Registered {
+                    target: "header".into(),
+                    key: key.into(),
+                },
                 grade: Some(corpus::ResultGradeCode::ContAnch),
                 grade_gap: false,
                 children: vec![corpus::ResultChild::Paragraph(vec![corpus::SlotRun::Text(

@@ -6,7 +6,7 @@ use super::{
     ResultKind, ResultPart, ResultPartKind, Site, TargetDraft,
 };
 
-type DecodeFault = (usize, usize, String);
+pub(super) type DecodeFault = (usize, usize, String);
 
 fn fault(at: usize, end: usize, reason: &str) -> DecodeFault {
     (at, end, reason.into())
@@ -35,7 +35,71 @@ fn ascii_space(text: &str) -> bool {
         .all(|byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
 }
 
-/// Decode only registered headers with plain children; later header forms stay refusals.
+impl ResultHeader {
+    /// Read a result header independently of whether the body is convertible.
+    #[must_use]
+    pub fn from_opening(path: &str, text: &str, start: usize) -> Option<Self> {
+        let rest = text.get(start..)?.strip_prefix("\\begin{")?;
+        let (kind, _) = rest.split_once("}[")?;
+        ResultKind::from_name(kind)?;
+        let at = start + "\\begin{}[".len() + kind.len();
+        let (header, end) = decode_header(path, text, at)?;
+        (text.as_bytes().get(end) == Some(&b']')).then_some(header)
+    }
+}
+
+fn decode_header(path: &str, text: &str, at: usize) -> Option<(ResultHeader, usize)> {
+    let checked_key = |key: &str| {
+        !key.is_empty()
+            && key
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'-' | b'_'))
+    };
+    if let Some((key, end)) = argument(text, at, "\\hdr") {
+        return checked_key(key).then(|| {
+            (
+                ResultHeader::Registered {
+                    key: key.into(),
+                    site: site(path, text, at, end),
+                },
+                end,
+            )
+        });
+    }
+    for command in ["\\hdrunbacked", "\\hdrtitleonly"] {
+        let Some((title, after)) = argument(text, at, command) else {
+            continue;
+        };
+        if title.trim().is_empty()
+            || title.contains(['\\', '$', '{', '}', '%', '#', '&', '^', '_', '~'])
+        {
+            return None;
+        }
+        if command == "\\hdrtitleonly" {
+            return Some((
+                ResultHeader::TitleOnly {
+                    title: title.into(),
+                    site: site(path, text, at, after),
+                },
+                after,
+            ));
+        }
+        let (key, end) = braced(text, after)?;
+        return checked_key(key).then(|| {
+            (
+                ResultHeader::Unbacked {
+                    title: title.into(),
+                    key: key.into(),
+                    site: site(path, text, at, end),
+                },
+                end,
+            )
+        });
+    }
+    None
+}
+
+/// Decode the header and its effects before assigning body sites.
 #[allow(clippy::too_many_lines)] // Header, grade, child, and byte boundaries have separate refusals.
 pub(super) fn decode_result(
     path: &str,
@@ -44,6 +108,7 @@ pub(super) fn decode_result(
     closed: usize,
     end: usize,
     kind: ResultKind,
+    markers: &[(String, String)],
 ) -> Result<(BlockFields, Vec<BlockDraft>, Vec<TargetDraft>), DecodeFault> {
     let name = kind.name();
     let opening = format!("\\begin{{{name}}}");
@@ -58,22 +123,13 @@ pub(super) fn decode_result(
         return Err(fault(header_at, header_at, "unsupported result header"));
     }
     let key_at = header_at + 1;
-    let Some((key, key_end)) = argument(text, key_at, "\\hdr") else {
+    let Some((header, key_end)) = decode_header(path, text, key_at) else {
         return Err(fault(key_at, key_at + 1, "unsupported result header"));
     };
-    if key.is_empty()
-        || !key
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'-' | b'_'))
-        || text.as_bytes().get(key_end) != Some(&b']')
-    {
+    if text.as_bytes().get(key_end) != Some(&b']') {
         return Err(fault(key_at, key_end, "unsupported result header"));
     }
     let mut cursor = key_end + 1;
-    let header = ResultHeader::Registered {
-        key: key.into(),
-        site: site(path, text, key_at, key_end),
-    };
     let mut parts = vec![part(path, text, start, cursor, ResultPartKind::Opening)];
 
     let grade = if is_command(text, cursor, "\\grade") {
@@ -114,32 +170,22 @@ pub(super) fn decode_result(
         parts.push(part(path, text, gap_at, cursor, ResultPartKind::GradeGap));
     }
 
-    let (mut children, targets) = container_children(path, text, start, end);
+    let (mut children, targets) = container_children(path, text, start, end, markers);
     if children.is_empty() {
         return Err(fault(cursor, closed, "unsupported result child"));
     }
     for child in &mut children {
-        if child.kind == BlockKind::Display
-            && ["equation", "equation*", "align", "align*"]
-                .iter()
-                .any(|name| {
-                    text[child.site.start_byte..].starts_with(&format!("\\begin{{{name}}}"))
-                })
-        {
-            let draft = decode_equation_source(path, text, child.site.start_byte)
-                .map_err(|(site, reason)| fault(site.start_byte, site.end_byte, &reason))?;
-            child.fields = BlockFields::Equation { draft };
-            child.status = BlockStatus::ResolutionNeeded;
+        if child.kind == BlockKind::Granting {
+            for inner in &mut child.children {
+                if inner.kind == BlockKind::Display {
+                    let draft = decode_equation_source(path, text, inner.site.start_byte)
+                        .map_err(|(site, reason)| fault(site.start_byte, site.end_byte, &reason))?;
+                    inner.fields = BlockFields::Equation { draft };
+                    inner.status = BlockStatus::ResolutionNeeded;
+                }
+            }
         }
-        if !(child.kind == BlockKind::Paragraph && child.status == BlockStatus::Decoded
-            || child.kind == BlockKind::Display && child.status == BlockStatus::ResolutionNeeded)
-        {
-            return Err(fault(
-                child.site.start_byte,
-                child.site.end_byte,
-                "unsupported result child",
-            ));
-        }
+        decode_child(path, text, child)?;
         let at = child.site.start_byte;
         if at < cursor {
             return Err(fault(at, cursor, "overlapping result child"));
@@ -184,6 +230,103 @@ pub(super) fn decode_result(
     Ok((fields, children, targets))
 }
 
+pub(super) fn decode_box(
+    path: &str,
+    text: &str,
+    start: usize,
+    closed: usize,
+    end: usize,
+    name: &str,
+    markers: &[(String, String)],
+) -> Result<(BlockFields, Vec<BlockDraft>, Vec<TargetDraft>), DecodeFault> {
+    let open = start + "\\begin{}".len() + name.len();
+    let (fields, _, mut targets) = super::import::box_header(path, text, name, open)
+        .ok_or_else(|| fault(start, closed, "unsupported box header"))?;
+    let (mut children, body_targets) = container_children(path, text, start, end, markers);
+    if children.is_empty() {
+        return Err(fault(start, closed, "missing box body"));
+    }
+    for child in &mut children {
+        if child.kind == BlockKind::Granting
+            || (name == "epist" && child.kind == BlockKind::Display)
+        {
+            return Err(fault(
+                child.site.start_byte,
+                child.site.end_byte,
+                "unsupported box child",
+            ));
+        }
+        decode_child(path, text, child)?;
+    }
+    targets.extend(body_targets);
+    Ok((fields, children, targets))
+}
+
+pub(super) fn decode_child(
+    path: &str,
+    text: &str,
+    child: &mut BlockDraft,
+) -> Result<(), DecodeFault> {
+    if child.kind == BlockKind::Display
+        && ["equation", "equation*", "align", "align*"]
+            .iter()
+            .any(|name| text[child.site.start_byte..].starts_with(&format!("\\begin{{{name}}}")))
+    {
+        let draft = decode_equation_source(path, text, child.site.start_byte)
+            .map_err(|(site, reason)| fault(site.start_byte, site.end_byte, &reason))?;
+        child.fields = BlockFields::Equation { draft };
+        child.status = BlockStatus::ResolutionNeeded;
+    }
+    if let Some(inner) = child
+        .children
+        .iter()
+        .find(|inner| !checked_result_child(inner, text))
+    {
+        return Err(fault(
+            inner.site.start_byte,
+            inner.site.end_byte,
+            "unsupported granting child",
+        ));
+    }
+    if !checked_result_child(child, text) {
+        return Err(fault(
+            child.site.start_byte,
+            child.site.end_byte,
+            "unsupported result child",
+        ));
+    }
+    Ok(())
+}
+
+fn checked_result_child(child: &BlockDraft, text: &str) -> bool {
+    match (&child.kind, &child.status, &child.fields) {
+        (BlockKind::Paragraph, BlockStatus::Decoded, BlockFields::Paragraph { layout, .. }) => {
+            layout.is_empty()
+        }
+        (BlockKind::Display, BlockStatus::ResolutionNeeded, BlockFields::Equation { .. }) => true,
+        (
+            BlockKind::ExistingNativeInclusion,
+            BlockStatus::Decoded,
+            BlockFields::NativeInclusion { unit, role, marker },
+        ) => {
+            role == "paragraph"
+                && marker == &format!("% generated: {unit}")
+                && text
+                    .get(child.site.start_byte..child.site.end_byte)
+                    .and_then(|line| line.strip_suffix('\n'))
+                    == Some(marker.as_str())
+        }
+        (BlockKind::Granting, BlockStatus::Unresolved, BlockFields::Granting { .. }) => {
+            !child.children.is_empty()
+                && child.children.iter().all(|inner| {
+                    matches!(inner.kind, BlockKind::Paragraph | BlockKind::Display)
+                        && checked_result_child(inner, text)
+                })
+        }
+        _ => false,
+    }
+}
+
 /// Check the draft's complete, ordered source partition and child references.
 #[allow(clippy::too_many_lines)] // Each part kind has its own independent source check.
 pub(super) fn validate_result_parts(
@@ -216,20 +359,21 @@ pub(super) fn validate_result_parts(
     ) {
         return Err("result boundary order");
     }
-    let ResultHeader::Registered {
-        key,
-        site: header_site,
-    } = header;
     let opener = format!("\\begin{{{}}}[", result_kind.name());
-    if header_site.path != outer.path
-        || header_site.start_byte != outer.start_byte + opener.len()
-        || text.get(header_site.start_byte..header_site.end_byte)
-            != Some(format!("\\hdr{{{key}}}").as_str())
-        || !text
-            .get(outer.start_byte..)
-            .is_some_and(|source| source.starts_with(&opener))
+    let Some((actual, after)) = decode_header(&outer.path, text, outer.start_byte + opener.len())
+    else {
+        return Err("result header mismatch");
+    };
+    if !text
+        .get(outer.start_byte..)
+        .is_some_and(|source| source.starts_with(&opener))
+        || actual != *header
+        || text.as_bytes().get(after) != Some(&b']')
     {
         return Err("result header mismatch");
+    }
+    if parts[0].site.end_byte != after + 1 {
+        return Err("unaccounted result byte");
     }
     let mut cursor = outer.start_byte;
     let mut child_index = 0;
@@ -282,11 +426,7 @@ pub(super) fn validate_result_parts(
             if entry.site != child.site || child.local_index != child_index {
                 return Err("reordered result child");
             }
-            if !(child.kind == BlockKind::Paragraph && child.status == BlockStatus::Decoded
-                || child.kind == BlockKind::Display
-                    && child.status == BlockStatus::ResolutionNeeded
-                    && matches!(child.fields, BlockFields::Equation { .. }))
-            {
+            if !checked_result_child(child, text) {
                 return Err("unsupported result child");
             }
             child_index += 1;

@@ -130,8 +130,9 @@ runs = [
     for (command, star, key) in [
         ("psee", false, "app:self-limit"),
         ("papertitlecref", true, "app:self-limit"),
-        ("papercref", false, "pr:agg"),
-        ("papercref", true, "pr:detach"),
+        // Companion locator evidence is heading-only. Result keys below belong to tag runs.
+        ("papercref", false, "sec:generators"),
+        ("papercref", true, "app:self-limit"),
         ("papertitlecref", false, "sec:generators"),
         ("papertitlecref", true, "sec:generators"),
         ("ptg", true, "pr:agg"),
@@ -640,8 +641,10 @@ fn support_required_checked_equation_fragments_keep_one_outer_inclusion_and_reco
                 equation_mints: Vec::new(),
                 blocks: vec![SlotBlock::Result {
                     kind: ResultKind::Definition,
-                    target: "gen:trich".into(),
-                    key: "gen:trich".into(),
+                    header: ftoo_manifest::corpus::SlotResultHeader::Registered {
+                        target: "gen:trich".into(),
+                        key: "gen:trich".into(),
+                    },
                     grade: Some(ResultGradeCode::Nec),
                     grade_gap: false,
                     children: vec![ResultChild::Equation(draft)],
@@ -696,7 +699,9 @@ fn support_required_checked_equation_fragments_keep_one_outer_inclusion_and_reco
         };
         if nested {
             block.result = Some(super::super::plan::ResultPlan {
-                kind: ResultKind::Definition,
+                grants: Vec::new(),
+                registered: true,
+                kind: super::super::plan::ContainerKind::Result(ResultKind::Definition),
                 key: "gen:trich".into(),
                 title: "Three kinds".into(),
                 number: number.into(),
@@ -743,25 +748,36 @@ fn support_required_checked_equation_fragments_keep_one_outer_inclusion_and_reco
     Ok(())
 }
 
+#[allow(clippy::too_many_lines)] // Reuse the same checked equation across all container writers.
 #[test]
 fn support_required_mixed_result_equation_children_recover_only_in_source_order()
 -> Result<(), Box<dyn std::error::Error>> {
     use super::super::plan::Inline;
+    use super::super::plan::{ContainerKind, PlainBlock, SeriesPlan, recover_plain_latex};
     use ftoo_manifest::corpus::{
         ResultChild, ResultKind, SlotBlock, SlotDraft, SlotPaperMint, SlotRun,
-        admit_slot_with_equations, decode_equation,
+        admit_slot_with_equations,
     };
+    use ftoo_manifest::corpus::{SeriesFamily, SeriesItem};
     let graph = ftoo_manifest::seed().unwrap();
     let book = ftoo_manifest::addressing(&graph).unwrap();
     let catalogue = ftoo_manifest::notation(&book).unwrap();
     let notation = crate::prepare_notation(&catalogue).unwrap();
-    let paper = r"\begin{equation}x\end{equation}";
-    let draft = decode_equation("synthetic.tex", paper, 0, &mut |leaf| {
-        ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
-            .map(|parsed| parsed.draft().clone())
-            .map_err(|error| format!("{error:?}"))
-    })
+    let paper = "\\begin{serieslist}\n  \\titem{T:sample}{Sample} Before.\n    \\begin{equation}x\\end{equation}\n    After.\n\\end{serieslist}\n";
+    let path = "documents/paper/parts/partG.tex";
+    let source = paper.as_bytes();
+    let imported = ftoo_manifest::corpus::import_source(
+        path,
+        source,
+        crate::hex(&sha2::Sha256::digest(source)),
+        &[],
+    )
     .unwrap();
+    let ftoo_manifest::corpus::BlockFields::Equation { draft } =
+        &imported.blocks[0].children[0].children[1].fields
+    else {
+        unreachable!()
+    };
     let owner = "mixed-equation.toml";
     let site = ftoo_manifest::UnitSite {
         file: owner.into(),
@@ -770,43 +786,44 @@ fn support_required_mixed_result_equation_children_recover_only_in_source_order(
         decoded: None,
         occurrence: None,
     };
-    let slot = admit_slot_with_equations(
-        SlotDraft {
-            schema: 1,
-            id: "result:synthetic:one".into(),
-            document: "paper-pilot".into(),
-            composition: "corpus-slot".into(),
-            language: "en".into(),
-            paper_mint: Some(SlotPaperMint {
-                selector: "synthetic".into(),
-                key: "synthetic".into(),
-                declaration: site.clone(),
-                placement: site.clone(),
-            }),
-            handle_mints: Vec::new(),
-            equation_mints: Vec::new(),
-            blocks: vec![SlotBlock::Result {
-                kind: ResultKind::Definition,
+    let template = SlotDraft {
+        schema: 1,
+        id: "result:synthetic:one".into(),
+        document: "paper-pilot".into(),
+        composition: "corpus-slot".into(),
+        language: "en".into(),
+        paper_mint: Some(SlotPaperMint {
+            selector: "synthetic".into(),
+            key: "synthetic".into(),
+            declaration: site.clone(),
+            placement: site.clone(),
+        }),
+        handle_mints: Vec::new(),
+        equation_mints: Vec::new(),
+        blocks: vec![SlotBlock::Result {
+            kind: ResultKind::Definition,
+            header: ftoo_manifest::corpus::SlotResultHeader::Registered {
                 target: "synthetic".into(),
                 key: "synthetic".into(),
-                grade: None,
-                grade_gap: false,
-                children: vec![
-                    ResultChild::Paragraph(vec![SlotRun::Text("Before.".into())]),
-                    ResultChild::Equation(draft),
-                    ResultChild::Paragraph(vec![SlotRun::Text("After.".into())]),
-                ],
-            }],
-        },
-        owner,
-        |_, _, _| false,
-        &mut |leaf| {
+            },
+            grade: None,
+            grade_gap: false,
+            children: vec![
+                ResultChild::Paragraph(vec![SlotRun::Text("Before.".into())]),
+                ResultChild::Equation(draft.clone()),
+                ResultChild::Paragraph(vec![SlotRun::Text("After.".into())]),
+            ],
+        }],
+    };
+    let admit = |draft| {
+        admit_slot_with_equations(draft, owner, |_, _, _| false, &mut |leaf| {
             ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
                 .map(|parsed| parsed.draft().clone())
                 .map_err(|error| format!("{error:?}"))
-        },
-    )
-    .unwrap();
+        })
+        .unwrap()
+    };
+    let slot = admit(template.clone());
     let eq = &slot.equations()[0].1;
     let row_numbers = BTreeMap::from([(
         (eq.site().path.clone(), eq.site().start_byte, 0),
@@ -825,7 +842,9 @@ fn support_required_mixed_result_equation_children_recover_only_in_source_order(
     assert_eq!(equation.rows[0].number.as_deref(), Some("1.1"));
     assert!(equation.rows[0].fragment.is_none());
     let result = super::super::plan::ResultPlan {
-        kind: ResultKind::Definition,
+        grants: Vec::new(),
+        registered: true,
+        kind: super::super::plan::ContainerKind::Result(ResultKind::Definition),
         key: "synthetic".into(),
         title: "Synthetic".into(),
         number: "1.1".into(),
@@ -872,7 +891,108 @@ fn support_required_mixed_result_equation_children_recover_only_in_source_order(
         .is_none()
     );
     assert!(recover(&fragment.replacen(r"\begin{equation}", "", 1)).is_none());
+    let mut statement = template;
+    let [SlotBlock::Result { children, .. }] = statement.blocks.as_slice() else {
+        unreachable!()
+    };
+    let children = children.clone();
+    statement.paper_mint = None;
+    statement.id = "block:statement:sample".into();
+    statement.blocks = vec![SlotBlock::Statement {
+        label: String::new(),
+        title: vec![SlotRun::Text("Sample".into())],
+        grade: None,
+        children: children.clone(),
+    }];
+    let mut container = result.clone();
+    container.registered = false;
+    container.kind = ContainerKind::Statement;
+    container.key.clear();
+    container.fragment.clear();
+    container.title = "Sample".into();
+    let series_children = result.children.clone();
+    let [mut example] = blocks;
+    example.result = Some(container);
+    let checked = admit(statement.clone());
+    let tex = super::super::corpus::fragment(&checked, std::slice::from_ref(&example))?;
+    assert!(
+        super::super::plan::recover_result_latex(tex.trim_end(), example.result.as_ref().unwrap())
+            .is_some()
+    );
+
+    let mut series = statement;
+    series.id = "block:series:sample".into();
+    let mut mint = slot.paper_mint().unwrap().clone();
+    mint.selector = "T:sample".into();
+    mint.key = mint.selector.clone();
+    series.handle_mints.push(mint);
+    series.blocks = vec![SlotBlock::SeriesList {
+        items: vec![SeriesItem {
+            family: SeriesFamily::Theorem,
+            key: "T:sample".into(),
+            title: vec![SlotRun::Text("Sample".into())],
+            children,
+        }],
+    }];
+    let series = admit(series);
+    ftoo_manifest::corpus::check_transfer(&series, &imported, path, source, 1, 5).unwrap();
+    example.result = None;
+    example.plain = Some(PlainBlock::SeriesList {
+        items: vec![SeriesPlan {
+            family: SeriesFamily::Theorem,
+            key: "T:sample".into(),
+            title: "Sample".into(),
+            number: "T1".into(),
+            fragment: "item-T1".into(),
+            children: series_children,
+        }],
+    });
+    let tex = super::super::corpus::fragment(&series, std::slice::from_ref(&example))?;
+    assert!(recover_plain_latex(tex.trim_end(), &example).is_some());
+    assert!(recover_plain_latex(&tex.trim_end().replace("After.", "Other."), &example).is_none());
     Ok(())
+}
+
+#[test]
+fn support_required_blank_statement_has_no_footer() {
+    use super::super::plan::{ContainerKind, ResultPlan, recover_result_latex};
+    let mut statement = ResultPlan {
+        grants: Vec::new(),
+        registered: false,
+        kind: ContainerKind::Statement,
+        key: String::new(),
+        title: "Health".into(),
+        number: "6.2".into(),
+        grade: None,
+        grade_gap: false,
+        children: vec![super::super::equation::ResultChildPlan::Paragraph(vec![
+            super::super::plan::Inline::Text("Body.".into()),
+        ])],
+        fragment: String::new(),
+    };
+    let source = "\\begin{statement}{}{Health}\n  Body.\n\\end{statement}";
+    assert!(recover_result_latex(source, &statement).is_some());
+    assert_eq!(statement.attributes(), [("class", "result")]);
+    assert_eq!(statement.suffix(), "");
+    assert!(recover_result_latex(&source.replace("{}", "{mod:facets}"), &statement).is_none());
+    statement.key = "mod:facets".into();
+    statement.fragment = "result-mod-facets".into();
+    assert!(recover_result_latex(&source.replace("{}", "{mod:facets}"), &statement).is_some());
+    assert_eq!(statement.attributes().len(), 2);
+    assert!(recover_result_latex(source, &statement).is_none());
+
+    statement.kind = ContainerKind::Epist {
+        reference: "op:recess".into(),
+        locator: "Def. 6.1".into(),
+    };
+    let epist = format!("{}\n  Body.\n\\end{{epist}}", statement.opening());
+    assert!(recover_result_latex(&epist, &statement).is_some());
+    for change in ["", ", departs=wall", ", cites=a:test", ", stopsat=wall"] {
+        let changed = epist.replace(", ref=op:recess", change);
+        assert!(recover_result_latex(&changed, &statement).is_none());
+    }
+    assert!(recover_result_latex(&epist.replace("Health", "Wealth"), &statement).is_none());
+    assert!(statement.suffix().contains("at op:recess (Def. 6.1)"));
 }
 
 #[test]

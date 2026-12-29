@@ -23,6 +23,85 @@ class CompanionEvidence(unittest.TestCase):
             ledger.check_native_virtue_row('v:wonder', 'virtue-first', 0,
                                            'sec:coda:eight-words', calls, 'paragraph')
 
+    def test_paper_slot_statement_child_cannot_mint_first_virtue(self):
+        import ledger
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            units = root/'units/corpus'
+            units.mkdir(parents=True)
+            (units/'slot.toml').write_text(
+                '[unit]\nid="sec:demo:slot"\n[[unit.blocks]]\nkind="paragraph"\n'
+                '[[unit.blocks]]\nkind="use"\nunit="sec:demo:child"\nrole="paragraph"\n')
+            body = root/'generated/documents'
+            body.mkdir(parents=True)
+            (body/'slot.tex').write_text('Intro.\n\n\\virtue{wonder}\n')
+            (body/'inclusions.tsv').write_text(
+                'documents/paper/parts/coda.tex\tsec:demo:slot\tgenerated/documents/slot.tex\tcorpus-slot\t3\n')
+            shipped = 'main|1|virtue-first|v:wonder|||parts/coda.tex:5#virtue=0'
+            with self.assertRaisesRegex(ValueError, 'cannot mint.*sec:demo:child'):
+                ledger.slot_virtues(root, shipped, ledger.slot_sites(root))
+
+    def test_structural_virtue_owners(self):
+        import ledger
+        unit = 'sec:demo:slot'
+        child = dict(kind='use', unit='sec:demo:child', role='paragraph')
+        for kind in ('result', 'statement'):
+            with self.subTest(kind=kind):
+                blocks = [dict(kind=kind, children=[dict(kind='paragraph'), child])]
+                body = '\\begin{'+kind+'}\n  Intro.\n\n  \\virtue{wonder}\n\\end{'+kind+'}\n'
+                rows = list(ledger.fragment_owners(body, [dict(blocks=blocks)], unit))
+                self.assertEqual(rows[2][3], child)
+                with self.assertRaisesRegex(ValueError, 'cannot mint'):
+                    ledger.check_native_virtue_row('v:wonder', 'virtue-first', 0,
+                        child['unit'], [('virtue', 'wonder')], rows[2][3]['role'])
+        blocks = [dict(kind='itemize'), dict(kind='paragraph'), child]
+        body = '\\begin{itemize}\n\\item One.\n\nTwo.\n\\end{itemize}\n\n\\virtue{wonder}\n\nLater.\n'
+        rows = list(ledger.fragment_owners(body, [dict(blocks=blocks)], unit))
+        self.assertEqual(rows[-2][2:], (1, blocks[1]))
+        self.assertEqual(rows[-1][2:], (2, child))
+
+        paragraph = dict(kind='paragraph')
+        equation = dict(kind='equation')
+        econ = dict(kind='use', unit='sec:demo:econ', role='econ')
+        grant = dict(kind='granting', children=[paragraph, child])
+        result = dict(kind='result', children=[grant])
+        cases = [
+            ([equation, child], r'\begin{equation}x\end{equation}', 1, child),
+            ([paragraph, equation, child], 'Intro.\n\n'+r'\begin{align}x&=y\end{align}', 2, child),
+            ([econ, paragraph], r'\begin{econ}[key]Body.\end{econ}', 1, paragraph),
+            ([result, paragraph], '\\begin{remark}\n  \\begin{granting}{a}\n  Intro.\n'
+             '  Child.\n  \\end{granting}\n\\end{remark}', 1, paragraph),
+        ]
+        for blocks, prefix, index, expected in cases:
+            with self.subTest(prefix=prefix), tempfile.TemporaryDirectory() as directory:
+                root = pathlib.Path(directory)
+                owners = [dict(blocks=blocks)]
+                body = prefix+'\n\n\\virtue{wonder}\n'
+                rows = list(ledger.fragment_owners(body, owners, unit))
+                offset = prefix.count('\n')+2
+                self.assertEqual(rows[-1], (offset, r'\virtue{wonder}', index, expected))
+                if blocks[0] == result:
+                    self.assertEqual(rows[2][2:], (0, paragraph))
+                    self.assertEqual(rows[3][2:], (0, child))
+                (root/'slot.tex').write_text(body)
+                inclusion = ('documents/paper/parts/coda.tex', unit, 'slot.tex', 'corpus-slot', 3)
+                with unittest.mock.patch.object(ledger, 'corpus_owners', return_value={unit: owners}), \
+                     unittest.mock.patch.object(ledger, 'prepared_inclusion_lines', return_value=[inclusion]):
+                    sites = ledger.slot_sites(root)
+                    site = 'parts/coda.tex:'+str(3+offset)
+                    owner = unit+'::paragraph:'+str(index)
+                    self.assertEqual(sites[site], owner)
+                    shipped = 'main|1|virtue-first|v:wonder|||'+site+'#virtue=0'
+                    if expected == child:
+                        with self.assertRaisesRegex(ValueError, 'cannot mint.*'+child['unit']):
+                            ledger.slot_virtues(root, shipped, sites)
+                    else:
+                        self.assertEqual(ledger.slot_virtues(root, shipped, sites),
+                                         [dict(unit=owner, key='v:wonder', first=True)])
+        with self.assertRaisesRegex(ValueError, 'unconsumed container child'):
+            list(ledger.fragment_owners('\\begin{remark}\n  Intro.\n\\end{remark}\n',
+                                        [dict(blocks=[result])], unit))
+
     def test_renumbered_companion_converges(self):
         self.refresh_companion(4, 3)
 

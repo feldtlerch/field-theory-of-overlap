@@ -143,7 +143,10 @@ fn line_start(bytes: &[u8], line: usize) -> Result<usize, String> {
 
 fn selection(request: &Assignment, bytes: &[u8], before: bool) -> Result<(usize, usize), String> {
     let result_form = request.blocks.len() == 1
-        && request.blocks[0].kind == "theorem-container"
+        && matches!(
+            request.blocks[0].kind.as_str(),
+            "theorem-container" | "statement-box" | "epistemology-box" | "list"
+        )
         && request.blocks[0].first == request.first
         && request.blocks[0].last == request.last;
     if request.schema != 4
@@ -955,12 +958,10 @@ fn after_blocks(
     }
     let heading_units = super::heading_unit_ids(&slots, document);
     let mut child_markers = checked
-        .blocks()
-        .iter()
-        .filter_map(|block| match block {
-            SlotBlock::Use { unit, role } => Some((unit.clone(), role.clone())),
-            _ => None,
-        })
+        .native_uses()
+        .into_iter()
+        .filter(|(_, role, _)| *role != "refrain")
+        .map(|(unit, role, _)| (unit.to_owned(), role.to_owned()))
         .collect::<Vec<_>>();
     child_markers.extend(
         inclusions
@@ -1099,32 +1100,103 @@ fn result_blocks(
             && draft
                 .children
                 .iter()
-                .any(|child| matches!(child.fields, BlockFields::Equation { .. })))
-        || draft.kind != BlockKind::TheoremContainer
+                .flat_map(|child| std::iter::once(child).chain(&child.children))
+                .any(|child| {
+                    matches!(
+                        child.fields,
+                        BlockFields::Equation { .. }
+                            | BlockFields::Granting { .. }
+                            | BlockFields::NativeInclusion { .. }
+                    )
+                }))
+        || serde_json::to_value(&draft.kind)
+            .map_err(|error| error.to_string())?
+            .as_str()
+            != Some(request.blocks[0].kind.as_str())
         || draft.site.start_line != request.first
         || draft.site.end_line > request.last
     {
         return Err("selected result differs from its imported interval".into());
     }
+    if let BlockFields::List { series } = &draft.fields {
+        let items: Vec<_> = draft.children.iter().map(|item| {
+            let BlockFields::ListItem { family, label, title } = &item.fields else {
+                return Err("unresolved list item".to_owned());
+            };
+            Ok(json!({"family":family, "label":label, "title":title, "count":item.children.len()}))
+        }).collect::<Result<_, String>>()?;
+        return result_equation_blocks(
+            root,
+            revision,
+            request,
+            parent_bytes,
+            parent_blob,
+            before,
+            &source,
+            draft,
+            json!({"kind":if *series { "series-list" } else { "itemize" }, "items":items}),
+        );
+    }
+    let metadata = match &draft.fields {
+        BlockFields::Statement {
+            label,
+            title,
+            grade,
+        } => Some(
+            json!({"kind":"statement", "label":label, "title":title, "grade":grade.map(ftoo_manifest::corpus::ResultGradeCode::name)}),
+        ),
+        BlockFields::Epist {
+            label,
+            title,
+            reference,
+        } => Some(json!({"kind":"epist", "label":label, "title":title, "ref":reference})),
+        _ => None,
+    };
+    if let Some(metadata) = metadata {
+        return result_equation_blocks(
+            root,
+            revision,
+            request,
+            parent_bytes,
+            parent_blob,
+            before,
+            &source,
+            draft,
+            metadata,
+        );
+    }
     let BlockFields::Result {
         result_kind,
-        header: ResultHeader::Registered { key, .. },
+        header,
         grade,
         parts,
     } = &draft.fields
     else {
-        return Err("selected result lacks a registered header".into());
+        return Err("selected result lacks a result header".into());
     };
     let gap = parts
         .iter()
         .any(|part| part.kind == ResultPartKind::GradeGap);
-    if draft
-        .children
-        .iter()
-        .any(|child| matches!(child.fields, BlockFields::Equation { .. }))
+    let (key, title) = match header {
+        ResultHeader::Registered { key, .. } => (Some(key), None),
+        ResultHeader::Unbacked { key, title, .. } => (Some(key), Some(title)),
+        ResultHeader::TitleOnly { title, .. } => (None, Some(title)),
+    };
+    if title.is_some()
+        || draft.children.iter().any(|child| {
+            matches!(
+                child.fields,
+                BlockFields::Equation { .. }
+                    | BlockFields::Granting { .. }
+                    | BlockFields::NativeInclusion { .. }
+            )
+        })
     {
-        let metadata = json!({"kind":result_kind.name(),"key":key,
+        let mut metadata = json!({"kind":result_kind.name(),"key":key,
             "grade":grade.as_ref().map(|value| value.code.name()),"grade_gap":gap});
+        if let Some(title) = title {
+            metadata["title"] = json!(title);
+        }
         return result_equation_blocks(
             root,
             revision,
@@ -1180,7 +1252,10 @@ fn result_blocks(
     let [
         SlotBlock::Result {
             kind,
-            key: native_key,
+            header:
+                ftoo_manifest::corpus::SlotResultHeader::Registered {
+                    key: native_key, ..
+                },
             grade: native_grade,
             grade_gap,
             children,
@@ -1191,7 +1266,7 @@ fn result_blocks(
         return Err("native result block differs".into());
     };
     if kind != result_kind
-        || native_key != key
+        || Some(native_key) != key
         || *native_grade != grade.as_ref().map(|value| value.code)
         || *grade_gap != gap
         || children.len() != 1
@@ -1259,14 +1334,47 @@ fn result_equation_blocks(
     metadata: Value,
 ) -> Result<(Vec<Value>, Vec<Value>, Value), String> {
     use ftoo_manifest::corpus::{BlockFields, ResultChild};
-    if draft.children.len() != request.blocks.len() {
+    let mut source_children = Vec::new();
+    let mut scopes = Vec::new();
+    for (position, child) in draft.children.iter().enumerate() {
+        if matches!(child.fields, BlockFields::ListItem { .. }) {
+            source_children.extend(&child.children);
+        } else if let BlockFields::Granting {
+            constants,
+            explanation,
+        } = &child.fields
+        {
+            scopes.push(json!({"position":position, "constants":constants, "explanation":explanation, "count":child.children.len()}));
+            source_children.extend(&child.children);
+        } else {
+            source_children.push(child);
+        }
+    }
+    let mut metadata = metadata;
+    if !scopes.is_empty() {
+        metadata["grants"] = json!(scopes);
+    }
+    if source_children.len() != request.blocks.len() {
         return Err("selected result child count differs from assignment".into());
     }
     if before {
         let text = std::str::from_utf8(parent_bytes).map_err(|error| error.to_string())?;
         let mut blocks = Vec::new();
-        for (index, child) in draft.children.iter().enumerate() {
+        for (index, child) in source_children.into_iter().enumerate() {
             let (tokens, controls) = match &child.fields {
+                BlockFields::NativeInclusion { unit, role, .. }
+                    if role == "paragraph" && child.status == BlockStatus::Decoded =>
+                {
+                    let document = if request.source.contains("/explainer/") {
+                        "explainer-pilot"
+                    } else {
+                        "paper-pilot"
+                    };
+                    blocks.push(native_child(
+                        root, revision, unit, document, "en", index, true,
+                    )?);
+                    continue;
+                }
                 BlockFields::Equation { draft: equation }
                     if child.status == BlockStatus::ResolutionNeeded =>
                 {
@@ -1305,12 +1413,7 @@ fn result_equation_blocks(
         request.last,
     )
     .map_err(|error| format!("parent result transfer refuses: {error}"))?;
-    let [SlotBlock::Result { children, .. }] = checked.blocks() else {
-        return Err("native result block differs".into());
-    };
-    if children.len() != draft.children.len() {
-        return Err("native result child count differs".into());
-    }
+    let mut blocks = Vec::new();
     let slot_path = checked.source();
     let (bytes, blob) = captured(root, revision, slot_path)?;
     let native = std::str::from_utf8(&bytes).map_err(|error| error.to_string())?;
@@ -1318,13 +1421,108 @@ fn result_equation_blocks(
     let [node] = field(field(&tree, "unit")?, "blocks")?.elements.as_slice() else {
         return Err("native result has more than one block".into());
     };
-    let nodes = &field(node, "children")?.elements;
-    if nodes.len() != children.len() {
-        return Err("native result child locators differ".into());
+    let mut located = Vec::new();
+    let mut item_prose = Vec::new();
+    match checked.blocks() {
+        [SlotBlock::SeriesList { items }] => {
+            let nodes = &field(node, "items")?.elements;
+            if nodes.len() != items.len() {
+                return Err("series source item count".into());
+            }
+            for (index, (item, item_node)) in items.iter().zip(nodes).enumerate() {
+                let body = &field(item_node, "children")?.elements;
+                if item.children.len() != body.len() {
+                    return Err("series source child count".into());
+                }
+                for (position, (child, leaf)) in item.children.iter().zip(body).enumerate() {
+                    located.push((
+                        child,
+                        leaf,
+                        format!("unit.blocks[0].items[{index}].children[{position}]"),
+                    ));
+                }
+            }
+        }
+        [SlotBlock::Itemize { items }] => {
+            let nodes = &field(node, "items")?.elements;
+            if nodes.len() != items.len() {
+                return Err("list source item count".into());
+            }
+            for (index, (item, item_node)) in items.iter().zip(nodes).enumerate() {
+                let nested = item_node.fields.iter().any(|(key, _, _)| key == "children");
+                let body = if nested {
+                    &field(item_node, "children")?.elements[..]
+                } else {
+                    std::slice::from_ref(item_node)
+                };
+                if item.len() != body.len() {
+                    return Err("list source child count".into());
+                }
+                for (position, (runs, leaf)) in item.iter().zip(body).enumerate() {
+                    let mut path = format!("unit.blocks[0].items[{index}]");
+                    if nested {
+                        use std::fmt::Write as _;
+                        write!(path, ".children[{position}]").expect("string write");
+                    }
+                    item_prose.push((ResultChild::Paragraph(runs.clone()), leaf, path));
+                }
+            }
+            located.extend(
+                item_prose
+                    .iter()
+                    .map(|(child, node, path)| (child, *node, path.clone())),
+            );
+        }
+        [
+            SlotBlock::Result { children, .. }
+            | SlotBlock::Statement { children, .. }
+            | SlotBlock::Epist { children, .. },
+        ] => {
+            let nodes = &field(node, "children")?.elements;
+            if nodes.len() != children.len() {
+                return Err("native result child locators differ".into());
+            }
+            for (position, (child, node)) in children.iter().zip(nodes).enumerate() {
+                let path = format!("unit.blocks[0].children[{position}]");
+                if let ResultChild::Block(inner) = child
+                    && let SlotBlock::Granting {
+                        children: nested, ..
+                    } = inner.as_ref()
+                {
+                    let body = &field(node, "children")?.elements;
+                    if body.len() != nested.len() {
+                        return Err("native grant child locators differ".into());
+                    }
+                    for (ordinal, (item, item_node)) in nested.iter().zip(body).enumerate() {
+                        located.push((item, item_node, format!("{path}.children[{ordinal}]")));
+                    }
+                } else {
+                    located.push((child, node, path));
+                }
+            }
+        }
+        _ => return Err("native container differs".into()),
     }
-    let mut blocks = Vec::new();
-    for (index, (child, node)) in children.iter().zip(nodes).enumerate() {
+    if located.len() != request.blocks.len() {
+        return Err("native item ownership differs".into());
+    }
+    for (index, (child, node, path)) in located.into_iter().enumerate() {
         let (start, stop, tokens, controls, locator) = match child {
+            ResultChild::Block(inner) => {
+                let SlotBlock::Use { unit, .. } = inner.as_ref() else {
+                    return Err("native inclusion locator differs".into());
+                };
+                blocks.push(native_child(
+                    root,
+                    revision,
+                    unit,
+                    checked.document(),
+                    checked.language(),
+                    index,
+                    false,
+                )?);
+                continue;
+            }
             ResultChild::Equation(equation) => {
                 let (start, stop) = span(&node.site.anchor)?;
                 (
@@ -1332,7 +1530,7 @@ fn result_equation_blocks(
                     stop,
                     Vec::new(),
                     equation_controls(equation, &request.source),
-                    format!("unit.blocks[0].children[{index}]"),
+                    path,
                 )
             }
             ResultChild::Paragraph(runs) => {
@@ -1353,13 +1551,7 @@ fn result_equation_blocks(
                     tokenize(&plain_pieces(&value, 0), &value)?
                 };
                 controls.extend(native_math_controls(runs, &run_node.elements, native)?);
-                (
-                    start,
-                    stop,
-                    tokens,
-                    controls,
-                    format!("unit.blocks[0].children[{index}].runs"),
-                )
+                (start, stop, tokens, controls, format!("{path}.runs"))
             }
         };
         blocks.push(json!({"kind":request.blocks[index].kind,"index":index,
@@ -1382,8 +1574,8 @@ fn unchanged_native_children(root: &Path, request: &Assignment) -> Result<(), St
     let slot = slots
         .get(&request.unit)
         .ok_or("candidate slot has no checked owner")?;
-    for child in slot.blocks() {
-        if let SlotBlock::Use { unit, .. } = child {
+    for (unit, role, _) in slot.native_uses() {
+        if role != "refrain" {
             let owner = units
                 .units()
                 .iter()
@@ -1423,7 +1615,11 @@ pub fn export_correspondence(
         return Err("assignment exceeds byte bound".into());
     }
     let request: Assignment = serde_json::from_slice(&input).map_err(|error| error.to_string())?;
-    let result_form = request.blocks.len() == 1 && request.blocks[0].kind == "theorem-container";
+    let result_form = request.blocks.len() == 1
+        && matches!(
+            request.blocks[0].kind.as_str(),
+            "theorem-container" | "statement-box" | "epistemology-box" | "list"
+        );
     let source_list = fs::read_to_string(root.join("documents/paper-build/sources.tsv"))
         .map_err(|error| error.to_string())?;
     if !(request.source.starts_with("documents/paper/explainer/")

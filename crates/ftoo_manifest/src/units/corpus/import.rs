@@ -1,4 +1,4 @@
-use super::containers::decode_result;
+use super::containers::{decode_box, decode_result};
 use super::equation::{
     AnnotationRun, ArrayColumns, CheckingScope, DisplayChecking, EquationDraft, EquationKind,
     EquationLabel, EquationNodeDraft, EquationRowDraft, EquationTagCells, GridKind, NumberingEvent,
@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 pub type EquationDecodeFault = (Site, String);
 type EquationLeafParser<'a> = dyn FnMut(&str) -> Result<Option<crate::ExprDraft>, String> + 'a;
 
-fn equation_key(key: &str) -> bool {
+pub(super) fn equation_key(key: &str) -> bool {
     !key.is_empty()
         && key
             .bytes()
@@ -2034,7 +2034,7 @@ fn inline_with_locations(
     Ok((runs, targets))
 }
 
-fn environment_end(text: &str, start: usize) -> Option<(usize, String)> {
+pub(super) fn environment_end(text: &str, start: usize) -> Option<(usize, String)> {
     let mut stack: Vec<String> = Vec::new();
     let mut walker = Walker::new(text, start);
     while let Some((_, end, token)) = walker.next() {
@@ -2272,12 +2272,13 @@ fn shift_display_row(row: &mut DiagnosticDisplayRow, offset: usize) {
 fn environment_kind(name: &str) -> BlockKind {
     match name {
         "equation" | "equation*" | "align" | "align*" | "gather" => BlockKind::Display,
-        "itemize" | "enumerate" | "description" => BlockKind::List,
+        "itemize" | "serieslist" | "enumerate" | "description" => BlockKind::List,
         "tabular" | "tabularx" | "longtable" | "table" => BlockKind::Table,
         "theorem" | "lemma" | "proposition" | "proof" | "remark" | "corollary" | "definition"
         | "postulate" | "insight" => BlockKind::TheoremContainer,
         "econ" => BlockKind::EconomicsBox,
         "epist" => BlockKind::EpistemologyBox,
+        "granting" => BlockKind::Granting,
         "statement" | "statementbox" => BlockKind::StatementBox,
         "quote" | "quotation" => BlockKind::Quotation,
         "abstract" => BlockKind::Abstract,
@@ -2382,21 +2383,284 @@ fn child_hook_end(text: &str, start: usize, line_end: usize) -> Option<usize> {
     (end <= line_end).then_some(end)
 }
 
-#[allow(clippy::collapsible_if, clippy::too_many_lines)] // Each nested boundary has a distinct failure condition.
+fn native_fields(
+    text: &str,
+    start: usize,
+    end: usize,
+    markers: &[(String, String)],
+) -> Option<BlockFields> {
+    if start != 0 && text.as_bytes().get(start - 1) != Some(&b'\n') {
+        return None;
+    }
+    let marker = text[start..end].trim_end_matches('\n');
+    let key = marker.strip_prefix("% generated: ")?;
+    let (unit, role) = markers.iter().find(|(unit, _)| unit == key)?;
+    Some(BlockFields::NativeInclusion {
+        marker: marker.into(),
+        unit: unit.clone(),
+        role: role.clone(),
+    })
+}
+
+pub(super) fn box_header(
+    path: &str,
+    text: &str,
+    name: &str,
+    open: usize,
+) -> Option<(BlockFields, usize, Vec<TargetDraft>)> {
+    let (label, title_at) = match name {
+        "statement" => braced(text, open)?,
+        "epist" => {
+            let options = text[open..].strip_prefix("[label=")?;
+            let (label, rest) = options.split_once(", title=")?;
+            (label, text.len() - rest.len())
+        }
+        _ => return None,
+    };
+    if !(equation_key(label) || name == "statement" && label.is_empty()) {
+        return None;
+    }
+    let (heading, after) = braced(text, title_at)?;
+    if heading.trim().is_empty() {
+        return None;
+    }
+    let (title, targets) = inline(path, text, heading, title_at + 1).ok()?;
+    let label = label.to_owned();
+    let (fields, end) = if name == "statement" {
+        let (grade, end) = if text[after..].starts_with("\\grade{") {
+            let (value, end) = braced(text, after + "\\grade".len())?;
+            (Some(super::ResultGradeCode::from_name(value)?), end)
+        } else {
+            (None, after)
+        };
+        (
+            BlockFields::Statement {
+                label,
+                title,
+                grade,
+            },
+            end,
+        )
+    } else {
+        let rest = text[after..]
+            .strip_prefix(',')?
+            .trim_start()
+            .strip_prefix("ref=")?;
+        let (reference, tail) = rest.split_once(']')?;
+        if !equation_key(reference) {
+            return None;
+        }
+        let fields = BlockFields::Epist {
+            label,
+            title,
+            reference: reference.into(),
+        };
+        (fields, text.len() - tail.len())
+    };
+    text[end..]
+        .starts_with('\n')
+        .then_some((fields, end, targets))
+}
+
+fn list_markers(text: &str, start: usize, end: usize) -> Option<Vec<(usize, usize, &str)>> {
+    let mut walker = Walker::new(&text[..end], start);
+    let mut markers = Vec::new();
+    let mut depth = 0_usize;
+    while let Some((at, after, token)) = walker.next() {
+        match token {
+            Lexeme::Open => depth += 1,
+            Lexeme::Close => depth = depth.checked_sub(1)?,
+            Lexeme::Command(name) if depth == 0 => {
+                if name == "\\begin" {
+                    let (next, child) = environment_end(text, at)?;
+                    if next > end
+                        || !matches!(
+                            child.as_str(),
+                            "equation" | "equation*" | "align" | "align*"
+                        )
+                    {
+                        return None;
+                    }
+                    walker.cursor = next;
+                } else if name.ends_with("item") {
+                    markers.push((at, after, name));
+                }
+            }
+            _ => {}
+        }
+    }
+    (depth == 0).then_some(markers)
+}
+
+fn decode_list(
+    path: &str,
+    text: &str,
+    begin: usize,
+    closed: usize,
+    name: &str,
+    markers: &[(String, String)],
+) -> Result<(BlockFields, Vec<BlockDraft>, Vec<TargetDraft>), super::containers::DecodeFault> {
+    let series = name == "serieslist";
+    let header = if series {
+        "\\begin{serieslist}"
+    } else {
+        "\\begin{itemize}[leftmargin=*]"
+    };
+    let fault = || (begin, closed, "unsupported list or item boundary".into());
+    let open = begin + header.len();
+    let end = closed - name.len() - "\\end{}".len();
+    let source = text.get(begin..end).ok_or_else(fault)?;
+    if !source.starts_with(header) {
+        return Err(fault());
+    }
+    let starts = list_markers(text, open, end).ok_or_else(fault)?;
+    if starts.is_empty() || !text[open..starts[0].0].trim().is_empty() {
+        return Err(fault());
+    }
+    let mut items = Vec::new();
+    let mut targets = Vec::new();
+    for (index, &(at, after, command)) in starts.iter().enumerate() {
+        let stop = starts.get(index + 1).map_or(end, |next| next.0);
+        let (family, label, title, body) = if series {
+            let family = command.strip_prefix('\\').ok_or_else(fault)?;
+            let (label, heading) = braced(text, after).ok_or_else(fault)?;
+            let (title, offset) = braced(text, heading).ok_or_else(fault)?;
+            if !super::SeriesFamily::from_name(family).is_some_and(|kind| kind.owns(label))
+                || title.trim().is_empty()
+                || offset >= stop
+            {
+                return Err(fault());
+            }
+            targets.push(TargetDraft {
+                selector: label.into(),
+                exact_key: label.into(),
+                source_command: command.into(),
+                site: site(path, text, after + 1, heading - 1),
+                occurrence: 0,
+            });
+            let (runs, sites) = inline(path, text, title, heading + 1)?;
+            targets.extend(sites);
+            (family, label, runs, offset)
+        } else if command == "\\item" && text[after..stop].starts_with(char::is_whitespace) {
+            ("item", "", Vec::new(), after)
+        } else {
+            return Err(fault());
+        };
+        let (mut children, sites) = list_body(path, text, name, body, stop, markers);
+        targets.extend(sites);
+        if children.is_empty() {
+            return Err(fault());
+        }
+        for child in &mut children {
+            if child.status == BlockStatus::Unresolved && child.kind == BlockKind::Paragraph {
+                return Err((
+                    child.site.start_byte,
+                    child.site.end_byte,
+                    "unsupported list hook or paragraph".into(),
+                ));
+            }
+            if child.kind != BlockKind::Paragraph && !(series && child.kind == BlockKind::Display) {
+                return Err(fault());
+            }
+            if series
+                && matches!(&child.fields, BlockFields::Paragraph { layout, .. } if !layout.is_empty())
+                && child.status == BlockStatus::Decoded
+            {
+                // Preserve the option for diagnosis. Transfer rejects nonempty layout.
+                continue;
+            }
+            super::containers::decode_child(path, text, child)?;
+        }
+        items.push(BlockDraft {
+            local_index: index,
+            site: site(path, text, at, stop),
+            kind: BlockKind::List,
+            fields: BlockFields::ListItem {
+                family: family.into(),
+                label: label.into(),
+                title,
+            },
+            children,
+            events: Vec::new(),
+            status: BlockStatus::Decoded,
+        });
+    }
+    Ok((BlockFields::List { series }, items, targets))
+}
+
+fn environment_fields(path: &str, text: &str, at: usize) -> Option<BlockFields> {
+    let (_, after) = command_at(text, at);
+    let (name, open) = braced(text, after)?;
+    match name {
+        "granting" => {
+            let (explanation, key_at) = if let Some(source) = text[open..].strip_prefix('[') {
+                let (body, _) = source.split_once(']')?;
+                (
+                    inline(path, text, body, open + 1).ok()?.0,
+                    open + 2 + body.len(),
+                )
+            } else {
+                (Vec::new(), open)
+            };
+            let (keys, _) = braced(text, key_at)?;
+            let constants: Vec<_> = keys.split(',').map(|key| key.trim().to_owned()).collect();
+            if constants.iter().any(|key| !equation_key(key))
+                || constants.iter().collect::<BTreeSet<_>>().len() != constants.len()
+            {
+                return None;
+            }
+            Some(BlockFields::Granting {
+                explanation,
+                constants,
+            })
+        }
+        _ => None,
+    }
+}
+
+fn record_child_layout(
+    path: &str,
+    text: &str,
+    children: &mut [BlockDraft],
+    events: &mut Vec<EventDraft>,
+) {
+    for child in children {
+        if let BlockFields::Paragraph { layout, .. } = &child.fields
+            && !layout.is_empty()
+        {
+            let start = child.site.start_byte;
+            let end = child_hook_end(text, start, child.site.end_byte).expect("decoded layout");
+            child.events.push(events.len());
+            events.push(EventDraft {
+                kind: "layout-instruction".into(),
+                site: site(path, text, start, end),
+                source: text[start..end].into(),
+            });
+        }
+        record_child_layout(path, text, &mut child.children, events);
+    }
+}
+
 pub(super) fn container_children(
     path: &str,
     text: &str,
     start: usize,
     end: usize,
+    markers: &[(String, String)],
 ) -> (Vec<BlockDraft>, Vec<TargetDraft>) {
     let (command, command_end) = command_at(text, start);
     if production(command) != Some(Production::Begin) {
         return (Vec::new(), Vec::new());
     }
-    let Some((_, mut body_start)) = braced(text, command_end) else {
+    let Some((environment, mut body_start)) = braced(text, command_end) else {
         return (Vec::new(), Vec::new());
     };
-    if text.as_bytes().get(body_start) == Some(&b'[') {
+    if matches!(environment, "statement" | "epist") {
+        let Some((_, after, _)) = box_header(path, text, environment, body_start) else {
+            return (Vec::new(), Vec::new());
+        };
+        body_start = after;
+    } else if text.as_bytes().get(body_start) == Some(&b'[') {
         let mut walker = Walker::new(text, body_start + 1);
         let mut depth = 0usize;
         let mut found = None;
@@ -2416,12 +2680,30 @@ pub(super) fn container_children(
         };
         body_start = next;
     }
+    if environment == "granting" {
+        let Some((_, after)) = braced(text, body_start) else {
+            return (Vec::new(), Vec::new());
+        };
+        body_start = after;
+    }
     let Some(close_line) = text[body_start..end]
         .rfind("\\end{")
         .map(|offset| body_start + offset)
     else {
         return (Vec::new(), Vec::new());
     };
+    list_body(path, text, environment, body_start, close_line, markers)
+}
+
+#[allow(clippy::collapsible_if, clippy::too_many_lines)] // Each nested boundary has a distinct failure condition.
+pub(super) fn list_body(
+    path: &str,
+    text: &str,
+    environment: &str,
+    body_start: usize,
+    close_line: usize,
+    markers: &[(String, String)],
+) -> (Vec<BlockDraft>, Vec<TargetDraft>) {
     let mut children = Vec::new();
     let mut targets = Vec::new();
     let mut cursor = body_start;
@@ -2437,11 +2719,67 @@ pub(super) fn container_children(
         }
         let indent = text[cursor..line_end].len() - text[cursor..line_end].trim_start().len();
         let mut begin = cursor + indent;
-        while let Some(next) = child_hook_end(text, begin, line_end) {
-            begin = next;
-            while matches!(text.as_bytes().get(begin), Some(b' ' | b'\t')) {
-                begin += 1;
+        // A result has an independent byte partition. Its decoder validates
+        // opening effects and rejects every nontrivia byte between child sites.
+        if ResultKind::from_name(environment).is_some() {
+            while let Some(next) = child_hook_end(text, begin, line_end) {
+                begin = next;
+                while matches!(text.as_bytes().get(begin), Some(b' ' | b'\t')) {
+                    begin += 1;
+                }
             }
+        }
+        let hook_start = begin;
+        let mut layout = Vec::new();
+        if let Some(next) = child_hook_end(text, begin, line_end) {
+            let hook = &text[begin..next];
+            if let Some(option) = hook
+                .strip_prefix("\\PaperParagraph{")
+                .and_then(|value| value.strip_suffix('}'))
+                && admitted_layout(option)
+            {
+                layout.push(option.to_owned());
+                begin = next;
+                while matches!(text.as_bytes().get(begin), Some(b' ' | b'\t')) {
+                    begin += 1;
+                }
+            }
+            if layout.is_empty()
+                || text[begin..line_end].trim().is_empty()
+                || text[begin..line_end].starts_with('%')
+                || text[begin..line_end].starts_with("\\begin{")
+                || child_hook_end(text, begin, line_end).is_some()
+            {
+                children.push(BlockDraft {
+                    local_index: children.len(),
+                    site: site(path, text, hook_start, next),
+                    kind: BlockKind::Paragraph,
+                    fields: BlockFields::Unresolved {
+                        production: hook.into(),
+                    },
+                    children: Vec::new(),
+                    events: Vec::new(),
+                    status: BlockStatus::Unresolved,
+                });
+                return (children, targets);
+            }
+        }
+        if let Some(fields) = native_fields(text, cursor, line_end, markers) {
+            children.push(BlockDraft {
+                local_index: children.len(),
+                site: site(path, text, cursor, line_end),
+                kind: BlockKind::ExistingNativeInclusion,
+                fields,
+                children: Vec::new(),
+                events: Vec::new(),
+                status: BlockStatus::Decoded,
+            });
+            cursor = line_end;
+            after_display = false;
+            continue;
+        }
+        if text[begin..line_end].starts_with("% generated:") {
+            return (Vec::new(), Vec::new());
         }
         if text[begin..line_end].trim().is_empty() || text[begin..line_end].starts_with('%') {
             cursor = line_end;
@@ -2453,14 +2791,24 @@ pub(super) fn container_children(
                     let child_end = text[closed..close_line]
                         .find('\n')
                         .map_or(close_line, |offset| closed + offset + 1);
+                    if !text[closed..child_end].trim().is_empty() {
+                        return (Vec::new(), Vec::new());
+                    }
+                    let nested = if name == "granting" && environment != "granting" {
+                        container_children(path, text, begin, child_end, markers).0
+                    } else {
+                        Vec::new()
+                    };
                     children.push(BlockDraft {
                         local_index: children.len(),
                         site: site(path, text, begin, child_end),
                         kind: environment_kind(&name),
-                        fields: BlockFields::Unresolved {
-                            production: name.clone(),
-                        },
-                        children: Vec::new(),
+                        fields: environment_fields(path, text, begin).unwrap_or_else(|| {
+                            BlockFields::Unresolved {
+                                production: name.clone(),
+                            }
+                        }),
+                        children: nested,
                         events: Vec::new(),
                         status: BlockStatus::Unresolved,
                     });
@@ -2476,7 +2824,11 @@ pub(super) fn container_children(
                 let next_end = text[paragraph_end..close_line]
                     .find('\n')
                     .map_or(close_line, |offset| paragraph_end + offset + 1);
-                if boundary_line(&text[paragraph_end..next_end]) {
+                if boundary_line(&text[paragraph_end..next_end])
+                    || text[paragraph_end..next_end]
+                        .trim_start()
+                        .starts_with("\\begin{")
+                {
                     break;
                 }
                 paragraph_end = next_end;
@@ -2488,7 +2840,7 @@ pub(super) fn container_children(
                 targets.extend(child_targets);
                 BlockFields::Paragraph {
                     continuation: after_display,
-                    layout: Vec::new(),
+                    layout,
                     runs,
                 }
             }
@@ -2503,7 +2855,7 @@ pub(super) fn container_children(
         };
         children.push(BlockDraft {
             local_index: children.len(),
-            site: site(path, text, begin, paragraph_end),
+            site: site(path, text, hook_start, paragraph_end),
             kind: BlockKind::Paragraph,
             fields,
             children: Vec::new(),
@@ -2900,17 +3252,27 @@ impl Importer<'_> {
                 | BlockKind::EconomicsBox
                 | BlockKind::EpistemologyBox
         ) {
-            container_children(self.path, self.text, start, end).0
+            container_children(self.path, self.text, start, end, self.markers).0
         } else {
             Vec::new()
+        };
+        // Keep a located header for diagnostics even when a body leaf is unresolved.
+        // Transfer also requires the decoded status of the entire container.
+        let fields = if matches!(kind, BlockKind::StatementBox | BlockKind::EpistemologyBox) {
+            let (_, after) = command_at(self.text, start);
+            braced(self.text, after)
+                .and_then(|(name, open)| box_header(self.path, self.text, name, open))
+                .map(|(fields, _, _)| fields)
+        } else {
+            None
         };
         self.draft.blocks.push(BlockDraft {
             local_index: block_index,
             site: site(self.path, self.text, start, end),
             kind: kind.clone(),
-            fields: BlockFields::Unresolved {
+            fields: fields.unwrap_or_else(|| BlockFields::Unresolved {
                 production: command.into(),
-            },
+            }),
             children,
             events: Vec::new(),
             status: BlockStatus::Unresolved,
@@ -3109,25 +3471,14 @@ impl Importer<'_> {
             let first_end = body
                 .find('\n')
                 .map_or(end, |offset| body_start + offset + 1);
-            if let Some((unit, role)) = self.markers.iter().find(|(unit, _)| {
-                prefix == 0
-                    && (body_start == 0 || self.text.as_bytes().get(body_start - 1) == Some(&b'\n'))
-                    && self.text[body_start..first_end]
-                        .strip_suffix('\n')
-                        .unwrap_or(&self.text[body_start..first_end])
-                        == format!("% generated: {unit}")
-            }) {
+            if prefix == 0
+                && let Some(fields) = native_fields(self.text, body_start, first_end, self.markers)
+            {
                 self.block(
                     body_start,
                     first_end,
                     BlockKind::ExistingNativeInclusion,
-                    BlockFields::NativeInclusion {
-                        marker: self.text[body_start..first_end]
-                            .trim_end_matches('\n')
-                            .into(),
-                        unit: unit.clone(),
-                        role: role.clone(),
-                    },
+                    fields,
                     true,
                 );
             } else if body.starts_with("% generated: ") {
@@ -3320,6 +3671,7 @@ impl Importer<'_> {
     }
 }
 
+#[allow(clippy::too_many_lines)] // Nested equation cells and inline sites share a single source-order inventory.
 fn collected_math(path: &str, text: &str, blocks: &[BlockDraft]) -> Vec<MathDraft> {
     fn equation_node(node: &EquationNodeDraft, output: &mut Vec<MathDraft>) {
         match node {
@@ -3407,8 +3759,15 @@ fn collected_math(path: &str, text: &str, blocks: &[BlockDraft]) -> Vec<MathDraf
     fn visit_blocks(path: &str, text: &str, source: &[BlockDraft], output: &mut Vec<MathDraft>) {
         for block in source {
             match &block.fields {
-                BlockFields::Paragraph { runs: inline, .. } => runs(path, text, inline, output),
-                BlockFields::Heading { title, .. } => runs(path, text, title, output),
+                BlockFields::Granting {
+                    explanation: inline,
+                    ..
+                }
+                | BlockFields::Paragraph { runs: inline, .. } => runs(path, text, inline, output),
+                BlockFields::Statement { title, .. }
+                | BlockFields::ListItem { title, .. }
+                | BlockFields::Epist { title, .. }
+                | BlockFields::Heading { title, .. } => runs(path, text, title, output),
                 BlockFields::Equation { draft } => equation(draft, output),
                 _ => {}
             }
@@ -3598,31 +3957,49 @@ pub fn import_source_with_headings(
                                 &reason,
                             ),
                         }
-                    } else if let Some(result_kind) = ResultKind::from_name(&name) {
-                        match decode_result(path, text, begin, closed, end, result_kind) {
+                    } else if ResultKind::from_name(&name).is_some()
+                        || matches!(
+                            name.as_str(),
+                            "statement" | "epist" | "serieslist" | "itemize"
+                        )
+                    {
+                        let decoded = if let Some(kind) = ResultKind::from_name(&name) {
+                            decode_result(path, text, begin, closed, end, kind, markers)
+                        } else if matches!(name.as_str(), "serieslist" | "itemize") {
+                            decode_list(path, text, begin, closed, &name, markers)
+                        } else {
+                            decode_box(path, text, begin, closed, end, &name, markers)
+                        };
+                        match decoded {
                             Ok((fields, children, targets)) => {
-                                let has_equation = children.iter().any(|child| {
-                                    matches!(child.fields, BlockFields::Equation { .. })
-                                });
+                                let has_equation = children
+                                    .iter()
+                                    .flat_map(|child| std::iter::once(child).chain(&child.children))
+                                    .any(|child| {
+                                        matches!(child.fields, BlockFields::Equation { .. })
+                                    });
                                 importer.targets(targets);
-                                for child in &children {
+                                for child in children
+                                    .iter()
+                                    .flat_map(|child| std::iter::once(child).chain(&child.children))
+                                {
                                     if let BlockFields::Equation { draft } = &child.fields {
                                         importer.targets(equation_targets(text, draft));
                                     }
                                 }
-                                importer.block(
-                                    begin,
-                                    end,
-                                    BlockKind::TheoremContainer,
-                                    fields,
-                                    false,
-                                );
+                                importer.block(begin, end, environment_kind(&name), fields, false);
                                 let block = importer
                                     .draft
                                     .blocks
                                     .last_mut()
                                     .expect("block just inserted");
                                 block.children = children;
+                                record_child_layout(
+                                    path,
+                                    text,
+                                    &mut block.children,
+                                    &mut importer.draft.events,
+                                );
                                 if has_equation {
                                     block.status = BlockStatus::ResolutionNeeded;
                                 }
@@ -3632,7 +4009,7 @@ pub fn import_source_with_headings(
                                 end,
                                 fault_start,
                                 fault_end,
-                                &BlockKind::TheoremContainer,
+                                &environment_kind(&name),
                                 &name,
                                 &reason,
                             ),

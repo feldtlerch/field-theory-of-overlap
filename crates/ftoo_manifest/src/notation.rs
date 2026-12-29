@@ -25,7 +25,7 @@ pub use diagnostics::{
     RegistryEntry, SymbolLookupFault,
 };
 pub use diagnostics::{RenderOwner, RenderTarget};
-pub use inherited::GeneratedSourceEvidence;
+pub use inherited::{GeneratedSourceEvidence, native_register_sections};
 pub use primitives::{PrimitiveId, PrimitiveOperation, PrimitiveSpec};
 mod evidence;
 pub use evidence::*;

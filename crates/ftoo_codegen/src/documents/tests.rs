@@ -3604,6 +3604,52 @@ fn reader_fixture_book_state(
         .unwrap()
 }
 
+#[test]
+fn support_required_079_granting_spends_only_within_scope() -> Result<(), Box<dyn std::error::Error>>
+{
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let support = NativeSupport::from_environment(&root).map_err(|error| format!("{error:?}"))?;
+    inherited_native_fixture(&support, &root);
+    let lock = native_support::lock(&root).map_err(|error| format!("{error:?}"))?;
+    let graph = ftoo_manifest::seed()?;
+    let book = reader_fixture_book(&graph);
+    let plan = reader_citation_plan(&book, "dec:weld:equal-address-sets");
+    let addressing = runtime::render(&book, std::slice::from_ref(&plan))?;
+    let body = r"\begin{granting}{c:Gstar}\(\alignstand{i}{j}\)\end{granting}
+\(\alignstand{i}{j}\)
+\ExplSyntaxOn
+\int_compare:nNnF { \seq_count:N \g__ftoo_grantlog_seq } = { 1 } { \errmessage{grant~scope} }
+\int_compare:nNnF { \seq_count:N \g__ftoo_spendlog_seq } = { 1 } { \errmessage{spend~scope} }
+\ExplSyntaxOff";
+    let run = |sample: &str| {
+        let mut source = latex::start(&plan.document, &plan.language);
+        source.push_str(sample);
+        source.push_str(r"\end{document}");
+        native::consume_plan(&support, &lock, &source, "", &addressing, &plan)
+    };
+    run(body)?;
+    let display = body.replacen(
+        r"\(\alignstand{i}{j}\)",
+        r"\begin{align}
+            a &= x \\
+            y &= z
+        \end{align}",
+        1,
+    );
+    let display = display.replace(
+        r"{ 1 } { \errmessage{grant~scope}",
+        r"{ 0 } { \errmessage{grant~scope}",
+    );
+    run(&display)?;
+    assert!(run(&display.replace(r"\alignstand{i}{j}", r"\proptoconst{c:nu}")).is_err());
+    assert!(run(&body.replace("c:Gstar", "c:nu")).is_err());
+    let displaced = body
+        .replace(r"\end{granting}", "")
+        .replace(r"\ExplSyntaxOn", r"\end{granting}\ExplSyntaxOn");
+    assert!(run(&displaced).is_err());
+    Ok(())
+}
+
 fn support_required_native_citation_keys_and_retirement(
     support: &NativeSupport,
     lock: &native_support::Lock,
@@ -4272,7 +4318,9 @@ fn markdown_styles_refuse_unobserved_context_edges_and_math_adjacency() {
     let book = reader_fixture_book(&graph);
     let mut list = fixture_plan_from_text(&book, "See @emphasis{one}.");
     let item = std::mem::take(&mut list.blocks[0].runs);
-    list.blocks[0].plain = Some(plan::PlainBlock::Itemize { items: vec![item] });
+    list.blocks[0].plain = Some(plan::PlainBlock::Itemize {
+        items: vec![vec![item]],
+    });
     let error = markdown::check_math_admission(&list).unwrap_err();
     let DocumentError::Assembly(errors) = error else {
         panic!("list style diagnostic")

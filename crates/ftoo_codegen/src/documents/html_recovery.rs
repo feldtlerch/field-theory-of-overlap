@@ -1956,6 +1956,9 @@ fn check_main(
                         runs(plan, known, &block.runs, content, false, index, prepared)?;
                     }
                 }
+                super::plan::PlainBlock::SeriesList { items } => {
+                    recover_series(plan, known, body, items, index, prepared)?;
+                }
                 super::plan::PlainBlock::Itemize { items } => {
                     let children = element(plan, known, body, "ul", &[], "HTML itemize")?;
                     if children.len() != items.len() {
@@ -1963,7 +1966,18 @@ fn check_main(
                     }
                     for (item, node) in items.iter().zip(children) {
                         let content = element(plan, known, node, "li", &[], "HTML itemize item")?;
-                        runs(plan, known, item, content, false, index, prepared)?;
+                        if let [paragraph] = item.as_slice() {
+                            runs(plan, known, paragraph, content, false, index, prepared)?;
+                        } else {
+                            if item.len() != content.len() {
+                                return Err(mismatch(plan, "HTML item paragraph count"));
+                            }
+                            for (paragraph, body) in item.iter().zip(content) {
+                                let prose =
+                                    element(plan, known, body, "p", &[], "HTML item paragraph")?;
+                                runs(plan, known, paragraph, prose, false, index, prepared)?;
+                            }
+                        }
                     }
                 }
             }
@@ -1976,7 +1990,7 @@ fn check_main(
                 known,
                 body,
                 "section",
-                &[("class", "result"), ("id", &result.fragment)],
+                &result.attributes(),
                 "HTML result section",
             )?;
             let [header, children @ ..] = section else {
@@ -1990,14 +2004,10 @@ fn check_main(
                 return Err(mismatch(plan, "HTML result header inventory"));
             };
             let header = element(plan, known, header, "p", &[], "HTML result heading")?;
-            let [styled, key] = header else {
+            let Some((styled, suffix)) = header.split_first() else {
                 return Err(mismatch(plan, "HTML result heading inventory"));
             };
-            let style = if matches!(result.kind, ftoo_manifest::corpus::ResultKind::Definition) {
-                "strong"
-            } else {
-                "em"
-            };
+            let style = if result.kind.strong() { "strong" } else { "em" };
             let styled = element(plan, known, styled, style, &[], "HTML result title")?;
             text(
                 plan,
@@ -2011,32 +2021,38 @@ fn check_main(
                 ),
                 "HTML result title and number",
             )?;
-            let expected = format!(
-                " · {}{}",
-                result.key,
-                result
-                    .grade
-                    .map_or_else(String::new, |grade| format!(" {}", grade.name()))
-            );
-            let [Node::Text(actual)] = std::slice::from_ref(key) else {
-                return Err(mismatch(plan, "HTML result key"));
-            };
-            let begin = expected.find(&result.key).expect("checked result key");
-            public_run_text(
-                plan,
-                known,
-                actual,
-                std::slice::from_ref(&(begin..begin + result.key.len())),
-            )?;
-            if actual != &expected {
-                return Err(mismatch(plan, "HTML result key and grade"));
+            let expected = result.suffix();
+            if !expected.is_empty() {
+                let [Node::Text(actual)] = suffix else {
+                    return Err(mismatch(plan, "HTML result suffix"));
+                };
+                if !result.key.is_empty() {
+                    let Some(begin) = actual.find(&result.key) else {
+                        return Err(mismatch(plan, "HTML result key"));
+                    };
+                    public_run_text(
+                        plan,
+                        known,
+                        actual,
+                        std::slice::from_ref(&(begin..begin + result.key.len())),
+                    )?;
+                }
+                if actual != &expected {
+                    return Err(mismatch(plan, "HTML result key and grade"));
+                }
+            } else if !suffix.is_empty() {
+                return Err(mismatch(plan, "HTML title-only header"));
             }
             let mut equation_leaves = prepared
                 .iter()
                 .filter(|item| item.block == index && item.run >= super::html::EQUATION_RUN_BASE);
             for (child, expected) in children.iter().zip(&result.children) {
                 match expected {
-                    super::equation::ResultChildPlan::Paragraph(runs_expected) => {
+                    super::equation::ResultChildPlan::Use {
+                        runs: runs_expected,
+                        ..
+                    }
+                    | super::equation::ResultChildPlan::Paragraph(runs_expected) => {
                         let child = element(plan, known, child, "p", &[], "HTML result child")?;
                         runs(plan, known, runs_expected, child, false, index, prepared)?;
                     }
@@ -2959,6 +2975,64 @@ pub(super) fn parse_slots(plan: &DocumentPlan, source: &str) -> Result<Vec<Node>
     Ok(root)
 }
 
+fn recover_series(
+    plan: &DocumentPlan,
+    known: &[&str],
+    body: &Node,
+    items: &[super::plan::SeriesPlan],
+    index: usize,
+    prepared: &[super::html::MathRun],
+) -> Result<(), DocumentError> {
+    let pairs = element(plan, known, body, "dl", &[], "HTML series")?;
+    if pairs.len() != items.len() * 2 {
+        return Err(mismatch(plan, "HTML series inventory"));
+    }
+    let mut leaves = prepared
+        .iter()
+        .filter(|item| item.block == index && item.run >= super::html::EQUATION_RUN_BASE);
+    for (item, pair) in items.iter().zip(pairs.as_chunks::<2>().0) {
+        let term = element(
+            plan,
+            known,
+            &pair[0],
+            "dt",
+            &[("id", &item.fragment)],
+            "HTML series term",
+        )?;
+        text(
+            plan,
+            known,
+            term,
+            &item.lead(),
+            "HTML series number and title",
+        )?;
+        let nodes = element(plan, known, &pair[1], "dd", &[], "HTML series definition")?;
+        if nodes.len() != item.children.len() {
+            return Err(mismatch(plan, "HTML series child count"));
+        }
+        for (child, projected) in nodes.iter().zip(&item.children) {
+            match projected {
+                super::equation::ResultChildPlan::Paragraph(expected) => {
+                    let prose = element(plan, known, child, "p", &[], "HTML series paragraph")?;
+                    runs(plan, known, expected, prose, false, index, prepared)?;
+                }
+                super::equation::ResultChildPlan::Equation(eq) => {
+                    if super::equation::render_html(eq, &mut leaves).as_ref() != Some(child) {
+                        return Err(mismatch(plan, "HTML series equation owner"));
+                    }
+                }
+                super::equation::ResultChildPlan::Use { .. } => {
+                    return Err(mismatch(plan, "HTML series child"));
+                }
+            }
+        }
+    }
+    if leaves.next().is_some() {
+        return Err(mismatch(plan, "HTML series math inventory"));
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_lines)] // Slot recovery checks each admitted block form in source order.
 pub(super) fn recover_slot(
     plan: &DocumentPlan,
@@ -2995,14 +3069,11 @@ pub(super) fn recover_slot(
             .and_then(slot_node_text)
             .ok_or_else(|| mismatch(plan, "HTML corpus result header"))?;
         let expected_heading = format!(
-            "{} {} ({}) · {}{}",
+            "{} {} ({}){}",
             result.kind_label(),
             result.number,
             result.title,
-            result.key,
-            result
-                .grade
-                .map_or_else(String::new, |grade| format!(" {}", grade.name()))
+            result.suffix()
         );
         if heading != expected_heading || children.len() != result.children.len() + 1 {
             return Err(mismatch(plan, "HTML corpus result header"));
@@ -3026,7 +3097,8 @@ pub(super) fn recover_slot(
             .filter(|item| item.block == block_index && item.run >= super::html::EQUATION_RUN_BASE);
         for (index, child) in children[1..].iter().enumerate() {
             parts.push(match &result.children[index] {
-                super::equation::ResultChildPlan::Paragraph(runs) => {
+                super::equation::ResultChildPlan::Use { runs, .. }
+                | super::equation::ResultChildPlan::Paragraph(runs) => {
                     slot_node_math_text(plan, child, runs, prepared, block_index)?
                 }
                 super::equation::ResultChildPlan::Equation(eq) => {
@@ -3086,9 +3158,24 @@ pub(super) fn recover_slot(
     if matches!(
         slot.blocks(),
         [ftoo_manifest::corpus::SlotBlock::Refrain { .. }
-            | ftoo_manifest::corpus::SlotBlock::Itemize { .. }]
+            | ftoo_manifest::corpus::SlotBlock::Itemize { .. }
+            | ftoo_manifest::corpus::SlotBlock::SeriesList { .. }]
     ) {
         let start = slot_html_start(plan, slot, main, prepared)?;
+        if let Some((index, super::plan::PlainBlock::SeriesList { items })) =
+            plan.blocks.iter().enumerate().find_map(|(index, block)| {
+                (block.unit == slot.id()).then_some((index, block.plain.as_ref()?))
+            })
+        {
+            let node = main
+                .get(start)
+                .ok_or_else(|| mismatch(plan, "HTML series owner"))?;
+            recover_series(plan, &[], node, items, index, prepared)?;
+            return Ok(super::plan::series_text(
+                items,
+                ftoo_manifest::DocumentTarget::Markdown,
+            ));
+        }
         let node = main
             .get(start)
             .ok_or_else(|| mismatch(plan, "HTML corpus plain block"))?;
@@ -3108,14 +3195,36 @@ pub(super) fn recover_slot(
                 else {
                     return Err(mismatch(plan, "HTML corpus list plan"));
                 };
-                for (index, child) in children.iter().enumerate() {
-                    words.push(slot_node_math_text(
-                        plan,
-                        child,
-                        &items[index],
-                        prepared,
-                        block_index,
-                    )?);
+                for (item, node) in items.iter().zip(children) {
+                    if let [runs] = item.as_slice() {
+                        words.push(slot_node_math_text(
+                            plan,
+                            node,
+                            runs,
+                            prepared,
+                            block_index,
+                        )?);
+                    } else {
+                        let Node::Element {
+                            children: paragraphs,
+                            ..
+                        } = node
+                        else {
+                            return Err(mismatch(plan, "HTML list item boundary"));
+                        };
+                        if paragraphs.len() != item.len() {
+                            return Err(mismatch(plan, "HTML list paragraph count"));
+                        }
+                        for (runs, paragraph) in item.iter().zip(paragraphs) {
+                            words.push(slot_node_math_text(
+                                plan,
+                                paragraph,
+                                runs,
+                                prepared,
+                                block_index,
+                            )?);
+                        }
+                    }
                 }
                 Ok(words.join(" "))
             }
@@ -3191,6 +3300,7 @@ fn slot_html_start(
             Some(
                 ftoo_manifest::corpus::SlotBlock::Refrain { .. }
                     | ftoo_manifest::corpus::SlotBlock::Itemize { .. }
+                    | ftoo_manifest::corpus::SlotBlock::SeriesList { .. }
                     | ftoo_manifest::corpus::SlotBlock::Equation { .. }
             )
         );
@@ -3238,15 +3348,11 @@ fn slot_html_start(
             slot.blocks().first(),
             Some(ftoo_manifest::corpus::SlotBlock::Equation { .. })
         );
-        let expected_element = if equation {
-            "div"
-        } else if matches!(
-            slot.blocks().first(),
-            Some(ftoo_manifest::corpus::SlotBlock::Itemize { .. })
-        ) {
-            "ul"
-        } else {
-            "p"
+        let expected_element = match slot.blocks().first() {
+            Some(ftoo_manifest::corpus::SlotBlock::SeriesList { .. }) => "dl",
+            Some(ftoo_manifest::corpus::SlotBlock::Itemize { .. }) => "ul",
+            _ if equation => "div",
+            _ => "p",
         };
         if name != expected_element {
             return Err(mismatch(plan, "HTML corpus paragraph position"));

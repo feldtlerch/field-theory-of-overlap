@@ -386,6 +386,7 @@ fn safe_outer_edge(value: char) -> bool {
     value.is_ascii_whitespace() || value.is_ascii_punctuation()
 }
 
+#[allow(clippy::too_many_lines)] // Admission follows the same nested order as each list writer.
 pub(super) fn check_math_admission(plan: &DocumentPlan) -> Result<(), DocumentError> {
     check_runs(plan, None, &plan.coverage.runs, "coverage prose", true)?;
     for runs in &plan.coverage.audit {
@@ -396,9 +397,21 @@ pub(super) fn check_math_admission(plan: &DocumentPlan) -> Result<(), DocumentEr
             check_equation_math(plan, &block.unit, eq, false)?;
         }
         if let Some(result) = &block.result {
+            if !result.grants.is_empty() {
+                return Err(super::failure(
+                    RuleId::M055,
+                    AssemblyStage::Emission,
+                    AssemblySite::Source(block.site.clone()),
+                    AssemblyFault::UnknownToken {
+                        value: "granting".into(),
+                        expected: vec!["observed result child context".into()],
+                    },
+                ));
+            }
             for child in &result.children {
                 match child {
-                    super::equation::ResultChildPlan::Paragraph(runs) => {
+                    super::equation::ResultChildPlan::Use { runs, .. }
+                    | super::equation::ResultChildPlan::Paragraph(runs) => {
                         check_runs(plan, Some(&block.unit), runs, "result paragraph", false)?;
                     }
                     super::equation::ResultChildPlan::Equation(eq) => {
@@ -450,8 +463,23 @@ pub(super) fn check_math_admission(plan: &DocumentPlan) -> Result<(), DocumentEr
             }
         };
         check_runs(plan, Some(&block.unit), &block.runs, context, admitted)?;
+        if let Some(super::plan::PlainBlock::SeriesList { items }) = &block.plain {
+            for child in items.iter().flat_map(|item| &item.children) {
+                match child {
+                    super::equation::ResultChildPlan::Paragraph(runs) => {
+                        check_runs(plan, Some(&block.unit), runs, "series child", true)?;
+                    }
+                    super::equation::ResultChildPlan::Equation(eq) => {
+                        check_equation_math(plan, &block.unit, eq, true)?;
+                    }
+                    super::equation::ResultChildPlan::Use { .. } => {
+                        unreachable!("checked series leaf")
+                    }
+                }
+            }
+        }
         if let Some(super::plan::PlainBlock::Itemize { items }) = &block.plain {
-            for item in items {
+            for item in items.iter().flatten() {
                 check_runs(plan, Some(&block.unit), item, "list item", true)?;
             }
         }
@@ -589,38 +617,33 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
                 continue;
             }
             if let Some(result) = &block.result {
-                let kind = match result.kind {
-                    ftoo_manifest::corpus::ResultKind::Insight => "Insight",
-                    ftoo_manifest::corpus::ResultKind::Remark => "Remark",
-                    ftoo_manifest::corpus::ResultKind::Definition => "Definition",
-                };
-                let header_start = output.len();
-                let style = if matches!(result.kind, ftoo_manifest::corpus::ResultKind::Definition)
-                {
-                    "**"
-                } else {
-                    "*"
-                };
+                let kind = result.kind_label();
+                let style = if result.kind.strong() { "**" } else { "*" };
                 write!(
                     output,
-                    "{style}{kind} {} ({}){style} · {}{} <a id=\"{}\"></a>\n\n",
+                    "{style}{kind} {} ({}){style}",
                     result.number,
-                    text(&result.title),
-                    text(&result.key),
-                    result
-                        .grade
-                        .map_or_else(String::new, |grade| format!(" {}", grade.name())),
-                    result.fragment
+                    text(&result.title)
                 )
                 .expect("string write");
-                let key_at = output[header_start..]
-                    .find(&text(&result.key))
-                    .expect("checked result key")
-                    + header_start;
-                paper_spans.push((key_at..key_at + text(&result.key).len(), result.key.clone()));
+                output.push_str(&text(&result.at_reference()));
+                if !result.key.is_empty() {
+                    output.push_str(" · ");
+                    let begin = output.len();
+                    output.push_str(&text(&result.key));
+                    paper_spans.push((begin..output.len(), result.key.clone()));
+                }
+                if let Some(grade) = result.grade {
+                    write!(output, " {}", grade.name()).expect("string write");
+                }
+                if !result.fragment.is_empty() {
+                    write!(output, " <a id=\"{}\"></a>", result.fragment).expect("string write");
+                }
+                output.push_str("\n\n");
                 for child in &result.children {
                     match child {
-                        super::equation::ResultChildPlan::Paragraph(runs) => {
+                        super::equation::ResultChildPlan::Use { runs, .. }
+                        | super::equation::ResultChildPlan::Paragraph(runs) => {
                             inline_with_paper_spans(&mut output, &mut paper_spans, runs);
                         }
                         super::equation::ResultChildPlan::Equation(eq) => {
@@ -682,10 +705,62 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
                         output.push_str(&refrain.bound_label);
                         output.push_str(" --></p>\n\n");
                     }
+                    super::plan::PlainBlock::SeriesList { items } => {
+                        for item in items {
+                            write!(
+                                output,
+                                "- **{}** <a id=\"{}\"></a>",
+                                text(&item.lead()),
+                                item.fragment
+                            )
+                            .expect("string write");
+                            for child in &item.children {
+                                output.push_str("\n  \n  ");
+                                match child {
+                                    super::equation::ResultChildPlan::Paragraph(runs) => {
+                                        inline_with_paper_spans(
+                                            &mut output,
+                                            &mut paper_spans,
+                                            runs,
+                                        );
+                                    }
+                                    super::equation::ResultChildPlan::Equation(eq) => {
+                                        let (body, spans) =
+                                            super::equation::render_markdown_with_unit(
+                                                eq,
+                                                Some(&block.unit),
+                                            );
+                                        let offset = output.len();
+                                        paper_spans.extend(spans.into_iter().map(
+                                            |(range, key)| {
+                                                let locate = |at| {
+                                                    offset
+                                                        + at
+                                                        + 2 * body[..at].matches('\n').count()
+                                                };
+                                                (locate(range.start)..locate(range.end), key)
+                                            },
+                                        ));
+                                        output.push_str(&body.replace('\n', "\n  "));
+                                    }
+                                    super::equation::ResultChildPlan::Use { .. } => {
+                                        unreachable!("checked series leaf")
+                                    }
+                                }
+                            }
+                            output.push('\n');
+                        }
+                        output.push('\n');
+                    }
                     super::plan::PlainBlock::Itemize { items } => {
                         for item in items {
                             output.push_str("- ");
-                            inline(&mut output, item);
+                            for (position, runs) in item.iter().enumerate() {
+                                if position > 0 {
+                                    output.push_str("\n  \n  ");
+                                }
+                                inline(&mut output, runs);
+                            }
                             output.push('\n');
                         }
                         output.push('\n');
@@ -1158,23 +1233,7 @@ pub(super) fn check_reader(
                 continue;
             }
             if plan.blocks.iter().any(|block| {
-                block
-                    .plain
-                    .iter()
-                    .filter_map(|plain| match plain {
-                        super::plan::PlainBlock::Equation(eq) => Some(eq.as_ref()),
-                        _ => None,
-                    })
-                    .chain(
-                        block
-                            .result
-                            .iter()
-                            .flat_map(|result| result.children.iter())
-                            .filter_map(|child| match child {
-                                super::equation::ResultChildPlan::Equation(eq) => Some(eq),
-                                super::equation::ResultChildPlan::Paragraph(_) => None,
-                            }),
-                    )
+                super::html::block_equations(block)
                     .flat_map(|eq| eq.rows.iter())
                     .any(|row| row.fragment.as_deref() == Some(fragment))
             }) {

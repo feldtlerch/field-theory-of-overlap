@@ -152,14 +152,11 @@ pub(super) fn block_equations(
         super::plan::PlainBlock::Equation(eq) => Some(eq.as_ref()),
         _ => None,
     });
-    let nested = block
-        .result
-        .iter()
-        .flat_map(|result| result.children.iter())
-        .filter_map(|child| match child {
-            super::equation::ResultChildPlan::Equation(eq) => Some(eq),
-            super::equation::ResultChildPlan::Paragraph(_) => None,
-        });
+    let nested = block.container_children().filter_map(|child| match child {
+        super::equation::ResultChildPlan::Equation(eq) => Some(eq),
+        super::equation::ResultChildPlan::Use { .. }
+        | super::equation::ResultChildPlan::Paragraph(_) => None,
+    });
     top.chain(nested)
 }
 
@@ -293,7 +290,9 @@ pub(super) fn prepare_math(
             }
             if let Some(result) = &section.result {
                 for child in &result.children {
-                    if let super::equation::ResultChildPlan::Paragraph(runs) = child {
+                    if let super::equation::ResultChildPlan::Use { runs, .. }
+                    | super::equation::ResultChildPlan::Paragraph(runs) = child
+                    {
                         prepare_candidate_inline_runs(
                             &mut prepared,
                             block,
@@ -304,8 +303,21 @@ pub(super) fn prepare_math(
                     }
                 }
             }
+            if let Some(super::plan::PlainBlock::SeriesList { items }) = &section.plain {
+                for child in items.iter().flat_map(|item| &item.children) {
+                    if let super::equation::ResultChildPlan::Paragraph(runs) = child {
+                        prepare_candidate_inline_runs(
+                            &mut prepared,
+                            block,
+                            runs,
+                            html_recovery::CandidateMathParent::ListItem,
+                            notation,
+                        )?;
+                    }
+                }
+            }
             if let Some(super::plan::PlainBlock::Itemize { items }) = &section.plain {
-                for item in items {
+                for item in items.iter().flatten() {
                     prepare_candidate_inline_runs(
                         &mut prepared,
                         block,
@@ -1088,7 +1100,8 @@ pub(super) fn prose_only(plan: &DocumentPlan) -> Result<(), DocumentError> {
                             realizable_equation(block)
                         } else if let Some(result) = &block.result {
                             result.children.iter().all(|child| match child {
-                                super::equation::ResultChildPlan::Paragraph(runs) => {
+                                super::equation::ResultChildPlan::Use { runs, .. }
+                                | super::equation::ResultChildPlan::Paragraph(runs) => {
                                     realizable(runs, false)
                                         || candidate_realizable(
                                             runs,
@@ -1307,42 +1320,23 @@ pub(super) fn model(
         }
         if let Some(result) = &block.result {
             debug_assert_eq!(expected_nodes, 1);
-            let kind = match result.kind {
-                ftoo_manifest::corpus::ResultKind::Insight => "Insight",
-                ftoo_manifest::corpus::ResultKind::Remark => "Remark",
-                ftoo_manifest::corpus::ResultKind::Definition => "Definition",
-            };
+            let kind = result.kind_label();
             let title = format!("{kind} {} ({})", result.number, result.title);
-            let style = if matches!(result.kind, ftoo_manifest::corpus::ResultKind::Definition) {
-                "strong"
-            } else {
-                "em"
-            };
-            let header = element(
-                "header",
-                &[],
-                vec![element(
-                    "p",
-                    &[],
-                    vec![
-                        element(style, &[], vec![Node::Text(title)]),
-                        Node::Text(format!(
-                            " · {}{}",
-                            result.key,
-                            result
-                                .grade
-                                .map_or_else(String::new, |grade| format!(" {}", grade.name()))
-                        )),
-                    ],
-                )],
-            );
+            let style = if result.kind.strong() { "strong" } else { "em" };
+            let mut heading = vec![element(style, &[], vec![Node::Text(title)])];
+            let suffix = result.suffix();
+            if !suffix.is_empty() {
+                heading.push(Node::Text(suffix));
+            }
+            let header = element("header", &[], vec![element("p", &[], heading)]);
             let mut contents = vec![header];
             let mut equation_leaves = prepared
                 .iter()
                 .filter(|item| item.block == index && item.run >= EQUATION_RUN_BASE);
             for child in &result.children {
                 contents.push(match child {
-                    super::equation::ResultChildPlan::Paragraph(runs) => {
+                    super::equation::ResultChildPlan::Use { runs, .. }
+                    | super::equation::ResultChildPlan::Paragraph(runs) => {
                         element("p", &[], inline(runs, prepared, index))
                     }
                     super::equation::ResultChildPlan::Equation(eq) => {
@@ -1351,11 +1345,7 @@ pub(super) fn model(
                     }
                 });
             }
-            main.push(element(
-                "section",
-                &[("class", "result"), ("id", &result.fragment)],
-                contents,
-            ));
+            main.push(element("section", &result.attributes(), contents));
             continue;
         }
         if let Some(plain) = &block.plain {
@@ -1384,12 +1374,52 @@ pub(super) fn model(
                     };
                     main.push(element("p", &attrs, children));
                 }
+                super::plan::PlainBlock::SeriesList { items } => {
+                    let mut nodes = Vec::new();
+                    let mut leaves = prepared
+                        .iter()
+                        .filter(|item| item.block == index && item.run >= EQUATION_RUN_BASE);
+                    for item in items {
+                        nodes.push(element(
+                            "dt",
+                            &[("id", &item.fragment)],
+                            vec![Node::Text(item.lead())],
+                        ));
+                        let body = item
+                            .children
+                            .iter()
+                            .map(|child| match child {
+                                super::equation::ResultChildPlan::Paragraph(runs) => {
+                                    element("p", &[], inline(runs, prepared, index))
+                                }
+                                super::equation::ResultChildPlan::Equation(eq) => {
+                                    super::equation::render_html(eq, &mut leaves)
+                                        .expect("prepared item displays")
+                                }
+                                super::equation::ResultChildPlan::Use { .. } => {
+                                    unreachable!("checked series leaf")
+                                }
+                            })
+                            .collect();
+                        nodes.push(element("dd", &[], body));
+                    }
+                    main.push(element("dl", &[], nodes));
+                }
                 super::plan::PlainBlock::Itemize { items } => main.push(element(
                     "ul",
                     &[],
                     items
                         .iter()
-                        .map(|item| element("li", &[], inline(item, prepared, index)))
+                        .map(|item| {
+                            let children = if let [runs] = item.as_slice() {
+                                inline(runs, prepared, index)
+                            } else {
+                                item.iter()
+                                    .map(|runs| element("p", &[], inline(runs, prepared, index)))
+                                    .collect()
+                            };
+                            element("li", &[], children)
+                        })
                         .collect(),
                 )),
             }

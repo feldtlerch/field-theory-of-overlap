@@ -52,7 +52,7 @@ pub(super) fn companion_locator(
     if language != "en"
         || target.document != Reading::Paper
         || target.locator.is_empty()
-        || (!target.available && matches!(target.address, Address::Equation))
+        || !matches!(target.address, Address::Heading { .. })
         || fragment(target).is_err()
     {
         return Err("unavailable companion paper target");
@@ -99,6 +99,13 @@ fn companion_title_page_and_first_locator_mutations_refuse() {
         available: true,
         locator: "§3".into(),
     };
+    for address in [Address::Equation, Address::Result, Address::Virtue] {
+        let other = Target {
+            address,
+            ..target.clone()
+        };
+        assert!(companion_locator("\\papercref", &other, "en", None).is_err());
+    }
     let command = "\\papertitlecref*";
     assert_eq!(
         companion_locator(command, &target, "en", Some(9)).unwrap(),
@@ -761,7 +768,7 @@ fn result_inventory(
     let selected: BTreeMap<_, _> = slots
         .iter()
         .filter_map(|(id, slot)| match slot.blocks() {
-            [SlotBlock::Result { key, .. }] => Some((id.as_str(), key.as_str())),
+            [SlotBlock::Result { header, .. }] => Some((id.as_str(), header.key())),
             _ => None,
         })
         .collect();
@@ -896,9 +903,10 @@ fn result_inventory(
                             )));
                         }
                     };
-                    if references
-                        .insert(key.into(), (kind.into(), number.clone(), file.into()))
-                        .is_some()
+                    if let Some(key) = key
+                        && references
+                            .insert(key.into(), (kind.into(), number.clone(), file.into()))
+                            .is_some()
                     {
                         return Err(DestinationError::DuplicateTarget(key.into()));
                     }
@@ -936,23 +944,38 @@ fn result_inventory(
                             block.site.start_line
                         ))
                     })?;
-                    let registered = match &block.fields {
-                        BlockFields::Result {
-                            header: ResultHeader::Registered { key, .. },
-                            ..
-                        } => Some(key.clone()),
-                        _ => beginning
-                            .strip_prefix(&format!("\\begin{{{kind}}}[\\hdr{{"))
-                            .and_then(|rest| rest.split_once("}]"))
-                            .map(|(key, _)| key.to_owned())
-                            .filter(|key| {
-                                !key.is_empty()
-                                    && key.bytes().all(|byte| {
-                                        byte.is_ascii_alphanumeric()
-                                            || matches!(byte, b':' | b'-' | b'_')
-                                    })
-                            }),
+                    let authored;
+                    let header = if let BlockFields::Result { header, .. } = &block.fields {
+                        Some(header)
+                    } else {
+                        // An unsupported body can still step the source counter.
+                        authored = ResultHeader::from_opening(file, source, block.site.start_byte);
+                        authored.as_ref()
                     };
+                    let registered = match header {
+                        Some(
+                            ResultHeader::Registered { key, .. }
+                            | ResultHeader::Unbacked { key, .. },
+                        ) => Some(key.clone()),
+                        Some(ResultHeader::TitleOnly { .. }) | None => None,
+                    };
+                    // The slot source names its TOML. Before conversion the authored
+                    // identity consists of the result kind and the decoded title.
+                    if let Some(ResultHeader::TitleOnly { title, .. }) = header {
+                        let number = result_number(section, ordinal, appendix, file)?;
+                        for (id, key) in &selected {
+                            if key.is_none()
+                                && matches!(slots[*id].blocks(), [SlotBlock::Result {
+                                    kind: selected_kind,
+                                    header: ftoo_manifest::corpus::SlotResultHeader::TitleOnly { title: expected },
+                                    ..
+                                }] if selected_kind.name() == kind && expected == title)
+                                && found.insert((*id).into(), number.clone()).is_some()
+                            {
+                                return Err(DestinationError::DuplicateTarget((*id).into()));
+                            }
+                        }
+                    }
                     if let Some(key) = registered {
                         let number = result_number(section, ordinal, appendix, file)?;
                         if references
@@ -962,7 +985,7 @@ fn result_inventory(
                             return Err(DestinationError::DuplicateTarget(key.clone()));
                         }
                         for (id, selected_key) in &selected {
-                            if &key == selected_key
+                            if *selected_key == Some(key.as_str())
                                 && found.insert((*id).into(), number.clone()).is_some()
                             {
                                 return Err(DestinationError::DuplicateTarget((*id).into()));
@@ -987,7 +1010,169 @@ pub(super) fn result_numbers(
     inputs: &BTreeMap<String, Vec<u8>>,
     slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
 ) -> Result<BTreeMap<String, String>, DestinationError> {
-    result_inventory(inputs, slots, false).map(|(numbers, _)| numbers)
+    let (mut numbers, _) = result_inventory(inputs, slots, false)?;
+    number_boxes(inputs, slots, &mut numbers)?;
+    Ok(numbers)
+}
+
+const BOX_COMPANION: &str = "documents/paper/explainer/explainer.tex";
+
+fn box_sources(
+    inputs: &BTreeMap<String, Vec<u8>>,
+    include_companion: bool,
+) -> Result<Vec<(&str, &str)>, DestinationError> {
+    let mut sources = master_sources("statement", inputs)?;
+
+    if include_companion {
+        let bytes = inputs
+            .get(BOX_COMPANION)
+            .ok_or_else(|| DestinationError::MissingSource(BOX_COMPANION.into()))?;
+        sources.push((
+            BOX_COMPANION,
+            std::str::from_utf8(bytes)
+                .map_err(|_| DestinationError::UnsupportedOutline(BOX_COMPANION.into()))?,
+        ));
+    }
+    Ok(sources)
+}
+
+fn count_series(
+    selected: Option<&[ftoo_manifest::corpus::SlotBlock]>,
+    original: &str,
+    file: &str,
+    ordinals: &mut BTreeMap<ftoo_manifest::corpus::SeriesFamily, usize>,
+    keys: &mut BTreeSet<String>,
+    numbers: &mut BTreeMap<String, String>,
+) -> Result<Option<String>, DestinationError> {
+    use ftoo_manifest::corpus::{SeriesFamily, SlotBlock};
+    if let Some([SlotBlock::SeriesList { items }]) = selected {
+        let mut first = None;
+        for item in items {
+            if !keys.insert(item.key.clone()) {
+                return Err(DestinationError::DuplicateTarget(item.key.clone()));
+            }
+            let ordinal = ordinals.entry(item.family).or_default();
+            *ordinal += 1;
+            let number = format!("{}{ordinal}", item.family.prefix());
+            first.get_or_insert_with(|| number.clone());
+            numbers.insert(item.key.clone(), number);
+        }
+        return Ok(first);
+    }
+    if let Some(command) = original.strip_prefix('\\')
+        && let Some((name, body)) = command.split_once('{')
+        && let Some(family) = SeriesFamily::from_name(name)
+    {
+        let (key, _) = body
+            .split_once('}')
+            .ok_or_else(|| DestinationError::UnsupportedOutline(file.into()))?;
+        if !family.owns(key) || !keys.insert(key.into()) {
+            return Err(DestinationError::DuplicateTarget(key.into()));
+        }
+        *ordinals.entry(family).or_default() += 1;
+        return Ok(None);
+    }
+    Ok(None)
+}
+
+fn number_boxes(
+    inputs: &BTreeMap<String, Vec<u8>>,
+    slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
+    numbers: &mut BTreeMap<String, String>,
+) -> Result<(), DestinationError> {
+    use ftoo_manifest::corpus::{CheckedSlot, SeriesFamily, SlotBlock};
+    let boxes = slots
+        .values()
+        .filter(|slot| {
+            matches!(
+                slot.blocks(),
+                [SlotBlock::Statement { .. }
+                    | SlotBlock::Epist { .. }
+                    | SlotBlock::SeriesList { .. }]
+            )
+        })
+        .collect::<Vec<_>>();
+    if boxes.is_empty() {
+        return Ok(());
+    }
+    let mut section = -1;
+    let mut appendix = false;
+    let mut total = 0;
+    let mut ordinals = BTreeMap::<SeriesFamily, usize>::new();
+    let mut keys = BTreeSet::new();
+    let (mut statements, mut epistemology) = (0, 0);
+    let include_companion = boxes
+        .iter()
+        .any(|slot| slot.document() == "explainer-pilot");
+    let sources = box_sources(inputs, include_companion)?;
+    for (file, source) in sources {
+        let continuous = file == BOX_COMPANION;
+        if continuous {
+            statements = 0;
+        }
+        for raw in source.lines() {
+            let marker = raw.trim().strip_prefix("% generated: ");
+            let native = marker.and_then(|id| slots.get(id));
+            let selected = native.map(CheckedSlot::blocks);
+            let original = without_comment(raw).trim_start();
+            if !continuous && original.starts_with("\\appendix") {
+                appendix = true;
+                section = -1;
+            }
+            if !continuous
+                && (original.starts_with("\\section{")
+                    || original.starts_with("\\section[")
+                    || matches!(selected, Some([SlotBlock::Heading { level, star: false, .. }]) if level == "section"))
+            {
+                section += 1;
+                statements = 0;
+                epistemology = 0;
+                ordinals.clear();
+            }
+            if let Some(number) =
+                count_series(selected, original, file, &mut ordinals, &mut keys, numbers)?
+                && let Some(slot) = native
+            {
+                if numbers.insert(slot.id().into(), number).is_some() {
+                    return Err(DestinationError::DuplicateTarget(slot.id().into()));
+                }
+                continue;
+            }
+            let ordinal = if original.starts_with("\\begin{statement}")
+                || matches!(selected, Some([SlotBlock::Statement { .. }]))
+            {
+                statements += 1;
+                statements
+            } else if original.starts_with("\\begin{epist}")
+                || matches!(selected, Some([SlotBlock::Epist { .. }]))
+            {
+                total += 1;
+                if continuous || total > 1 {
+                    return Err(DestinationError::UnsupportedOutline(format!(
+                        "episttotal at {file}"
+                    )));
+                }
+                epistemology += 1;
+                epistemology
+            } else {
+                continue;
+            };
+            if let Some(slot) = native {
+                let number = if continuous {
+                    ordinal.to_string()
+                } else {
+                    result_number(section, ordinal, appendix, file)?
+                };
+                if numbers.insert(slot.id().into(), number).is_some() {
+                    return Err(DestinationError::DuplicateTarget(slot.id().into()));
+                }
+            }
+        }
+    }
+    if let Some(slot) = boxes.iter().find(|slot| !numbers.contains_key(slot.id())) {
+        return Err(DestinationError::MissingHeading(slot.id().into()));
+    }
+    Ok(())
 }
 
 fn result_prefix(kind: &str, main: &str) -> Result<&'static str, DestinationError> {
@@ -1241,6 +1426,41 @@ fn apply_equation_event(
 type EquationTargets = BTreeMap<String, (String, String)>;
 pub(super) type EquationRowNumbers = BTreeMap<(String, usize, usize), String>;
 
+pub(super) fn slot_displays(
+    block: &ftoo_manifest::corpus::SlotBlock,
+) -> Vec<&ftoo_manifest::corpus::EquationDraft> {
+    use ftoo_manifest::corpus::{ResultChild, SlotBlock};
+    fn visit<'a>(
+        children: &'a [ResultChild],
+        displays: &mut Vec<&'a ftoo_manifest::corpus::EquationDraft>,
+    ) {
+        for child in children.iter().flat_map(ResultChild::leaves) {
+            if let ResultChild::Equation(draft) = child {
+                displays.push(draft);
+            }
+        }
+    }
+    let mut displays = Vec::new();
+    match block {
+        SlotBlock::Equation { draft } => displays.push(draft),
+        SlotBlock::Result { children, .. }
+        | SlotBlock::Statement { children, .. }
+        | SlotBlock::Epist { children, .. }
+        | SlotBlock::Granting { children, .. } => visit(children, &mut displays),
+        SlotBlock::SeriesList { items } => {
+            for item in items {
+                visit(&item.children, &mut displays);
+            }
+        }
+        SlotBlock::Heading { .. }
+        | SlotBlock::Use { .. }
+        | SlotBlock::Paragraph { .. }
+        | SlotBlock::Refrain { .. }
+        | SlotBlock::Itemize { .. } => {}
+    }
+    displays
+}
+
 #[allow(clippy::too_many_lines)] // One source-order pass keeps headings, assignments, and displays adjacent.
 fn equation_inventory(
     inputs: &BTreeMap<String, Vec<u8>>,
@@ -1317,32 +1537,15 @@ fn equation_inventory(
                 BlockFields::NativeInclusion { unit, role, .. } if role == "corpus-slot" => {
                     if let Some(slot) = slots.get(unit) {
                         for child in slot.blocks() {
-                            match child {
-                                ftoo_manifest::corpus::SlotBlock::Heading {
-                                    level,
-                                    star: false,
-                                    ..
-                                } if level == "section" => {
-                                    events.push((block.site.start_byte, EquationEvent::Section));
-                                }
-                                ftoo_manifest::corpus::SlotBlock::Equation { draft } => events
-                                    .push((
-                                        block.site.start_byte,
-                                        EquationEvent::Display(draft.clone()),
-                                    )),
-                                ftoo_manifest::corpus::SlotBlock::Result { children, .. } => {
-                                    for child in children {
-                                        if let ftoo_manifest::corpus::ResultChild::Equation(draft) =
-                                            child
-                                        {
-                                            events.push((
-                                                block.site.start_byte,
-                                                EquationEvent::Display(draft.clone()),
-                                            ));
-                                        }
-                                    }
-                                }
-                                _ => {}
+                            if matches!(child, ftoo_manifest::corpus::SlotBlock::Heading { level, star: false, .. } if level == "section")
+                            {
+                                events.push((block.site.start_byte, EquationEvent::Section));
+                            }
+                            for draft in slot_displays(child) {
+                                events.push((
+                                    block.site.start_byte,
+                                    EquationEvent::Display(draft.clone()),
+                                ));
                             }
                         }
                     }
@@ -1633,18 +1836,7 @@ pub(super) fn target_from_inputs_with_slots(
         };
         let slot_owns_label = slots.values().any(|slot| {
             slot.document() == "paper-pilot"
-                && slot.blocks().iter().any(|block| match block {
-                    ftoo_manifest::corpus::SlotBlock::Equation { draft } => owns_label(draft),
-                    ftoo_manifest::corpus::SlotBlock::Result { children, .. } => {
-                        children.iter().any(|child| match child {
-                            ftoo_manifest::corpus::ResultChild::Equation(draft) => {
-                                owns_label(draft)
-                            }
-                            ftoo_manifest::corpus::ResultChild::Paragraph(_) => false,
-                        })
-                    }
-                    _ => false,
-                })
+                && slot.blocks().iter().flat_map(slot_displays).any(owns_label)
         });
         let authored_owns_label = inputs.get(file).is_some_and(|source| {
             std::str::from_utf8(source).is_ok_and(|text| {
@@ -1711,12 +1903,12 @@ pub(super) fn target_from_inputs_with_slots(
         return Err(error);
     }
     let Some((target, actual_file)) = outline.found else {
-        let declaration = format!("\\hdr{{{label}}}");
-        if !inputs.get(file).is_some_and(|source| {
-            source
-                .windows(declaration.len())
-                .any(|bytes| bytes == declaration.as_bytes())
-        }) {
+        let marker = format!("\\hdr{{{label}}}");
+        let authored = inputs.get(file).and_then(|bytes| std::str::from_utf8(bytes).ok())
+            .is_some_and(|text| text.contains(&marker) || text.match_indices("\\begin{").any(|(start, _)| {
+                matches!(ftoo_manifest::corpus::ResultHeader::from_opening(file, text, start), Some(ftoo_manifest::corpus::ResultHeader::Unbacked { key, .. }) if key == label)
+            }));
+        if !authored {
             return Err(DestinationError::MissingHeading(label.into()));
         }
         return result_target(label, file, inputs, slots);
@@ -1900,6 +2092,38 @@ mod tests {
             Ok(ftoo_manifest::ExprDraft::Literal { value: "x".into() })
         })
         .unwrap()
+    }
+
+    #[test]
+    fn statement_and_series_number_displays_in_child_order() {
+        use ftoo_manifest::corpus::{ResultChild, SeriesFamily, SeriesItem, SlotBlock};
+        let display = |key| {
+            ResultChild::Equation(equation(&format!(
+                "\\begin{{equation}}x\\label{{{key}}}\\end{{equation}}"
+            )))
+        };
+        let blocks = [
+            SlotBlock::Statement {
+                label: String::new(),
+                title: Vec::new(),
+                grade: None,
+                children: vec![display("eq:statement")],
+            },
+            SlotBlock::SeriesList {
+                items: vec![SeriesItem {
+                    family: SeriesFamily::Theorem,
+                    key: "T:series".into(),
+                    title: Vec::new(),
+                    children: vec![display("eq:first"), display("eq:second")],
+                }],
+            },
+        ];
+        let displays: Vec<_> = blocks.iter().flat_map(slot_displays).collect();
+        let labels: Vec<_> = displays
+            .iter()
+            .map(|draft| draft.rows[0].label.as_ref().unwrap().key.as_str())
+            .collect();
+        assert_eq!(labels, ["eq:statement", "eq:first", "eq:second"]);
     }
 
     #[test]
@@ -2279,6 +2503,50 @@ mod tests {
             target_from_inputs_with_slots("maint:ident", &mints, &inputs, &slots).unwrap();
         assert_eq!(original.locator, "Prop. 7.6");
         assert_eq!(fragment(&original).unwrap(), "result-maint-ident");
+        let mut authored = inputs.clone();
+        replace_input(
+            &mut authored,
+            file,
+            "\\begin{proposition}[\\hdr{maint:ident}]",
+            "\\begin{proposition}[\\hdrtitleonly{Identity}]",
+        );
+        let fixture = "units/fixtures/result-pool.toml";
+        let mut draft = crate::parse_slot(&crate::UnitSource {
+            file: fixture.into(),
+            bytes: std::fs::read(root.join(fixture)).unwrap(),
+        })
+        .unwrap();
+        draft.id = "result:authored:title".into();
+        draft.paper_mint = None;
+        let [ftoo_manifest::corpus::SlotBlock::Result { header, kind, .. }] =
+            draft.blocks.as_mut_slice()
+        else {
+            unreachable!()
+        };
+        *kind = ftoo_manifest::corpus::ResultKind::Proposition;
+        *header = ftoo_manifest::corpus::SlotResultHeader::TitleOnly {
+            title: "Identity".into(),
+        };
+        let checked = admit_slot(draft, fixture, |_, _, _| false).unwrap();
+        let id = checked.id().to_owned();
+        let mut title_slots = slots.clone();
+        title_slots.insert(id.clone(), checked);
+        let (numbers, references) = result_inventory(&authored, &title_slots, false).unwrap();
+        assert_eq!(numbers[&id], original.locator.split_once(' ').unwrap().1);
+        assert!(!references.contains_key("maint:ident"));
+        let mut unbacked = inputs.clone();
+        replace_input(
+            &mut unbacked,
+            file,
+            "\\begin{proposition}[\\hdr{maint:ident}]",
+            "\\begin{proposition}[\\hdrunbacked{Identity}{maint:ident}]",
+        );
+        assert_eq!(
+            target_from_inputs_with_slots("maint:ident", &mints, &unbacked, &slots)
+                .unwrap()
+                .locator,
+            original.locator
+        );
         let mut changed = inputs.clone();
         replace_input(
             &mut changed,
@@ -2468,6 +2736,82 @@ mod tests {
             economics_title("sem:membrane:capability", &changed_title).unwrap(),
             "Another flourishing pole"
         );
+    }
+
+    #[test]
+    fn statement_sections_restart_and_explainer_continues() {
+        use ftoo_manifest::corpus::{ResultChild, SlotBlock, SlotDraft, SlotRun, admit_slot};
+        let mut inputs = real_outline_inputs();
+        let mut slots = BTreeMap::new();
+        for (index, (file, order)) in [
+            ("documents/paper/parts/partC.tex", 1),
+            ("documents/paper/parts/partF.tex", 0),
+            ("documents/paper/parts/partG.tex", 1),
+            (BOX_COMPANION, 1),
+            (BOX_COMPANION, 0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let bytes = inputs.entry(file.into()).or_insert_with(|| {
+                std::fs::read(
+                    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                        .join("../..")
+                        .join(file),
+                )
+                .unwrap()
+            });
+            let id = format!("block:counter:test{index}");
+            let source = std::str::from_utf8(bytes).unwrap();
+            let (start, _) = source
+                .match_indices("\\begin{statement}")
+                .nth(order)
+                .unwrap();
+            let closing = "\\end{statement}";
+            let end = start + source[start..].find(closing).unwrap() + closing.len();
+            let draft = SlotDraft {
+                schema: 1,
+                id: id.clone(),
+                document: if file == BOX_COMPANION {
+                    "explainer-pilot"
+                } else {
+                    "paper-pilot"
+                }
+                .into(),
+                composition: "corpus-slot".into(),
+                language: "en".into(),
+                paper_mint: None,
+                handle_mints: Vec::new(),
+                equation_mints: Vec::new(),
+                blocks: vec![SlotBlock::Statement {
+                    label: String::new(),
+                    title: vec![SlotRun::Text("Heading".into())],
+                    grade: None,
+                    children: vec![ResultChild::Paragraph(vec![SlotRun::Text("Body.".into())])],
+                }],
+            };
+            let checked = admit_slot(draft, "boxes.toml", |_, _, _| false).unwrap();
+            bytes.splice(start..end, format!("% generated: {id}\n").bytes());
+            slots.insert(id, checked);
+        }
+        let numbers = result_numbers(&inputs, &slots).unwrap();
+        assert_eq!(
+            numbers["block:counter:test0"].split_once('.').unwrap().1,
+            "1"
+        );
+        assert_eq!(
+            numbers["block:counter:test1"].split_once('.').unwrap().1,
+            "1"
+        );
+        assert_eq!(
+            numbers["block:counter:test2"].split_once('.').unwrap().1,
+            "2"
+        );
+        assert_eq!(numbers["block:counter:test3"], "2");
+        assert_eq!(numbers["block:counter:test4"], "1");
+        let file = "documents/paper/parts/partF.tex";
+        inputs.get_mut(file).unwrap().extend_from_slice(b"\n\\begin{epist}[label=epist:x, title={Other}, ref=op:recess]\nEvidence.\n\\end{epist}\n");
+        assert!(result_numbers(&inputs, &slots).is_err());
     }
 
     #[test]

@@ -36,6 +36,7 @@ pub enum BlockKind {
     Heading,
     TheoremContainer,
     StatementBox,
+    Granting,
     EconomicsBox,
     EpistemologyBox,
     List,
@@ -115,6 +116,28 @@ pub enum Run {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum BlockFields {
+    List {
+        series: bool,
+    },
+    ListItem {
+        family: String,
+        label: String,
+        title: Vec<Run>,
+    },
+    Statement {
+        label: String,
+        title: Vec<Run>,
+        grade: Option<ResultGradeCode>,
+    },
+    Epist {
+        label: String,
+        title: Vec<Run>,
+        reference: String,
+    },
+    Granting {
+        explanation: Vec<Run>,
+        constants: Vec<String>,
+    },
     Paragraph {
         continuation: bool,
         layout: Vec<String>,
@@ -157,6 +180,11 @@ pub enum ResultKind {
     Insight,
     Remark,
     Definition,
+    Theorem,
+    Proposition,
+    Lemma,
+    Corollary,
+    Postulate,
 }
 
 impl ResultKind {
@@ -166,6 +194,11 @@ impl ResultKind {
             "insight" => Some(Self::Insight),
             "remark" => Some(Self::Remark),
             "definition" => Some(Self::Definition),
+            "theorem" => Some(Self::Theorem),
+            "proposition" => Some(Self::Proposition),
+            "lemma" => Some(Self::Lemma),
+            "corollary" => Some(Self::Corollary),
+            "postulate" => Some(Self::Postulate),
             _ => None,
         }
     }
@@ -176,6 +209,11 @@ impl ResultKind {
             Self::Insight => "insight",
             Self::Remark => "remark",
             Self::Definition => "definition",
+            Self::Theorem => "theorem",
+            Self::Proposition => "proposition",
+            Self::Lemma => "lemma",
+            Self::Corollary => "corollary",
+            Self::Postulate => "postulate",
         }
     }
 }
@@ -183,7 +221,19 @@ impl ResultKind {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(tag = "form", rename_all = "kebab-case")]
 pub enum ResultHeader {
-    Registered { key: String, site: Site },
+    Registered {
+        key: String,
+        site: Site,
+    },
+    Unbacked {
+        title: String,
+        key: String,
+        site: Site,
+    },
+    TitleOnly {
+        title: String,
+        site: Site,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -392,9 +442,10 @@ impl std::fmt::Display for ImportFault {
 impl std::error::Error for ImportFault {}
 
 pub use admission::{
-    CheckedSlot, ResultChild, SlotBlock, SlotDraft, SlotFault, SlotInterval, SlotIntervalBlock,
-    SlotPaperMint, SlotRun, SlotStyle, admit_slot, admit_slot_with_equations, admitted_intervals,
-    check_transfer, check_transfer_with_headings,
+    CheckedSlot, ResultChild, SeriesFamily, SeriesItem, SlotBlock, SlotDraft, SlotFault,
+    SlotInterval, SlotIntervalBlock, SlotPaperMint, SlotResultHeader, SlotRun, SlotStyle,
+    admit_slot, admit_slot_with_equations, admitted_intervals, check_transfer,
+    check_transfer_with_headings,
 };
 pub use import::{
     ensure_unchanged, import_source, import_source_with_headings, validate_accounting,

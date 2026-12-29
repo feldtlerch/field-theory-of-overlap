@@ -1040,9 +1040,12 @@ fn render_artifacts_with_slots(
     let headers: Vec<_> = slots
         .values()
         .filter_map(|slot| match slot.blocks() {
-            [ftoo_manifest::corpus::SlotBlock::Result { key, .. }] => {
-                paper_lookup.and_then(|lookup| lookup.result_header(key))
-            }
+            [
+                ftoo_manifest::corpus::SlotBlock::Result {
+                    header: ftoo_manifest::corpus::SlotResultHeader::Registered { key, .. },
+                    ..
+                },
+            ] => paper_lookup.and_then(|lookup| lookup.result_header(key)),
             _ => None,
         })
         .collect();

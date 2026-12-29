@@ -35,13 +35,10 @@ pub(crate) fn load(
                     && entry.texts().contains_key(language)
             })
         };
-        let contains_equations = draft.blocks.iter().any(|block| match block {
-            SlotBlock::Equation { .. } => true,
-            SlotBlock::Result { children, .. } => children
-                .iter()
-                .any(|child| matches!(child, ResultChild::Equation(_))),
-            _ => false,
-        });
+        let contains_equations = draft
+            .blocks
+            .iter()
+            .any(|block| !super::destinations::slot_displays(block).is_empty());
         let checked = if contains_equations {
             let graph = ftoo_manifest::seed().map_err(|error| {
                 failure(
@@ -176,11 +173,11 @@ pub(super) fn physical_owner<'a>(
     for (id, slot) in slots {
         if slot.document() == document && (unit == id
             || unit.starts_with(&format!("{id}::paragraph:"))
+            || slot.native_uses().iter().any(|(nested,_,_)| unit==*nested)
             || slot.blocks().iter().any(|child| {
-                matches!(child, ftoo_manifest::corpus::SlotBlock::Use { unit: nested, .. } if unit == nested)
-                    || matches!(child, ftoo_manifest::corpus::SlotBlock::Refrain { unit: nested, .. } if unit == nested)
-                    || matches!(child, SlotBlock::Equation { draft } if draft.rows.iter().any(|row| row.label.as_ref().is_some_and(|label| label.key == unit)))
-                    || matches!(child, SlotBlock::Result { children, .. } if children.iter().any(|nested| matches!(nested, ResultChild::Equation(draft) if draft.rows.iter().any(|row| row.label.as_ref().is_some_and(|label| label.key == unit)))))
+                matches!(child, SlotBlock::Equation { draft } if draft.rows.iter().any(|row| row.label.as_ref().is_some_and(|label| label.key == unit)))
+                    || matches!(child, SlotBlock::Statement { children, .. } | SlotBlock::Result { children, .. } if children.iter().flat_map(ResultChild::leaves).any(|nested| matches!(nested, ResultChild::Equation(draft) if draft.rows.iter().any(|row| row.label.as_ref().is_some_and(|label| label.key == unit)))))
+                    || matches!(child, SlotBlock::SeriesList { items } if items.iter().any(|item| item.key == unit || item.children.iter().any(|nested| matches!(nested, ResultChild::Equation(draft) if draft.rows.iter().any(|row| row.label.as_ref().is_some_and(|label| label.key == unit))))))
             })
         ) {
             return id;
@@ -336,6 +333,9 @@ pub(super) fn fragment(
             output.push('\n');
         }
         match child {
+            ftoo_manifest::corpus::SlotBlock::Granting { .. } => {
+                unreachable!("checked result child")
+            }
             ftoo_manifest::corpus::SlotBlock::Equation { .. } => {
                 let Some(super::plan::PlainBlock::Equation(eq)) = &block.plain else {
                     return Err(failure(
@@ -360,6 +360,57 @@ pub(super) fn fragment(
                 super::latex::prose_inline(&mut output, &block.runs);
                 output.push_str("}\n");
             }
+            SlotBlock::SeriesList { items } => {
+                let Some(super::plan::PlainBlock::SeriesList { items: planned }) = &block.plain
+                else {
+                    return Err(refrain_fault(slot, slot.id(), "missing series plan"));
+                };
+                if items.len() != planned.len() {
+                    return Err(refrain_fault(slot, slot.id(), "series item count"));
+                }
+                output.push_str("\\begin{serieslist}\n");
+                for (item, term) in items.iter().zip(planned) {
+                    if item.family != term.family
+                        || term.key != item.key
+                        || !matches!(item.title.as_slice(), [ftoo_manifest::corpus::SlotRun::Text(title)] if title == &term.title)
+                        || item.children.len() != term.children.len()
+                    {
+                        return Err(refrain_fault(slot, slot.id(), "series item owner"));
+                    }
+                    writeln!(
+                        output,
+                        "  \\{}{{{}}}{{{}}}",
+                        term.family.command(),
+                        term.key,
+                        term.title
+                    )
+                    .expect("string write");
+                    for (index, (child, projected)) in
+                        item.children.iter().zip(&term.children).enumerate()
+                    {
+                        if index > 0
+                            && matches!(child, ResultChild::Paragraph(_))
+                            && matches!(item.children[index - 1], ResultChild::Paragraph(_))
+                        {
+                            output.push('\n');
+                        }
+                        output.push_str("    ");
+                        match (child, projected) {
+                            (
+                                ResultChild::Paragraph(runs),
+                                super::equation::ResultChildPlan::Paragraph(planned),
+                            ) => paper_runs(&mut output, runs, planned, slot.source())?,
+                            (
+                                ResultChild::Equation(_),
+                                super::equation::ResultChildPlan::Equation(eq),
+                            ) => output.push_str(&super::equation::render_latex(eq)),
+                            _ => return Err(refrain_fault(slot, slot.id(), "series item child")),
+                        }
+                        output.push('\n');
+                    }
+                }
+                output.push_str("\\end{serieslist}\n");
+            }
             ftoo_manifest::corpus::SlotBlock::Itemize { items } => {
                 output.push_str("\\begin{itemize}[leftmargin=*]\n");
                 let Some(super::plan::PlainBlock::Itemize {
@@ -376,59 +427,112 @@ pub(super) fn fragment(
                         },
                     ));
                 };
-                for (runs, planned) in items.iter().zip(planned_items) {
+                for (paragraphs, planned) in items.iter().zip(planned_items) {
                     output.push_str("\\item ");
-                    paper_runs(&mut output, runs, planned, slot.source())?;
+                    for (position, (runs, item_plan)) in paragraphs.iter().zip(planned).enumerate()
+                    {
+                        if position > 0 {
+                            output.push_str("\n\n");
+                        }
+                        paper_runs(&mut output, runs, item_plan, slot.source())?;
+                    }
                     output.push('\n');
                 }
                 output.push_str("\\end{itemize}\n");
             }
-            ftoo_manifest::corpus::SlotBlock::Result {
-                kind,
-                key,
-                grade,
-                grade_gap,
-                children,
-                ..
-            } => {
+            SlotBlock::Result { children, .. }
+            | SlotBlock::Statement { children, .. }
+            | SlotBlock::Epist { children, .. } => {
+                let key = match child {
+                    SlotBlock::Result { header, .. } => header.key().unwrap_or_default(),
+                    SlotBlock::Statement { label, .. } | SlotBlock::Epist { label, .. } => label,
+                    _ => unreachable!("checked container"),
+                };
                 let Some(result) = &block.result else {
                     return Err(failure(
                         RuleId::M055,
                         AssemblyStage::Emission,
                         AssemblySite::Source(input::site(slot.source())),
                         AssemblyFault::UnknownToken {
-                            value: key.clone(),
+                            value: key.to_owned(),
                             expected: vec!["planned result".into()],
                         },
                     ));
                 };
-                if result.kind != *kind
-                    || result.key != *key
-                    || result.grade != *grade
-                    || result.grade_gap != *grade_gap
-                    || result.children.len() != children.len()
+                let agrees = match child {
+                    SlotBlock::Result {
+                        kind,
+                        grade,
+                        grade_gap,
+                        ..
+                    } => {
+                        result.kind == super::plan::ContainerKind::Result(*kind)
+                            && result.grade == *grade
+                            && result.grade_gap == *grade_gap
+                    }
+                    SlotBlock::Statement { grade, .. } => {
+                        result.kind == super::plan::ContainerKind::Statement
+                            && result.grade == *grade
+                    }
+                    SlotBlock::Epist { reference, .. } => {
+                        matches!(&result.kind, super::plan::ContainerKind::Epist { reference: key, .. } if key == reference)
+                    }
+                    _ => false,
+                };
+                if !agrees
+                    || result.key != key
+                    || result.children.len()
+                        != children
+                            .iter()
+                            .flat_map(ftoo_manifest::corpus::ResultChild::leaves)
+                            .count()
                 {
                     return Err(failure(
                         RuleId::M055,
                         AssemblyStage::Emission,
                         AssemblySite::Source(input::site(slot.source())),
                         AssemblyFault::UnknownToken {
-                            value: key.clone(),
+                            value: key.to_owned(),
                             expected: vec!["matching checked result fields".into()],
                         },
                     ));
                 }
-                write!(output, "\\begin{{{}}}[\\hdr{{{key}}}]", kind.name()).expect("string write");
-                if let Some(grade) = grade {
+                output.push_str(&result.opening());
+                if let Some(grade) = result.grade {
                     write!(output, "\\grade{{{}}}", grade.name()).expect("string write");
                 }
-                if *grade_gap {
+                if result.grade_gap {
                     output.push_str("\\PaperGradeGap{-2pt}");
                 }
                 output.push('\n');
-                for (child, planned) in children.iter().zip(&result.children) {
+                for (offset, ((position, child), planned)) in children
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(position, child)| child.leaves().map(move |leaf| (position, leaf)))
+                    .zip(&result.children)
+                    .enumerate()
+                {
+                    if result.paragraph_break(offset) {
+                        output.push('\n');
+                    }
+                    if let Some(grant) = result
+                        .grants
+                        .iter()
+                        .find(|grant| grant.range.start == offset)
+                    {
+                        writeln!(output, "  {}", grant.opening).expect("string write");
+                    }
                     output.push_str("  ");
                     match (child, planned) {
+                        (
+                            ftoo_manifest::corpus::ResultChild::Block(inner),
+                            super::equation::ResultChildPlan::Use { unit, site, runs },
+                        ) if matches!(inner.as_ref(),SlotBlock::Use {unit:source,..} if source==unit)
+                            && *site
+                                == block.site.child("children").child(&position.to_string()) =>
+                        {
+                            super::latex::prose_inline(&mut output, runs);
+                        }
                         (
                             ftoo_manifest::corpus::ResultChild::Paragraph(runs),
                             super::equation::ResultChildPlan::Paragraph(planned),
@@ -443,15 +547,22 @@ pub(super) fn fragment(
                                 AssemblyStage::Emission,
                                 AssemblySite::Source(input::site(slot.source())),
                                 AssemblyFault::UnknownToken {
-                                    value: key.clone(),
+                                    value: key.to_owned(),
                                     expected: vec!["matching result child".into()],
                                 },
                             ));
                         }
                     }
                     output.push('\n');
+                    if result
+                        .grants
+                        .iter()
+                        .any(|grant| grant.range.end == offset + 1)
+                    {
+                        output.push_str("  \\end{granting}\n");
+                    }
                 }
-                writeln!(output, "\\end{{{}}}", kind.name()).expect("string write");
+                writeln!(output, "\\end{{{}}}", result.kind.name()).expect("string write");
             }
             ftoo_manifest::corpus::SlotBlock::Heading {
                 level,
@@ -496,7 +607,10 @@ pub(super) fn fragment(
         Some(
             ftoo_manifest::corpus::SlotBlock::Heading { .. }
                 | ftoo_manifest::corpus::SlotBlock::Refrain { .. }
+                | ftoo_manifest::corpus::SlotBlock::SeriesList { .. }
                 | ftoo_manifest::corpus::SlotBlock::Itemize { .. }
+                | ftoo_manifest::corpus::SlotBlock::Statement { .. }
+                | ftoo_manifest::corpus::SlotBlock::Epist { .. }
                 | ftoo_manifest::corpus::SlotBlock::Result { .. }
                 | ftoo_manifest::corpus::SlotBlock::Equation { .. }
         )

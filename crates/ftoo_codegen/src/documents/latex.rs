@@ -107,13 +107,7 @@ pub(super) fn render(plan: &DocumentPlan) -> String {
         )
         .expect("string write");
         if let Some(result) = &block.result {
-            write!(
-                output,
-                "\\begin{{{}}}[\\hdr{{{}}}]",
-                result.kind.name(),
-                result.key
-            )
-            .expect("string write");
+            output.push_str(&result.opening());
             if let Some(grade) = result.grade {
                 write!(output, "\\grade{{{}}}", grade.name()).expect("string write");
             }
@@ -121,10 +115,21 @@ pub(super) fn render(plan: &DocumentPlan) -> String {
                 output.push_str("\\PaperGradeGap{-2pt}");
             }
             output.push('\n');
-            for child in &result.children {
+            for (position, child) in result.children.iter().enumerate() {
+                if result.paragraph_break(position) {
+                    output.push('\n');
+                }
+                if let Some(grant) = result
+                    .grants
+                    .iter()
+                    .find(|grant| grant.range.start == position)
+                {
+                    writeln!(output, "  {}", grant.opening).expect("string write");
+                }
                 output.push_str("  ");
                 match child {
-                    super::equation::ResultChildPlan::Paragraph(runs) => {
+                    super::equation::ResultChildPlan::Use { runs, .. }
+                    | super::equation::ResultChildPlan::Paragraph(runs) => {
                         prose_inline(&mut output, runs);
                     }
                     super::equation::ResultChildPlan::Equation(eq) => {
@@ -132,6 +137,13 @@ pub(super) fn render(plan: &DocumentPlan) -> String {
                     }
                 }
                 output.push('\n');
+                if result
+                    .grants
+                    .iter()
+                    .any(|grant| grant.range.end == position + 1)
+                {
+                    output.push_str("  \\end{granting}\n");
+                }
             }
             writeln!(output, "\\end{{{}}}\n", result.kind.name()).expect("string write");
             continue;
@@ -147,11 +159,51 @@ pub(super) fn render(plan: &DocumentPlan) -> String {
                     prose_inline(&mut output, &block.runs);
                     output.push_str("}\n\n");
                 }
+                super::plan::PlainBlock::SeriesList { items } => {
+                    output.push_str("\\begin{serieslist}\n");
+                    for item in items {
+                        writeln!(
+                            output,
+                            "  \\{}{{{}}}{{{}}}",
+                            item.family.command(),
+                            item.key,
+                            item.title
+                        )
+                        .expect("string write");
+                        for (position, child) in item.children.iter().enumerate() {
+                            if position > 0
+                                && child.paragraph().is_some()
+                                && item.children[position - 1].paragraph().is_some()
+                            {
+                                output.push('\n');
+                            }
+                            output.push_str("    ");
+                            match child {
+                                super::equation::ResultChildPlan::Paragraph(runs) => {
+                                    prose_inline(&mut output, runs);
+                                }
+                                super::equation::ResultChildPlan::Equation(eq) => {
+                                    output.push_str(&super::equation::render_latex(eq));
+                                }
+                                super::equation::ResultChildPlan::Use { .. } => {
+                                    unreachable!("checked series leaf")
+                                }
+                            }
+                            output.push('\n');
+                        }
+                    }
+                    output.push_str("\\end{serieslist}\n\n");
+                }
                 super::plan::PlainBlock::Itemize { items } => {
                     output.push_str("\\begin{itemize}[leftmargin=*]\n");
                     for item in items {
                         output.push_str("\\item ");
-                        prose_inline(&mut output, item);
+                        for (position, runs) in item.iter().enumerate() {
+                            if position > 0 {
+                                output.push_str("\n\n");
+                            }
+                            prose_inline(&mut output, runs);
+                        }
                         output.push('\n');
                     }
                     output.push_str("\\end{itemize}\n\n");

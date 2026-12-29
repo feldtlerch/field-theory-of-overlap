@@ -2161,6 +2161,7 @@
   }
 
 \cs_new_protected:Npn \ftoo_tagfont:n     #1 { \text{\small\textsc{#1}} }
+\cs_new_protected:Npn \ftoo_tagfont_ref:n #1 { \text{\small\textsc{\textit{#1}}} }
 \NewDocumentCommand{\ftootagsep}{}{ \nobreakspace\textperiodcentered\enspace }
 \prop_gput:Nnn \g_ftoo_tag_to_id_prop { f:pool } { sem:claim:witness-pooling-principle }
 \prop_gput:Nnn \g_ftoo_id_to_tag_prop { sem:claim:witness-pooling-principle } { f:pool }

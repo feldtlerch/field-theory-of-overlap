@@ -351,7 +351,13 @@ impl CheckedPaperLookup {
     ) -> Result<(), PaperLookupError> {
         let mut seen = BTreeSet::new();
         for (id, slot) in slots {
-            let [ftoo_manifest::corpus::SlotBlock::Result { key, .. }] = slot.blocks() else {
+            let [
+                ftoo_manifest::corpus::SlotBlock::Result {
+                    header: ftoo_manifest::corpus::SlotResultHeader::Registered { key, .. },
+                    ..
+                },
+            ] = slot.blocks()
+            else {
                 continue;
             };
             let row = self

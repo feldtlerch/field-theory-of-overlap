@@ -253,7 +253,7 @@ fn plain_block_admission_refuses_wrong_context_and_children() {
         handle_mints: Vec::new(),
         equation_mints: Vec::new(),
         blocks: vec![SlotBlock::Itemize {
-            items: vec![vec![SlotRun::Text("plain item".into())]],
+            items: vec![vec![vec![SlotRun::Text("plain item".into())]]],
         }],
     };
     assert!(admitted(list.clone()).is_ok());
@@ -275,11 +275,11 @@ fn plain_block_admission_refuses_wrong_context_and_children() {
         Err(SlotFault::ChildOrder { index: 0 })
     );
     empty.blocks = vec![SlotBlock::Itemize {
-        items: vec![vec![SlotRun::PaperTag {
+        items: vec![vec![vec![SlotRun::PaperTag {
             command: "\\ftag".into(),
             key: "x:tag".into(),
             star: false,
-        }]],
+        }]]],
     }];
     assert_eq!(admitted(empty), Err(SlotFault::UnsupportedRun { index: 0 }));
 }
@@ -292,6 +292,55 @@ fn draft(text: &str) -> SourceDraft {
         &[],
     )
     .unwrap()
+}
+
+#[test]
+fn blank_statement_has_no_footer() {
+    let source = "\\begin{statement}{}{Love and wisdom}\nTwo virtues.\n\\end{statement}\n";
+    let blank = draft(source);
+    let block = &blank.blocks[0];
+    assert!(
+        matches!(&block.fields, BlockFields::Statement { label, grade: None, .. } if label.is_empty())
+    );
+    assert_eq!(block.children.len(), 1);
+    assert_eq!(
+        block.children[0].site.start_byte,
+        source.find("Two virtues").unwrap()
+    );
+    let graded = draft(&source.replace(
+        "{}{Love and wisdom}",
+        "{art:directive}{The directive}\\grade{cont-anch}",
+    ));
+    assert!(
+        matches!(&graded.blocks[0].fields, BlockFields::Statement { label, grade: Some(ResultGradeCode::ContAnch), .. } if label == "art:directive")
+    );
+}
+
+#[test]
+fn epist_has_no_departure() {
+    let source = "\\begin{epist}[label=epist:duhem, title={Underdetermination},\n  ref=op:recess]\nEvidence.\n\\end{epist}\n";
+    let imported = draft(source);
+    let block = &imported.blocks[0];
+    assert!(
+        matches!(&block.fields, BlockFields::Epist { reference, .. } if reference == "op:recess")
+    );
+    assert_eq!(
+        block.children[0].site.start_byte,
+        source.find("Evidence").unwrap()
+    );
+    for bad in [
+        "",
+        "op:recess, departs=wall",
+        "op:recess, cites=x",
+        "op:recess, stopsat=y",
+    ] {
+        let invalid = draft(&source.replace("op:recess", bad));
+        assert!(matches!(
+            invalid.blocks[0].fields,
+            BlockFields::Unresolved { .. }
+        ));
+        assert_ne!(invalid.refusals, []);
+    }
 }
 
 #[test]
@@ -982,12 +1031,12 @@ fn result_header_and_child_faults_remain_located() {
             .all(|row| row.code != "unsupported result grade")
     );
     assert!(long_grade.blocks[0].children.iter().any(|child| matches!(&child.fields, BlockFields::Paragraph { runs, .. } if runs.iter().any(|run| matches!(run, Run::GradeWord { .. })))));
-    let long_header = draft("\\begin{insight}[\\hdrunbacked{x}{y}]\nText.\n\\end{insight}\n");
+    let long_header = draft("\\begin{insight}[\\hdrunbacked{x}{}]\nText.\n\\end{insight}\n");
     assert_eq!(long_header.refusals[0].code, "unsupported result header");
 }
 
 #[test]
-fn live_unadmitted_header_forms_and_child_targets_are_retained() {
+fn live_header_forms_and_child_targets_are_retained() {
     for (part, form) in [
         ("partA.tex", "\\hdrtitleonly"),
         ("partA.tex", "\\hdrunbacked"),
@@ -1002,9 +1051,20 @@ fn live_unadmitted_header_forms_and_child_targets_are_retained() {
         .unwrap();
         let expected_line = 1 + source[..source.find(form).unwrap()].matches('\n').count();
         let imported = import_source(&path, source.as_bytes(), "digest".into(), &[]).unwrap();
-        assert!(imported.refusals.iter().any(|fault| fault.is_primary
-            && fault.code == "unsupported result header"
-            && fault.site.start_line == expected_line));
+        let block = imported
+            .blocks
+            .iter()
+            .find(|block| block.site.start_line == expected_line)
+            .unwrap();
+        if let BlockFields::Result { header, .. } = &block.fields {
+            assert!(matches!((form,header),
+                ("\\hdrtitleonly", ResultHeader::TitleOnly {title,..}) |
+                ("\\hdrunbacked", ResultHeader::Unbacked {title,..}) if !title.trim().is_empty()));
+        } else {
+            assert!(imported.refusals.iter().any(|fault| fault.is_primary
+                && fault.outer_block_index == block.local_index
+                && fault.code != "unsupported result header"));
+        }
     }
     let path = "documents/paper/parts/partB.tex";
     let source = std::fs::read_to_string(
@@ -1361,8 +1421,10 @@ fn environment_names_and_trailing_table_bytes_refuse() {
         assert_eq!(result.blocks[0].kind, kind);
         assert_eq!(
             result.refusals[0].code,
-            if matches!(name, "definition" | "insight") {
+            if super::ResultKind::from_name(name).is_some() {
                 "unsupported result header".to_owned()
+            } else if name == "epist" {
+                "unsupported box header".into()
             } else {
                 format!("unsupported environment {name}")
             }
@@ -1641,4 +1703,354 @@ fn diagnostic_display_rows_record_optional_spacing_after_separator() {
         super::diagnostic_display_rows(&broken).unwrap_err(),
         "display row spacing option unclosed"
     );
+}
+
+#[test]
+fn nested_use_requires_one_physical_owner_and_an_exact_marker() {
+    let path = "documents/paper/parts/partA.tex";
+    let unit = "sec:reading:near";
+    let text=b"\\begin{insight}[\\hdrtitleonly{Reading}]\n% generated: sec:reading:near\n\\end{insight}\n";
+    let markers = vec![(unit.into(), "paragraph".into())];
+    let inherited = import_source(path, text, "fixture".into(), &markers).unwrap();
+    let inclusion = ResultChild::Block(Box::new(SlotBlock::Use {
+        unit: unit.into(),
+        role: "paragraph".into(),
+    }));
+    let mut slot = SlotDraft {
+        schema: 1,
+        id: "result:reading:near".into(),
+        document: "paper-pilot".into(),
+        composition: "corpus-slot".into(),
+        language: "en".into(),
+        paper_mint: None,
+        handle_mints: Vec::new(),
+        equation_mints: Vec::new(),
+        blocks: vec![SlotBlock::Result {
+            kind: ResultKind::Insight,
+            header: SlotResultHeader::TitleOnly {
+                title: "Reading".into(),
+            },
+            grade: None,
+            grade_gap: false,
+            children: vec![inclusion.clone()],
+        }],
+    };
+    let checked = admit_slot(slot.clone(), path, |owner, _, _| owner == unit).unwrap();
+    assert_eq!(checked.native_uses(), [(unit, "paragraph", false)]);
+    assert_eq!(
+        check_transfer(&checked, &inherited, path, text, 1, 3),
+        Ok(())
+    );
+    let missing = import_source(path, text, "fixture".into(), &[]).unwrap();
+    assert!(check_transfer(&checked, &missing, path, text, 1, 3).is_err());
+    assert_eq!(
+        admit_slot(slot.clone(), path, |_, _, _| false),
+        Err(SlotFault::ChildOwner)
+    );
+    let SlotBlock::Result { children, .. } = &mut slot.blocks[0] else {
+        unreachable!()
+    };
+    children.push(inclusion);
+    assert_eq!(
+        admit_slot(slot, path, |_, _, _| true),
+        Err(SlotFault::ChildOrder { index: 1 })
+    );
+}
+fn container_fixture(part: &str, environment: &str, key: &str) -> (String, BlockDraft) {
+    let path = format!("documents/paper/parts/{part}.tex");
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(&path),
+    )
+    .unwrap();
+    let at = source.find(key).unwrap();
+    let begin = source[..at]
+        .rfind(&format!("\\begin{{{environment}}}"))
+        .unwrap();
+    let end = super::import::environment_end(&source, begin).unwrap().0;
+    let text = source[begin..end].to_owned();
+    let unit = import_source(&path, text.as_bytes(), "fixture".into(), &[]).unwrap();
+    (text, unit.blocks.into_iter().next().unwrap())
+}
+
+#[test]
+fn series_equations_keep_item_sites_and_counter_family() {
+    let path = "documents/paper/parts/partG.tex";
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(path),
+    )
+    .unwrap();
+    let mut families = std::collections::BTreeMap::new();
+    let mut owned = Vec::new();
+    for (open, _) in source.match_indices("\\begin{serieslist}") {
+        let end = super::import::environment_end(&source, open).unwrap().0;
+        let document = draft(&source[open..end]);
+        let list = &document.blocks[0];
+        assert!(
+            matches!(list.fields, BlockFields::List { series: true }),
+            "{open}: {:?}",
+            document.refusals
+        );
+        for item in &list.children {
+            let BlockFields::ListItem { family, label, .. } = &item.fields else {
+                panic!("missing item")
+            };
+            let kind = SeriesFamily::from_name(family).unwrap();
+            assert!(kind.owns(label));
+            *families.entry(kind).or_insert(0) += 1;
+            let position = |at| source[..open + at].lines().count();
+            if position(item.site.start_byte) == 77 {
+                let first = &item.children[0];
+                assert!(
+                    matches!(&first.fields, BlockFields::Paragraph { layout, .. } if !layout.is_empty())
+                );
+                assert!(
+                    document.events[first.events[0]]
+                        .source
+                        .starts_with("\\PaperParagraph{")
+                );
+            }
+            for child in &item.children {
+                if child.kind == BlockKind::Display {
+                    assert!(
+                        matches!(&child.fields, BlockFields::Equation { draft } if draft.site.start_byte == child.site.start_byte)
+                    );
+                    owned.push((
+                        position(item.site.start_byte),
+                        position(child.site.start_byte),
+                    ));
+                }
+            }
+        }
+    }
+    assert_eq!(families.into_values().collect::<Vec<_>>(), [4, 3, 4, 4]);
+    assert_eq!(owned, [(89, 92), (100, 101), (115, 122)]);
+}
+
+#[test]
+fn unsupported_series_hook_refuses_the_item() {
+    let source = "\\begin{serieslist}\n  \\bitem{B:first}{First}\\PaperParagraph{unknown} Body.\n\\end{serieslist}\n";
+    let parsed = draft(source);
+    assert_eq!(
+        parsed.refusals[0].site.start_byte,
+        source.find("\\PaperParagraph").unwrap()
+    );
+}
+
+#[test]
+fn equal_prose_has_distinct_series_item_ownership() {
+    let source = "\\begin{serieslist}\n  \\bitem{B:first}{First} Shared.\n  \\ritem{R:second}{Second} Shared.\n\\end{serieslist}\n";
+    let parsed = draft(source);
+    let list = &parsed.blocks[0];
+    assert_eq!(list.children.len(), 2);
+    let first = &list.children[0].children[0];
+    let second = &list.children[1].children[0];
+    assert_eq!(first.fields, second.fields);
+    assert_ne!(first.site, second.site);
+    assert_eq!(
+        list.children[0].site.end_byte,
+        list.children[1].site.start_byte
+    );
+    for command in ["\\xitem", "\\titem", "\\item"] {
+        let altered = draft(&source.replace("\\ritem", command));
+        assert_ne!(altered.refusals, []);
+    }
+}
+
+#[test]
+fn explainer_itemize_keeps_all_three_boundaries() {
+    let path = "documents/paper/explainer/explainer.tex";
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(path),
+    )
+    .unwrap();
+    let start = source.find("\\begin{itemize}").unwrap();
+    let end = super::import::environment_end(&source, start).unwrap().0;
+    let imported = draft(&source[start..end]);
+    let list = &imported.blocks[0];
+    assert!(matches!(list.fields, BlockFields::List { series: false }));
+    assert_eq!(
+        list.children
+            .iter()
+            .map(|item| item.site.start_line)
+            .collect::<Vec<_>>(),
+        [2, 7, 9]
+    );
+    assert!(list.children.iter().all(|item| item.children.len() == 1));
+}
+
+#[test]
+fn statement_equations_belong_to_their_own_box() {
+    let source = "\\begin{statement}{}{A relation}\nBefore.\n\\begin{equation}\nx=y\\label{eq:local}\n\\end{equation}\nAfter.\n\\end{statement}\n";
+    let imported = draft(source);
+    let owner = &imported.blocks[0];
+    assert_eq!(display_keys(source, owner), ["eq:local"]);
+    assert_eq!(owner.children.len(), 3);
+    assert_eq!(
+        owner.children[1].site.start_byte,
+        source.find("\\begin{equation}").unwrap()
+    );
+    assert_eq!(imported.blocks.len(), 1);
+}
+
+#[test]
+fn statement_headers_keep_authored_labels_and_counter_hooks() {
+    for (part, environment, order) in [
+        ("partC", "statement", 1),
+        ("partF", "statement", 0),
+        ("partG", "statement", 1),
+        ("appendices", "statement", 0),
+        ("partA", "statement", 0),
+        ("partG", "statement", 0),
+        ("partF", "epist", 0),
+    ] {
+        let path = format!("documents/paper/parts/{part}.tex");
+        let body = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../..")
+                .join(&path),
+        )
+        .unwrap();
+        let marker = format!("\\begin{{{environment}}}");
+        let (start, _) = body.match_indices(&marker).nth(order).unwrap();
+        let end = super::import::environment_end(&body, start).unwrap().0;
+        let block = draft(&body[start..end]).blocks.remove(0);
+        match (part, order, block.fields) {
+            ("partA", _, BlockFields::Statement { label, .. }) => assert_eq!(label, "mod:facets"),
+            ("partG", 0, BlockFields::Statement { grade, .. }) => {
+                assert_eq!(grade, Some(ResultGradeCode::ContAnch));
+            }
+            ("partF", _, BlockFields::Epist { reference, .. }) => {
+                assert_eq!(reference, "op:recess");
+            }
+            (
+                _,
+                _,
+                BlockFields::Statement {
+                    label, grade: None, ..
+                },
+            ) => assert_eq!(label, ""),
+            (_, _, fields) => panic!("unexpected header for {part}: {fields:?}"),
+        }
+    }
+}
+
+fn display_keys(text: &str, owner: &BlockDraft) -> Vec<String> {
+    owner
+        .children
+        .iter()
+        .filter(|child| child.kind == BlockKind::Display)
+        .flat_map(|child| {
+            let BlockFields::Equation { draft } = &child.fields else {
+                panic!("missing nested equation at {:?}", child.site)
+            };
+            assert_eq!(draft.site.start_byte, child.site.start_byte);
+            assert!(draft.site.end_byte <= child.site.end_byte);
+            let source = decode_authored_equation_numbering(
+                &child.site.path,
+                text,
+                child.site.start_byte,
+                child.site.end_byte,
+            )
+            .unwrap();
+            assert_eq!(source.len(), 1);
+            assert_eq!(source[0].numbering, draft.numbering);
+            draft.rows.clone()
+        })
+        .filter_map(|row| row.label.map(|label| label.key))
+        .collect()
+}
+
+#[test]
+fn granting_scope_owns_two_alignment_labels() {
+    let (text, result) = container_fixture("partC", "definition", "eq:op:vmoral");
+    let grant = result
+        .children
+        .iter()
+        .find(|child| child.kind == BlockKind::Granting)
+        .unwrap();
+    assert_eq!(
+        display_keys(&text, grant),
+        ["eq:op:vmoral", "eq:op:vmoralself"]
+    );
+    assert_eq!(display_keys(&text, &result), Vec::<String>::new());
+    assert!(result.children.last().unwrap().site.start_byte >= grant.site.end_byte);
+}
+
+#[test]
+fn granting_seals_a_supported_two_row_alignment_at_its_child_site() {
+    let path = "documents/paper/parts/partC.tex";
+    let text = r"\begin{insight}[\hdrtitleonly{Scope}]
+  \begin{granting}{c:Gstar}
+  \begin{align}
+    x &= y \\
+    z &= w
+  \end{align}
+  \end{granting}
+\end{insight}
+";
+    let source = import_source(path, text.as_bytes(), "fixture".into(), &[]).unwrap();
+    assert_eq!(source.math.len(), 4);
+    let grant = &source.blocks[0].children[0];
+    let BlockFields::Equation { draft } = &grant.children[0].fields else {
+        panic!("missing grant equation");
+    };
+    assert_eq!(draft.rows.len(), 2);
+    let mut slot = SlotDraft {
+        schema: 1,
+        id: "result:grant:scope".into(),
+        document: "paper-pilot".into(),
+        composition: "corpus-slot".into(),
+        language: "en".into(),
+        paper_mint: None,
+        handle_mints: Vec::new(),
+        equation_mints: Vec::new(),
+        blocks: vec![SlotBlock::Result {
+            kind: ResultKind::Insight,
+            header: SlotResultHeader::TitleOnly {
+                title: "Scope".into(),
+            },
+            grade: None,
+            grade_gap: false,
+            children: vec![ResultChild::Block(Box::new(SlotBlock::Granting {
+                constants: vec!["c:Gstar".into()],
+                explanation: Vec::new(),
+                children: vec![ResultChild::Equation(draft.clone())],
+            }))],
+        }],
+    };
+    let checked = admit_slot_with_equations(slot.clone(), path, |_, _, _| false, &mut |_| {
+        Ok(crate::ExprDraft::Literal { value: "x".into() })
+    })
+    .unwrap();
+    assert_eq!(checked.equations()[0].0, [0, 0, 0]);
+    assert_eq!(checked.native_uses().len(), 0);
+    assert_eq!(
+        check_transfer(&checked, &source, path, text.as_bytes(), 1, 8),
+        Ok(())
+    );
+    let moved = text
+        .replace(r"  \end{granting}", "")
+        .replace(r"  \begin{align}", "  \\end{granting}\n  \\begin{align}");
+    let altered = import_source(path, moved.as_bytes(), "fixture".into(), &[]).unwrap();
+    assert!(check_transfer(&checked, &altered, path, moved.as_bytes(), 1, 8).is_err());
+    let SlotBlock::Result { children, .. } = &mut slot.blocks[0] else {
+        unreachable!()
+    };
+    let ResultChild::Block(inner) = &mut children[0] else {
+        unreachable!()
+    };
+    let SlotBlock::Granting { constants, .. } = inner.as_mut() else {
+        unreachable!()
+    };
+    constants.push("c:Gstar".into());
+    assert!(matches!(
+        admit_slot(slot, path, |_, _, _| false),
+        Err(SlotFault::GrantKey { .. })
+    ));
 }

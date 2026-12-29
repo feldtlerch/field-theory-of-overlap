@@ -1726,7 +1726,9 @@ fn result_child_and_list_item_emissions_keep_their_source_sites() {
         runs: Vec::new(),
     };
     result.result = Some(super::super::plan::ResultPlan {
-        kind: ftoo_manifest::corpus::ResultKind::Remark,
+        grants: Vec::new(),
+        registered: true,
+        kind: super::super::plan::ContainerKind::Result(ftoo_manifest::corpus::ResultKind::Remark),
         key: "r:fixture".into(),
         title: "A remark".into(),
         number: "2.1".into(),
@@ -1786,13 +1788,19 @@ fn result_child_and_list_item_emissions_keep_their_source_sites() {
     };
     let mention_site = list.site.child("items").child("0").child("runs").child("1");
     list.plain = Some(super::super::plan::PlainBlock::Itemize {
-        items: vec![vec![
-            Inline::Text("A ".into()),
-            Inline::Mention {
-                text: "code".into(),
-                site: mention_site.clone(),
-            },
-        ]],
+        items: vec![
+            vec![
+                vec![
+                    Inline::Text("A ".into()),
+                    Inline::Mention {
+                        text: "code".into(),
+                        site: mention_site.clone(),
+                    },
+                ],
+                vec![Inline::Text("Same.".into())],
+            ],
+            vec![vec![Inline::Text("Same.".into())]],
+        ],
     });
     list_plan.blocks[1] = list;
     assert!(
@@ -1804,6 +1812,13 @@ fn result_child_and_list_item_emissions_keep_their_source_sites() {
     for target in [DocumentTarget::Markdown, DocumentTarget::Latex] {
         let output = render(&list_plan, target);
         assert_eq!(check_emission(&list_plan, &output, target), Ok(()));
+        let owner_change = if target == DocumentTarget::Markdown {
+            output.replacen("\n  \n  Same.\n- Same.", "\n- Same.\n  \n  Same.", 1)
+        } else {
+            output.replacen("\n\nSame.\n\\item Same.", "\n\\item Same.\n\nSame.", 1)
+        };
+        assert_ne!(owner_change, output);
+        assert!(check_emission(&list_plan, &owner_change, target).is_err());
         let changed = output.replacen("code", "wrong", 1);
         let error = check_emission(&list_plan, &changed, target).unwrap_err();
         let DocumentError::Assembly(diagnostics) = &error else {

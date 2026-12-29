@@ -10,6 +10,16 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
+/// Register declarations supplied before the omitted passage and after the metric pair.
+/// Both native generation and scope admission use this exact source partition.
+#[must_use]
+pub fn native_register_sections(registers: &str) -> Option<(&str, &str)> {
+    let (declarations, _) = registers.split_once("\\PostEvidence")?;
+    let (prefix, omitted) = declarations.split_once(r"\PostConstant[generate]{c:nu}")?;
+    let (_, suffix) = omitted.split_once(r"\DeclareMetricPair{Gstar}")?;
+    Some((prefix, suffix))
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GeneratedSourceEvidence {
     pub path: String,

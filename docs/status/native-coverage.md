@@ -104,40 +104,32 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 | abstract | 0 | 2 |
 | display | 0 | 23 |
 | economics-box | 0 | 32 |
-| epistemology-box | 0 | 1 |
+| epistemology-box | 1 | 0 |
 | existing-native-inclusion | 279 | 0 |
 | heading | 0 | 2 |
-| list | 0 | 1 |
+| list | 4 | 1 |
 | paragraph | 177 | 67 |
-| refusal | 0 | 12 |
-| statement-box | 0 | 20 |
+| refusal | 0 | 8 |
+| statement-box | 18 | 2 |
 | table | 0 | 33 |
-| theorem-container | 7 | 107 |
+| theorem-container | 20 | 94 |
 
 | First refusal kind | Outer blocks |
 |---|---:|
 | `unsupported environment table` | 33 |
+| `unsupported result child` | 33 |
 | `unsupported environment econ` | 32 |
-| `unsupported environment theorem` | 30 |
-| `unsupported environment statement` | 20 |
-| `unsupported environment proposition` | 17 |
 | `unsupported command \\formalfoot` | 12 |
-| `unsupported environment corollary` | 10 |
-| `unsupported result child` | 10 |
 | `unsupported command \\appblock` | 9 |
 | `unsupported command \\paperrefrain` | 9 |
 | `unsupported command \\refrain` | 9 |
+| `unaccounted result byte` | 6 |
 | `unsupported environment center` | 6 |
-| `unsupported environment serieslist` | 4 |
+| `unsupported eqtag prose command` | 4 |
 | `styled mathematics` | 3 |
 | `unsupported command \\addcontentsline` | 3 |
 | `unsupported command \\auditnote` | 3 |
-| `unsupported environment lemma` | 3 |
-| `unsupported environment postulate` | 3 |
-| `unsupported eqtag prose command` | 3 |
-| `unsupported result header` | 3 |
 | `comment in content` | 2 |
-| `unaccounted result byte` | 2 |
 | `unsupported command \\gateway` | 2 |
 | `unsupported command \\hypersetup` | 2 |
 | `unsupported command \\texorpdfstring` | 2 |
@@ -156,9 +148,7 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 | `unsupported command \\setcounter` | 1 |
 | `unsupported command \\verb` | 1 |
 | `unsupported command \\{` | 1 |
-| `unsupported environment epist` | 1 |
 | `unsupported environment equation` | 1 |
-| `unsupported environment itemize` | 1 |
 
 | Explainer admissible interval | Stopping condition |
 |---|---|
@@ -174,7 +164,7 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 | 382–401 | `documents/paper/explainer/explainer.tex:403 Paragraph Unresolved` |
 | 423–429 | `documents/paper/explainer/explainer.tex:431 Paragraph Unresolved` |
 | 440–459 | `documents/paper/explainer/explainer.tex:461 Paragraph Unresolved` |
-| 465–475 | `documents/paper/explainer/explainer.tex:477 StatementBox Unresolved` |
+| 465–475 | `documents/paper/explainer/explainer.tex:477 StatementBox Decoded` |
 | 528–535 | `documents/paper/explainer/explainer.tex:537 ExistingNativeInclusion Decoded` |
 
 ## Coverage by reader words
@@ -221,7 +211,7 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 | `documents/paper-build/sources.tsv` | `03eb4406b96f3f730b7b4113b9306983b2e88ad3` |
 | `generated/documents/inclusions.tsv` | `63592c41f5ea843da6dbb95d32636c75bff90f70` |
 | `tools/paper/native_coverage_capabilities.tsv` | `343f5d5827b2616506de93f730f239941524c499` |
-| `tools/paper/native_coverage_slot_census.json` | `29e2d43ac2f9b874c86a357c1fd5997463c2f718` |
+| `tools/paper/native_coverage_slot_census.json` | `61861c0567262bbc1a665ea62b3819ca6918b2e7` |
 | `generated/documents/explainer-pilot/block-itemize-b4d784ce464ef8b82ba2.tex` | `de98889424dd652d0d4680aaf0e4c1bac16587ae` |
 | `generated/documents/explainer-pilot/eq-explainer-overlap-flow.tex` | `b85e6aad8526aac08e02ea0bcf591bedf9fc060e` |
 | `generated/documents/explainer-pilot/sec-coda-record-limit.tex` | `a65badd079a35732942e07e0142456f85c0b96f3` |

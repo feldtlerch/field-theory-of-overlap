@@ -80,3 +80,4 @@ Documents in this repository mint labels of the form `kind:area:slug` — a kind
 |076|Bibliography entry shapes and foil citations|accepted; qualifies 050 and 065 and amends M041 and M055 for foil keys and bounded bibliography entries; extends the printed paper-key exceptions of 056 and 068 to checked starred bibliography-note paper tags|
 |077|Debts at the complete-graph boundary|accepted; qualifies 015 and 030 and amends M072 for generation from cited records|
 |078|Semantic inline runs and cross-document references|accepted; qualifies 048, 052, 058, 060, 066, 069 and 072 for checked paragraph occurrences and companion references; amends M041, M042 and M055; 068 governs mathematical contexts and 076 governs bibliography entry shapes|
+|079|Typed multi-child containers and screen probes|accepted; extends 058 and 078 for results, granting scopes, statements, epistemology boxes, series lists and itemized lists; amends M041, M042, M055 and M079|

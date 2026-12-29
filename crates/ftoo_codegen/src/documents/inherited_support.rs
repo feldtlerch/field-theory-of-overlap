@@ -66,6 +66,7 @@ fn result_support(
     output.push_str(&macros[start..end]);
     for prefix in [
         "\\cs_new_protected:Npn \\ftoo_tagfont:n ",
+        "\\cs_new_protected:Npn \\ftoo_tagfont_ref:n ",
         "\\NewDocumentCommand{\\ftootagsep}",
     ] {
         let line = macros
@@ -201,16 +202,8 @@ pub(super) fn generate(
         output.push('\n');
     }
     output.push_str("\\input{ftoo_typed_tools.tex}\n");
-    let (declarations, _) = sources
-        .registers
-        .split_once("\\PostEvidence")
+    let (prefix, suffix) = ftoo_manifest::native_register_sections(sources.registers)
         .ok_or(Refusal::MissingPrecondition("register ledger boundary"))?;
-    let (prefix, passage) = declarations
-        .split_once(r"\PostConstant[generate]{c:nu}")
-        .ok_or(Refusal::MissingPrecondition("passage 19"))?;
-    let (_, suffix) = passage
-        .split_once(r"\DeclareMetricPair{Gstar}")
-        .ok_or(Refusal::MissingPrecondition("metric pair"))?;
     output.push_str(prefix);
     output.push_str(r"\DeclareMetricPair{Gstar}");
     output.push_str(suffix);

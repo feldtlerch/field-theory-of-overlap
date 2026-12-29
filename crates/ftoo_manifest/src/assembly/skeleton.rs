@@ -282,32 +282,27 @@ pub fn check_skeletons_with_slots<'a>(
                     .entry(location.value.clone())
                     .or_default()
                     .push(location.site.clone());
-                for child in checked.blocks() {
-                    let (unit, quoted_child) = match child {
-                        crate::corpus::SlotBlock::Use { unit, .. } => (unit, false),
-                        crate::corpus::SlotBlock::Refrain { unit, quoted } => (unit, *quoted),
-                        _ => continue,
-                    };
+                for (unit, _, quoted_child) in checked.native_uses() {
                     if quoted_child {
                         quotation_reference(
                             corpus,
                             document,
                             &LocatedString {
-                                value: unit.clone(),
+                                value: unit.to_owned(),
                                 site: location.site.clone(),
                             },
                             &mut errors,
                         );
                     } else {
                         references
-                            .entry(unit.clone())
+                            .entry(unit.to_owned())
                             .or_default()
                             .push(location.site.clone());
                         reference(
                             corpus,
                             document,
                             &LocatedString {
-                                value: unit.clone(),
+                                value: unit.to_owned(),
                                 site: location.site.clone(),
                             },
                             owner_sites,
