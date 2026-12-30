@@ -320,6 +320,6 @@
     "tools/paper/common.py": "4d6530b6d264b599a97261fc698c1a57b23c4d120a5e875690a172cc02a7eac7",
     "tools/paper/identities.py": "13b9b84e2bfd27c27bb37724d77fd24e8a52b4555dd47b393fc28b2c26f04124",
     "tools/paper/inputs.py": "b84aae480a97de804f7e31e65289ba2e7e42a9e6fa132099b4e1bf0d5a614fd0",
-    "tools/paper/prepare.py": "8b27698cb4cbb6fa65f12867dda1bf765bb782ac8d9f04c6fcee3f98b9849b6f"
+    "tools/paper/prepare.py": "8b15c9a5af1c15044a5aba9544b8b6f857193bdbe75b1d3e79deb0c7ecd34372"
   }
 }

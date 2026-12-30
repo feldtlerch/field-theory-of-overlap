@@ -117,7 +117,7 @@ def checked_paragraph_body(body, fragment, source, repository, auxiliary_keys,
 
 
 def checked_econ_fragment(data, unit, fragment, repository, native_targets, ordered,
-                          load_unit=None, statement_units=None, statement_by_id=None):
+                          load_unit=None, statement_units=None, statement_by_id=None, get_mints=None):
     if ordered:
         require(data.endswith(b'\\end{econ}\n\\par\n'),
                 'M055: Econ fragment body differs: '+fragment)
@@ -142,16 +142,37 @@ def checked_econ_fragment(data, unit, fragment, repository, native_targets, orde
     require(data.startswith(prefix), 'M055: Econ options differ: '+fragment)
     body = data[len(prefix):-len(b'\\end{econ}\n')]
     if ordered:
-        citation = rb'\\(?:parencite|textcite)\{a:[A-Za-z0-9-]+(?:,a:[A-Za-z0-9-]+)*\}'
-        require(body and re.fullmatch(rb'(?:[^{}\\]|'+citation+rb')+', body),
+        key = rb'(?:a|foil):[A-Za-z0-9-]+'
+        citation = rb'\\(?:parencite|textcite)\{'+key+rb'(?:,'+key+rb')*\}'
+        reference = rb'\\(?:see|zcref)\{[A-Za-z0-9_:-]+\}'
+        require(body and re.fullmatch(rb'(?:[^{}\\]|'+citation+rb'|'+reference+rb')+', body),
                 'M055: Econ body differs: '+fragment)
         keys = [key.decode('ascii') for entry in re.findall(
             rb'\\(?:parencite|textcite)\{([^{}]+)\}', body) for key in entry.split(b',')]
         require(keys == econ['citations'], 'M055: Econ citation order differs: '+fragment)
+        refs = re.findall(rb'\\(?:see|zcref)\{([^{}]+)\}', body)
+        if refs:
+            mints = get_mints() if get_mints else {key for key, _ in label_mints(repository)}
+            require(all(ref.decode('ascii') in mints for ref in refs),
+                    'M055: Econ reference differs: '+fragment)
     else:
-        require(body and re.fullmatch(rb'(?:[^{}\\]|\\parencite\{a:[A-Za-z0-9-]+\})+', body),
-                'M055: Econ body differs: '+fragment)
+        citation = rb'\\parencite\{a:[A-Za-z0-9-]+\}'
+        require(body and re.fullmatch(rb'(?:[^{}\\]|'+citation+rb')+', body)
+                and len(re.findall(citation, body)) == 1, 'M055: Econ body differs: '+fragment)
+        keys = re.findall(rb'\\parencite\{([^{}]+)\}', body)
+        keys = [key.decode('ascii') for key in keys]
+    if keys:
+        check_citations(repository, keys, fragment)
     return b' '.join(body.split()), target
+
+
+def check_citations(repository, keys, fragment):
+    require((repository/'documents/paper/references.bib').is_file(),
+            'M055: Missing bibliography: '+fragment)
+    entries = re.findall(r'(?m)^@[A-Za-z]+\{([^,\s]+),',
+                         read(repository/'documents/paper/references.bib'))
+    require(all(entries.count(key) == 1 for key in keys),
+            'M055: Citation binding differs: '+fragment)
 
 
 def checked_equation_body(data, block, fragment, auxiliary_keys):
@@ -185,72 +206,371 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
     corpus_units = corpus_units or tuple((repository/'units/corpus').glob('*.toml'))
     statement_units = statement_units or tuple((repository/'units/statements').glob('*.toml'))
     headers = [row for row in result_headers if row['unit'] == unit]
-    if headers:
-        require(len(headers) == 1, 'M055: Corpus result owner differs: '+fragment)
-        row = headers[0]
-        path = repository/row['unit_site']['file']
-        owner = load_unit(path)
-        require(len(owner['blocks']) == 1 and owner['blocks'][0]['kind'] == 'result',
-                'M055: Corpus result owner differs: '+fragment)
-        block = owner['blocks'][0]
-        key = row['key']
-        require(block['key'] == key and block['result-kind'] in ('insight', 'remark', 'definition')
-                and owner['documentary-targets'].get(block['target']) == key,
-                'M055: Corpus result header differs: '+fragment)
-        require(key not in auxiliary_keys, 'M055: Duplicate auxiliary handle: '+key)
-        auxiliary_keys.add(key)
-        prefix = ('\\begin{'+block['result-kind']+'}[\\hdr{'+key+'}]').encode()
-        if 'grade' in block:
-            require(block['grade'] in ('nec', 'cont-anch', 'feas', 'cont-comm', 'cont'),
-                    'M055: Corpus result grade differs: '+fragment)
-            prefix += ('\\grade{'+block['grade']+'}').encode()
-        if block.get('grade-gap', False):
-            require('grade' in block, 'M055: Corpus result grade gap differs: '+fragment)
-            prefix += b'\\PaperGradeGap{-2pt}'
-        prefix += b'\n'
-        children = block['children']
-        require(children and all(
-            child['kind'] == 'equation' or
-            child['kind'] == 'paragraph' and child['runs'] and
-            all(run['kind'] in ('text', 'paper-tag') for run in child['runs'])
-            for child in children),
-                'M055: Corpus result child differs: '+fragment)
-        def printed_child(runs):
-            pieces = []
-            for run in runs:
-                if run['kind'] == 'text':
-                    pieces.append(run['decoded'].replace('’', "'").replace('—', '---'))
-                else:
-                    require(run['command'] == '\\ftag' and isinstance(run['star'], bool),
-                            'M055: Corpus result child tag differs: '+fragment)
-                    pieces.append('\\ftag'+('*' if run['star'] else '')+'{'+run['key']+'}')
-            return ''.join(pieces)
-        emitted = data.removeprefix(prefix).removesuffix(
-            ('\\end{'+block['result-kind']+'}\n').encode()).splitlines()
-        require(len(emitted) == len(children), 'M055: Corpus result child differs: '+fragment)
-        printed = []
-        for child, line in zip(children, emitted):
-            require(line.startswith(b'  '), 'M055: Corpus result child differs: '+fragment)
-            if child['kind'] == 'paragraph':
-                printed.append(printed_child(child['runs']))
-            else:
-                body = line[2:]
-                checked_equation_body(body, child, fragment, auxiliary_keys)
-                printed.append(body.decode())
-        body = b''.join(b'  '+text.encode()+b'\n' for text in printed)
-        expected = prefix+body+('\\end{'+block['result-kind']+'}\n').encode()
-        require(data == expected, 'M055: Corpus result fragment differs: '+fragment)
-        for child, text in zip(children, printed):
-            if child['kind'] == 'paragraph':
-                checked_paragraph_body(text.encode(), fragment, source, repository,
-                                       auxiliary_keys, corpus_reference=True,
-                                       get_bindings=get_bindings, get_mints=get_mints,
-                                       get_virtue_words=get_virtue_words)
-        return [b' '.join(text.encode().split()) for text in printed], set()
-    if data.startswith(b'\\begin{econ}['):
+    def container():
+        """Reconstruct each container from its single owner and ordered leaves."""
         matches = (corpus_by_id.get(unit, []) if corpus_by_id is not None else
                    [owner for path in corpus_units if (owner := load_unit(path))['id'] == unit])
         require(len(matches) == 1 and len(matches[0]['blocks']) == 1,
+                'M055: Container owner differs: '+fragment)
+        owner = matches[0]
+        block = owner['blocks'][0]
+        kind = block['kind']
+        result = kind in ('result', 'result-unbacked', 'result-title-only')
+        paper = owner['document'] == 'paper-pilot'
+        prefix = 'result' if result else 'block'
+        error = 'M055: Container fields differ: '+fragment
+        require(re.fullmatch(prefix+r':[a-z0-9-]+:[a-z0-9-]+', unit)
+                and owner['id'] == unit and owner['composition'] == 'corpus-slot'
+                and owner['language'] == 'en' and owner['document'] in ('paper-pilot', 'explainer-pilot')
+                and (paper or not result) and len(headers) == int(kind == 'result'), error)
+        declarations = owner.get('documentary-targets', {})
+        if kind in ('result-unbacked', 'result-title-only'):
+            require('target' not in block, error)
+        fields = {
+            'statement': 'label title children grade', 'epist': 'label title ref children',
+            'gateway': 'key title', 'app-block': 'key title children',
+            'series-list': 'items', 'itemize': 'items', 'formal-note': 'layout runs',
+            'refrain-body': 'companion label runs', 'refrain': 'quoted unit',
+            'result': 'key target', 'result-unbacked': 'key title', 'result-title-only': 'title',
+        }
+        allowed = set(fields[kind].split()) | {'kind'}
+        if result:
+            allowed.update(('result-kind', 'children', 'grade', 'grade-gap'))
+        require(set(block) <= allowed, 'M055: Unknown container field: '+fragment)
+        if kind in ('result-title-only', 'result-unbacked'):
+            displays = [leaf for child in block['children']
+                        for leaf in (child['children'] if child['kind'] == 'granting' else [child])
+                        if leaf['kind'] == 'equation']
+            equation_keys = {row[field]['key'] for display in displays for row in display['rows']
+                             for field in ('label', 'tag') if field in row}
+            require(set(declarations.values()) <= equation_keys, error)
+
+        def owned(key):
+            require(declarations.get(key) == key, 'M055: Container target differs: '+fragment)
+
+        bodies = []
+        children = set()
+        grades = ('nec', 'cont-anch', 'feas', 'cont-comm', 'cont')
+
+        def reserve(key):
+            require(re.fullmatch(r'[A-Za-z0-9:_-]+', key), error)
+            require(key not in auxiliary_keys, 'M055: Duplicate auxiliary handle: '+key)
+            auxiliary_keys.add(key)
+
+        def native(key):
+            owners = (statement_by_id.get(key, []) if statement_by_id is not None else
+                      [entry for path in statement_units if (entry := load_unit(path))['id'] == key])
+            require(key != unit and key not in children and len(owners) == 1
+                    and owners[0]['id'] == key, 'M055: Corpus child owner differs: '+fragment)
+            children.add(key)
+            return owners[0]
+
+        def tex_runs(runs, prose=False, argument=False):
+            require(runs, error)
+            output = ''
+            for run in runs:
+                name = run['kind']
+                if kind not in ('refrain-body', 'formal-note') and not argument:
+                    require(name in ('text', 'style', 'mention', 'math', 'paper-tag', 'reference')
+                            or name == 'space' and run['space'] == 'en-space', error)
+                    require(run.get('command') != r'\ptg', error)
+                if argument:
+                    require(name in ('text', 'math', 'style'), error)
+                if kind == 'itemize':
+                    require(name not in ('paper-tag', 'reference'), 'M055: List reference differs: '+fragment)
+                if name == 'text':
+                    require(set(run) == {'kind', 'decoded'}, error)
+                    require(not re.search(r'[\x00-\x1f]', run['decoded']), error)
+                    escapes = {'\\': r'\textbackslash{}', '{': r'\{', '}': r'\}',
+                               '%': r'\%', '#': r'\#', '$': r'\$', '&': r'\&',
+                               '_': r'\_', '^': r'\textasciicircum{}',
+                               '~': r'\textasciitilde{}', '’': "'"}
+                    value = ''.join(escapes.get(char, char) for char in run['decoded'])
+                    if not prose:
+                        value = value.replace('—', '---').replace('“', "``").replace('”', "''")
+                    output += value
+                elif name == 'style':
+                    require(set(run) == {'kind', 'style', 'children'}
+                            and run['style'] in ('strong', 'emphasis')
+                            and all(child['kind'] in ('text', 'space') for child in run['children']), error)
+                    command = 'textbf' if run['style'] == 'strong' else 'emph'
+                    output += '\\'+command+'{'+tex_runs(run['children'], prose)+'}'
+                elif name == 'space':
+                    require(set(run) == {'kind', 'space'}, error)
+                    spaces = {'en-space': '\\enspace ', 'quad': '\\quad ', 'qquad': '\\qquad '}
+                    require(run['space'] in spaces, error)
+                    output += spaces[run['space']]
+                elif name == 'mention':
+                    require(re.fullmatch('[A-Za-z0-9_-]+', run['text']), error)
+                    output += '\\texttt{'+run['text']+'}'
+                elif name == 'math':
+                    require(run['source'].strip() and not re.search(r'[$%\r\n]|\\(?:end|begin|input|label)\b',
+                                                                   run['source']), error)
+                    output += '$'+run['source']+'$'
+                elif name in ('reference', 'paper-tag', 'companion-reference'):
+                    command = run['command']
+                    key = run['key']
+                    require(re.fullmatch(r'[A-Za-z0-9:_-]+', key), error)
+                    if name == 'reference':
+                        require(command in (r'\see', r'\zcref'), error)
+                        mints = get_mints() if get_mints else {k for k, _ in label_mints(repository)}
+                        require(key in mints, error)
+                    elif name == 'paper-tag':
+                        require(command == r'\ftag' or command == r'\ptg' and not paper, error)
+                        row = get_bindings().get(key)
+                        require(row and (row['source_status'] in ('paper', 'alias') or
+                                command == r'\ftag' and row['source_status'] == 'admitted'
+                                and row.get('corpus-reference') is True), error)
+                    else:
+                        require(not paper and (command in (r'\papercref', r'\papertitlecref')
+                                or command == r'\psee' and not run['star']), error)
+                    require(isinstance(run.get('star', False), bool), error)
+                    output += command+('*' if run.get('star') else '')+'{'+key+'}'
+                elif name == 'bibliography-citation':
+                    keys = run['keys']
+                    require(run['command'] in (r'\textcite', r'\parencite') and keys
+                            and len(set(map(str.lower, keys))) == len(keys)
+                            and all(re.fullmatch(r'(?:a|foil):[A-Za-z0-9-]+', k) for k in keys), error)
+                    check_citations(repository, keys, fragment)
+                    output += run['command']+'{'+','.join(keys)+'}'
+                elif name == 'gloss' and not paper:
+                    output += ('\\gloss{'+tex_runs(run['term'], argument=True)+'}{'
+                               +tex_runs(run['explanation'], argument=True)+'}')
+                elif name == 'quoted':
+                    require(len(run['children']) == 1 and run['children'][0]['kind'] == 'math', error)
+                    output += '\\quoted{'+tex_runs(run['children'])+'}'
+                elif name == 'grade-word':
+                    require(run['word'] in grades, error)
+                    output += '\\gradeword{'+run['word']+'}'
+                elif name == 'register-name':
+                    require(run['word'] == '[econ]', error)
+                    output += '\\registername{[econ]}'
+                elif name == 'virtue':
+                    require(run['companion'] == (not paper), error)
+                    word = run['word']
+                    if get_virtue_words:
+                        require(word in get_virtue_words(), error)
+                    else:
+                        captured = CapturedInputs(repository)
+                        require(word in {row['word'] for row in virtue_roster(
+                            repository, get_bindings(), captured)}, error)
+                        captured.verify()
+                    output += ('\\virtue{' if paper else '\\papervirtue{')+word+'}'
+                elif name == 'visible-handle' and paper and kind == 'refrain-body':
+                    row = get_bindings().get(run['key'])
+                    require(row and row['source_status'] == 'paper'
+                            and row['spelling'] == run['key'], error)
+                    reserve(run['key'])
+                    output += '\\handle{'+run['key']+'}'
+                else:
+                    raise ValueError(error)
+            return output
+
+        def paragraph(text):
+            require(text.strip() and '\n' not in text and '\r' not in text, error)
+            bodies.append(b' '.join(text.encode().split()))
+            return text
+
+        def heading(item):
+            title = item['title']
+            require(len(title) == 1 and set(title[0]) == {'kind', 'decoded'} and title[0]['kind'] == 'text', error)
+            return plain_title(title[0]['decoded'])
+
+        def plain_title(value):
+            require(value.strip() and not re.search(r'[\\$%{}#&^_~\n\r]', value), error)
+            return value
+
+        def leaves(parts, indent, granting=False, offset=0):
+            require(parts, error)
+            previous = False
+            output = ''
+            for child in parts:
+                role = child['kind']
+                fields = {'use': {'kind', 'unit', 'role'}, 'paragraph': {'kind', 'runs'},
+                          'granting': {'kind', 'constants', 'explanation', 'children'},
+                          'equation': {'kind', 'rows', 'star', 'equation-kind', 'numbering', 'checking', 'site'}}
+                require(set(child) <= fields[role], 'M055: Unknown child field: '+fragment)
+                if role == 'granting':
+                    require(result and not granting and child['children'], error)
+                    explanation = child['explanation']
+                    require(all(run['kind'] == 'text' and not re.search(r'[][]', run['decoded'])
+                                for run in explanation), error)
+                    option = '['+tex_runs(explanation, True)+']' if explanation else ''
+                    constants = child['constants']
+                    register = read(repository/'documents/paper/data/ftoo_registers.tex')
+                    # Admission compares only the inherited prefix of the register.
+                    register, boundary, _ = register.partition(r'\PostConstant[generate]{c:nu}')
+                    require(boundary, error)
+                    declared = re.findall(r'(?m)^\\(?:Post|Hold)Constant(?:\[generate\])?\{([^{}]+)\}', register)
+                    require(constants and len(set(constants)) == len(constants)
+                            and all(declared.count(key) == 1 for key in constants), error)
+                    if previous and child['children'][0]['kind'] == 'paragraph':
+                        output += '\n'
+                    output += indent+'\\begin{granting}'+option+'{'+','.join(constants)+'}\n'
+                    output += leaves(child['children'], indent, True, offset=len(output.encode()))
+                    output += indent+'\\end{granting}\n'
+                    previous = child['children'][-1]['kind'] == 'paragraph'
+                    continue
+                if role == 'equation':
+                    require(kind != 'epist' and paper
+                            and child['equation-kind'] in ('equation', 'align'), error)
+                    env = child['equation-kind']+('*' if child['star'] else '')
+                    end = ('\\end{'+env+'}').encode()
+                    start = len((expected+output+indent).encode())+offset
+                    stop = data.find(end, start)
+                    require(stop >= start, error)
+                    body = data[start:stop+len(end)]
+                    checked_equation_body(body, child, fragment, auxiliary_keys)
+                    text = body.decode()
+                elif role == 'use':
+                    require(not granting and (result or kind in ('statement', 'epist'))
+                            and child['role'] == 'paragraph', error)
+                    entry = native(child['unit'])
+                    require(entry['document'] == owner['document'] and 'en' in entry['texts'], error)
+                    start = len((expected+output+indent).encode())+offset+int(previous)
+                    stop = data.find(b'\n', start)
+                    require(stop > start, error)
+                    emitted = data[start:stop]
+                    authored = entry['texts']['en']
+                    if '@' not in authored and not entry.get('math'):
+                        require(emitted == tex_runs([dict(kind='text', decoded=authored)], True).encode(), error)
+                    bodies.append(checked_paragraph_body(
+                        emitted, fragment, source, repository, auxiliary_keys, get_bindings=get_bindings,
+                        get_mints=get_mints, get_virtue_words=get_virtue_words))
+                    text = emitted.decode()
+                else:
+                    require(role == 'paragraph', error)
+                    text = paragraph(tex_runs(child['runs']))
+                if previous and role != 'equation':
+                    output += '\n'
+                output += indent+text+'\n'
+                previous = role != 'equation'
+            return output
+
+        expected = ''
+        if result or kind in ('statement', 'epist'):
+            if result:
+                env = block['result-kind']
+                require(env in ('insight', 'remark', 'definition', 'theorem', 'proposition',
+                                'lemma', 'corollary', 'postulate'), error)
+                if kind == 'result':
+                    key = block['key']
+                    require(key and headers[0]['key'] == key
+                            and declarations.get(block['target']) == key
+                            and load_unit(repository/headers[0]['unit_site']['file']) == owner, error)
+                    header = '\\hdr{'+key+'}'
+                elif kind == 'result-unbacked':
+                    key = block['key']
+                    require(key, error)
+                    header = '\\hdrunbacked{'+plain_title(block['title'])+'}{'+key+'}'
+                else:
+                    require('key' not in block and 'target' not in block, error)
+                    key = ''
+                    header = '\\hdrtitleonly{'+plain_title(block['title'])+'}'
+                expected = '\\begin{'+env+'}['+header+']'
+            else:
+                env = kind
+                key = block['label']
+                if key and paper:
+                    owned(key)
+                title = heading(block)
+                if kind == 'statement':
+                    expected = '\\begin{statement}{'+key+'}{'+title+'}'
+                else:
+                    ref = block['ref']
+                    require(paper and key and key != ref and re.fullmatch('[A-Za-z0-9:_-]+', ref), error)
+                    expected = '\\begin{epist}[label='+key+', title={'+title+'}, ref='+ref+']'
+            if key:
+                reserve(key)
+            if 'grade' in block:
+                require(kind != 'epist' and block['grade'] in grades, error)
+                expected += '\\grade{'+block['grade']+'}'
+            if block.get('grade-gap'):
+                require(result and 'grade' in block, error)
+                expected += '\\PaperGradeGap{-2pt}'
+            expected += '\n'
+            expected += leaves(block['children'], '  ')
+            expected += '\\end{'+env+'}\n'
+        elif kind in ('series-list', 'app-block', 'gateway'):
+            listing = kind == 'series-list'
+            items = block['items'] if listing else [block]
+            require(paper and items, error)
+            if listing:
+                expected = '\\begin{serieslist}\n'
+            for item in items:
+                if listing:
+                    require(set(item) == {'family', 'key', 'title', 'children'},
+                            'M055: Series item fields differ: '+fragment)
+                key = item['key']
+                owned(key)
+                reserve(key)
+                if listing:
+                    command = item['family']
+                    require(command in ('bitem', 'ritem', 'titem', 'witem')
+                            and key.startswith(command[0].upper()+':') and len(key) > 2, error)
+                    expected += '  '
+                else:
+                    command = 'gateway' if kind == 'gateway' else 'appblock'
+                title = heading(item)
+                expected += '\\'+command+'{'+key+'}{'+title+'}'
+                require(kind == 'gateway' or item['children'], error)
+                if kind != 'app-block' or item['children'][0]['kind'] == 'equation':
+                    expected += '\n'
+                if kind != 'gateway':
+                    expected += leaves(item['children'], '    ' if listing else '')
+            if listing:
+                expected += '\\end{serieslist}\n'
+        elif kind in ('formal-note', 'refrain-body', 'refrain'):
+            if kind == 'formal-note':
+                layout = block['layout']
+                require(not paper and layout in ([], ['stretch=2em'], ['stretch=2em', 'wholewords']), error)
+                expected = '\\formalfoot{'
+                if layout:
+                    expected += '\\PaperParagraph{'+','.join(layout)+'}'
+                text = tex_runs(block['runs'])
+            else:
+                expected = '\\refrain{}{' if paper else '\\paperrefrain{}{'
+                if kind == 'refrain-body':
+                    require(block['label'] == '' and block['companion'] == (not paper), error)
+                    text = tex_runs(block['runs'])
+                else:
+                    require(paper and block['quoted'] is False and
+                            re.fullmatch(r'sec:refrain:[a-z0-9]+-[a-z0-9-]*[a-z0-9]', block['unit']),
+                            'M055: Plain refrain owner differs: '+fragment)
+                    entry = native(block['unit'])
+                    require(entry['document'] == 'paper-pilot' and set(entry['texts']) == {'en'}
+                            and not entry['math'], error)
+                    text = tex_runs([dict(kind='text', decoded=entry['texts']['en'])], True)
+            bodies.append(b' '.join(text.encode().split()))
+            expected += text+'}\n'
+        else:
+            require(kind == 'itemize' and not paper and block['items'],
+                    'M055: Plain list owner differs: '+fragment)
+            expected = '\\begin{itemize}[leftmargin=*]\n'
+            for item in block['items']:
+                require(set(item) in ({'runs'}, {'children'}), error)
+                parts = [item] if set(item) == {'runs'} else item['children']
+                if 'children' in item:
+                    require(parts and all(set(part) == {'kind', 'runs'} and part['kind'] == 'paragraph'
+                                          for part in parts), error)
+                paragraphs = [tex_runs(part['runs']) for part in parts]
+                bodies.extend(b' '.join(text.encode().split()) for text in paragraphs)
+                expected += '\\item '+'\n\n'.join(paragraphs)+'\n'
+            expected += '\\end{itemize}\n'
+        name = {'itemize': 'Plain list', 'refrain': 'Plain refrain'}.get(kind, 'Container')
+        require(data == expected.encode(), 'M055: '+name+' body differs: '+fragment)
+        return bodies, children
+
+    if headers or unit.startswith(('block:', 'result:')):
+        try:
+            return container()
+        except (KeyError, IndexError, TypeError, AttributeError) as fault:
+            raise ValueError('M055: Malformed container: '+fragment) from fault
+    if data.startswith(b'\\begin{econ}['):
+        matches = (corpus_by_id.get(unit, []) if corpus_by_id is not None else
+                   [owner for path in corpus_units if (owner := load_unit(path))['id'] == unit])
+        require(re.fullmatch(r'sec:corpus:[0-9a-f]{64}', unit)
+                and len(matches) == 1 and len(matches[0]['blocks']) == 1,
                 'M055: Corpus econ child differs: '+fragment)
         child = matches[0]['blocks'][0]
         require(child == {'kind': 'use', 'unit': child.get('unit'), 'role': 'econ'}
@@ -258,12 +578,13 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                 'M055: Corpus econ child differs: '+fragment)
         body, _ = checked_econ_fragment(data, child['unit'], fragment, repository,
                                         {row['unit']: row['key'] for row in native_targets}, True,
-                                        load_unit, statement_units, statement_by_id)
+                                        load_unit, statement_units, statement_by_id, get_mints)
         return [body], {child['unit']}
     if re.match(rb'\\begin\{(?:equation|align)\*?\}', data):
         owners = (corpus_by_id.get(unit, []) if corpus_by_id is not None else
                   [owner for path in corpus_units if (owner := load_unit(path))['id'] == unit])
-        require(len(owners) == 1 and len(owners[0]['blocks']) == 1
+        require(re.fullmatch(r'sec:corpus:[0-9a-f]{64}', unit)
+                and len(owners) == 1 and len(owners[0]['blocks']) == 1
                 and owners[0]['blocks'][0]['kind'] == 'equation',
                 'M055: Corpus equation owner differs: '+fragment)
         require(data.endswith(b'\n') and not data.endswith(b'\\par\n'),
@@ -282,67 +603,6 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
             require(label is None and re.fullmatch(r'sec:corpus:[0-9a-f]{64}', unit),
                     'M055: Corpus heading identity differs: '+fragment)
         return [], set()
-    if unit.startswith('block:'):
-        owners = (corpus_by_id.get(unit, []) if corpus_by_id is not None else
-                  [owner for path in corpus_units if (owner := load_unit(path))['id'] == unit])
-        require(len(owners) == 1 and len(owners[0]['blocks']) == 1,
-                'M055: Plain block owner differs: '+fragment)
-        owner = owners[0]
-        block = owner['blocks'][0]
-        def tex_runs(runs, prose=False):
-            output = ''
-            for run in runs:
-                if run['kind'] == 'text' and set(run) == {'kind', 'decoded'}:
-                    escapes = {'\\': r'\textbackslash{}', '{': r'\{', '}': r'\}',
-                               '%': r'\%', '#': r'\#', '$': r'\$', '&': r'\&',
-                               '_': r'\_', '^': r'\textasciicircum{}',
-                               '~': r'\textasciitilde{}', '’': "'"}
-                    value = ''.join(escapes.get(char, char) for char in run['decoded'])
-                    if not prose:
-                        value = value.replace('—', '---').replace('“', '``').replace('”', "''")
-                    output += value
-                elif run['kind'] == 'space' and set(run) == {'kind', 'space'}:
-                    require(run['space'] == 'en-space',
-                            'M055: Plain block spacing differs: '+fragment)
-                    output += '\\enspace '
-                elif run['kind'] == 'style' and set(run) == {'kind', 'style', 'children'}:
-                    require(run['style'] in ('strong', 'emphasis'),
-                            'M055: Plain block style differs: '+fragment)
-                    command = 'textbf' if run['style'] == 'strong' else 'emph'
-                    output += '\\'+command+'{'+tex_runs(run['children'], prose)+'}'
-                else:
-                    raise ValueError('M055: Plain block run differs: '+fragment)
-            return output
-        if block['kind'] == 'refrain':
-            require(set(block) == {'kind', 'quoted', 'unit'}
-                    and not block['quoted'] and owner['document'] == 'paper-pilot',
-                    'M055: Plain refrain owner differs: '+fragment)
-            native_id = block['unit']
-            natives = (statement_by_id.get(native_id, []) if statement_by_id is not None else
-                       [owner for path in statement_units
-                        if (owner := load_unit(path))['id'] == native_id])
-            require(len(natives) == 1 and native_id.startswith('sec:refrain:')
-                    and natives[0]['document'] == 'paper-pilot'
-                    and set(natives[0]['texts']) == {'en'}
-                    and set(natives[0]['math']) == set(),
-                    'M055: Plain refrain native unit differs: '+fragment)
-            native_body = tex_runs([{'kind': 'text', 'decoded': natives[0]['texts']['en']}], True)
-            expected = ('\\refrain{}{'+native_body+'}\n').encode()
-            require(data == expected, 'M055: Plain refrain body differs: '+fragment)
-            return [b' '.join(native_body.encode().split())], {native_id}
-        require(block['kind'] == 'itemize' and set(block) == {'kind', 'items'}
-                and owner['document'] == 'explainer-pilot' and block['items'],
-                'M055: Plain list owner differs: '+fragment)
-        expected = '\\begin{itemize}[leftmargin=*]\n'
-        bodies = []
-        for item in block['items']:
-            require(set(item) == {'runs'}, 'M055: Plain list item differs: '+fragment)
-            body = tex_runs(item['runs'])
-            expected += '\\item '+body+'\n'
-            bodies.append(b' '.join(body.encode().split()))
-        expected += '\\end{itemize}\n'
-        require(data == expected.encode(), 'M055: Plain list body differs: '+fragment)
-        return bodies, set()
     require(data.endswith(b'\\par\n') and b'\r' not in data and b'\0' not in data,
             'M055: Corpus slot body differs: '+fragment)
     parts = data[:-len(b'\\par\n')].rstrip(b'\n').split(b'\n\n')
@@ -517,7 +777,7 @@ def declared_fragments(repository, rows, *, ownership=None):
                 equation_bodies.extend(slot_bodies)
             else:
                 paragraph_bodies.extend(slot_bodies)
-                if re.match(rb'\\begin\{(?:definition|remark|insight)\}', data):
+                if b'\\begin{equation' in data or b'\\begin{align' in data:
                     for match in re.finditer(
                             rb'\\begin\{(equation\*?|align\*?)\}.*?\\end\{\1\}', data, re.S):
                         equation_bodies.append(equation_tokens(match.group()))
@@ -578,6 +838,11 @@ def declared_fragments(repository, rows, *, ownership=None):
         stripped_source = re.sub(
             rb'(?m)^\\prop_gput:Nnn \\g_ftoo_[A-Za-z_]+_prop \{ [^{}]+ \} \{ [^{}]+ \}$',
             b'', re.sub(rb'\\ftaglist\{[^{}]*\}', b'', data))
+        stripped_source = re.sub(
+            rb'(\\begin\{epist\}\[[^\]]*?,\s*ref=)[A-Za-z0-9_:-]+(?=\])', rb'\1', stripped_source)
+        if source == 'documents/paper/data/ftoo_registers.tex':
+            stripped_source = re.sub(
+                rb'(?m)^  \{ [A-Za-z0-9_:-]+(?:~(?:---|/)~[^{}]*)? \}$', b'', stripped_source)
         for key in auxiliary_keys:
             raw_key, references, occurrence = auxiliary_patterns[key]
             if raw_key not in stripped_source:

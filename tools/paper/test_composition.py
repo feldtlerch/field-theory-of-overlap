@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -337,6 +338,266 @@ class Composition(unittest.TestCase):
             self.assertEqual(len(scope_fragments(root)), expected)
 
 
+class ContainerPreparation(unittest.TestCase):
+    repository = pathlib.Path(__file__).resolve().parents[2]
+    title = [dict(kind='text', decoded='Title')]
+    prose = dict(kind='paragraph', runs=[dict(kind='text', decoded='Body.')])
+    display = {'kind': 'equation', 'equation-kind': 'equation', 'star': False, 'rows': [{}]}
+
+    def check(self, block, tex, *, paper=True, keys=(), unit=None, children=None, mints=(), targets=None):
+        result = block['kind'].startswith('result')
+        unit = unit or ('result:test:one' if result else 'block:test:one')
+        owner = dict(id=unit, composition='corpus-slot', language='en', blocks=[block],
+                     document='paper-pilot' if paper else 'explainer-pilot')
+        if targets is None:
+            targets = {entry['key']: entry['key'] for entry in block.get('items', []) if 'key' in entry}
+            if not result and paper:
+                key = block.get('label') or block.get('key')
+                if key:
+                    targets[key] = key
+        owner['documentary-targets'] = targets
+
+        def check(data):
+            return corpus_slot_bodies(data, unit, 'sample.tex', 'source.tex', self.repository,
+                                      set(keys), [], corpus_by_id={unit: [owner]},
+                                      statement_by_id=children, get_mints=lambda: mints,
+                                      get_virtue_words=lambda: {'care'})
+        data = tex.encode()
+        bodies = check(data)
+        for changed in (data.rstrip(), data+b'\n', data.replace(b'Body.', b'Other.', 1),
+                        data.replace(b'\n\n', b'\n', 1), data.replace(b'  ', b' ', 1)):
+            if changed != data:
+                with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, '(?:Container fields differ|Corpus equation envelope|(?:Container|Plain list|Plain refrain) body differs)'):
+                    check(changed)
+        return bodies
+
+    def test_registered_source_and_duplicate_handle(self):
+        path = 'units/fixtures/result-modest.toml'
+        owner = tomllib.loads((self.repository/path).read_text())['unit']
+        block = owner['blocks'][0]
+        row = dict(unit=owner['id'], key=block['key'], unit_site=dict(file=path))
+        data = ('\\begin{definition}[\\hdr{nrm:modest}]\\grade{nec}\\PaperGradeGap{-2pt}\n'
+                '  '+block['children'][0]['runs'][0]['decoded'].replace('’', "'")+
+                '\n\\end{definition}\n').encode()
+        def verify(rows, keys):
+            corpus_slot_bodies(data, owner['id'], 'fixture.tex', 'source.tex', self.repository,
+                               keys, rows, corpus_by_id={owner['id']: [owner]})
+        keys = set()
+        verify([row], keys)
+        self.assertEqual(keys, {'nrm:modest'})
+        for rows, used in (([], set()), ([row], keys), ([row, row], set()),
+                           ([row | dict(key='nrm:unknown')], set())):
+            with self.assertRaisesRegex(ValueError, '(?:Container fields|Duplicate auxiliary handle)'):
+                verify(rows, used)
+
+    def test_result_environments_and_headers(self):
+        for env in ('insight', 'remark', 'definition', 'theorem', 'proposition',
+                    'lemma', 'corollary', 'postulate'):
+            block = {'kind': 'result-title-only', 'result-kind': env, 'title': 'A',
+                     'grade': 'nec', 'grade-gap': True, 'children': [self.prose, self.prose]}
+            tex = ('\\begin{'+env+'}[\\hdrtitleonly{A}]\\grade{nec}\\PaperGradeGap{-2pt}\n'
+                   '  Body.\n\n  Body.\n\\end{'+env+'}\n')
+            with self.subTest(env=env):
+                self.assertEqual(self.check(block, tex), ([b'Body.', b'Body.'], set()))
+                for change in (dict(key='x'), {'result-kind': 'proof'}, dict(grade='other')):
+                    with self.assertRaisesRegex(ValueError, '(?:Unknown container field|Container fields)'):
+                        self.check(block | change, tex)
+        block = {'kind': 'result-unbacked', 'result-kind': 'lemma', 'title': 'A',
+                 'key': 'th:x', 'children': [self.prose]}
+        tex = '\\begin{lemma}[\\hdrunbacked{A}{th:x}]\n  Body.\n\\end{lemma}\n'
+        self.check(block, tex)
+        with self.assertRaisesRegex(ValueError, 'Duplicate auxiliary handle'):
+            self.check(block, tex, keys={'th:x'})
+        with self.assertRaisesRegex(ValueError, 'Container fields'):
+            self.check(block, tex, unit='block:test:one')
+        with self.assertRaisesRegex(ValueError, 'Container fields'):
+            self.check(block, tex, unit='result:test:BAD')
+
+    def test_grant_scope_and_child_ownership(self):
+        key = 'sec:test:child'
+        use = dict(kind='use', unit=key, role='paragraph')
+        entry = dict(id=key, document='paper-pilot', texts={'en': 'Child.'}, math={})
+        grant = dict(kind='granting', explanation=self.title, constants=['c:Gstar'],
+                     children=[self.prose, self.display])
+        block = {'kind': 'result-title-only', 'result-kind': 'theorem', 'title': 'A',
+                 'children': [use, grant, self.prose]}
+        tex = ('\\begin{theorem}[\\hdrtitleonly{A}]\n  Child.\n\n'
+               '  \\begin{granting}[Title]{c:Gstar}\n  Body.\n'
+               '  \\begin{equation}x\\end{equation}\n  \\end{granting}\n  Body.\n\\end{theorem}\n')
+        self.assertEqual(self.check(block, tex, children={key: [entry]})[1], {key})
+        for changed in (tex.replace('c:Gstar', 'c:other'), tex.replace('[Title]', ''),
+                        tex.replace('Child.', 'Other.'), tex.replace('  \\end{granting}\n', '')):
+            with self.assertRaisesRegex(ValueError, '(?:Container (?:fields|body)|Corpus equation envelope)'):
+                self.check(block, changed, children={key: [entry]})
+        for owners in ([], [entry, entry], [entry | dict(document='explainer-pilot')]):
+            with self.assertRaisesRegex(ValueError, '(?:Corpus child owner|Container fields)'):
+                self.check(block, tex, children={key: owners})
+
+    def test_semantic_runs_and_grant_refusals(self):
+        runs = [dict(kind='style', style='strong', children=self.title),
+                dict(kind='space', space='en-space'), dict(kind='mention', text='nec'),
+                dict(kind='reference', command=r'\zcref', key='sec:x')]
+        block = dict(kind='statement', label='', title=self.title,
+                     children=[dict(kind='paragraph', runs=runs)])
+        tex = ('\\begin{statement}{}{Title}\n  \\textbf{Title}\\enspace '
+               '\\texttt{nec}\\zcref{sec:x}\n\\end{statement}\n')
+        self.check(block, tex, mints={'sec:x'})
+        with self.assertRaisesRegex(ValueError, 'Container fields'):
+            self.check(block, tex)
+        for changed in (tex.replace('textbf', 'emph'), tex.replace('zcref', 'see')):
+            with self.assertRaisesRegex(ValueError, 'Container body'):
+                self.check(block, changed, mints={'sec:x'})
+        note = dict(kind='formal-note', layout=[], runs=[
+            dict(kind='gloss', term=self.title, explanation=self.prose['runs']),
+            dict(kind='grade-word', word='nec'), dict(kind='space', space='quad')])
+        self.check(note, '\\formalfoot{\\gloss{Title}{Body.}\\gradeword{nec}\\quad }\n', paper=False)
+        for constants in ([], ['c:nu'], ['c:q', 'c:q']):
+            grant = dict(kind='granting', explanation=[], constants=constants, children=[self.prose])
+            result = {'kind': 'result-title-only', 'result-kind': 'lemma', 'title': 'A',
+                      'children': [grant]}
+            with self.assertRaisesRegex(ValueError, 'Container fields'):
+                self.check(result, '\\begin{lemma}[\\hdrtitleonly{A}]\n  \\begin{granting}{'
+                           +','.join(constants)+'}\n  Body.\n  \\end{granting}\n\\end{lemma}\n')
+
+    def test_statement_and_epist(self):
+        block = dict(kind='statement', label='s:a', title=self.title, children=[self.prose])
+        with self.assertRaisesRegex(ValueError, 'Container target'):
+            self.check(block, 'invalid', targets={})
+        self.check(block, '\\begin{statement}{s:a}{Title}\n  Body.\n\\end{statement}\n')
+        epist = block | dict(kind='epist', ref='s:b')
+        tex = '\\begin{epist}[label=s:a, title={Title}, ref=s:b]\n  Body.\n\\end{epist}\n'
+        self.check(epist, tex)
+        with self.assertRaisesRegex(ValueError, 'Container target'):
+            self.check(epist, tex, targets={'s:a': 's:b'})
+        with self.assertRaisesRegex(ValueError, 'Unknown container field'):
+            self.check(epist | dict(extra=True), tex)
+        with self.assertRaisesRegex(ValueError, 'Container fields'):
+            self.check(epist, tex, paper=False)
+        with self.assertRaisesRegex(ValueError, 'Container fields'):
+            self.check(epist | dict(ref='s:a'), tex.replace('ref=s:b', 'ref=s:a'))
+        with self.assertRaisesRegex(ValueError, 'Container fields'):
+            self.check(epist | dict(children=[self.display]),
+                       tex.replace('Body.', '\\begin{equation}x\\end{equation}'))
+
+    def test_series_and_appendix(self):
+        items = [dict(family=letter+'item', key=letter.upper()+':x', title=self.title,
+                      children=[self.prose, self.prose]) for letter in 'brtw']
+        block = dict(kind='series-list', items=items)
+        tex = '\\begin{serieslist}\n'+''.join(
+            '  \\'+letter+'item{'+letter.upper()+':x}{Title}\n    Body.\n\n    Body.\n'
+            for letter in 'brtw')+'\\end{serieslist}\n'
+        self.check(block, tex)
+        items[-1]['title'] = [dict(kind='text', decoded='keepers’ restraint')]
+        tex = tex.replace('{W:x}{Title}', '{W:x}{keepers’ restraint}')
+        self.check(block, tex)
+        with self.assertRaisesRegex(ValueError, 'Container target'):
+            self.check(block, tex, targets={})
+        with self.assertRaisesRegex(ValueError, 'Series item fields'):
+            self.check(block | dict(items=[items[0] | dict(extra=True)]), tex)
+        with self.assertRaisesRegex(ValueError, 'Duplicate auxiliary'):
+            self.check(block, tex, keys={'B:x'})
+        with self.assertRaisesRegex(ValueError, 'Container fields'):
+            self.check(dict(kind='series-list', items=[items[0] | dict(key='R:x')]),
+                       '\\begin{serieslist}\n  \\bitem{R:x}{Title}\n    Body.\n\n    Body.\n\\end{serieslist}\n')
+        entry = dict(key='app:x', title=self.title)
+        self.check(entry | dict(kind='gateway'), '\\gateway{app:x}{Title}\n')
+        with self.assertRaisesRegex(ValueError, 'Container target'):
+            self.check(entry | dict(kind='gateway'), 'invalid', targets={'app:x': 'app:y'})
+        for child, body in ((self.prose, 'Body.'), (self.display, '\n\\begin{equation}x\\end{equation}')):
+            app = entry | dict(kind='app-block', children=[child])
+            self.check(app, '\\appblock{app:x}{Title}'+body+'\n')
+            with self.assertRaisesRegex(ValueError, '(?:Container body|Corpus equation envelope)'):
+                self.check(app, '\\appblock{app:x}{Title}\n'+body+'\n')
+
+    def test_child_prose_and_display_ownership(self):
+        key = 'sec:test:child'
+        entry = dict(id=key, document='paper-pilot', texts={'en': 'Read @see{sec:x}.'}, math={})
+        use = dict(kind='use', role='paragraph', unit=key)
+        statement = dict(kind='statement', title=self.title, label='', children=[use])
+        tex = '\\begin{statement}{}{Title}\n  Read \\see{sec:x}.\n\\end{statement}\n'
+        self.check(statement, tex, children={key: [entry]}, mints={'sec:x'})
+        with self.assertRaisesRegex(ValueError, 'reference binding'):
+            self.check(statement, tex, children={key: [entry]})
+        with self.assertRaisesRegex(ValueError, 'Fragment body'):
+            self.check(statement, tex.replace('see', 'input'), children={key: [entry]})
+        display = self.display | dict(rows=[dict(label=dict(key='eq:x'))])
+        result = {'kind': 'result-title-only', 'result-kind': 'lemma', 'title': 'A',
+                  'children': [display]}
+        data = ('\\begin{lemma}[\\hdrtitleonly{A}]\n  \\begin{equation}x\\label{eq:x}'
+                '\\end{equation}\n\\end{lemma}\n')
+        self.check(result, data, targets={'eq:x': 'eq:x'})
+        with self.assertRaisesRegex(ValueError, 'Container fields'):
+            self.check(result, data, targets={'eq:x': 'eq:y'})
+
+    def test_semantic_modes(self):
+        for command in (r'\ftag', r'\see'):
+            run = dict(kind='reference', command=command, key='sec:x')
+            if command == r'\ftag':
+                run.update(kind='paper-tag', star=False)
+            with self.assertRaisesRegex(ValueError, 'List reference'):
+                self.check(dict(kind='itemize', items=[dict(runs=[run])]),
+                           '\\begin{itemize}[leftmargin=*]\n\\item '+command+'{sec:x}\n\\end{itemize}\n',
+                           paper=False, mints={'sec:x'})
+        runs = [dict(kind='virtue', companion=True, word='care'),
+                dict(kind='bibliography-citation', command=r'\textcite', keys=['foil:duhem']),
+                dict(kind='companion-reference', command=r'\papercref', star=True, key='sec:x'),
+                dict(kind='math', source='x')]
+        note = dict(kind='formal-note', layout=[], runs=runs)
+        tex = '\\formalfoot{\\papervirtue{care}\\textcite{foil:duhem}\\papercref*{sec:x}$x$}\n'
+        self.check(note, tex, paper=False)
+        for old, new in (('care', 'bogus'), ('duhem', 'missing'), ('cref', 'see'), ('$x$', '$y$')):
+            with self.assertRaisesRegex(ValueError, 'Container body'):
+                self.check(note, tex.replace(old, new), paper=False)
+        for name, run, body in (
+                ('paper-tag', dict(command=r'\ftag', star=False), r'\ftag{pr:test}'),
+                ('visible-handle', {}, r'\handle{pr:test}')):
+            block = dict(kind='refrain-body', companion=False, label='',
+                         runs=[dict(kind=name, key='pr:test', **run)])
+            with patch('prepare.bindings', return_value={'pr:test': dict(source_status='paper',
+                                                                         spelling='pr:test')}):
+                self.check(block, '\\refrain{}{'+body+'}\n')
+            with patch('prepare.bindings', return_value={}), self.assertRaisesRegex(ValueError, 'Container fields'):
+                self.check(block, '\\refrain{}{'+body+'}\n')
+
+    def test_companion_lists_and_notes(self):
+        item = dict(kind='itemize', items=[dict(runs=self.title), dict(children=[self.prose]*2)])
+        tex = '\\begin{itemize}[leftmargin=*]\n\\item Title\n\\item Body.\n\nBody.\n\\end{itemize}\n'
+        self.check(item, tex, paper=False)
+        with self.assertRaisesRegex(ValueError, '(?:Container fields|Plain list owner)'):
+            self.check(item, tex)
+        with self.assertRaisesRegex(ValueError, 'Container fields'):
+            self.check(item | dict(items=[dict(runs=self.title, extra=True)]), tex, paper=False)
+        for layout in ([], ['stretch=2em'], ['stretch=2em', 'wholewords']):
+            note = dict(kind='formal-note', layout=layout, runs=self.prose['runs'])
+            option = '\\PaperParagraph{'+','.join(layout)+'}' if layout else ''
+            tex = '\\formalfoot{'+option+'Body.}\n'
+            self.check(note, tex, paper=False)
+            with self.assertRaisesRegex(ValueError, '(?:Container fields|Plain list owner)'):
+                self.check(note, tex)
+        with self.assertRaisesRegex(ValueError, '(?:Container fields|Plain list owner)'):
+            self.check(note | dict(layout=['wholewords']), '\\formalfoot{\\PaperParagraph{wholewords}Body.}\n',
+                       paper=False)
+
+    def test_refrain_modes(self):
+        for paper in (True, False):
+            tex = ('\\refrain' if paper else '\\paperrefrain')+'{}{Body.}\n'
+            block = dict(kind='refrain-body', companion=not paper, label='', runs=self.prose['runs'])
+            self.assertEqual(self.check(block, tex, paper=paper)[1], set())
+            for mutation in (dict(label='x'), dict(companion=paper)):
+                with self.assertRaisesRegex(ValueError, '(?:Container fields|Plain list owner)'):
+                    self.check(block | mutation, tex, paper=paper)
+            key = 'sec:refrain:one-two'
+            entry = dict(id=key, document='paper-pilot', texts={'en': 'Body.'}, math={})
+            native = dict(kind='refrain', quoted=not paper, unit=key)
+            with self.assertRaisesRegex(ValueError, 'Plain refrain owner'):
+                self.check(native | dict(quoted=True), tex, paper=paper, children={key: [entry]})
+            if paper:
+                self.assertEqual(self.check(native, tex, children={key: [entry]})[1], {key})
+            else:
+                with self.assertRaisesRegex(ValueError, 'Plain refrain owner'):
+                    self.check(native, tex, paper=False, children={key: [entry]})
+
+
 class CorpusSlotPreparation(unittest.TestCase):
     def test_multiline_slot_does_not_shift_later_marker(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -433,6 +694,18 @@ class CorpusSlotPreparation(unittest.TestCase):
                     patch('prepare.assembly_json', return_value=json.dumps(bridge).encode()):
                 with self.assertRaisesRegex(ValueError, 'Authored paragraph duplicates'):
                     declared_fragments(root, [source])
+                register = 'documents/paper/data/ftoo_registers.tex'
+                (root/register).parent.mkdir(parents=True)
+                (root/register).write_bytes(b'  { nrm:modest }\n  { f:eff~/~nrm:modest }\n')
+                marker = ('% generated: '+unit+'\n').encode()
+                ref = b'\\begin{epist}[label=e:a, title={Title},\n  ref=nrm:modest]\n'
+                (root/source).write_bytes(marker+ref)
+                declared_fragments(root, [source, register])
+                for extra in (b'nrm:modest', b'ref=nrm:modest]', b'\\label{nrm:modest}'):
+                    (root/source).write_bytes(marker+ref+extra+b'\n')
+                    with self.assertRaisesRegex(ValueError, 'outside a reference'):
+                        declared_fragments(root, [source, register])
+
     def test_paragraph_tail_starts_with_its_prose(self):
         unit = 'sec:corpus:' + 'a' * 64
         body = b'Recovery of a quantity.\n\\par\n'
@@ -542,6 +815,9 @@ class CorpusSlotPreparation(unittest.TestCase):
             root = pathlib.Path(directory)
             statements = root/'units/statements'
             statements.mkdir(parents=True)
+            bib = root/'documents/paper/references.bib'
+            bib.parent.mkdir(parents=True)
+            bib.write_text('@article{a:signaling,\n}\n@book{foil:duhem,\n}\n')
             (statements/'econ.toml').write_text(
                 'schema = 1\n[unit]\nid = "sec:econ:test"\n'
                 '[unit.documentary-targets]\nbox = "e:test"\n'
@@ -555,6 +831,36 @@ class CorpusSlotPreparation(unittest.TestCase):
             body, label = checked_econ_fragment(
                 data, 'sec:econ:test', 'fragment.tex', root, target, True)
             self.assertIn(b'\\textcite{a:signaling}', body)
+            def inspect(value, ordered=True, mints=()):
+                return checked_econ_fragment(value, 'sec:econ:test', 'fragment.tex', root,
+                                             target, ordered, get_mints=lambda: mints)
+
+            linked = data.replace(b' body', b' \\see{pr:span} \\zcref{eq:x}')
+            inspect(linked, mints={'pr:span', 'eq:x'})
+            for bad in (linked, linked.replace(b'\\see', b'\\input'),
+                        data.replace(b'\\textcite', b'\\cite')):
+                with self.assertRaises(ValueError):
+                    inspect(bad, mints={'eq:x'})
+            direct = data.removesuffix(b'\\par\n').replace(b'\\textcite', b'\\parencite')
+            inspect(direct, False)
+            for bad in (direct.replace(b'\\parencite', b'\\textcite'),
+                        direct.replace(b' body', b'\\parencite{a:signaling}'),
+                        direct.replace(b' body', b'\\see{pr:span}'),
+                        direct.replace(b'a:signaling', b'foil:duhem')):
+                with self.assertRaises(ValueError):
+                    inspect(bad, False)
+            path = statements/'econ.toml'
+            original = path.read_text()
+            path.write_text(original.replace('"a:signaling"', '"a:signaling", "foil:duhem"'))
+            mixed = data.replace(b'a:signaling', b'a:signaling,foil:duhem')
+            inspect(mixed)
+            with self.assertRaisesRegex(ValueError, 'citation order'):
+                inspect(mixed.replace(b'\\textcite{a:signaling,foil:duhem}',
+                                      b'\\textcite{foil:duhem,a:signaling}'))
+            path.write_text(path.read_text().replace('foil:duhem', 'foil:missing'))
+            with self.assertRaisesRegex(ValueError, 'Citation binding'):
+                inspect(mixed.replace(b'foil:duhem', b'foil:missing'))
+            path.write_text(original)
             self.assertEqual(label, 'e:test')
             for changed, reason in (
                 (data.replace(b'title={Test}', b'title={Other}'), 'Econ options differ'),
