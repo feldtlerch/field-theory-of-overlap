@@ -2349,7 +2349,10 @@ fn table_fields(text: &str, start: usize, closed: usize) -> Option<BlockFields> 
         });
         rows.push(row);
     }
-    if rows.is_empty() || rows.iter().any(|row| row.len() != columns.chars().count()) {
+    if rows.is_empty() {
+        return None;
+    }
+    if !checked_geometry(columns, &rows) {
         return None;
     }
     Some(BlockFields::Table {
@@ -2357,6 +2360,36 @@ fn table_fields(text: &str, start: usize, closed: usize) -> Option<BlockFields> 
         rows,
         caption: None,
     })
+}
+
+fn checked_geometry(columns: &str, rows: &[Vec<TableCell>]) -> bool {
+    let columns_checked = columns
+        .chars()
+        .map(|column| crate::TableColumn::parse(&column.to_string()))
+        .collect::<Result<Vec<_>, _>>()
+        .ok();
+    let Some(columns_checked) = columns_checked else {
+        return false;
+    };
+    let grid = crate::TableRows {
+        body: rows
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .enumerate()
+                    .map(|(column, cell)| crate::TableCell {
+                        column,
+                        column_span: cell.column_span,
+                        row_span: cell.row_span,
+                        alignment: None,
+                        content: cell.text.as_str(),
+                    })
+                    .collect()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    crate::StructuredTable::new(columns_checked, grid).is_ok()
 }
 
 fn child_hook_end(text: &str, start: usize, line_end: usize) -> Option<usize> {

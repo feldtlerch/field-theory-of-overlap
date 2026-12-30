@@ -1987,6 +1987,9 @@ fn check_main(
         }
         if let Some(plain) = &block.plain {
             match plain {
+                super::plan::PlainBlock::Table(_) => {
+                    return Err(mismatch(plan, "missing withheld table gap"));
+                }
                 super::plan::PlainBlock::Equation(eq) => {
                     let mut leaves = prepared.iter().filter(|item| {
                         item.block == index && item.run >= super::html::EQUATION_RUN_BASE
@@ -3451,7 +3454,11 @@ pub(super) fn recover_slot(
     {
         let block_index = first_block + offset;
         parts.push(
-            if let Some(super::plan::PlainBlock::Equation(eq)) = &plan.blocks[block_index].plain {
+            if let Some(super::plan::PlainBlock::Table(_)) = &plan.blocks[block_index].plain {
+                return Err(mismatch(plan, "withheld table in corpus slot"));
+            } else if let Some(super::plan::PlainBlock::Equation(eq)) =
+                &plan.blocks[block_index].plain
+            {
                 let mut leaves = prepared.iter().filter(|item| {
                     item.block == block_index && item.run >= super::html::EQUATION_RUN_BASE
                 });
@@ -3654,4 +3661,60 @@ mod slot_text_tests {
         };
         assert_eq!(slot_node_text(&other), None);
     }
+}
+
+#[cfg(test)]
+pub(super) fn recover_grid(node: &Node, table: &super::display::Grid) -> bool {
+    let clean = |text: &str| ftoo_manifest::reader_label_literals(text).is_empty();
+    if !table.screen_admitted()
+        || !clean(&table.caption)
+        || !table
+            .ordered()
+            .flatten()
+            .all(|cell| clean(cell.content.value()))
+        || node != &super::html::grid(table)
+    {
+        return false;
+    }
+    let Node::Element { children, .. } = node else {
+        return false;
+    };
+    let [
+        Node::Element {
+            children: groups, ..
+        },
+    ] = children.as_slice()
+    else {
+        return false;
+    };
+    let mut actual = groups
+        .iter()
+        .filter(|n| matches!(n, Node::Element {name, ..} if name=="tbody" || name=="thead"))
+        .flat_map(|node| match node {
+            Node::Element { children, .. } => children.as_slice(),
+            Node::Text(_) => &[],
+        });
+    for row in table.ordered() {
+        let Some(Node::Element { children, .. }) = actual.next() else {
+            return false;
+        };
+        if children.len() != row.len()
+            || !children.iter().zip(row).all(|(child, cell)| {
+                let Node::Element { children, .. } = child else {
+                    return false;
+                };
+                match (&cell.content, children.as_slice()) {
+                    (_, []) => cell.content.value().is_empty(),
+                    (_, [Node::Text(text)]) => text == cell.content.value(),
+                    (_, [Node::Element { children, .. }]) => {
+                        children == &[Node::Text(cell.content.value().into())]
+                    }
+                    _ => false,
+                }
+            })
+        {
+            return false;
+        }
+    }
+    actual.next().is_none()
 }

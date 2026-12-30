@@ -197,6 +197,17 @@ fn support_required_078_slot_forms_reach_all_writers_and_recovery()
 }
 
 #[test]
+fn support_required_081_table_probes() -> Result<(), Box<dyn std::error::Error>> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let support = NativeSupport::from_environment(&root).map_err(|error| format!("{error:?}"))?;
+    super::super::fixed_views::probes::ACTIVE.set(true);
+    let result = super::super::prepare_documents(&root, &support);
+    super::super::fixed_views::probes::ACTIVE.set(false);
+    result.map_err(|error| format!("{error:?}"))?;
+    Ok(())
+}
+
+#[test]
 fn support_required_079_screen_probes() -> Result<(), Box<dyn std::error::Error>> {
     semantic_fixture(true, false, false)
 }
@@ -490,6 +501,24 @@ runs = [
         let text = std::str::from_utf8(actual.bytes())?;
         assert!(text.contains("This conclusion uses the stated premise."));
         assert!(text.contains("What does the premise buy?"));
+        if !probes {
+            assert!(text.contains(super::super::plan::WITHHELD_PASSAGE));
+            assert!(!text.contains("Fourth"));
+        }
+    }
+    if !probes {
+        check_table_gap(prepared.html_gap_rows());
+        let table = prepared
+            .artifacts()
+            .iter()
+            .find(|item| {
+                Path::new(item.path())
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("tex"))
+                    && String::from_utf8_lossy(item.bytes()).starts_with(r"\begin{tabular}{lr}")
+            })
+            .expect("generated table slot");
+        check_table_transfer(root, table.bytes())?;
     }
     for suffix in [
         "en.labels.md",
@@ -1162,6 +1191,61 @@ language = "en"
     Ok(())
 }
 
+fn check_table_gap(rows: &[super::super::HtmlGapRow]) {
+    use crate::paper::{PaperFault, html_gaps};
+    let mut matches = rows.iter().filter(|row| row.unit == "block:probe:table");
+    let row = matches.next().expect("withheld table");
+    assert!(matches.next().is_none());
+    assert_eq!(row.document, "explainer-pilot");
+    assert_eq!(row.inline_kind, "table");
+    let isolated = std::slice::from_ref(row);
+    let bytes = html_gaps::canonical(isolated).unwrap();
+    let register: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        register,
+        serde_json::json!({
+            "schema": 1,
+            "gaps": [{
+                "document": "explainer-pilot",
+                "unit": "block:probe:table",
+                "block": row.block,
+                "inline-kind": "table",
+            }]
+        })
+    );
+    assert!(matches!(
+        html_gaps::refusal(isolated),
+        Err(PaperFault::Release { part: "HTML block gaps", reason })
+            if reason.contains(&format!("block:probe:table block {} table", row.block))
+    ));
+}
+
+fn check_table_transfer(root: &Path, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    use ftoo_manifest::corpus::{admit_slot, check_transfer, import_source};
+    let file = "units/corpus/probe-table.toml";
+    let draft = crate::units::corpus::parse_slot(&crate::UnitSource {
+        file: file.into(),
+        bytes: fs::read(root.join(file))?,
+    })
+    .unwrap();
+    let slot = admit_slot(draft, file, |_, _, _| false).unwrap();
+    let path = "documents/paper/explainer/explainer.tex";
+    let source = import_source(path, bytes, crate::hex(&sha2::Sha256::digest(bytes)), &[]).unwrap();
+    let lines = std::str::from_utf8(bytes)?.lines().count();
+    check_transfer(&slot, &source, path, bytes, 1, lines).unwrap();
+    let swapped = std::str::from_utf8(bytes)?.replace("Third & Fourth", "Fourth & Third");
+    assert_ne!(swapped.as_bytes(), bytes);
+    let changed = import_source(
+        path,
+        swapped.as_bytes(),
+        crate::hex(&sha2::Sha256::digest(swapped.as_bytes())),
+        &[],
+    )
+    .unwrap();
+    assert!(check_transfer(&slot, &changed, path, swapped.as_bytes(), 1, lines).is_err());
+    Ok(())
+}
+
 fn direct_notes(root: &Path, probes: bool, rich: bool) -> Result<(), Box<dyn std::error::Error>> {
     use std::fmt::Write as _;
     let path = root.join("documents/paper/explainer/explainer.tex");
@@ -1187,6 +1271,12 @@ layout = ["stretch=2em","wholewords"]
 runs = [{kind="text",decoded="First "},{kind="paper-tag",command='\ptg',star=true,key="pr:agg"},{kind="text",decoded=". Compare "},{kind="paper-tag",command='\ptg',star=false,key="pr:agg"},{kind="text",decoded=" with "},{kind="companion-reference",command='\papercref',star=false,key="sec:generators"},{kind="text",decoded=". Return to "},{kind="paper-tag",command='\ptg',star=false,key="pr:agg"},{kind="text",decoded="."}]"#,
         ),
         (
+            "table",
+            r#"kind = "table"
+columns = "lr"
+rows = [["First","Second"],["Third","Fourth"]]"#,
+        ),
+        (
             "note",
             r#"kind = "formal-note"
 layout = ["stretch=2em","wholewords"]
@@ -1200,7 +1290,7 @@ label = ""
 runs = [{kind="text",decoded="What does the premise buy?"}]"#,
         ),
     ] {
-        if matches!(name, "list" | "links") && !probes {
+        if (matches!(name, "list" | "links") && !probes) || (name == "table" && probes) {
             continue;
         }
         let body = if name == "links" && rich {

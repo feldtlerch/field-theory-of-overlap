@@ -109,3 +109,182 @@ pub(super) fn render(body: &DisplayBody, target: DocumentTarget) -> String {
     }
     output
 }
+
+/// The public caption and geometry are shared by all three writers.
+#[derive(Clone, Debug)]
+pub(super) struct Grid {
+    pub key: String,
+    pub caption: String,
+    pub cells: ftoo_manifest::StructuredTable<Content>,
+    pub columns: String,
+}
+
+#[derive(Clone, Debug)]
+#[cfg_attr(not(test), allow(dead_code))] // Fixed register cells are constructed by the observation reader.
+pub(super) enum Content {
+    Text(String),
+    Strong(String),
+    Link(String, String),
+    Group(String),
+}
+
+impl From<String> for Content {
+    fn from(value: String) -> Self {
+        Self::Text(value)
+    }
+}
+
+impl Content {
+    fn observed(&self) -> bool {
+        let text = self.value();
+        if text.contains("--")
+            || text.trim() != text
+            || text.chars().any(char::is_control)
+            || text.contains(['|', '<', '>', '&', '$', '\\'])
+        {
+            return false;
+        }
+        match self {
+            Self::Text(_) => true,
+            Self::Link(_, target) => {
+                !text.is_empty()
+                    && target.strip_prefix('#').map_or_else(
+                        || {
+                            target
+                                .strip_prefix("../../../generated/paper/paper.pdf#page=")
+                                .is_some_and(|page| {
+                                    !page.starts_with('0')
+                                        && page.bytes().all(|b| b.is_ascii_digit())
+                                        && page.parse::<usize>().is_ok()
+                                })
+                        },
+                        |id| {
+                            !id.is_empty()
+                                && id.bytes().all(|b| {
+                                    b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'
+                                })
+                        },
+                    )
+            }
+            Self::Group(_) | Self::Strong(_) => !text.is_empty(),
+        }
+    }
+
+    pub(super) fn value(&self) -> &str {
+        match self {
+            Self::Text(text) | Self::Strong(text) | Self::Group(text) | Self::Link(text, _) => text,
+        }
+    }
+}
+
+impl Grid {
+    pub(super) fn body(columns: &str, rows: &[Vec<String>]) -> Self {
+        let body = rows
+            .iter()
+            .map(|cells| cells.iter().cloned().map(Content::Text).collect())
+            .collect();
+        Self::new("", "", columns, vec![], body).expect("checked slot table")
+    }
+
+    pub(super) fn new(
+        key: &str,
+        caption: &str,
+        columns: &str,
+        header: Vec<Content>,
+        rows: Vec<Vec<Content>>,
+    ) -> Option<Self> {
+        use ftoo_manifest::{StructuredTable, TableCell, TableColumn, TableRows};
+        if caption
+            .strip_prefix("Table ")
+            .is_some_and(|tail| tail.starts_with(|c: char| c.is_ascii_digit()))
+            || caption.contains("--")
+            || caption.chars().any(char::is_control)
+            || !columns.bytes().all(|c| matches!(c, b'l' | b'c' | b'r'))
+            || key.is_empty() != caption.is_empty()
+            || !key
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            || caption.contains(['|', '\n', '<', '>', '&'])
+        {
+            return None;
+        }
+        let width = columns.len();
+        let checked = columns
+            .chars()
+            .map(|c| TableColumn::parse(&c.to_string()))
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?;
+        let row = |cells: Vec<Content>| {
+            let single = cells.len() == 1;
+            cells
+                .into_iter()
+                .enumerate()
+                .map(|(column, content)| {
+                    let span = matches!(content, Content::Group(_));
+                    if (span && (!single || width < 2)) || !content.observed() {
+                        return None;
+                    }
+                    Some(TableCell {
+                        alignment: None,
+                        column,
+                        column_span: if span { width } else { 1 },
+                        row_span: 1,
+                        content,
+                    })
+                })
+                .collect::<Option<Vec<_>>>()
+        };
+        let groups = TableRows {
+            header: if header.is_empty() {
+                vec![]
+            } else {
+                vec![row(header)?]
+            },
+            body: rows.into_iter().map(row).collect::<Option<_>>()?,
+            footer: Vec::new(),
+        };
+        Some(Self {
+            key: key.into(),
+            caption: caption.into(),
+            columns: columns.into(),
+            cells: StructuredTable::new(checked, groups).ok()?,
+        })
+    }
+
+    /// Test-only geometry for in-memory writer and recovery probes.
+    #[cfg(test)]
+    pub(super) fn screen_admitted(&self) -> bool {
+        let groups = self.cells.rows();
+        !self.key.is_empty()
+            && !self.caption.is_empty()
+            && !self.caption.contains(['|', '\\', '$', '<', '>', '&'])
+            && matches!(groups.header.as_slice(), [cells] if cells.iter().all(|cell| {
+                cell.column_span == 1 && cell.row_span == 1
+                    && matches!(&cell.content, Content::Text(value) if !value.is_empty())
+                    && cell.content.observed()
+            }))
+            && groups.footer.is_empty()
+            && groups.body.iter().all(|row| {
+                row.iter().all(|cell| {
+                    cell.row_span == 1
+                        && cell.content.observed()
+                        && match cell.content {
+                            Content::Group(_) => {
+                                row.len() == 1
+                                    && cell.column_span == self.columns.len()
+                                    && cell.column_span > 1
+                            }
+                            _ => cell.column_span == 1,
+                        }
+                })
+            })
+    }
+
+    pub(super) fn ordered(&self) -> impl Iterator<Item = &Vec<ftoo_manifest::TableCell<Content>>> {
+        self.cells
+            .rows()
+            .header
+            .iter()
+            .chain(&self.cells.rows().body)
+    }
+}

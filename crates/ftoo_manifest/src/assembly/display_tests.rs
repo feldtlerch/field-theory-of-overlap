@@ -823,15 +823,15 @@ fn display_and_documentary_register_statements_are_exact() {
         vec![
             (
                 RuleId::M058,
-                "Every display has one existing unit owner, exactly one admitted body per target and required language, every body occurrence resolves under that unit's checked context, and a display unit occurs only as a skeleton leaf.",
-                "All display companion records and every cell or figure-label occurrence.",
+                "Every display has one existing unit owner, exactly one admitted body per target and required language, every body occurrence resolves under that unit's checked context, and a display unit occurs only as a skeleton leaf. For an uncaptioned plain corpus table check rectangular geometry at its owning block index.",
+                "All display companion records and every cell or figure-label occurrence. Includes the plain uncaptioned corpus table subset on the TeX route.",
                 RuleState::Enforced,
                 None
             ),
             (
                 RuleId::M059,
-                "Within each display, addressed tag sets and cited label sets are separately equal across all target and language bodies, retaining every occurrence independently of order and multiplicity.",
-                "All display bodies after complete body reference resolution.",
+                "Within each display, addressed tag sets and cited label sets are separately equal across all target and language bodies, retaining every occurrence independently of order and multiplicity. For a plain corpus table compare the ordered physical rows and escaped cell text recovered from TeX with the admitted rectangle.",
+                "All display bodies after complete body reference resolution. Includes the plain uncaptioned corpus table subset on the TeX route.",
                 RuleState::Enforced,
                 None
             ),
@@ -1999,5 +1999,131 @@ fn documentary_display_tags_refuse_live_domain_and_retirement() {
                 );
             }
         });
+    }
+}
+
+#[test]
+fn structured_table_checks_every_group_and_slot() {
+    let cell = |column, column_span, row_span| TableCell {
+        alignment: Some(CellAlignment::Center),
+        column,
+        column_span,
+        row_span,
+        content: (),
+    };
+    let check = |width, rows| StructuredTable::new(vec![TableColumn::Left; width], rows);
+    let empty = TableRows::default();
+    assert!(check(1, empty.clone()).is_ok());
+    for width in [0, 17] {
+        assert_eq!(check(width, empty.clone()), Err(GridFault::Columns));
+    }
+    let row = vec![cell(0, 16, 1)];
+    let full = TableRows {
+        header: vec![row.clone(); 16],
+        body: vec![row.clone(); 1024],
+        footer: vec![row.clone(); 16],
+    };
+    assert!(check(16, full.clone()).is_ok());
+    for group in 0..3 {
+        let mut rows = full.clone();
+        let target = match group {
+            0 => &mut rows.header,
+            1 => &mut rows.body,
+            _ => &mut rows.footer,
+        };
+        target.push(row.clone());
+        assert_eq!(check(16, rows), Err(GridFault::Rows));
+    }
+    for group in [TableGroup::Header, TableGroup::Body, TableGroup::Footer] {
+        let span = GridFault::Span(group, 1, 0);
+        for (cells, fault) in [
+            (vec![cell(0, 0, 1)], span),
+            (vec![cell(0, 17, 1)], span),
+            (vec![cell(0, 16, 0)], span),
+            (vec![cell(0, 16, 2)], span),
+            (vec![cell(usize::MAX, 1, 1)], span),
+            (vec![cell(8, 8, 1), cell(0, 8, 1)], span),
+            (
+                vec![cell(0, 9, 1), cell(8, 7, 1)],
+                GridFault::Span(group, 1, 1),
+            ),
+            (vec![cell(0, 15, 1)], GridFault::Gap(group, 1, 1)),
+        ] {
+            let mut rows = full.clone();
+            let target = match group {
+                TableGroup::Header => &mut rows.header,
+                TableGroup::Body => &mut rows.body,
+                TableGroup::Footer => &mut rows.footer,
+            };
+            target[1] = cells;
+            assert_eq!(check(16, rows), Err(fault));
+        }
+    }
+}
+
+#[test]
+fn structured_columns_have_closed_width_intents() {
+    use TableColumn as Col;
+    for (token, expected) in [
+        ("l", Col::Left),
+        ("c", Col::Center),
+        ("r", Col::Right),
+        ("L", Col::FlexibleLeft(100)),
+        ("C", Col::FlexibleCenter(100)),
+        ("X", Col::FlexibleJustified(100)),
+        (r">{\RaggedRight\arraybackslash}X", Col::FlexibleLeft(100)),
+        (
+            r">{\RaggedRight\arraybackslash}p{.16\textwidth}",
+            Col::RaggedParagraph(16),
+        ),
+        (
+            r">{\bfseries\RaggedRight}p{0.14\textwidth}",
+            Col::BoldRaggedParagraph(14),
+        ),
+    ] {
+        assert_eq!(TableColumn::parse(token), Ok(expected));
+    }
+    for column in [
+        Col::Paragraph(0),
+        Col::Paragraph(101),
+        Col::RaggedParagraph(0),
+        Col::RaggedParagraph(101),
+        Col::BoldRaggedParagraph(0),
+        Col::BoldRaggedParagraph(101),
+        Col::FlexibleJustified(0),
+        Col::FlexibleLeft(0),
+        Col::FlexibleCenter(0),
+    ] {
+        let rows = TableRows::<()>::default();
+        assert_eq!(
+            StructuredTable::new(vec![column], rows),
+            Err(GridFault::Preamble)
+        );
+    }
+    assert_eq!(
+        TableColumn::parse(r">{\hsize=1.35\hsize}L"),
+        Ok(TableColumn::FlexibleLeft(135))
+    );
+    assert_eq!(
+        TableColumn::parse(r"p{.16\textwidth}"),
+        Ok(TableColumn::Paragraph(16))
+    );
+    assert_eq!(
+        TableColumn::parse(r">{\hsize=.65\hsize}X"),
+        Ok(TableColumn::FlexibleJustified(65))
+    );
+    assert_eq!(
+        TableColumn::parse(r">{\hsize=1.35\hsize}C"),
+        Ok(TableColumn::FlexibleCenter(135))
+    );
+    for token in [
+        "",
+        r">{\input{file}}L",
+        r"p{0\textwidth}",
+        r">{\hsize=999\hsize}L",
+        r">{\hsize=-1\hsize}L",
+        r"l\relax",
+    ] {
+        assert_eq!(TableColumn::parse(token), Err(GridFault::Preamble));
     }
 }

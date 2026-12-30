@@ -1,7 +1,7 @@
-"""Located source-to-PDF evidence for the explainer's nine-kind table.
+"""Located PDF table evidence for the explainer and paper.
 
-This profile covers one delivered table. Its coordinate cuts lie in measured
-empty gutters; a changed layout needs a new profile and reviewed evidence.
+The original nine-kind source comparison and measured corpus profiles share
+the delivered layout reader. Changed gutters require reviewed measurements.
 """
 
 import argparse
@@ -291,6 +291,127 @@ def main():
         args.output.write_text(encoded, encoding='utf-8')
     else:
         print(encoded, end='')
+
+
+
+def corpus_rows(page, cuts, starts, bottom, spans=(), *, expected_empty=(),
+                expected_band_count=None, body_end=None, expected_starts=None):
+    """Read measured row bands in visual order, including wrapped cells."""
+    text, rectangles = page['text'], page['rectangles']
+    need(len(text) == len(rectangles) and starts and
+         all(a < b for edges in (cuts, (*starts, bottom))
+             for a, b in zip(edges, edges[1:])), 'GeometryAmbiguous', 'invalid grid')
+    rows = [[[] for _ in range(len(cuts) + 1)] for _ in starts]
+    need(expected_band_count is None or expected_band_count == len(rows),
+         'RowCountMismatch', str(len(rows)))
+    need(body_end is None or body_end >= bottom, 'GeometryAmbiguous', 'invalid bottom')
+    for index in spans:
+        need(0 <= index < len(rows) and cuts, 'SpanMismatch', str(index))
+        rows[index] = [[]]
+    edges = (*starts, bottom)
+    for char, rect in zip(text, rectangles):
+        x, y, right, base = rect
+        if char in '\r\n':
+            continue
+        if not char.isspace():
+            need(y <= base and x <= right and not any(y <= edge <= base for edge in edges),
+                 'GeometryAmbiguous', f'glyph crosses row cut at {x},{y}')
+            need(body_end is None or not bottom < y < body_end, 'ExtraRow', str(y))
+        row = band((y + base) / 2, edges)
+        if row is None:
+            continue
+        if row in spans:
+            rows[row][0].append((rect, char))
+            continue
+        if not char.isspace():
+            need(all(right < cut - 0.5 or x > cut + 0.5 for cut in cuts),
+                 'GeometryAmbiguous', f'unclear gutter in row {row + 1} at {x},{y}')
+        column = sum((x + right) / 2 > cut for cut in cuts)
+        rows[row][column].append((rect, char))
+    for index in spans:
+        ink = [rect for rect, char in rows[index][0] if not char.isspace()]
+        for cut in cuts:
+            left = [r for r in ink if r[0] < cut]
+            right = [r for r in ink if r[2] > cut]
+            need(any(b[0] - a[2] <= 4 and a[1] <= b[3] and b[1] <= a[3]
+                     for a in left for b in right), 'SpanMismatch', str(index))
+    result = [[read_cell(cell, (i, j) in expected_empty) for j, cell in enumerate(row)]
+              for i, row in enumerate(rows)]
+    if expected_starts is not None:
+        need(len(expected_starts) == len(result) and
+             all(row[0]['text'].startswith(prefix)
+                 for row, prefix in zip(result, expected_starts)),
+             'RowStartMismatch', str(expected_starts))
+    return result
+
+
+def read_cell(cell, empty=False):
+    ink = [rect for rect, char in cell if not char.isspace()]
+    if empty:
+        need(not ink, 'UnexpectedCell', 'declared blank contains text')
+        return dict(text='', box=None)
+    need(ink, 'MissingCell', 'empty measured cell')
+    lines = []
+    for rect, char in sorted(cell, key=lambda item: item[0][1]):
+        if not lines or rect[1] >= max(r[3] for r, _ in lines[-1]):
+            lines.append([])
+        lines[-1].append((rect, char))
+
+    def words(line):
+        result = []
+        edge = None
+        for rect, char in sorted(line, key=lambda item: item[0][0]):
+            if edge is not None and rect[0] - edge > 4 and not char.isspace() and not result[-1].isspace():
+                result.append(' ')
+            result.append(char)
+            edge = max(edge or rect[2], rect[2])
+        return ''.join(result).strip()
+
+    text = '\n'.join(filter(None, map(words, lines)))
+    return dict(text=text.strip(), box=box(ink))
+
+
+def corpus_table(pdf, pages, destination, caption, cuts, bands, header, *,
+                 expected_row_count=None, profiles=None):
+    """Bind a unique caption or section heading to its one-based destination."""
+    first = pdf.destination(destination)
+    pattern = re.compile('^' + re.escape(caption) + '$', re.M)
+    matches = [index for index, page in enumerate(pages, 1)
+               for _ in pattern.finditer(page['text'])]
+    need(matches == [first], 'CaptionAmbiguous', caption)
+    if destination.startswith('table.'):
+        number = destination.removeprefix('table.')
+        need(caption.startswith(f'Table {number}: '), 'NumberMismatch', caption)
+    need(bands and first + len(bands) - 1 <= len(pages), 'MissingPage', caption)
+    continued = re.compile('^' + re.escape(caption + ' (continued)') + '$', re.M)
+    need(not any(continued.search(page['text']) for page in pages[first + len(bands) - 1:]),
+         'UnexpectedContinuation', caption)
+    need(profiles is None or len(profiles) == len(bands), 'MissingPage', caption)
+    result = []
+    for offset, (starts, bottom, *spans) in enumerate(bands):
+        page = pages[first + offset - 1]
+        title = caption + (' (continued)' if offset else '')
+        if not offset or destination.startswith('table.'):
+            # Destination coordinates would refine page-only lookup. Require a clear
+            # caption gap for numbered tables. Section headings can introduce prose.
+            hits = list(re.finditer('^' + re.escape(title) + '$', page['text'], re.M))
+            need(len(page['text']) == len(page['rectangles']) and len(hits) == 1 and
+                 0 < starts[0] - page['rectangles'][hits[0].start()][1] < 160,
+                 'CaptionAmbiguous', title)
+            if destination.startswith('table.'):
+                need(all(char.isspace() or rect[1] >= starts[0] or rect[3] <=
+                         page['rectangles'][hits[0].start()][1]
+                         for i, (char, rect) in enumerate(zip(page['text'], page['rectangles']))
+                         if not hits[0].start() <= i < hits[0].end()),
+                     'CaptionAmbiguous', title)
+        profile = profiles[offset] if profiles else {}
+        rows = corpus_rows(page, cuts, starts, bottom, *spans, **profile)
+        actual = tuple(''.join(cell['text'].split()) for cell in rows[0])
+        need(actual == header, 'HeaderMismatch', str(actual))
+        result.append(dict(page=first + offset, header=rows[0], rows=rows[1:]))
+    count = sum(len(page['rows']) for page in result)
+    need(expected_row_count is None or count == expected_row_count, 'RowCountMismatch', str(count))
+    return result
 
 
 if __name__ == '__main__':

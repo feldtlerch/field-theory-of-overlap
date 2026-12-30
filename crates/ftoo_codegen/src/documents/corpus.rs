@@ -337,6 +337,13 @@ pub(super) fn fragment(
             ftoo_manifest::corpus::SlotBlock::Granting { .. } => {
                 unreachable!("checked result child")
             }
+            ftoo_manifest::corpus::SlotBlock::Table { .. } => {
+                let Some(super::plan::PlainBlock::Table(grid)) = &block.plain else {
+                    unreachable!("planned corpus table")
+                };
+                output.push_str(&super::latex::grid(grid));
+                output.push('\n');
+            }
             ftoo_manifest::corpus::SlotBlock::Equation { .. } => {
                 let Some(super::plan::PlainBlock::Equation(eq)) = &block.plain else {
                     return Err(failure(
@@ -634,6 +641,7 @@ pub(super) fn fragment(
                 | ftoo_manifest::corpus::SlotBlock::Statement { .. }
                 | ftoo_manifest::corpus::SlotBlock::Epist { .. }
                 | ftoo_manifest::corpus::SlotBlock::Result { .. }
+                | ftoo_manifest::corpus::SlotBlock::Table { .. }
                 | ftoo_manifest::corpus::SlotBlock::Equation { .. }
         )
     ) {

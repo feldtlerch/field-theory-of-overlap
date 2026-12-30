@@ -1487,6 +1487,7 @@ pub(super) fn check_emission(
                             | PlainBlock::FormalNote { .. }
                             | PlainBlock::RefrainBody { .. }
                             | PlainBlock::SeriesList { .. }
+                            | PlainBlock::Table(_)
                             | PlainBlock::Equation(_)
                     )
                 );
@@ -1998,6 +1999,9 @@ fn recover_series(
 
 fn excerpt_plain(source: &str, block: &Block) -> Option<(String, String)> {
     match block.plain.as_ref()? {
+        PlainBlock::Table(_) => {
+            (source == WITHHELD_PASSAGE).then(|| (source.to_owned(), source.to_owned()))
+        }
         PlainBlock::Equation(eq) => {
             let recovered = super::equation::recover_annotated_markdown(source, eq, &block.unit)?;
             Some((recovered.clone(), recovered))
@@ -2409,6 +2413,7 @@ fn check_excerpt_emission(plan: &DocumentPlan, source: &str) -> Result<(), Docum
                                     | PlainBlock::FormalNote { .. }
                                     | PlainBlock::RefrainBody { .. }
                                     | PlainBlock::SeriesList { .. }
+                                    | PlainBlock::Table(_)
                                     | PlainBlock::Equation(_)
                             )
                         ))
@@ -2959,6 +2964,7 @@ pub(super) fn formal_opening(layout: &[String]) -> String {
 
 #[derive(Clone)]
 pub(super) enum PlainBlock {
+    Table(Box<super::display::Grid>),
     RefrainBody { companion: bool },
     FormalNote { layout: Vec<String>, lead: String },
     SeriesList { items: Vec<SeriesPlan> },
@@ -4076,7 +4082,10 @@ fn is_refrain(block: &Block) -> bool {
     block.depth.is_none()
         && !block.paragraph
         && !block.equation
-        && !matches!(block.plain, Some(PlainBlock::Equation(_)))
+        && !matches!(
+            block.plain,
+            Some(PlainBlock::Equation(_) | PlainBlock::Table(_))
+        )
         && block.result.is_none()
         && !matches!(
             block.plain,
@@ -4242,6 +4251,8 @@ fn screen_failure(plan: &DocumentPlan, site: &UnitSite, fault: AssemblyFault) ->
         .expect("one screen fault"),
     )
 }
+pub(super) const WITHHELD_PASSAGE: &str = "This passage is not yet available in this rendering.";
+
 fn gap_template(language: &str, position: GapPosition) -> Option<&'static str> {
     (language == "en").then_some(match position {
         GapPosition::Before => "Not yet converted: earlier material is omitted from this excerpt.",
@@ -4359,6 +4370,7 @@ pub(super) fn check_excerpt_shape(
                         })
                 };
                 return match plain {
+                    PlainBlock::Table(_) => true,
                     PlainBlock::Equation(eq) => super::equation::markdown_admitted(
                         eq,
                         super::equation::DisplayParent::TopLevel,
@@ -4624,6 +4636,7 @@ pub(super) fn html_gaps(plan: &DocumentPlan) -> BTreeMap<usize, ScreenGap> {
         .filter(|(_, block)| {
             !if let Some(plain) = &block.plain {
                 match plain {
+                    PlainBlock::Table(_) => false,
                     PlainBlock::Equation(eq) => {
                         !super::equation::scoped_display(eq) && super::equation::html_admitted(eq)
                     }
@@ -4685,7 +4698,7 @@ pub(super) fn html_gaps(plan: &DocumentPlan) -> BTreeMap<usize, ScreenGap> {
                 index,
                 ScreenGap {
                     position: GapPosition::Between,
-                    message: "This passage is not yet available in this rendering.".into(),
+                    message: WITHHELD_PASSAGE.into(),
                     site: block.site.clone(),
                     boundaries: vec![block.site.clone()],
                 },
@@ -5777,6 +5790,12 @@ impl DocumentPlan {
                 value: {
                     if let Some(result) = &block.result {
                         result.record_value(target)
+                    } else if let Some(PlainBlock::Table(grid)) = &block.plain {
+                        if target == DocumentTarget::Markdown {
+                            WITHHELD_PASSAGE.into()
+                        } else {
+                            super::latex::grid(grid)
+                        }
                     } else if let Some(PlainBlock::Equation(eq)) = &block.plain {
                         super::equation::render_latex(eq)
                     } else if let Some(PlainBlock::SeriesList { items }) = &block.plain {
@@ -6845,6 +6864,24 @@ fn slot_blocks(
         let (unit, depth, paragraph, runs) = match child {
             ftoo_manifest::corpus::SlotBlock::Granting { .. } => {
                 unreachable!("checked result child")
+            }
+            ftoo_manifest::corpus::SlotBlock::Table { columns, rows } => {
+                let grid = super::display::Grid::body(columns, rows);
+                blocks.push(Block {
+                    pending_names: BTreeMap::new(),
+                    displays: BTreeMap::new(),
+                    unit: slot.id().into(),
+                    depth: None,
+                    quotation: false,
+                    paragraph: false,
+                    equation: false,
+                    econ: None,
+                    result: None,
+                    plain: Some(PlainBlock::Table(Box::new(grid))),
+                    site,
+                    runs: Vec::new(),
+                });
+                continue;
             }
             ftoo_manifest::corpus::SlotBlock::Equation { .. } => {
                 let checked = slot
@@ -8570,6 +8607,7 @@ fn normalize(runs: &mut [Inline]) {
 
 pub(super) fn recover_plain_latex(body: &str, block: &Block) -> Option<String> {
     match block.plain.as_ref()? {
+        PlainBlock::Table(grid) => super::latex::recover_grid(grid, body),
         PlainBlock::Equation(eq) => super::equation::recover_latex(body, eq),
         PlainBlock::FormalNote { layout, .. } => {
             let source = body

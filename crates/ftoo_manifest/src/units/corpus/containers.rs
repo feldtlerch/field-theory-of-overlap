@@ -444,3 +444,73 @@ pub(super) fn validate_result_parts(
     }
     Ok(())
 }
+
+/// The first native tabular subset keeps the source's physical column order.
+/// Inline commands, math and formatting operators need independent admission.
+pub(crate) fn table_grid(
+    columns: &str,
+    rows: &[Vec<String>],
+) -> Option<crate::StructuredTable<String>> {
+    if rows.len() < 2 || !columns.bytes().all(|c| matches!(c, b'l' | b'r' | b'c')) {
+        return None;
+    }
+    let columns = columns
+        .chars()
+        .map(|column| crate::TableColumn::parse(&column.to_string()))
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    let mut body = Vec::new();
+    for row in rows {
+        let mut cells = Vec::new();
+        for (column, text) in row.iter().enumerate() {
+            if text.contains("--")
+                || text.trim() != text
+                || text.is_empty()
+                || text.contains("  ")
+                || !text
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b" ,.:!?".contains(&b))
+            {
+                return None;
+            }
+            cells.push(crate::TableCell {
+                alignment: None,
+                column,
+                column_span: 1,
+                row_span: 1,
+                content: text.clone(),
+            });
+        }
+        body.push(cells);
+    }
+    crate::StructuredTable::new(
+        columns,
+        crate::TableRows {
+            header: Vec::new(),
+            body,
+            footer: Vec::new(),
+        },
+    )
+    .ok()
+}
+
+#[test]
+fn grid_targets_import_refuses_unsafe_or_unbalanced_rows() {
+    let source = vec![vec!["left".to_string(), "right".to_string()]; 2];
+    assert!(table_grid("lr", &source).is_some());
+    assert!(table_grid("l", &source).is_none());
+    for cell in [
+        "a--b",
+        "a---b",
+        "",
+        "a|b",
+        "$x$",
+        "a & b",
+        r"\end{tabular}",
+        "a\nb",
+    ] {
+        let mut rows = source.clone();
+        rows[1][1] = cell.to_string();
+        assert!(table_grid("lr", &rows).is_none());
+    }
+}

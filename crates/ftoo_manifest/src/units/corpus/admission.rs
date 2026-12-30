@@ -169,6 +169,10 @@ pub struct SeriesItem {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SlotBlock {
+    Table {
+        columns: String,
+        rows: Vec<Vec<String>>,
+    },
     Gateway {
         key: String,
         title: Vec<SlotRun>,
@@ -711,7 +715,8 @@ fn admit_slot_inner(
         matches!(draft.blocks.as_slice(), [SlotBlock::Use { role, .. }] if role == "econ");
     let unaddressed = matches!(
         draft.blocks.as_slice(),
-        [SlotBlock::Refrain { .. }
+        [SlotBlock::Table { .. }
+            | SlotBlock::Refrain { .. }
             | SlotBlock::AppBlock { .. }
             | SlotBlock::Gateway { .. }
             | SlotBlock::RefrainBody { .. }
@@ -1191,7 +1196,9 @@ fn admit_slot_inner(
             && !draft.blocks.iter().any(|block| {
                 matches!(
                     block,
-                    SlotBlock::Paragraph { .. } | SlotBlock::Equation { .. }
+                    SlotBlock::Paragraph { .. }
+                        | SlotBlock::Table { .. }
+                        | SlotBlock::Equation { .. }
                 )
             }))
     {
@@ -1256,6 +1263,11 @@ fn admit_slot_inner(
                     }) =>
             {
                 return Err(SlotFault::UnsupportedRun { index });
+            }
+            SlotBlock::Table { columns, rows } => {
+                if super::containers::table_grid(columns, rows).is_none() {
+                    return Err(SlotFault::UnsupportedRun { index });
+                }
             }
             SlotBlock::Paragraph { .. } => {}
             SlotBlock::Equation { draft: equation } => {
@@ -2006,6 +2018,25 @@ pub fn check_transfer_with_headings(
                 }
                 check_container_children(children, &block.children, source, index)?;
             }
+            (
+                SlotBlock::Table { columns, rows },
+                BlockKind::Table,
+                BlockFields::Table {
+                    columns: actual,
+                    rows: source_rows,
+                    caption: None,
+                },
+            ) if columns == actual
+                && rows.len() == source_rows.len()
+                && rows.iter().zip(source_rows).all(|(row, source)| {
+                    row.len() == source.len()
+                        && row.iter().zip(source).all(|(value, cell)| {
+                            *value == cell.text
+                                && cell.row_span == 1
+                                && cell.column_span == 1
+                                && !cell.header
+                        })
+                }) => {}
             (
                 SlotBlock::Equation { draft: expected },
                 BlockKind::Display,

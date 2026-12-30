@@ -836,6 +836,24 @@ fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
                 runs: runs(fields[1], text)?,
             })
         }
+        "table" => {
+            let fields = toml::fixed(node, &["kind", "columns", "rows"])?;
+            let rows = toml::typed(fields[2], ShapeKind::Array)?
+                .elements
+                .iter()
+                .map(|row| {
+                    toml::typed(row, ShapeKind::Array)?
+                        .elements
+                        .iter()
+                        .map(string)
+                        .collect()
+                })
+                .collect::<Result<Vec<_>, Box<UnitDiagnostic>>>()?;
+            Ok(SlotBlock::Table {
+                columns: string(fields[1])?,
+                rows,
+            })
+        }
         "equation" => Ok(SlotBlock::Equation {
             draft: equation(node, text)?,
         }),

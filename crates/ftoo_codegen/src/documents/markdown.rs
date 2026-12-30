@@ -760,6 +760,11 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
             }
             if let Some(plain) = &block.plain {
                 match plain {
+                    super::plan::PlainBlock::Table(_) => {
+                        output.push_str(super::plan::WITHHELD_PASSAGE);
+                        output.push_str("\n\n");
+                        continue;
+                    }
                     super::plan::PlainBlock::Equation(eq) => {
                         let start = output.len();
                         let (body, spans) =
@@ -1895,4 +1900,86 @@ pub(super) fn inline(output: &mut String, runs: &[Inline]) {
             }
         }
     }
+}
+
+#[cfg(test)]
+fn grid_cell(value: &super::display::Content) -> String {
+    use super::display::Content;
+    let content = text(value.value());
+    match value {
+        Content::Text(_) => content,
+        Content::Group(_) | Content::Strong(_) => format!("**{content}**"),
+        Content::Link(_, href) => format!("[{content}]({href})"),
+    }
+}
+
+#[cfg(test)]
+pub(super) fn grid(table: &super::display::Grid) -> String {
+    assert!(table.screen_admitted(), "unobserved table profile");
+    let mut output = String::new();
+    if !table.key.is_empty() {
+        writeln!(
+            output,
+            "<a id=\"{}\"></a>\n\n**{}**\n",
+            table.key,
+            text(&table.caption)
+        )
+        .unwrap();
+    }
+    for (i, row) in table.ordered().enumerate() {
+        if i > 0 {
+            output.push('\n');
+        }
+        output.push('|');
+        for cell in row {
+            write!(output, " {} |", grid_cell(&cell.content)).unwrap();
+            output.push_str(&"  |".repeat(cell.column_span - 1));
+        }
+        if i == 0 {
+            output.push('\n');
+            output.push_str(&"| --- ".repeat(table.columns.len()));
+            output.push('|');
+        }
+    }
+    output
+}
+
+#[cfg(test)]
+pub(super) fn recover_grid(table: &super::display::Grid, source: &str) -> Option<String> {
+    if !table.screen_admitted() {
+        return None;
+    }
+    let mut lines = source.lines();
+    if !table.key.is_empty()
+        && (lines.next()? != format!("<a id=\"{}\"></a>", table.key)
+            || !lines.next()?.is_empty()
+            || lines.next()? != format!("**{}**", text(&table.caption))
+            || !lines.next()?.is_empty())
+    {
+        return None;
+    }
+    for (i, row) in table.ordered().enumerate() {
+        let mut cells = lines
+            .next()?
+            .strip_prefix('|')?
+            .strip_suffix('|')?
+            .split('|');
+        for cell in row {
+            if cells.next()? != format!(" {} ", grid_cell(&cell.content)) {
+                return None;
+            }
+            for _ in 1..cell.column_span {
+                if cells.next()? != "  " {
+                    return None;
+                }
+            }
+        }
+        if cells.next().is_some() {
+            return None;
+        }
+        if i == 0 && lines.next()? != format!("{}|", "| --- ".repeat(table.columns.len())) {
+            return None;
+        }
+    }
+    lines.next().is_none().then(|| super::latex::grid(table))
 }

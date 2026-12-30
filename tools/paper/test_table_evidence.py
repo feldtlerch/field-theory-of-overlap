@@ -121,5 +121,171 @@ class TableEvidence(unittest.TestCase):
         self.assertEqual(raised.exception.detail, 'caption must occur on one page once')
 
 
+    def test_confusions_continuation_and_spanning_rows(self):
+        pdf = Pdf(ROOT / table.PDF)
+        pages = table.corpus_table(
+            pdf, self.pages, 'table.0.3', 'Table 0.3: Easy to mix up', (300.4,),
+            [((635, 656, 675, 709, 728), 765, (1, 3)),
+             ((100, 125, 145, 178, 198, 216, 236, 269, 289, 323, 343, 376, 396),
+              430, (1, 3, 5, 7, 9, 11))],
+            ('theplainrule', 'whyitmatters'), expected_row_count=16,
+            profiles=[dict(body_end=780, expected_starts=('the', 'which', 'a', 'what', 'capacity')),
+                      dict(body_end=780, expected_starts=('the', 'what', 'the', 'a', 'a', 'a',
+                                                          'detachment', 'a', 'acts', 'what',
+                                                          'facts', 'helping', 'care'))])
+        self.assertEqual([len(page['rows']) for page in pages], [4, 12])
+        self.assertIn('annexation', pages[-1]['rows'][-1][0]['text'])
+
+    def test_numbered_destination_and_duplicate_caption(self):
+        pdf = Pdf(ROOT / table.PDF)
+        args = ('table.0.1', 'Table 0.1: Nine kinds of act')
+        self.assertEqual(pdf.destination(args[0]), self.page_number)
+        self.assertEqual(self.caption['text'], args[1])
+        page = dict(self.pages[self.page_number - 1])
+        page['text'] += '\n' + args[1]
+        with self.assertRaisesRegex(table.EvidenceFault, 'CaptionAmbiguous'):
+            pages = self.pages.copy()
+            pages[self.page_number - 1] = page
+            table.corpus_table(pdf, pages, *args, (), [], ())
+
+
+class SyntheticTables(unittest.TestCase):
+    @staticmethod
+    def destination(_):
+        return 1
+
+    def test_body_end_precedes_last_band(self):
+        page = dict(text="x", rectangles=[(1, 2, 2, 4)])
+        with self.assertRaisesRegex(table.EvidenceFault, "GeometryAmbiguous"):
+            table.corpus_rows(page, (), (1,), 6, body_end=5)
+
+    def test_same_horizontal_gap_on_different_lines_is_not_a_span(self):
+        for tops in [(2, 6), (6, 2)]:
+            page = dict(text="xy", rectangles=[(1, tops[0], 2, tops[0]+2), (4, tops[1], 5, tops[1]+2)])
+            with self.assertRaisesRegex(table.EvidenceFault, "SpanMismatch"):
+                table.corpus_rows(page, (3,), (1,), 10, (0,))
+
+    def test_distant_caption(self):
+        title = 'Table 1: sample'
+        page = dict(text=title + '\na', rectangles=[(1, 1, 2, 2)] * (len(title)+1) + [(1, 166, 2, 167)])
+        with self.assertRaisesRegex(table.EvidenceFault, 'CaptionAmbiguous'):
+            table.corpus_table(self, [page], 'table.1', title, (), [((161,), 170)], ('a',))
+
+    def test_missing_continued_caption(self):
+        title = 'Table 1: sample'
+        page = dict(text=title + '\na', rectangles=[(1, 1, 2, 2)] * (len(title)+1) + [(1, 5, 2, 6)])
+        continued = title + ' (continued)'
+        other = dict(text=continued + '\na', rectangles=[(1, 1, 2, 2)] * (len(continued)+1)
+                     + [(1, 5, 2, 6)])
+        pages = table.corpus_table(self, [page, other], 'table.1', title, (), [((4,), 8)] * 2, ('a',))
+        self.assertEqual([item['page'] for item in pages], [1, 2])
+        with self.assertRaisesRegex(table.EvidenceFault, 'CaptionAmbiguous'):
+            table.corpus_table(self, [page, page], 'table.1', title, (), [((4,), 8)] * 2, ('a',))
+        other = dict(text='a', rectangles=[(1, 5, 2, 6)])
+        with self.assertRaisesRegex(table.EvidenceFault, 'CaptionAmbiguous'):
+            table.corpus_table(self, [page, other], 'table.1', title, (), [((4,), 8)] * 2, ('a',))
+
+    def test_profile_faults(self):
+        title = 'Table 1: sample'
+        page = dict(text=title + '\na', rectangles=[(1, 1, 2, 2)] * (len(title) + 1)
+                    + [(1, 5, 2, 6)])
+        with self.assertRaisesRegex(table.EvidenceFault, 'MissingPage'):
+            table.corpus_table(self, [page], 'table.1', title, (), [((4,), 8)], ('a',), profiles=[])
+        early = dict(text='x\n' + page['text'], rectangles=[(1, 3, 2, 3.5), (0, 0, 0, 0)] + page['rectangles'])
+        with self.assertRaisesRegex(table.EvidenceFault, 'CaptionAmbiguous'):
+            table.corpus_table(self, [early], 'table.1', title, (), [((4,), 8)], ('a',))
+        for code, number, pages, bands, header in [
+            ('NumberMismatch', '2', [page], [], ()),
+            ('MissingPage', '1', [page], [(), ()], ()),
+            ('HeaderMismatch', '1', [page], [((4,), 8)], ('b',)),
+            ('UnexpectedContinuation', '1', [page, dict(text=title + ' (continued)')],
+             [((4,), 8)], ('a',)),
+        ]:
+            with self.assertRaisesRegex(table.EvidenceFault, code):
+                table.corpus_table(self, pages, 'table.' + number, title, (), bands, header)
+
+    def test_row_evidence(self):
+        page = dict(text='a b', rectangles=[(1, 2, 2, 4), (2, 2, 3, 4), (3, 2, 4, 4)])
+        self.assertEqual(table.corpus_rows(page, (), (1,), 6)[0][0]['text'], 'a b')
+        rows = table.corpus_rows(page, (6,), (1,), 6, expected_empty={(0, 1)})
+        self.assertEqual(rows[0][1]['text'], '')
+        with self.assertRaisesRegex(table.EvidenceFault, 'MissingCell'):
+            table.corpus_rows(page, (6,), (1,), 6)
+        with self.assertRaisesRegex(table.EvidenceFault, 'GeometryAmbiguous'):
+            table.corpus_rows(page, (), (1, 3), 6)
+        with self.assertRaisesRegex(table.EvidenceFault, 'RowCountMismatch'):
+            table.corpus_rows(page, (), (1,), 6, expected_band_count=2)
+        with self.assertRaisesRegex(table.EvidenceFault, 'ExtraRow'):
+            table.corpus_rows(page, (), (0,), 1, body_end=6)
+        with self.assertRaisesRegex(table.EvidenceFault, 'RowStartMismatch'):
+            table.corpus_rows(page, (), (1,), 6, expected_starts=('b',))
+        with self.assertRaisesRegex(table.EvidenceFault, 'SpanMismatch'):
+            table.corpus_rows(page, (2.5,), (1,), 6, (1,))
+
+    def test_geometry_controls(self):
+        page = dict(text='ab', rectangles=[(1, 2, 2, 4), (12, 2, 13, 4)])
+        self.assertEqual(table.corpus_rows(page, (), (1,), 6)[0][0]['text'], 'a b')
+        with self.assertRaisesRegex(table.EvidenceFault, 'SpanMismatch'):
+            table.corpus_rows(page, (7,), (1,), 6, (0,))
+        with self.assertRaisesRegex(table.EvidenceFault, 'UnexpectedCell'):
+            table.corpus_rows(page, (7,), (1,), 6, expected_empty={(0, 1)})
+        with self.assertRaisesRegex(table.EvidenceFault, 'RowStartMismatch'):
+            table.corpus_rows(page, (), (1,), 6, expected_starts=())
+        page['rectangles'][1] = (4, 2, 5, 4)
+        self.assertEqual(table.corpus_rows(page, (3,), (1,), 6, (0,))[0][0]['text'], 'ab')
+        cell = [((1, 5, 5, 14), 'x'), ((5, 1, 7, 7), 'a'), ((5, 12, 7, 18), 'b')]
+        self.assertEqual(table.read_cell(cell)['text'], 'xab')
+
+    def test_caption_gap_and_count(self):
+        title = 'Table 1: sample'
+        page = dict(text=title + '\nba', rectangles=[(1, 1, 2, 2)] * (len(title) + 1)
+                    + [(1, 3, 2, 3.5), (1, 5, 2, 6)])
+        with self.assertRaisesRegex(table.EvidenceFault, 'CaptionAmbiguous'):
+            table.corpus_table(self, [page], 'table.1', title, (), [((4,), 8)], ('a',))
+        with self.assertRaisesRegex(table.EvidenceFault, 'RowCountMismatch'):
+            table.corpus_table(self, [page], 'table.1', title, (), [((2.5,), 8)], ('ba',),
+                               expected_row_count=1)
+
+    def test_unclear_cut_refuses(self):
+        page = dict(text='ab', rectangles=[(1, 2, 6, 4), (7, 2, 8, 4)])
+        with self.assertRaisesRegex(table.EvidenceFault, 'GeometryAmbiguous'):
+            table.corpus_rows(page, (5,), (1,), 6)
+
+
+class PaperTables(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pdf = Pdf(ROOT / 'generated/paper/paper.pdf')
+        cls.pages = cls.pdf.raw_layout_pages()
+
+    def test_scales(self):
+        result = table.corpus_table(
+            self.pdf, self.pages, 'table.D.2',
+            'Table D.2: The gate-stride, four scales · TBL:SCALES',
+            (110, 156, 335), [((500, 518, 539, 560, 580), 605)],
+            ('scale', 'result', '𝑔(theon/off)', '𝑓'), expected_row_count=4,
+            profiles=[dict(body_end=610, expected_starts=('scale', '1', '2', '3', '4'))])
+        self.assertEqual([row[0]['text'] for row in result[0]['rows']], list('1234'))
+
+    def test_index_repeats_its_header_on_every_page(self):
+        result = table.corpus_table(
+            self.pdf, self.pages, 'appendix.C', 'C The visible-label index',
+            (150, 394),
+            [((190, 210, 292, 342, 437, 487, 567, 618), 780),
+             ((72, 99, 164, 289, 369, 434, 484, 579, 614, 694), 780),
+             ((72, 99, 209, 274, 324, 359, 454, 519, 644), 780),
+             ((72, 99, 164, 274, 369, 538, 603, 653), 780),
+             ((72, 99), 180)],
+            ('register', 'tags', 'gloss'), expected_row_count=32,
+            profiles=[dict(body_end=780, expected_starts=('register', *names.split()))
+                      for names in ('Generators Posits Fields Will Dynamics Maintenance Skew',
+                                    'Readout Normative Per Colour Appendices recovery Belief Constants anchored',
+                                    'open Held Profile Boundaries Joints Insights Statements Scales',
+                                    'Sinks Tenants Gaits Roots Registers Virtues Refrains',
+                                    'Membranes')])
+        self.assertEqual(result[0]['rows'][0][0]['text'], 'Generators')
+        self.assertEqual(result[-1]['rows'][-1][0]['text'], 'Membranes')
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1509,6 +1509,7 @@ pub(super) fn slot_displays(
         SlotBlock::Heading { .. }
         | SlotBlock::Gateway { .. }
         | SlotBlock::Use { .. }
+        | SlotBlock::Table { .. }
         | SlotBlock::Paragraph { .. }
         | SlotBlock::Refrain { .. }
         | SlotBlock::FormalNote { .. }

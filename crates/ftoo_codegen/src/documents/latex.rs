@@ -213,6 +213,10 @@ pub(super) fn render(plan: &DocumentPlan) -> String {
                     }
                     output.push_str("\\end{itemize}\n\n");
                 }
+                super::plan::PlainBlock::Table(table) => {
+                    output.push_str(&super::latex::grid(table));
+                    output.push_str("\n\n");
+                }
                 super::plan::PlainBlock::Equation(eq) => {
                     output.push_str(&super::equation::render_latex(eq));
                     output.push_str("\n\n");
@@ -445,4 +449,88 @@ pub(super) fn handle_argument(handle: &str) -> String {
         .collect::<Vec<_>>()
         .join(",");
     format!("\\FtdocHandle{{{scalars}}}")
+}
+
+pub(super) fn grid(table: &super::display::Grid) -> String {
+    use super::display::Content;
+    use std::fmt::Write as _;
+    let mut output = String::new();
+    if !table.key.is_empty() {
+        writeln!(
+            output,
+            "\\begin{{table}}\n\\caption{{{}}}\\label{{{}}}",
+            text(&table.caption),
+            table.key
+        )
+        .unwrap();
+    }
+    writeln!(output, "\\begin{{tabular}}{{{}}}", table.columns).unwrap();
+    for cells in table.ordered() {
+        let parts = cells
+            .iter()
+            .map(|cell| {
+                let value = text(cell.content.value());
+                match &cell.content {
+                    Content::Strong(_) => format!("\\textbf{{{value}}}"),
+                    Content::Link(_, href) => format!("\\href{{{}}}{{{value}}}", text(href)),
+                    Content::Group(_) => {
+                        format!("\\multicolumn{{{}}}{{l}}{{{value}}}", cell.column_span)
+                    }
+
+                    Content::Text(_) => value,
+                }
+            })
+            .collect::<Vec<_>>();
+        output.push_str(&parts.join(" & "));
+        output.push_str(" \\\\\n");
+    }
+    output.push_str("\\end{tabular}");
+    if !table.key.is_empty() {
+        output.push_str("\n\\end{table}");
+    }
+    output
+}
+
+pub(super) fn recover_grid(table: &super::display::Grid, source: &str) -> Option<String> {
+    let source = source.trim_end();
+    let mut body = source;
+    if !table.key.is_empty() {
+        body = body
+            .strip_prefix(&format!(
+                "\\begin{{table}}\n\\caption{{{}}}\\label{{{}}}\n",
+                text(&table.caption),
+                table.key
+            ))?
+            .strip_suffix("\n\\end{table}")?;
+    }
+    let body = body
+        .strip_prefix(&format!("\\begin{{tabular}}{{{}}}\n", table.columns))?
+        .strip_suffix("\\end{tabular}")?;
+    let mut lines = body.lines();
+    for row in table.ordered() {
+        let mut cells = lines.next()?.strip_suffix(r" \\")?.split(" & ");
+        for cell in row {
+            let actual = cells.next()?;
+            let value = match &cell.content {
+                super::display::Content::Text(_) => actual,
+                super::display::Content::Group(_) => actual
+                    .strip_prefix(&format!("\\multicolumn{{{}}}{{l}}{{", cell.column_span))?
+                    .strip_suffix('}')?,
+                super::display::Content::Strong(_) => {
+                    actual.strip_prefix(r"\textbf{")?.strip_suffix('}')?
+                }
+                super::display::Content::Link(_, href) => actual
+                    .strip_prefix(&format!("\\href{{{}}}{{", text(href)))?
+                    .strip_suffix('}')?,
+            };
+            let expected = cell.content.value();
+            if value != text(expected) {
+                return None;
+            }
+        }
+        if cells.next().is_some() {
+            return None;
+        }
+    }
+    lines.next().is_none().then(|| source.to_owned())
 }

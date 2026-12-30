@@ -1192,3 +1192,194 @@ fn equality(
     }
     refuse(errors)
 }
+
+/// Column widths use hundredths of the text width or flexible weight.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TableColumn {
+    Left,
+    Center,
+    Right,
+    FlexibleJustified(u16),
+    FlexibleLeft(u16),
+    FlexibleCenter(u16),
+    Paragraph(u16),
+    RaggedParagraph(u16),
+    BoldRaggedParagraph(u16),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GridFault {
+    Columns,
+    Rows,
+    Span(TableGroup, usize, usize),
+    Gap(TableGroup, usize, usize),
+    Preamble,
+}
+
+fn hundredths(decimal: &str) -> Result<u16, GridFault> {
+    let (whole, fraction) = decimal.split_once('.').unwrap_or((decimal, ""));
+    if whole.len() > 3
+        || fraction.len() > 2
+        || decimal.ends_with('.')
+        || !whole
+            .bytes()
+            .chain(fraction.bytes())
+            .all(|b| b.is_ascii_digit())
+    {
+        return Err(GridFault::Preamble);
+    }
+    whole
+        .bytes()
+        .chain(fraction.bytes())
+        .chain(std::iter::repeat_n(b'0', 2 - fraction.len()))
+        .try_fold(0_u16, |n, b| {
+            n.checked_mul(10)?.checked_add(u16::from(b - b'0'))
+        })
+        .filter(|&n| n > 0)
+        .ok_or(GridFault::Preamble)
+}
+
+impl TableColumn {
+    /// Decode one column after separation of outer spacing and balanced tokens.
+    ///
+    /// # Errors
+    /// Refuses unrecognised modifiers and widths outside the closed vocabulary.
+    pub fn parse(token: &str) -> Result<Self, GridFault> {
+        match token {
+            "l" => return Ok(Self::Left),
+            "c" => return Ok(Self::Center),
+            "r" => return Ok(Self::Right),
+            "X" => return Ok(Self::FlexibleJustified(100)),
+            "L" | r">{\RaggedRight\arraybackslash}X" => return Ok(Self::FlexibleLeft(100)),
+            "C" => return Ok(Self::FlexibleCenter(100)),
+            _ => {}
+        }
+        if let Some(weight) = token.strip_prefix(r">{\hsize=") {
+            let (value, kind) = weight.split_once(r"\hsize}").ok_or(GridFault::Preamble)?;
+            return match kind {
+                "X" => Ok(Self::FlexibleJustified(hundredths(value)?)),
+                "L" => Ok(Self::FlexibleLeft(hundredths(value)?)),
+                "C" => Ok(Self::FlexibleCenter(hundredths(value)?)),
+                _ => Err(GridFault::Preamble),
+            };
+        }
+        let (plain, intent) = if let Some(rest) = token.strip_prefix(r">{\bfseries\RaggedRight}") {
+            (rest, Self::BoldRaggedParagraph as fn(u16) -> Self)
+        } else if let Some(rest) = token.strip_prefix(r">{\RaggedRight\arraybackslash}") {
+            (rest, Self::RaggedParagraph as fn(u16) -> Self)
+        } else {
+            (token, Self::Paragraph as fn(u16) -> Self)
+        };
+        let width = plain
+            .strip_prefix("p{")
+            .and_then(|s| s.strip_suffix(r"\textwidth}"))
+            .ok_or(GridFault::Preamble)?;
+        Ok(intent(hundredths(width)?))
+    }
+}
+
+const MAX_COLUMNS: usize = 16;
+const MAX_BODY_ROWS: usize = 1024;
+const MAX_EDGE_ROWS: usize = 16;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TableGroup {
+    Header,
+    Body,
+    Footer,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CellAlignment {
+    Left,
+    Center,
+    Right,
+}
+
+/// Zero-based logical position and a payload supplied by the owning context.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TableCell<T> {
+    pub alignment: Option<CellAlignment>,
+    pub column: usize,
+    pub column_span: usize,
+    pub row_span: usize,
+    pub content: T,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct TableRows<T> {
+    pub header: Vec<Vec<TableCell<T>>>,
+    pub body: Vec<Vec<TableCell<T>>>,
+    pub footer: Vec<Vec<TableCell<T>>>,
+}
+
+/// Checked logical grid shared by import and document planning.
+/// Source cells retain spelling and sites for comparison. Their spans and order
+/// must pass this constructor before a consumer can project the grid.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StructuredTable<T> {
+    columns: Vec<TableColumn>,
+    rows: TableRows<T>,
+}
+
+impl<T> StructuredTable<T> {
+    /// # Errors
+    /// Refuses invalid column intents, excessive groups and any incomplete or overlapping row.
+    pub fn new(columns: Vec<TableColumn>, rows: TableRows<T>) -> Result<Self, GridFault> {
+        if !(1..=MAX_COLUMNS).contains(&columns.len()) {
+            return Err(GridFault::Columns);
+        }
+        if columns.iter().any(|column| {
+            matches!(
+                column,
+                TableColumn::Paragraph(0 | 101..)
+                    | TableColumn::RaggedParagraph(0 | 101..)
+                    | TableColumn::BoldRaggedParagraph(0 | 101..)
+                    | TableColumn::FlexibleJustified(0)
+                    | TableColumn::FlexibleLeft(0)
+                    | TableColumn::FlexibleCenter(0)
+            )
+        }) {
+            return Err(GridFault::Preamble);
+        }
+        for (group, section, limit) in [
+            (TableGroup::Header, &rows.header, MAX_EDGE_ROWS),
+            (TableGroup::Body, &rows.body, MAX_BODY_ROWS),
+            (TableGroup::Footer, &rows.footer, MAX_EDGE_ROWS),
+        ] {
+            if section.len() > limit {
+                return Err(GridFault::Rows);
+            }
+            for (index, row) in section.iter().enumerate() {
+                let mut next = 0;
+                for (slot, cell) in row.iter().enumerate() {
+                    let fault = GridFault::Span(group, index, slot);
+                    if cell.column != next
+                        || cell.row_span != 1
+                        || !(1..=MAX_COLUMNS).contains(&cell.column_span)
+                    {
+                        return Err(fault);
+                    }
+                    next = cell.column.checked_add(cell.column_span).ok_or(fault)?;
+                    if next > columns.len() {
+                        return Err(fault);
+                    }
+                }
+                if next != columns.len() {
+                    return Err(GridFault::Gap(group, index, row.len()));
+                }
+            }
+        }
+        Ok(Self { columns, rows })
+    }
+
+    #[must_use]
+    pub fn columns(&self) -> &[TableColumn] {
+        &self.columns
+    }
+
+    #[must_use]
+    pub fn rows(&self) -> &TableRows<T> {
+        &self.rows
+    }
+}

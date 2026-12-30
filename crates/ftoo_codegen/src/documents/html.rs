@@ -1132,7 +1132,10 @@ pub(super) fn prose_only(plan: &DocumentPlan) -> Result<(), DocumentError> {
                         .screen
                         .as_ref()
                         .is_some_and(|screen| screen.html_gaps.contains_key(&index))
-                        == if matches!(block.plain, Some(super::plan::PlainBlock::Equation(_))) {
+                        == if matches!(block.plain, Some(super::plan::PlainBlock::Table(_))) {
+                            false
+                        } else if matches!(block.plain, Some(super::plan::PlainBlock::Equation(_)))
+                        {
                             block_equations(block).all(super::equation::html_admitted)
                         } else if block.equation {
                             realizable_equation(block)
@@ -1394,6 +1397,9 @@ pub(super) fn model(
         if let Some(plain) = &block.plain {
             debug_assert_eq!(expected_nodes, 1);
             match plain {
+                super::plan::PlainBlock::Table(_) => {
+                    return Err(math_failure(&block.site, "table", "withheld passage"));
+                }
                 super::plan::PlainBlock::Equation(eq) => {
                     let mut leaves = prepared
                         .iter()
@@ -1751,4 +1757,72 @@ pub(super) fn render_with_prepared(
     }
     super::html_recovery::check(plan, &fonts, &prepared, known_labels, &output)?;
     Ok((output, prepared))
+}
+
+#[cfg(test)]
+pub(super) fn grid(table: &super::display::Grid) -> Node {
+    use super::display::Content;
+    assert!(table.screen_admitted(), "unobserved table profile");
+    let mut children = Vec::new();
+    if !table.key.is_empty() {
+        children.push(element(
+            "caption",
+            &[("id", &table.key)],
+            vec![Node::Text(table.caption.clone())],
+        ));
+    }
+    for (name, rows, tag) in [
+        ("thead", &table.cells.rows().header, "th"),
+        ("tbody", &table.cells.rows().body, "td"),
+    ] {
+        if name == "thead" && rows.is_empty() {
+            continue;
+        }
+        let mut group = Vec::new();
+        for row in rows {
+            if !group.is_empty()
+                && matches!(
+                    row.first().map(|cell| &cell.content),
+                    Some(Content::Group(_))
+                )
+            {
+                children.push(element(name, &[], std::mem::take(&mut group)));
+            }
+            let mut cells = Vec::new();
+            for cell in row {
+                let text = Node::Text(cell.content.value().into());
+                let content = match &cell.content {
+                    Content::Text(_) | Content::Group(_) => text,
+                    Content::Strong(_) => element("strong", &[], vec![text]),
+                    Content::Link(_, href) => element("a", &[("href", href)], vec![text]),
+                };
+                let content = if matches!(&content, Node::Text(s) if s.is_empty()) {
+                    Vec::new()
+                } else {
+                    vec![content]
+                };
+                cells.push(if cell.column_span > 1 {
+                    element(
+                        "th",
+                        &[
+                            ("colspan", &cell.column_span.to_string()),
+                            ("scope", "rowgroup"),
+                        ],
+                        content,
+                    )
+                } else if tag == "th" {
+                    element(tag, &[("scope", "col")], content)
+                } else {
+                    element(tag, &[], content)
+                });
+            }
+            group.push(element("tr", &[], cells));
+        }
+        children.push(element(name, &[], group));
+    }
+    element(
+        "section",
+        &[("class", "table-scroll")],
+        vec![element("table", &[], children)],
+    )
 }

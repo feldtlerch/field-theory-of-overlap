@@ -7,6 +7,7 @@ mod destinations;
 mod diagnostics;
 mod display;
 mod equation;
+mod fixed_views;
 mod html;
 mod html_recovery;
 mod inherited_support;
@@ -318,7 +319,15 @@ fn html_gap_rows(
         if let Some(screen) = &plan.screen {
             for &block in screen.html_gaps.keys() {
                 let passage = &plan.blocks[block];
-                for inline_kind in html::unrealizable_kinds(&passage.runs, passage.paragraph) {
+                let mut kinds = html::unrealizable_kinds(&passage.runs, passage.paragraph);
+                if kinds.is_empty() {
+                    kinds.insert(match passage.plain.as_ref() {
+                        Some(plan::PlainBlock::Table(_)) => "table",
+                        Some(plan::PlainBlock::Equation(_)) => "equation",
+                        _ => "block",
+                    });
+                }
+                for inline_kind in kinds {
                     rows.push(HtmlGapRow {
                         document: plan.document.clone(),
                         unit: passage.unit.clone(),
@@ -732,6 +741,10 @@ pub(crate) fn prepare_context(
                 registry_joint.mints(),
                 paper_lookup.as_ref(),
             )?;
+            #[cfg(test)]
+            if fixed_views::probes::ACTIVE.get() {
+                fixed_views::probes::observe(root, &plans, &corpus_slots);
+            }
             let gap_rows = html_gap_rows(&plans, &selected);
             let known_labels: Vec<_> = registry_joint.mints().keys().map(String::as_str).collect();
             let (mut artifacts, prepared_html) = render_artifacts_with_slots(
@@ -749,6 +762,14 @@ pub(crate) fn prepare_context(
             let mut parsed_html = BTreeMap::new();
             let mut slot_recovered = BTreeMap::new();
             for slot in corpus_slots.values() {
+                // A withheld passage cannot supply complete screen evidence for a slot.
+                if slot
+                    .blocks()
+                    .iter()
+                    .any(|block| matches!(block, ftoo_manifest::corpus::SlotBlock::Table { .. }))
+                {
+                    continue;
+                }
                 let inclusion = inclusions
                     .iter()
                     .find(|row| row.unit == slot.id() && row.role == "corpus-slot")
