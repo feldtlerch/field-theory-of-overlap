@@ -10,14 +10,18 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
-/// Register declarations supplied before the omitted passage and after the metric pair.
-/// Both native generation and scope admission use this exact source partition.
+/// Shared checking projection for grant admission and native support (ADR 082).
+/// Only the ledger reads the trades and site fields. It owns the generated anchor.
 #[must_use]
-pub fn native_register_sections(registers: &str) -> Option<(&str, &str)> {
+pub fn native_register_sections(registers: &str) -> Option<(String, &str)> {
+    const POST: &str = r"\PostConstant[generate]{c:nu}{ \Wnode{i}[-1] \Time[-1] }";
+    if registers != crate::INHERITED_SOURCE_FILES[2].1 || registers.matches("{c:nu}").count() != 1 {
+        return None;
+    }
     let (declarations, _) = registers.split_once("\\PostEvidence")?;
-    let (prefix, omitted) = declarations.split_once(r"\PostConstant[generate]{c:nu}")?;
+    let (prefix, omitted) = declarations.split_once(POST)?;
     let (_, suffix) = omitted.split_once(r"\DeclareMetricPair{Gstar}")?;
-    Some((prefix, suffix))
+    Some((format!("{prefix}{POST}{{}}{{}}\n\n"), suffix))
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -36,6 +40,98 @@ type CandidateSpecs = (
     Vec<DefinitionId>,
     BTreeMap<DefinitionId, GeneratedSourceEvidence>,
 );
+
+// Compare checking order separately from the visible expression. Generic calls
+// still have no catalogue entry: only the bounded corpus profiles own these effects.
+fn compared_scopes(typed: &str, macros: &str) -> bool {
+    let interfaces = [
+        r"\cs_new_protected:Npn \__ftoo_const:nnnnnn #1#2#3#4#5#6
+  {
+    \prop_if_in:NnT \g__ftoo_const_status_prop {#1}
+      { \msg_error:nnn { ftoo } { const-redeclared } {#1} }
+    \clist_if_in:nnF { existing , generate } {#6}
+      { \msg_error:nnn { ftoo } { bad-anchor } {#1} }
+    \prop_gput:Nnn \g__ftoo_const_status_prop {#1} {#2}
+    \prop_gput:Nnn \g__ftoo_const_dim_prop    {#1} {#3}
+    \prop_gput:Nnn \g__ftoo_const_trades_prop {#1} {#4}
+    \prop_gput:Nnn \g__ftoo_const_site_prop   {#1} {#5}
+    \prop_gput:Nnn \g__ftoo_const_anchor_prop {#1} {#6}
+    \seq_gput_right:Nn \g__ftoo_const_order_seq {#1}
+  }
+
+\NewDocumentCommand{\PostConstant}{O{existing} m m m m}
+  { \__ftoo_const:nnnnnn {#2} {posted} {#3} {#4} {#5} {#1} }",
+        r"\cs_new_protected:Npn \ftoo_spend:nn #1#2
+  { \__ftoo_spend_aux:en { \tl_to_str:n {#1} } {#2} }
+\cs_new_protected:Npn \__ftoo_spend_aux:nn #1#2
+  {
+    \bool_if:NF \l__ftoo_quote_bool
+      {
+        \clist_if_in:NnF \l__ftoo_define_mask_clist {#1}
+          {
+            \clist_if_in:NnTF \l__ftoo_grant_mask_clist {#1}
+              { \seq_gput_right:Nn \g__ftoo_grantlog_seq {#1} }
+              { \seq_gput_right:Nn \g__ftoo_spendlog_seq {#1} }
+          }
+      }
+  }
+\cs_generate_variant:Nn \__ftoo_spend_aux:nn { en }",
+        r"\NewDocumentCommand{\quoted}{m}
+  {
+    \group_begin:
+    \bool_set_true:N \l__ftoo_quote_bool
+    \bool_if:NTF \g__ftoo_showquotes_bool
+      {
+        \mode_if_math:TF
+          { \text{ \colorbox{black!8}{ $ #1 $ } } }
+          { \colorbox{black!8}{#1} }
+      }
+      { #1 }
+    \group_end:
+  }",
+        r"\NewDocumentEnvironment{granting}{ O{} m }
+  {
+    \clist_map_inline:nn {#2}
+      { \prop_if_in:NeF \g__ftoo_const_status_prop { \tl_to_str:n {##1} }
+          { \msg_error:nnn {ftoo}{unknown-spend}{##1} } }
+    \clist_map_inline:nn {#2}
+      { \clist_put_right:Ne \l__ftoo_grant_mask_clist { \tl_to_str:n {##1} } }
+    \textnormal{(granting~ \clist_map_inline:nn {#2} { \ftoo_tagfont_ref:n {##1}~ }
+      \tl_if_blank:nF {#1} { ---~#1~ } )}
+  }
+  { }",
+        r"\NewDocumentCommand{\proptoconst}{m}
+  {
+    \prop_get:NnNTF \g__ftoo_const_status_prop {#1} \l__ftoo_scratch_tl
+      {
+        \str_case:VnF \l__ftoo_scratch_tl
+          {
+            {posted} { \ensuremath{ \mathrel{\propto}\sb{ \text{\tiny\ftoo_tagfont:n{#1}} } } }
+            {held}   { \ensuremath{ \mathrel{\propto}\sb{ \text{\tiny\ftoo_tagfont_ref:n{#1}} } } }
+            {open}   { \ensuremath{ \mathrel{\propto}\sb{ \text{\tiny\ftoo_tagfont_ref:n{#1}}\sp{?} } } }
+          }
+          { \msg_error:nnn { ftoo } { corrupt-status } {#1} }
+        \ftoo_spend:nn {#1} { proptoconst }
+      }
+      { \msg_error:nnn { ftoo } { unposted-loan } {#1} }
+  }",
+    ];
+    let mut tail = typed;
+    for interface in interfaces {
+        if !super::catalogue::source_matches(typed, interface) {
+            return false;
+        }
+        let Some((_, rest)) = tail.split_once(interface) else {
+            return false;
+        };
+        tail = rest;
+    }
+    super::catalogue::source_matches(
+        macros,
+        r"\cs_new_protected:Npn \ftoo_tagfont:n     #1 { \text{\small\textsc{#1}} }
+\cs_new_protected:Npn \ftoo_tagfont_ref:n #1 { \text{\small\textsc{\textit{#1}}} }",
+    )
+}
 
 const TYPED_REDECLARATIONS: &str = "\\cs_undefine:N \\normGvec\n\\cs_undefine:N \\normGcov\n\\cs_undefine:N \\ipGvec\n\\cs_undefine:N \\ipGcov\n\\cs_undefine:N \\pairing";
 
@@ -109,6 +205,55 @@ pub(super) fn candidate_specs(
             return Err("generated source load order changed".into());
         }
         let typed = captured[3].1;
+        for name in ["proptoconst", "quoted", "PostConstant"] {
+            for &(path, source) in captured {
+                let count = super::catalogue::declaration_positions(source, name).len();
+                if count != usize::from(path == "ftoo_typed_tools.tex") {
+                    return Err(format!("changed checking declaration for {name} in {path}"));
+                }
+            }
+        }
+        for &(path, source) in captured {
+            let clean = super::catalogue::uncommented(source);
+            let environments = clean
+                .split("DocumentEnvironment")
+                .skip(1)
+                .filter(|tail| tail.trim_start().starts_with("{granting}"))
+                .count();
+            if environments != usize::from(path == production_paths[3]) {
+                return Err(format!("changed granting declaration in {path}"));
+            }
+            // The generated variant has no declaration of its own.
+            let variant = "__ftoo_spend_aux:en";
+            if !super::catalogue::declaration_positions(source, variant).is_empty() {
+                return Err(format!("changed checking helper {variant} in {path}"));
+            }
+            for (name, owner) in [
+                ("ftoo_spend:nn", production_paths[3]),
+                ("__ftoo_spend_aux:nn", production_paths[3]),
+                ("__ftoo_const:nnnnnn", production_paths[3]),
+                ("ftoo_tagfont:n", production_paths[2]),
+                ("ftoo_tagfont_ref:n", production_paths[2]),
+            ] {
+                let declarations = clean
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .windows(2)
+                    .filter(|pair| {
+                        pair[0] == r"\cs_new_protected:Npn"
+                            && pair[1].strip_prefix('\\') == Some(name)
+                    })
+                    .count();
+                if declarations != usize::from(path == owner)
+                    || !super::catalogue::declaration_positions(source, name).is_empty()
+                {
+                    return Err(format!("changed checking helper {name} in {path}"));
+                }
+            }
+        }
+        if !compared_scopes(typed, captured[2].1) {
+            return Err("constant or quote checking interface changed".into());
+        }
         let Some(at) = typed.find(TYPED_REDECLARATIONS) else {
             return Err("typed redeclarations changed".into());
         };
@@ -407,6 +552,11 @@ pub(super) fn candidate_specs(
                 id.token()
             ));
         }
+    }
+    if captured.iter().any(|(path, bytes)| {
+        *path == production_paths[4] && native_register_sections(bytes).is_none()
+    }) {
+        return Err("constant projection changed".into());
     }
     Ok((definitions, ids.into_iter().collect(), evidence))
 }

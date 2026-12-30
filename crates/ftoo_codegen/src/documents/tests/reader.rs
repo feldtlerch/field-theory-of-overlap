@@ -1116,7 +1116,7 @@ fn support_required_adr068_forge_candidate_probe() {
                 let mut alignment = planned.clone();
                 alignment.rows[1].fragment = None;
                 let mut result = ResultPlan {
-                    grants: vec![GrantSpan { range: 1..2, opening: r"\begin{granting}{c:Gstar}".into() }],
+                    grants: vec![GrantSpan { range: 1..2, constants: "c:Gstar".into(), explanation: String::new(), opening: r"\begin{granting}{c:Gstar}".into() }],
                     registered: true,
                     kind: ContainerKind::Result(ftoo_manifest::corpus::ResultKind::Definition),
                     key: "synthetic".into(),

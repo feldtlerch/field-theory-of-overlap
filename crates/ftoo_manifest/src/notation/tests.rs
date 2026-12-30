@@ -277,6 +277,77 @@ fn inherited_unobserved_template_collision_refuses() {
 }
 
 #[test]
+fn scoped_interfaces_reject_changed_effects_and_later_definitions() {
+    let inputs = inherited_captured();
+    let primitives = primitives::catalogue();
+    let keys = inherited::production_keys();
+    for (before, after) in [
+        (r"\ftoo_spend:nn {#1} { proptoconst }", ""),
+        (
+            r"\bool_set_true:N \l__ftoo_quote_bool",
+            r"\bool_set_false:N \l__ftoo_quote_bool",
+        ),
+        (r"\group_end:", r"\group_begin:"),
+        ("{posted} {", "{open} {"),
+    ] {
+        let changed = inputs[3].1.replace(before, after);
+        assert_ne!(changed, inputs[3].1);
+        let mut captured = inputs;
+        captured[3].1 = &changed;
+        assert!(inherited::candidate_specs(&captured, &keys, &primitives).is_err());
+    }
+    for (extra, expected) in [
+        (
+            r"\NewDocumentEnvironment{granting}{}{}{}",
+            "changed granting declaration",
+        ),
+        (
+            r"\RenewDocumentEnvironment{granting}{}{}{}",
+            "changed granting declaration",
+        ),
+        (
+            r"\cs_set:Npn \ftoo_spend:nn #1#2 {}",
+            "changed checking helper ftoo_spend:nn",
+        ),
+        (
+            r"\cs_set:Npn \ftoo_tagfont:n #1 {}",
+            "changed checking helper ftoo_tagfont:n",
+        ),
+        (
+            r"\cs_set:Npn \ftoo_tagfont_ref:n #1 {}",
+            "changed checking helper ftoo_tagfont_ref:n",
+        ),
+        (
+            r"\cs_set:Npn \__ftoo_spend_aux:nn #1#2 {}",
+            "changed checking helper __ftoo_spend_aux:nn",
+        ),
+        (
+            r"\cs_set:Npn \__ftoo_spend_aux:en #1#2 {}",
+            "changed checking helper __ftoo_spend_aux:en",
+        ),
+        (
+            r"\cs_set:Npn \__ftoo_const:nnnnnn #1#2#3#4#5#6 {}",
+            "changed checking helper __ftoo_const:nnnnnn",
+        ),
+    ] {
+        let changed = format!("{}\n{extra}", inputs[3].1);
+        let mut captured = inputs;
+        captured[3].1 = &changed;
+        let error = inherited::candidate_specs(&captured, &keys, &primitives)
+            .err()
+            .unwrap();
+        assert_eq!(error, format!("{expected} in {}", inputs[3].0), "{extra}");
+    }
+    let shadow = format!(
+        "{}\n{}",
+        inputs[4].1, r"\RenewDocumentCommand{\quoted}{m}{#1}"
+    );
+    let mut captured = inputs;
+    captured[4].1 = &shadow;
+    assert!(inherited::candidate_specs(&captured, &keys, &primitives).is_err());
+}
+
+#[test]
 fn inherited_checked_wrappers_refuse_when_reached() {
     let captured = inherited_captured();
     let rows = DefinitionSpec::diagnostic_declarations(&captured).unwrap();
@@ -2283,11 +2354,11 @@ fn inherited_source_rule_is_pinned() {
         .unwrap();
     assert_eq!(
         rule.statement,
-        "Each inherited source declaration has the admitted signature, decoded visual body and complete dependency closure, with named quantity, metric and registered-variance interfaces unchanged. A source/expression pairing is reviewed individually or established by an admitted closed declaration decoder. Each inherited definition is compared at its effective declaration in the captured load order, with its complete source and dependency closure and every intervening definition, removal and redeclaration in a recognised definition form accounted for. A typed-tooling redeclaration is compared as an explicitly admitted source case, including its checking calls, or refuses; an earlier body alone cannot satisfy the comparison. Registered-variance declaration sites for each inherited name across that effective closure equal its recorded count. For admitted quantity declarations and the seven compared metric or variance wrappers, extracted visual bodies are checked separately from the complete ordered source checking interface. Every admitted optional or postfix lowering remains paired with its complete effective source declaration."
+        "Each inherited source declaration has the admitted signature, decoded visual body and complete dependency closure, with named quantity, metric and registered-variance interfaces unchanged. A source/expression pairing is reviewed individually or established by an admitted closed declaration decoder. Each inherited definition is compared at its effective declaration in the captured load order, with its complete source and dependency closure and every intervening definition, removal and redeclaration in a recognised definition form accounted for. A typed-tooling redeclaration is compared as an explicitly admitted source case, including its checking calls, or refuses; an earlier body alone cannot satisfy the comparison. Registered-variance declaration sites for each inherited name across that effective closure equal its recorded count. For admitted quantity declarations and the seven compared metric or variance wrappers, extracted visual bodies are checked separately from the complete ordered source checking interface. Every admitted optional or postfix lowering remains paired with its complete effective source declaration. ADR 082 compares the posted converter projection and binds grant and quotation effects to checked corpus operands before visual expansion.",
     );
     assert_eq!(
         rule.scope,
-        "The three named source files and the explicitly admitted typed-tooling/predecessor inputs that determine an inherited name's effective declaration, bytes, signature, dependencies and checking interface. A dynamic-target definition site in a recognised form other than the admitted template, a quantity-store operation outside the admitted typed-tooling sites, and a changed sequence of recognised load commands refuse. The admitted generated selection uses the captured symbols, historical symbols, macro, typed-tooling and register load sequence; generated declaration templates remain the only admitted dynamic-target cases."
+        "The three named source files and the explicitly admitted typed-tooling/predecessor inputs that determine an inherited name's effective declaration, bytes, signature, dependencies and checking interface. A dynamic-target definition site in a recognised form other than the admitted template, a quantity-store operation outside the admitted typed-tooling sites, and a changed sequence of recognised load commands refuse. The admitted generated selection uses the captured symbols, historical symbols, macro, typed-tooling and register load sequence; generated declaration templates remain the only admitted dynamic-target cases. Includes ordered grant membership, the checking projection and scoped mathematical operands under ADR 082.",
     );
 }
 

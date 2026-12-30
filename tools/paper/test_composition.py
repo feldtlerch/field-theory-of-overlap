@@ -34,6 +34,54 @@ def checked_fragments(root, rows):
 
 
 class Composition(unittest.TestCase):
+    def test_scoped_math(self):
+        import prepare
+        relation = r'\proptoconst{c:nu}'
+        operand = (r'\nabla_{\leanbare}\left(\selfweight{i}\transpose\outcomechange{i}'
+                   r'+\sum_j\foldchangeterm{i}{j}\right)')
+        prepare.scoped_math(relation+operand, ['c:nu'], display=True)
+        for rejected in [relation, relation+r'\nabla_{i}x', relation+operand+relation, r'\quoted{x}']:
+            with self.assertRaises(ValueError):
+                prepare.scoped_math(rejected, ['c:nu'], display=True)
+        prepare.scoped_math(r'\quoted{\normGcov{\caringcovector{i}{j}}}>0')
+        fraction = r'\quoted{\frac{\ipGcov{\caringcovector{i}{j}}{\feelingcovector{j}}} {\normGcov{\caringcovector{i}{j}}\,\normGcov{\feelingcovector{j}}}}'
+        cosine = (r'\lean{i}{j}='+fraction+
+                  r'=\cos\angle(\caringcovector{i}{j},\,\feelingcovector{j}),\qquad\dimratio,\quad')
+        prepare.scoped_math(cosine, display=True)
+
+        def check(kind, body, rows, keys=()):
+            data = (r'\begin{'+kind+'}'+body+r'\end{'+kind+'}').encode()
+            block = {'equation-kind': kind, 'star': False, 'rows': rows}
+            targets = set()
+            prepare.checked_equation_body(data, block, 'display', targets, keys)
+            return targets
+
+        label = r'\label{eq:op:recess}'
+        rows = [{'label': {'key': 'eq:op:recess'}}]
+        self.assertEqual(check('equation', cosine+label, rows), {'eq:op:recess'})
+        check('equation', cosine+r'\ftoolabel{eq:op:recess}', rows)
+        with self.assertRaisesRegex(ValueError, 'M078'):
+            check('equation', cosine+r'\eqtag{eq:op:recess}{annotation}', rows)
+        for suppress in [r'\notag', r'\nonumber']:
+            check('equation', cosine+suppress, [{}])
+        alignment = r'x&y\notag\\z&'+relation+operand
+        check('align', alignment+label, [{}, *rows], ['c:nu'])
+        for bad in [cosine+'+x', cosine.replace(fraction, r'\quoted{x}'), fraction]:
+            with self.assertRaisesRegex(ValueError, 'M078'):
+                check('equation', bad+label, rows)
+        with self.assertRaisesRegex(ValueError, 'M078'):
+            check('align', alignment+'+x'+label, [{}, *rows], ['c:nu'])
+        with self.assertRaisesRegex(ValueError, 'M055'):
+            check('equation', cosine+label, [{}])
+        for expression in [cosine, relation+operand]:
+            for invalid in ['x'+expression, expression+'x', r'\quoted1', r'\dimof1', r'\CheckedSum_{i}']:
+                with self.assertRaises(ValueError):
+                    prepare.scoped_math(invalid, ['c:nu'], display=True)
+        for rejected in [relation, relation.replace('c:nu', 'c:missing'),
+                         r'\quoted{x}', r'\CheckedSum{x}', r'\dimof{x}']:
+            with self.assertRaises(ValueError):
+                prepare.scoped_math(rejected)
+
     def test_interrupted_check_reaps_child(self):
         from unittest.mock import call
         with patch.object(sys, 'argv', ['adapter', 'timed-check', '--name', 'check',
@@ -367,7 +415,7 @@ class ContainerPreparation(unittest.TestCase):
         for changed in (data.rstrip(), data+b'\n', data.replace(b'Body.', b'Other.', 1),
                         data.replace(b'\n\n', b'\n', 1), data.replace(b'  ', b' ', 1)):
             if changed != data:
-                with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, '(?:Container fields differ|Corpus equation envelope|(?:Container|Plain list|Plain refrain) body differs)'):
+                with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, '(?:M078: unsupported checking scope|Container fields differ|Corpus equation envelope|(?:Container|Plain list|Plain refrain) body differs)'):
                     check(changed)
         return bodies
 
@@ -425,6 +473,16 @@ class ContainerPreparation(unittest.TestCase):
                '  \\begin{granting}[Title]{c:Gstar}\n  Body.\n'
                '  \\begin{equation}x\\end{equation}\n  \\end{granting}\n  Body.\n\\end{theorem}\n')
         self.assertEqual(self.check(block, tex, children={key: [entry]})[1], {key})
+        grant['constants'] = ['c:nu']
+        scoped = tex.replace('c:Gstar', 'c:nu').replace(
+            r'\begin{equation}x', r'\begin{equation}\proptoconst{c:nu}\nabla_{\leanbare}\left(\selfweight{i}\transpose\outcomechange{i}+\sum_j\foldchangeterm{i}{j}\right)')
+        self.assertEqual(self.check(block, scoped, children={key: [entry]})[1], {key})
+        for invalid in [scoped.replace('c:nu', 'c:missing'),
+                        scoped.replace('c:nu', 'c:Gstar', 1),
+                        scoped.replace(r'\proptoconst{c:nu}', r'\CheckedSum{x}')]:
+            with self.assertRaises(ValueError):
+                self.check(block, invalid, children={key: [entry]})
+        grant['constants'] = ['c:Gstar']
         for changed in (tex.replace('c:Gstar', 'c:other'), tex.replace('[Title]', ''),
                         tex.replace('Child.', 'Other.'), tex.replace('  \\end{granting}\n', '')):
             with self.assertRaisesRegex(ValueError, '(?:Container (?:fields|body)|Corpus equation envelope)'):
@@ -451,7 +509,7 @@ class ContainerPreparation(unittest.TestCase):
             dict(kind='gloss', term=self.title, explanation=self.prose['runs']),
             dict(kind='grade-word', word='nec'), dict(kind='space', space='quad')])
         self.check(note, '\\formalfoot{\\gloss{Title}{Body.}\\gradeword{nec}\\quad }\n', paper=False)
-        for constants in ([], ['c:nu'], ['c:q', 'c:q']):
+        for constants in ([], ['c:unknown'], ['c:q', 'c:q']):
             grant = dict(kind='granting', explanation=[], constants=constants, children=[self.prose])
             result = {'kind': 'result-title-only', 'result-kind': 'lemma', 'title': 'A',
                       'children': [grant]}

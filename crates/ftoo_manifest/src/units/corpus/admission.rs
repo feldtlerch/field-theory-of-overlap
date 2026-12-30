@@ -683,6 +683,17 @@ pub fn admit_slot_with_equations(
     admit_slot_inner(draft, source, has_child, Some(parse_math))
 }
 
+fn ungranted_leaf(
+    leaf: &str,
+    parser: &mut EquationLeafParser<'_>,
+) -> Result<crate::ExprDraft, String> {
+    let (scope, pure) = super::scoped_operand(leaf, true)?;
+    if scope == Some(super::MathScope::Grant) {
+        return Err("ungranted relation".into());
+    }
+    parser(&pure)
+}
+
 type EquationLeafParser<'a> = dyn FnMut(&str) -> Result<crate::ExprDraft, String> + 'a;
 
 #[allow(clippy::too_many_lines)] // Admission validates each block family at one boundary.
@@ -919,10 +930,11 @@ fn admit_slot_inner(
                             children,
                         } = block.as_ref()
                     {
-                        grant_mask(constants).map_err(|constant| SlotFault::GrantKey {
-                            child: index,
-                            constant,
-                        })?;
+                        let mut available =
+                            grant_mask(constants).map_err(|constant| SlotFault::GrantKey {
+                                child: index,
+                                constant,
+                            })?;
                         if children.is_empty() || (!explanation.is_empty() && !valid_runs(explanation, false)) || explanation.iter().any(|run| !matches!(run, SlotRun::Text(value) if !value.contains([']','[']))) || has_invisible_handle(explanation) {
                             return Err(SlotFault::ChildOrder { index });
                         }
@@ -938,7 +950,19 @@ fn admit_slot_inner(
                                         .ok_or(SlotFault::UnsupportedRun { index })?;
                                     let checked = EquationContainer::admit_with_parser(
                                         equation.clone(),
-                                        parser,
+                                        &mut |leaf| {
+                                            let (scope, pure) = super::scoped_operand(leaf, true)?;
+                                            // ADR 082 bounds admission to one relation per grant.
+                                            // Native TeX logs every use until the group closes.
+                                            if scope == Some(super::MathScope::Grant)
+                                                && !available.remove("c:nu")
+                                            {
+                                                return Err(
+                                                    "missing or repeated converter grant".into()
+                                                );
+                                            }
+                                            parser(&pure)
+                                        },
                                     )
                                     .map_err(|fault| SlotFault::Equation { index, fault })?;
                                     checked_equations.push((vec![0, index, position], checked));
@@ -969,7 +993,10 @@ fn admit_slot_inner(
                     let parser = parse_math
                         .as_deref_mut()
                         .ok_or(SlotFault::UnsupportedRun { index })?;
-                    let checked = EquationContainer::admit_with_parser(equation.clone(), parser)
+                    let checked =
+                        EquationContainer::admit_with_parser(equation.clone(), &mut |leaf| {
+                            ungranted_leaf(leaf, parser)
+                        })
                         .map_err(|fault| SlotFault::Equation { index, fault })?;
                     checked_equations.push((vec![0, index], checked));
                 }
@@ -1119,8 +1146,10 @@ fn admit_slot_inner(
                             .as_deref_mut()
                             .ok_or(SlotFault::UnsupportedRun { index })?;
                         let checked =
-                            EquationContainer::admit_with_parser(equation.clone(), parser)
-                                .map_err(|fault| SlotFault::Equation { index, fault })?;
+                            EquationContainer::admit_with_parser(equation.clone(), &mut |leaf| {
+                                ungranted_leaf(leaf, parser)
+                            })
+                            .map_err(|fault| SlotFault::Equation { index, fault })?;
                         checked_equations.push((vec![0, index, position], checked));
                     }
                     _ => return Err(SlotFault::ChildOrder { index }),
@@ -1233,8 +1262,10 @@ fn admit_slot_inner(
                 let parser = parse_math
                     .as_deref_mut()
                     .ok_or(SlotFault::UnsupportedRun { index })?;
-                let checked = EquationContainer::admit_with_parser(equation.clone(), parser)
-                    .map_err(|fault| SlotFault::Equation { index, fault })?;
+                let checked = EquationContainer::admit_with_parser(equation.clone(), &mut |leaf| {
+                    ungranted_leaf(leaf, parser)
+                })
+                .map_err(|fault| SlotFault::Equation { index, fault })?;
                 checked_equations.push((vec![index], checked));
             }
             _ => return Err(SlotFault::ChildOrder { index }),
@@ -3172,7 +3203,7 @@ fn semantic_arguments_reject_tex_merges_and_control_bytes() {
 
 /// Resolve the ordered mask against the declaration bytes selected for native use.
 /// The environment owns its mask, so a failed lookup cannot alter the enclosing scope.
-fn grant_mask(keys: &[String]) -> Result<BTreeSet<&str>, usize> {
+pub(super) fn grant_mask(keys: &[String]) -> Result<BTreeSet<&str>, usize> {
     let (prefix, _) =
         crate::native_register_sections(crate::INHERITED_SOURCE_FILES[2].1).ok_or(0usize)?;
     let mut mask = BTreeSet::new();
@@ -3208,8 +3239,9 @@ fn granting_uses_the_compared_register_boundary() {
         .collect::<Vec<_>>();
     let mask = grant_mask(&keys).unwrap();
     assert_eq!(mask.len(), 12);
+    assert!(grant_mask(&["c:nu".into()]).unwrap().contains("c:nu"));
     assert_eq!(grant_mask(&[]), Err(0));
-    for unsupported in ["c:nu", "c:missing", "c:q", ""] {
+    for unsupported in ["c:missing", "c:q", ""] {
         assert_eq!(grant_mask(&["c:q".into(), unsupported.into()]), Err(1));
     }
 }

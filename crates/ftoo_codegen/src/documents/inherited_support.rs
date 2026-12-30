@@ -204,7 +204,7 @@ pub(super) fn generate(
     output.push_str("\\input{ftoo_typed_tools.tex}\n");
     let (prefix, suffix) = ftoo_manifest::native_register_sections(sources.registers)
         .ok_or(Refusal::MissingPrecondition("register ledger boundary"))?;
-    output.push_str(prefix);
+    output.push_str(&prefix);
     output.push_str(r"\DeclareMetricPair{Gstar}");
     output.push_str(suffix);
     if !headers.is_empty() {
@@ -312,7 +312,18 @@ mod tests {
         let book = ftoo_manifest::addressing(&graph).unwrap();
         let notation = ftoo_manifest::notation(&book).unwrap();
         let output = generate(&notation, sources(), &[]).unwrap();
-        assert!(!output.contains("{c:nu}"));
+        assert_eq!(output.matches("{c:nu}").count(), 1);
+        assert!(output.contains(r"\PostConstant[generate]{c:nu}{ \Wnode{i}[-1] \Time[-1] }{}{}"));
+        assert_eq!(output.matches(r"\DeclareMetricPair{Gstar}").count(), 1);
+        for token in [
+            "[generate]{c:nu}",
+            r"\Wnode{i}[-1]",
+            "CALIBRATION",
+            r"\DeclareMetricPair{Gstar}",
+        ] {
+            let changed = sources().registers.replace(token, "");
+            assert!(ftoo_manifest::native_register_sections(&changed).is_none());
+        }
         assert!(!output.contains("CALIBRATION"));
         assert!(!output.contains(r"\PostEvidence"));
         assert!(!output.contains(r"\PostBranchBreakage"));

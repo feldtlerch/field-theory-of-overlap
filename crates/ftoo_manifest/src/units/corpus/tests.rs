@@ -2156,16 +2156,41 @@ fn granting_seals_a_supported_two_row_alignment_at_its_child_site() {
         .replace(r"  \begin{align}", "  \\end{granting}\n  \\begin{align}");
     let altered = import_source(path, moved.as_bytes(), "fixture".into(), &[]).unwrap();
     assert!(check_transfer(&checked, &altered, path, moved.as_bytes(), 1, 8).is_err());
-    let SlotBlock::Result { children, .. } = &mut slot.blocks[0] else {
-        unreachable!()
+    let change_grant = |draft: &mut SlotDraft, keys: Vec<String>| {
+        let SlotBlock::Result { children, .. } = &mut draft.blocks[0] else {
+            unreachable!()
+        };
+        let ResultChild::Block(inner) = &mut children[0] else {
+            unreachable!()
+        };
+        let SlotBlock::Granting {
+            constants,
+            children: equations,
+            ..
+        } = inner.as_mut()
+        else {
+            unreachable!()
+        };
+        *constants = keys;
+        let ResultChild::Equation(grid) = &mut equations[0] else {
+            unreachable!()
+        };
+        let leaf = &mut grid.rows[1].cells[1];
+        let EquationNodeDraft::RawMath { source, .. } = leaf else {
+            unreachable!()
+        };
+        *source = r"\proptoconst{c:nu} \nabla_{\leanbare}\left(\selfweight{i}\transpose\outcomechange{i}+\sum_j\foldchangeterm{i}{j}\right)".into();
     };
-    let ResultChild::Block(inner) = &mut children[0] else {
-        unreachable!()
+    let checked_grant = |draft| {
+        admit_slot_with_equations(draft, path, |_, _, _| false, &mut |_| {
+            Ok(crate::ExprDraft::Literal { value: "x".into() })
+        })
     };
-    let SlotBlock::Granting { constants, .. } = inner.as_mut() else {
-        unreachable!()
-    };
-    constants.push("c:Gstar".into());
+    change_grant(&mut slot, vec!["c:Gstar".into()]);
+    assert!(checked_grant(slot.clone()).is_err());
+    change_grant(&mut slot, vec!["c:nu".into()]);
+    assert!(checked_grant(slot.clone()).is_ok());
+    change_grant(&mut slot, vec!["c:Gstar".into(), "c:Gstar".into()]);
     assert!(matches!(
         admit_slot(slot, path, |_, _, _| false),
         Err(SlotFault::GrantKey { .. })

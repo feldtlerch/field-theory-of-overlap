@@ -91,3 +91,15 @@ The companion gloss retained −1 and 1. The proof-of-work variable between Comp
 | [paper-pilot/en.annotated.md](candidates/080/paper-pilot/en.annotated.md) | `dae7c9364497f1826b8dbc64723ec6ffe4290e12b100723962b8cdedb6235fa9` | PASS |
 | [paper-pilot/en.html](candidates/080/paper-pilot/en.html) | `de7a6bbc6109e0330d665623bde17c11be193f3346faa7e08a22e73e27f6ae5e` | PASS |
 | [paper-pilot/en.md](candidates/080/paper-pilot/en.md) | `8ac3539789669e17cfcedfdece6ca7f2738d6a07d1c97ff96ae6be04fb8728a9` | PASS |
+
+## ADR 082 Stage A
+
+Independent readings at `1024 × 768` and `375 × 812` covered local HTML and signed-out GitHub reading and annotated Markdown. Remark A.10 retained the italic `c:nu`, its colon, the explanation after the dash and the closing parenthesis. Only an explained grant has a visible opening. Row 2 of (A.26) held the upright posted subscript. Its `\colon` leaves a slight punctuation space before `nu`. Appendix (18.1) displayed the complete cosine fraction. All three inline norms rendered with `>0` inside the second expression. Both Markdown readings agreed, annotations stayed invisible and the pages fit both widths. Other engines, zoom settings and speech output remain unobserved.
+
+**ACCEPT WITH NOTES** applies only to these expressions and parents.
+
+| Pilot | Candidate | SHA-256 | Status |
+| --- | --- | --- | --- |
+| paper-pilot | [en.annotated.md](../markdown-inline-styles/candidates/082/paper-pilot/en.annotated.md) | `864d7f4ee152478832536e1b85579974e304a040accf829cb8ae34819f5364cd` | ACCEPT WITH NOTES |
+| paper-pilot | [en.html](../markdown-inline-styles/candidates/082/paper-pilot/en.html) | `ccce1eac86cb6470865f5e519de3cbd1944871ce66663a1f909d6a2f2aafa02b` | ACCEPT WITH NOTES |
+| paper-pilot | [en.md](../markdown-inline-styles/candidates/082/paper-pilot/en.md) | `9d27f8b29205fa4d8da616afc58d7f627baa844d3d94d98db1f8e531937f45bd` | ACCEPT WITH NOTES |

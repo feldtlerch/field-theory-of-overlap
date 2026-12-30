@@ -188,11 +188,40 @@ def check_citations(repository, keys, fragment):
             'M055: Citation binding differs: '+fragment)
 
 
-def checked_equation_body(data, block, fragment, auxiliary_keys):
+def scoped_math(source, keys=(), display=False):
+    """Match complete operands before the ordinary equation ownership checks."""
+    compact = ' '.join(source.split())
+    norm = r'\quoted{\normGcov{\caringcovector{i}{j}}}'
+    fraction = (r'\quoted{\frac{\ipGcov{\caringcovector{i}{j}}{\feelingcovector{j}}}'
+                r' {\normGcov{\caringcovector{i}{j}}\,\normGcov{\feelingcovector{j}}}}')
+    if display and r'\quoted' in compact:
+        suffix = r'=\cos\angle(\caringcovector{i}{j},\,\feelingcovector{j}),\qquad\dimratio,\quad'
+        prefix = r'\lean{i}{j}='
+        if compact.startswith(prefix) and compact.endswith(suffix) and compact[len(prefix):-len(suffix)].strip() == fraction:
+            return
+    elif compact in (norm, norm+'>0'):
+        return
+    relation = r'\proptoconst{c:nu}'
+    if display and 'c:nu' in keys and compact.count(relation) == 1:
+        operand = (r'\nabla_{\leanbare}\left(\selfweight{i}\transpose\outcomechange{i}'
+                   r'+\sum_j\foldchangeterm{i}{j}\right)')
+        if compact.startswith(relation) and compact[len(relation):].replace(' ', '') == operand:
+            return
+    require(not re.search(r'\\(?:quoted|proptoconst|CheckedSum|dimof)(?![A-Za-z])', compact),
+            'M078: unsupported checking scope')
+
+
+def checked_equation_body(data, block, fragment, auxiliary_keys, keys=()):
     """Check emitted outer ownership and key commands against the checked unit rows."""
     kind = block['equation-kind'] + ('*' if block['star'] else '')
     begin = ('\\begin{'+kind+'}').encode()
     end = ('\\end{'+kind+'}').encode()
+    for row in data[len(begin):-len(end)].decode().split(r'\\'):
+        # Match only the mathematical cells. The target audit below owns the original bytes.
+        body = re.sub(r'(?:\\(?:(?:label|ftoolabel)\{[^{}]+\}|(?:notag|nonumber)(?![A-Za-z]))\s*)+\Z',
+                      '', row)
+        for cell in body.split('&'):
+            scoped_math(cell, keys, display=True)
     require(data.startswith(begin) and data.endswith(end) and
             data.count(begin) == data.count(end) == 1,
             'M055: Corpus equation envelope differs: '+fragment)
@@ -320,6 +349,7 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                 elif name == 'math':
                     require(run['source'].strip() and not re.search(r'[$%\r\n]|\\(?:end|begin|input|label)\b',
                                                                    run['source']), error)
+                    scoped_math(run['source'])
                     output += '$'+run['source']+'$'
                 elif name in ('reference', 'paper-tag', 'companion-reference'):
                     command = run['command']
@@ -413,16 +443,21 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                     option = '['+tex_runs(explanation, True)+']' if explanation else ''
                     constants = child['constants']
                     register = read(repository/'documents/paper/data/ftoo_registers.tex')
-                    # Admission compares only the inherited prefix of the register.
-                    register, boundary, _ = register.partition(r'\PostConstant[generate]{c:nu}')
-                    require(boundary, error)
+                    anchor = r'\PostConstant[generate]{c:nu}{ \Wnode{i}[-1] \Time[-1] }'
+                    metric = r'\DeclareMetricPair{Gstar}'
+                    declarations, boundary, _ = register.partition(r'\PostEvidence')
+                    require(boundary and register.count('{c:nu}') == 1
+                            and declarations.count(anchor) == declarations.count(metric) == 1, error)
+                    prefix, omitted = declarations.split(anchor)
+                    require(metric in omitted, error)
+                    register = prefix+anchor+'{}{}\n'+metric+omitted.split(metric)[1]
                     declared = re.findall(r'(?m)^\\(?:Post|Hold)Constant(?:\[generate\])?\{([^{}]+)\}', register)
                     require(constants and len(set(constants)) == len(constants)
                             and all(declared.count(key) == 1 for key in constants), error)
                     if previous and child['children'][0]['kind'] == 'paragraph':
                         output += '\n'
                     output += indent+'\\begin{granting}'+option+'{'+','.join(constants)+'}\n'
-                    output += leaves(child['children'], indent, True, offset=len(output.encode()))
+                    output += leaves(child['children'], indent, constants, offset=len(output.encode()))
                     output += indent+'\\end{granting}\n'
                     previous = child['children'][-1]['kind'] == 'paragraph'
                     continue
@@ -435,7 +470,7 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                     stop = data.find(end, start)
                     require(stop >= start, error)
                     body = data[start:stop+len(end)]
-                    checked_equation_body(body, child, fragment, auxiliary_keys)
+                    checked_equation_body(body, child, fragment, auxiliary_keys, granting or ())
                     text = body.decode()
                 elif role == 'use':
                     require(not granting and (result or kind in ('statement', 'epist'))

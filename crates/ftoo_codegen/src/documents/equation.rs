@@ -11,7 +11,108 @@ use ftoo_manifest::{MathSpacingIntent, ParsedAssemblyMath, RenderTarget, UnitSit
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+fn observed_operands(parent: DisplayParent, operands: &[&str]) -> bool {
+    match parent {
+        DisplayParent::Granting => {
+            operands
+                == [
+                    r"\moralvel{}",
+                    r"\alignrateactual-\alignrateself",
+                    r"\framepull",
+                    r"\proptoconst{c:nu} \nabla_{\leanbare}\left(\selfweight{i}\transpose\outcomechange{i}+\sum_j\foldchangeterm{i}{j}\right)",
+                ]
+        }
+        DisplayParent::Appendix => {
+            operands
+                == [
+                    r"\lean{i}{j}=\quoted{\frac{\ipGcov{\caringcovector{i}{j}}{\feelingcovector{j}}} {\normGcov{\caringcovector{i}{j}}\,\normGcov{\feelingcovector{j}}}} =\cos\angle(\caringcovector{i}{j},\,\feelingcovector{j}),\qquad\dimratio,\quad",
+                ]
+        }
+        _ => false,
+    }
+}
+
+pub(super) fn scoped_display(eq: &EquationPlan) -> bool {
+    let parent = if eq.kind == EquationKind::Align {
+        DisplayParent::Granting
+    } else {
+        DisplayParent::Appendix
+    };
+    scoped_parent(eq, parent)
+}
+
+pub(super) fn scoped_parent(eq: &EquationPlan, parent: DisplayParent) -> bool {
+    if eq.starred || eq.rows.iter().any(|row| row.tag.is_some()) {
+        return false;
+    }
+    let Some(operands) = eq
+        .inline_runs()
+        .iter()
+        .map(|run| match run {
+            Inline::Math { latex, .. } => Some(latex.as_str()),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    if !observed_operands(parent, &operands) {
+        return false;
+    }
+    match (parent, eq.kind, eq.rows.as_slice()) {
+        (DisplayParent::Granting, EquationKind::Align, [a, b]) => {
+            a.cells.len() == 2
+                && b.cells.len() == 2
+                && a.gap == RowGap::FourPt
+                && a.suppression == Suppression::Notag
+                && a.number.is_none()
+                && b.number.is_some()
+                && b.gap == RowGap::None
+                && b.suppression == Suppression::None
+        }
+        (DisplayParent::Appendix, EquationKind::Equation, [row]) => {
+            row.cells.len() == 1
+                && row.number.is_some()
+                && row.gap == RowGap::None
+                && row.suppression == Suppression::None
+        }
+        _ => false,
+    }
+}
+
+#[test]
+fn observed_082_parents() {
+    assert!(!super::plan::observing_fixture());
+    let converter = [
+        r"\moralvel{}",
+        r"\alignrateactual-\alignrateself",
+        r"\framepull",
+        r"\proptoconst{c:nu} \nabla_{\leanbare}\left(\selfweight{i}\transpose\outcomechange{i}+\sum_j\foldchangeterm{i}{j}\right)",
+    ];
+    assert!(observed_operands(DisplayParent::Granting, &converter));
+    assert!(!observed_operands(DisplayParent::Appendix, &converter));
+    let mut altered = converter;
+    altered[3] = r"\proptoconst{c:q}";
+    assert!(!observed_operands(DisplayParent::Granting, &altered));
+    let cosine = [
+        r"\lean{i}{j}=\quoted{\frac{\ipGcov{\caringcovector{i}{j}}{\feelingcovector{j}}} {\normGcov{\caringcovector{i}{j}}\,\normGcov{\feelingcovector{j}}}} =\cos\angle(\caringcovector{i}{j},\,\feelingcovector{j}),\qquad\dimratio,\quad",
+    ];
+    assert!(observed_operands(DisplayParent::Appendix, &cosine));
+    assert!(!observed_operands(DisplayParent::TopLevel, &cosine));
+    for other in [
+        r"\CheckedSum{x}",
+        r"\dimof{x}",
+        r"\quoted{x}",
+        r"\proptoconst{c:q}",
+    ] {
+        assert!(!observed_operands(DisplayParent::Appendix, &[other]));
+    }
+}
+
 pub(super) fn html_admitted(eq: &EquationPlan) -> bool {
+    if scoped_display(eq) {
+        return true;
+    }
     let Some(leaves) = eq
         .inline_runs()
         .iter()
@@ -45,6 +146,9 @@ pub(super) enum DisplayParent {
 }
 
 pub(super) fn markdown_admitted(eq: &EquationPlan, parent: DisplayParent) -> bool {
+    if scoped_display(eq) {
+        return scoped_parent(eq, parent);
+    }
     let in_result = parent == DisplayParent::Granting;
     if parent == DisplayParent::Series
         || (in_result && eq.kind != EquationKind::Align)
@@ -244,6 +348,55 @@ impl EquationPlan {
     }
 }
 
+/// Check each inherited operand with its own print evidence. The quotation
+/// masks checking calls only within its operand. Native text keeps the scope.
+pub(super) fn checking_visual(
+    source: &str,
+    notation: &RenderableNotation<'_, '_, '_>,
+) -> Result<(String, Vec<crate::PendingEntry>), String> {
+    let mut output = String::new();
+    let mut pending = Vec::new();
+    let mut rest = source;
+    while !rest.is_empty() {
+        let Some(operand) = [
+            r"\ipGcov{\caringcovector{i}{j}}{\feelingcovector{j}}",
+            r"\normGcov{\caringcovector{i}{j}}",
+            r"\normGcov{\feelingcovector{j}}",
+            r"\selfweight{i}\transpose",
+            r"\foldchangeterm{i}{j}",
+            // The angle after the quotient repeats both covectors as standalone operands.
+            r"\caringcovector{i}{j}",
+            r"\feelingcovector{j}",
+            r"\outcomechange{i}",
+            r"\lean{i}{j}",
+            r"\leanbare",
+            r"\dimratio",
+        ]
+        .into_iter()
+        .find(|leaf| rest.starts_with(leaf)) else {
+            let next = rest.chars().next().ok_or("missing checked operand")?;
+            output.push(next);
+            rest = &rest[next.len_utf8()..];
+            continue;
+        };
+        let parsed = ParsedAssemblyMath::parse_corpus_display(notation.catalogue(), operand)
+            .map_err(|fault| format!("{operand}: {fault:?}"))?;
+        let checked = parsed
+            .check_corpus()
+            .map_err(|error| format!("{error:?}"))?;
+        let bound = notation
+            .bind_corpus(checked)
+            .map_err(|error| format!("{error:?}"))?;
+        let rendered = bound
+            .render_display_source(RenderTarget::Unicode)
+            .map_err(|error| format!("{error:?}"))?;
+        pending.extend_from_slice(rendered.pending_entries());
+        output.push_str(rendered.source());
+        rest = &rest[operand.len()..];
+    }
+    Ok((output, pending))
+}
+
 fn math_run(
     source: &str,
     expression: &ftoo_manifest::ExprDraft,
@@ -252,6 +405,21 @@ fn math_run(
     owner: &UnitSite,
     display: bool,
 ) -> Result<Inline, String> {
+    let (effect, operand) = ftoo_manifest::corpus::scoped_operand(source, display)?;
+    if let Some(scope) = effect {
+        let (mut visual, pending) = checking_visual(&operand, notation)?;
+        if scope == ftoo_manifest::corpus::MathScope::Grant {
+            visual = format!("{} {visual}", r"\mathrel{\propto}_{\mathrm{c\colon nu}}");
+        }
+        return Ok(Inline::Math {
+            definition_site: owner.clone(),
+            key: format!("{}:{}-{}", site.path, site.start_byte, site.end_byte),
+            markdown: visual,
+            latex: source.into(),
+            pending,
+            site: owner.clone(),
+        });
+    }
     let parsed = if display {
         ParsedAssemblyMath::parse_corpus_display(notation.catalogue(), source)
     } else {

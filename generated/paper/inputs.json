@@ -325,6 +325,6 @@
     "tools/paper/common.py": "4d6530b6d264b599a97261fc698c1a57b23c4d120a5e875690a172cc02a7eac7",
     "tools/paper/identities.py": "d44f52b2ef44d18ca3f7760c203305733ba511dd9af0e0c1f432d2659e3e3c1d",
     "tools/paper/inputs.py": "b84aae480a97de804f7e31e65289ba2e7e42a9e6fa132099b4e1bf0d5a614fd0",
-    "tools/paper/prepare.py": "5e53781c728510481665b04abc36dad6a5cd219ee9176e16a17f0ea4007ebb01"
+    "tools/paper/prepare.py": "a397f33bab6691cf281566f982135da9f4c6e32aad4a2008acfb00f00efb8f8b"
   }
 }

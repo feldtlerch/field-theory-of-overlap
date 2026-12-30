@@ -1847,7 +1847,13 @@ fn excerpt_result(source: &str, result: &ResultPlan, unit: &str) -> Option<Strin
     }
     let chunks: Vec<_> = parts.collect();
     let mut cursor = 0;
-    for expected in &result.children {
+    for (index, expected) in result.children.iter().enumerate() {
+        if let Some(grant) = result.grant_at(index) {
+            if !grant.matches_markdown(chunks.get(cursor)?) {
+                return None;
+            }
+            cursor += 1;
+        }
         let width = match expected {
             super::equation::ResultChildPlan::Use { .. }
             | super::equation::ResultChildPlan::Paragraph(_) => 1,
@@ -2144,23 +2150,24 @@ fn grouped_excerpt_chunks(plan: &DocumentPlan, source: &str) -> Vec<String> {
                         let expected = if block.econ.is_some() {
                             3
                         } else if let Some(result) = &block.result {
-                            1 + result
-                                .children
-                                .iter()
-                                .map(|child| match child {
-                                    super::equation::ResultChildPlan::Use { .. }
-                                    | super::equation::ResultChildPlan::Paragraph(_) => 1,
-                                    super::equation::ResultChildPlan::Equation(eq) => {
-                                        1 + super::equation::render_markdown_with_unit(
-                                            eq,
-                                            Some(unit),
-                                        )
-                                        .0
-                                        .matches("\n\n")
-                                        .count()
-                                    }
-                                })
-                                .sum::<usize>()
+                            1 + result.visible_grants().count()
+                                + result
+                                    .children
+                                    .iter()
+                                    .map(|child| match child {
+                                        super::equation::ResultChildPlan::Use { .. }
+                                        | super::equation::ResultChildPlan::Paragraph(_) => 1,
+                                        super::equation::ResultChildPlan::Equation(eq) => {
+                                            1 + super::equation::render_markdown_with_unit(
+                                                eq,
+                                                Some(unit),
+                                            )
+                                            .0
+                                            .matches("\n\n")
+                                            .count()
+                                        }
+                                    })
+                                    .sum::<usize>()
                         } else if matches!(
                             block.plain,
                             Some(PlainBlock::SeriesList { .. } | PlainBlock::Itemize { .. })
@@ -2975,8 +2982,29 @@ pub(super) struct EconPlan {
 }
 #[derive(Clone)]
 pub(super) struct GrantSpan {
+    pub constants: String,
+    pub explanation: String,
     pub range: std::ops::Range<usize>,
     pub opening: String,
+}
+
+fn grant_explanation(runs: &[ftoo_manifest::corpus::SlotRun]) -> Option<String> {
+    if runs.is_empty() {
+        Some(String::new())
+    } else {
+        box_title(runs)
+    }
+}
+
+#[test]
+fn split_grant_explanation_is_refused() {
+    use ftoo_manifest::corpus::SlotRun::Text;
+    assert_eq!(grant_explanation(&[]).as_deref(), Some(""));
+    assert_eq!(
+        grant_explanation(&[Text("one".into())]).as_deref(),
+        Some("one")
+    );
+    assert!(grant_explanation(&[Text("one ".into()), Text("debt".into())]).is_none());
 }
 
 fn box_title(title: &[ftoo_manifest::corpus::SlotRun]) -> Option<String> {
@@ -3020,7 +3048,57 @@ pub(super) struct ResultPlan {
     pub children: Vec<super::equation::ResultChildPlan>,
     pub fragment: String,
 }
+impl GrantSpan {
+    pub(super) fn lead(&self) -> (&str, String) {
+        (&self.constants, format!(" — {})", self.explanation))
+    }
+
+    pub(super) fn matches_markdown(&self, chunk: &str) -> bool {
+        chunk == self.markdown()
+    }
+
+    pub(super) fn markdown(&self) -> String {
+        let (key, tail) = self.lead();
+        format!("(granting *{key}*{}", super::markdown::text(&tail))
+    }
+}
+
+fn observed_norms(runs: &[Inline]) -> bool {
+    let [
+        Inline::Text(_),
+        Inline::Math {
+            markdown: first, ..
+        },
+        Inline::Text(_),
+        Inline::Math {
+            markdown: second, ..
+        },
+        Inline::Text(_),
+        Inline::Math {
+            markdown: third, ..
+        },
+        Inline::Text(_),
+    ] = runs
+    else {
+        return false;
+    };
+    super::html_recovery::quoted_screen(first)
+        && first == third
+        && second.strip_suffix(">0") == Some(first.as_str())
+}
+
 impl ResultPlan {
+    pub(super) fn visible_grants(&self) -> impl Iterator<Item = &GrantSpan> {
+        self.grants
+            .iter()
+            .filter(|grant| !grant.explanation.is_empty())
+    }
+
+    pub(super) fn grant_at(&self, index: usize) -> Option<&GrantSpan> {
+        self.visible_grants()
+            .find(|grant| grant.range.start == index)
+    }
+
     pub(super) fn admitted_grants(&self) -> bool {
         use super::equation::{DisplayParent, ResultChildPlan, markdown_admitted};
         if self.grants.is_empty() {
@@ -3029,7 +3107,17 @@ impl ResultPlan {
         let [grant] = self.grants.as_slice() else {
             return false;
         };
-        grant.opening == r"\begin{granting}{c:Gstar}"
+        if grant.constants == "c:nu"
+            && grant.explanation.replace('’', "'")
+                == "the baseline converter is the ledger's one open debt: the registry posts its dimension, and what stays open is its calibration"
+            && grant.range == (1..2)
+        {
+            return matches!(self.children.as_slice(), [
+                ResultChildPlan::Paragraph(_), ResultChildPlan::Equation(eq), ResultChildPlan::Paragraph(runs)
+            ] if super::equation::scoped_parent(eq, DisplayParent::Granting) && observed_norms(runs));
+        }
+        grant.explanation.is_empty()
+            && grant.constants == "c:Gstar"
             && grant.range == (1..2)
             && matches!(self.children.as_slice(), [
                 ResultChildPlan::Paragraph(_),
@@ -4231,6 +4319,13 @@ pub(super) fn check_excerpt_shape(
                         };
                         !child.is_empty()
                             && child.iter().all(|run| {
+                                if matches!(run, Inline::Math { .. })
+                                    && observed_norms(child)
+                                    && result.grants.len() == 1
+                                    && result.grants[0].opening.ends_with("{c:nu}")
+                                {
+                                    return true;
+                                }
                                 matches!(
                                     run,
                                     Inline::Text(_)
@@ -4529,7 +4624,9 @@ pub(super) fn html_gaps(plan: &DocumentPlan) -> BTreeMap<usize, ScreenGap> {
         .filter(|(_, block)| {
             !if let Some(plain) = &block.plain {
                 match plain {
-                    PlainBlock::Equation(eq) => super::equation::html_admitted(eq),
+                    PlainBlock::Equation(eq) => {
+                        !super::equation::scoped_display(eq) && super::equation::html_admitted(eq)
+                    }
                     PlainBlock::Refrain { .. }
                     | PlainBlock::RefrainBody { .. }
                     | PlainBlock::FormalNote { .. } => super::html::realizable(&block.runs, false),
@@ -6158,7 +6255,20 @@ pub(super) fn slot_inline_checked(
     notation: &RenderableNotation<'_, '_, '_>,
     owner: SlotInlineOwner<'_>,
 ) -> Result<Inline, DocumentError> {
-    let parsed = ftoo_manifest::ParsedAssemblyMath::parse_corpus(notation.catalogue(), source)
+    let (effect, operand) =
+        ftoo_manifest::corpus::scoped_operand(source, false).map_err(|why| {
+            slot_math_error(
+                owner,
+                &definition_site,
+                &key,
+                0..source.len(),
+                AssemblyFault::UnknownToken {
+                    value: source.into(),
+                    expected: vec![why],
+                },
+            )
+        })?;
+    let parsed = ftoo_manifest::ParsedAssemblyMath::parse_corpus(notation.catalogue(), &operand)
         .map_err(|(bytes, fault)| {
             slot_math_error(
                 owner,
@@ -6222,8 +6332,16 @@ pub(super) fn slot_inline_checked(
     Ok(Inline::Math {
         definition_site,
         key,
-        markdown: unicode.source().into(),
-        latex: macro_form.source().into(),
+        markdown: if effect == Some(ftoo_manifest::corpus::MathScope::QuoteBeforeComparison) {
+            format!("{}>0", unicode.source())
+        } else {
+            unicode.source().into()
+        },
+        latex: if effect.is_some() {
+            source.into()
+        } else {
+            macro_form.source().into()
+        },
         pending: unicode.pending_entries().to_vec(),
         site,
     })
@@ -6280,14 +6398,23 @@ fn slot_paragraph_inline(
                         notation,
                         owner,
                     )?;
-                    if matches!(
-                        (context, source.as_str()),
-                        (SlotInlineContext::GlossExplanation, "-1" | "1")
-                            | (
-                                SlotInlineContext::Quotation,
-                                r"\felttotal{i}{j}" | r"\capgate{i}{j}" | r"\realizedstake{i}{j}"
-                            )
-                    ) {
+                    if (matches!(context, SlotInlineContext::ContainerBody)
+                        && matches!(
+                            source.as_str(),
+                            r"\quoted{\normGcov{\caringcovector{i}{j}}}"
+                                | r"\quoted{\normGcov{\caringcovector{i}{j}}}>0"
+                        ))
+                        || matches!(
+                            (context, source.as_str()),
+                            (SlotInlineContext::GlossExplanation, "-1" | "1")
+                                | (
+                                    SlotInlineContext::Quotation,
+                                    r"\felttotal{i}{j}"
+                                        | r"\capgate{i}{j}"
+                                        | r"\realizedstake{i}{j}"
+                                )
+                        )
+                    {
                         output.push(checked);
                         continue;
                     }
@@ -7040,6 +7167,18 @@ fn slot_blocks(
                             ));
                         }
                         grants.push(GrantSpan {
+                            constants: constants.join(","),
+                            explanation: grant_explanation(explanation).ok_or_else(|| {
+                                super::failure(
+                                    RuleId::M055,
+                                    AssemblyStage::Ownership,
+                                    AssemblySite::Source(child_site.child("explanation")),
+                                    AssemblyFault::UnknownToken {
+                                        value: "granting".into(),
+                                        expected: vec!["single explanation text run".into()],
+                                    },
+                                )
+                            })?,
                             range: first..ordered.len(),
                             opening,
                         });

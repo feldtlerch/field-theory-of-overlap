@@ -3,6 +3,70 @@
 use super::Site;
 use crate::{ExprDraft, MathSpacingIntent};
 
+/// Checked effects stay outside the algebraic operand. The original slot
+/// owns the wrapper bytes and the enclosing grid owns the grant mask.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MathScope {
+    Grant,
+    Quote,
+    QuoteBeforeComparison,
+}
+
+/// Recover a checked operand before passing its pure syntax to the catalogue.
+/// # Errors
+/// Returns an error for an unbounded or misplaced checking call.
+pub fn scoped_operand(source: &str, display: bool) -> Result<(Option<MathScope>, String), String> {
+    const RELATION: &str = r"\proptoconst{c:nu}";
+    const NORM: &str = r"\quoted{\normGcov{\caringcovector{i}{j}}}";
+    const FRACTION: &str = r"\quoted{\frac{\ipGcov{\caringcovector{i}{j}}{\feelingcovector{j}}} {\normGcov{\caringcovector{i}{j}}\,\normGcov{\feelingcovector{j}}}}";
+    if source.contains(r"\CheckedSum") || source.contains(r"\dimof") {
+        return Err("unsupported checking command".into());
+    }
+    if source.contains(r"\proptoconst") {
+        let body = source
+            .trim_start()
+            .strip_prefix(RELATION)
+            .ok_or("uncompared posting")?
+            .trim_start();
+        let compact: String = body.split_whitespace().collect();
+        if !display
+            || compact
+                != r"\nabla_{\leanbare}\left(\selfweight{i}\transpose\outcomechange{i}+\sum_j\foldchangeterm{i}{j}\right)"
+        {
+            return Err("unsupported granted relation".into());
+        }
+        return Ok((Some(MathScope::Grant), body.into()));
+    }
+    if source.contains(r"\quoted") {
+        let compact = source.split_whitespace().collect::<Vec<_>>().join(" ");
+        if display
+            && let Some(prefix) = compact.strip_suffix(
+                r"=\cos\angle(\caringcovector{i}{j},\,\feelingcovector{j}),\qquad\dimratio,\quad",
+            )
+            && let Some(body) = prefix.strip_prefix(r"\lean{i}{j}=")
+            && body.trim() == FRACTION
+        {
+            return Ok((
+                Some(MathScope::Quote),
+                compact.replacen(FRACTION, &FRACTION[8..FRACTION.len() - 1], 1),
+            ));
+        }
+        if !display
+            && let Some(after) = compact.strip_prefix(NORM)
+            && matches!(after, "" | ">0")
+        {
+            let scope = if after.is_empty() {
+                MathScope::Quote
+            } else {
+                MathScope::QuoteBeforeComparison
+            };
+            return Ok((Some(scope), NORM[8..NORM.len() - 1].into()));
+        }
+        return Err("unsupported mathematical quotation".into());
+    }
+    Ok((None, source.into()))
+}
+
 const MAX_NESTING: usize = 16;
 const MAX_GRID_ROWS: usize = 64;
 const MAX_GRID_COLUMNS: usize = 16;
@@ -637,6 +701,33 @@ impl EquationNode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bounded_operands_keep_the_comparison_outside() {
+        let norm = r"\quoted{\normGcov{\caringcovector{i}{j}}}";
+        let (effect, visual) = scoped_operand(&format!("{norm}>0"), false).unwrap();
+        assert_eq!(effect, Some(MathScope::QuoteBeforeComparison));
+        assert_eq!(visual, r"\normGcov{\caringcovector{i}{j}}");
+        assert!(
+            scoped_operand(
+                r"\quoted{\frac{\ipGcov{\caringcovector{i}{j}}{\feelingcovector{j}}}
+    {\normGcov{\caringcovector{i}{j}}\,\normGcov{\feelingcovector{j}}}}",
+                true
+            )
+            .is_err()
+        );
+        for command in [
+            r"\quoted{x}",
+            r"\quoted{\quoted{\normGcov{\caringcovector{i}{j}}}}",
+            r"\proptoconst{c:missing} \nabla_{x}y",
+            r"\proptoconst{c:nu}",
+            r"\proptoconst{c:nu}\nabla_{x}y",
+            r"\CheckedSum{x}",
+            r"\dimof{x}",
+        ] {
+            assert!(scoped_operand(command, true).is_err());
+        }
+    }
 
     fn site() -> Site {
         Site {

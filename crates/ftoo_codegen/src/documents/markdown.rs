@@ -94,7 +94,7 @@ fn check_math_body(
     adjacent: Option<MarkdownMathReason>,
 ) -> Result<(), DocumentError> {
     let unobserved_space = body.split(r"\hspace").skip(1).any(|tail| {
-        context != "top-level display"
+        !(context == "top-level display" || context == "checked equation" && admitted)
             || !(tail.starts_with("{0.2778em}") || tail.starts_with("{0.1667em}"))
     });
     let reason = if !admitted || unobserved_space || body.contains(r"\operatorname") {
@@ -326,6 +326,8 @@ fn check_runs(
                 };
                 let candidate_admitted = (context == "ordinary prose"
                     && super::plan::economics_math(site, markdown))
+                    || (context == "result paragraph"
+                        && super::html_recovery::quoted_screen(markdown))
                     || (matches!(context, "gloss explanation" | "prose quotation")
                         && super::plan::semantic_math(site, markdown))
                     || candidate_parent.is_some_and(|parent| {
@@ -727,7 +729,14 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
                     write!(output, " <a id=\"{}\"></a>", result.fragment).expect("string write");
                 }
                 output.push_str("\n\n");
-                for child in &result.children {
+                for (index, child) in result.children.iter().enumerate() {
+                    if let Some(grant) = result.grant_at(index) {
+                        let (key, _) = grant.lead();
+                        let start = output.len() + "(granting *".len();
+                        output.push_str(&grant.markdown());
+                        paper_spans.push((start..start + key.len(), key.into()));
+                        output.push_str("\n\n");
+                    }
                     match child {
                         super::equation::ResultChildPlan::Use { runs, .. }
                         | super::equation::ResultChildPlan::Paragraph(runs) => {

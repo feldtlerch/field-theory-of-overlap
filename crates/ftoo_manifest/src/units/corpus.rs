@@ -13,7 +13,8 @@ pub use equation::{
     AnnotationRun, ArrayColumn, ArrayColumns, CheckingScope, DisplayChecking,
     EquationAdmissionFault, EquationContainer, EquationDraft, EquationFault, EquationKind,
     EquationLabel, EquationNode, EquationNodeDraft, EquationRow, EquationRowDraft,
-    EquationTagCells, GridKind, NumberingEvent, NumberingKind, RowGap, Suppression,
+    EquationTagCells, GridKind, MathScope, NumberingEvent, NumberingKind, RowGap, Suppression,
+    scoped_operand,
 };
 pub use import::{
     DiagnosticDisplayRow, EquationDecodeFault, LocatedPiece, decode_authored_equation_numbering,

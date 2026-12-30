@@ -1,6 +1,95 @@
 use super::*;
 use sha2::Digest as _;
 
+#[test]
+fn explained_grant_recovery_refuses_changes() {
+    use super::super::{html, html_recovery, plan};
+    let explanation = "ledger’s entry";
+    let grant = plan::GrantSpan {
+        range: 1..2,
+        constants: "c:nu".into(),
+        explanation: explanation.into(),
+        opening: r"\begin{granting}[ledger's entry]{c:nu}".into(),
+    };
+    let mut node = html::grant_node(&grant);
+    let mut page = String::new();
+    html::serialize(&node, &mut page);
+    assert!(page.contains(explanation));
+    assert!(html_recovery::matches_grant(Some(&node), &grant));
+    let html::Node::Element { children, .. } = &mut node else {
+        unreachable!()
+    };
+    children.pop();
+    assert!(!html_recovery::matches_grant(Some(&node), &grant));
+    let reader = grant.markdown();
+    assert!(reader.contains(explanation));
+    assert!(grant.matches_markdown(&reader));
+    assert!(!grant.matches_markdown(&reader.replace('’', "'")));
+    assert!(!grant.matches_markdown(&reader.replace("c:nu", "c:q")));
+}
+
+#[test]
+fn support_required_082_candidates() -> Result<(), Box<dyn std::error::Error>> {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            super::super::plan::SCREEN_PROBE.set(self.0);
+        }
+    }
+    let _reset = Reset(super::super::plan::SCREEN_PROBE.replace(true));
+
+    semantic_fixture(true, false, true)
+}
+
+fn observed_block<'a>(value: &'a str, marker: &str) -> &'a str {
+    let (before, after) = value.split_once(marker).expect("observed occurrence");
+    if value.contains("<body>") {
+        let (start, end) = if marker.starts_with('\\') {
+            ("<div class=\"equation\"", "</div>")
+        } else if marker.starts_with("(granting") {
+            ("<p>", "</div>")
+        } else {
+            ("<p>", "</p>")
+        };
+        return &value
+            [before.rfind(start).unwrap()..before.len() + marker.len() + after.find(end).unwrap()];
+    }
+    let start = before.rfind("\n\n").unwrap();
+    let end = if marker.starts_with("(granting") {
+        "\\end{aligned}"
+    } else {
+        "\n\n"
+    };
+    &value[start..before.len() + marker.len() + after.find(end).unwrap()]
+}
+
+#[test]
+fn retained_082_bytes() {
+    let registry = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../registry/markdown-inline-styles/candidates/082/paper-pilot");
+    for (file, digest) in [
+        (
+            "en.annotated.md",
+            "864d7f4ee152478832536e1b85579974e304a040accf829cb8ae34819f5364cd",
+        ),
+        (
+            "en.html",
+            "ccce1eac86cb6470865f5e519de3cbd1944871ce66663a1f909d6a2f2aafa02b",
+        ),
+        (
+            "en.md",
+            "9d27f8b29205fa4d8da616afc58d7f627baa844d3d94d98db1f8e531937f45bd",
+        ),
+    ] {
+        assert_eq!(
+            crate::hex(&sha2::Sha256::digest(
+                fs::read(registry.join(file)).unwrap()
+            )),
+            digest
+        );
+    }
+}
+
 fn copy_tree(source: &Path, target: &Path) -> std::io::Result<()> {
     fs::create_dir_all(target)?;
     for entry in fs::read_dir(source)? {
@@ -104,12 +193,12 @@ fn support_required_078_slot_forms_reach_all_writers_and_recovery()
         );
         return Ok(());
     }
-    semantic_fixture(false, false)
+    semantic_fixture(false, false, false)
 }
 
 #[test]
 fn support_required_079_screen_probes() -> Result<(), Box<dyn std::error::Error>> {
-    semantic_fixture(true, false)
+    semantic_fixture(true, false, false)
 }
 
 #[test]
@@ -183,7 +272,7 @@ fn check_080_scope(expected: &[u8], actual: &[u8], pilot: &str, file: &str) {
 
 #[test]
 fn support_required_080_screen_probes() -> Result<(), Box<dyn std::error::Error>> {
-    semantic_fixture(true, true)
+    semantic_fixture(true, true, false)
 }
 
 fn economics_probe(root: &Path, rich: bool) -> std::io::Result<()> {
@@ -203,7 +292,11 @@ fn economics_probe(root: &Path, rich: bool) -> std::io::Result<()> {
     Ok(())
 }
 
-fn semantic_fixture(probes: bool, rich: bool) -> Result<(), Box<dyn std::error::Error>> {
+fn semantic_fixture(
+    probes: bool,
+    rich: bool,
+    scopes: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
     use std::fmt::Write as _;
     struct Reset(bool);
     impl Drop for Reset {
@@ -343,7 +436,10 @@ runs = [
     direct_notes(root, probes, rich)?;
     if probes {
         reviewed_paper_excerpt(root)?;
-        paper_probes(root)?;
+        paper_probes(root, scopes, false)?;
+        if scopes {
+            install_cosine(root)?;
+        }
     }
     if !probes {
         assert!(!super::super::plan::observing_fixture());
@@ -459,7 +555,58 @@ runs = [
             assert!(text.contains(term), "{suffix}: {term}");
         }
     }
-    if probes {
+    if scopes {
+        let artifact = |file: &str| {
+            let path = format!("generated/documents/paper-pilot/{file}");
+            prepared
+                .artifacts()
+                .iter()
+                .find(|item| item.path() == path)
+                .unwrap()
+                .bytes()
+        };
+        let annotated = std::str::from_utf8(artifact("en.labels.md"))?;
+        assert_eq!(
+            markdown::erase_annotations(annotated).unwrap().as_bytes(),
+            artifact("en.md")
+        );
+        let reader = std::str::from_utf8(artifact("en.md"))?;
+        for term in [
+            "(granting *c:nu* — ",
+            r"\begin{aligned}",
+            r"\mathrel{\propto}_{\mathrm{c\colon nu}}",
+            r"\cos\angle",
+            ">0",
+        ] {
+            assert!(reader.contains(term), "{term}");
+        }
+        let registry = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../registry/markdown-inline-styles/candidates/082/paper-pilot");
+        let directory = std::env::var_os("FTOO_WRITE_082_CANDIDATES").map(std::path::PathBuf::from);
+        for (file, name) in [
+            ("en.html", "en.html"),
+            ("en.md", "en.md"),
+            ("en.labels.md", "en.annotated.md"),
+        ] {
+            let bytes = artifact(file);
+            let text = std::str::from_utf8(bytes)?;
+            assert!(
+                text.contains("granting") && text.contains("calibration"),
+                "{file}"
+            );
+            if let Some(output) = &directory {
+                fs::create_dir_all(output)?;
+                fs::write(output.join(name), bytes)?;
+            }
+            let retained = fs::read_to_string(registry.join(name))?;
+            for marker in ["(granting ", "Divide out ", r"\cos\angle("] {
+                assert_eq!(
+                    observed_block(text, marker),
+                    observed_block(&retained, marker)
+                );
+            }
+        }
+    } else if probes {
         let registry = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../registry/markdown-inline-styles/candidates")
             .join(if rich { "080" } else { "079" });
@@ -615,7 +762,71 @@ fn reviewed_paper_excerpt(root: &Path) -> Result<(), Box<dyn std::error::Error>>
     Ok(())
 }
 
-fn paper_probes(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
+fn install_cosine(root: &Path) -> std::io::Result<()> {
+    let directory = root.join("units/corpus");
+    let probe = directory.join("block-probe-display.toml");
+    let authored = fs::read_to_string(&probe)?;
+    let start = authored.find(r#"{kind="boxed",child="#).unwrap();
+    let end = authored[start..].find("],site=").unwrap() + start;
+    let mut display = authored;
+    display.replace_range(start..end, r#"{kind="math",source='\lean{i}{j}=\quoted{\frac{\ipGcov{\caringcovector{i}{j}}{\feelingcovector{j}}} {\normGcov{\caringcovector{i}{j}}\,\normGcov{\feelingcovector{j}}}} =\cos\angle(\caringcovector{i}{j},\,\feelingcovector{j}),\qquad\dimratio,\quad',site={path="fixture.tex",start-byte=0,end-byte=8,start-line=1,end-line=1}}"#);
+    fs::write(probe, display)?;
+    Ok(())
+}
+
+#[test]
+fn support_required_082_production_recovery() -> Result<(), Box<dyn std::error::Error>> {
+    assert!(!super::super::plan::observing_fixture());
+    let fixture = prefix_fixture()?;
+    let root = &fixture.directory.0;
+    let support = NativeSupport::from_environment(root).map_err(|error| format!("{error:?}"))?;
+    paper_probes(root, true, true)?;
+    install_cosine(root)?;
+    let path = root.join("units/corpus/result-recov-scope.toml");
+    let source = fs::read_to_string(&path)?;
+    assert!(source.contains("ledger's"));
+    let split = source.replace("ledger's", r#"ledger"},{kind="text",decoded="'s"#);
+    fs::write(&path, split)?;
+    let error = generate_documents(root, &support).unwrap_err();
+    let message = format!("{error:?}");
+    assert!(
+        message.contains("M055") && message.contains("single explanation text run"),
+        "{message}"
+    );
+    fs::write(path, source.replace("ledger's", "ledger’s"))?;
+    let generated = generate_documents(root, &support)?;
+    let mut native = false;
+    let mut screens = 0;
+    for file in generated
+        .artifacts()
+        .iter()
+        .filter(|item| item.path().contains("/paper-pilot/"))
+    {
+        let path = file.path();
+        if path.ends_with("/en.html") || path.ends_with("/en.md") || path.ends_with("/en.labels.md")
+        {
+            screens += 1;
+            let text = std::str::from_utf8(file.bytes())?;
+            for marker in ["ledger’s", "calibration", "Divide out ", r"\cos\angle("] {
+                assert!(text.contains(marker), "{path}: {marker}");
+            }
+        }
+        if Path::new(path).extension().is_some_and(|ext| ext == "tex")
+            && file.bytes().windows(8).any(|window| window == b"ledger's")
+        {
+            native = true;
+        }
+    }
+    assert!(native);
+    assert_eq!(screens, 3);
+    Ok(())
+}
+
+fn paper_probes(
+    root: &Path,
+    scopes: bool,
+    reduced: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
     use std::fmt::Write as _;
     // Use this result’s physical marker for the inherited row counter.
     let result = root.join("units/corpus/result-recov-scope.toml");
@@ -637,7 +848,7 @@ fn paper_probes(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let top = row("x", "y", "4pt", "notag");
     let bottom = row("a", "b", "none", "none");
     fs::write(
-        result,
+        &result,
         format!(
             r#"{parent}children = [
 {{kind="paragraph",runs=[{{kind="text",decoded="Compare the two rows under one grant."}}]}},
@@ -649,32 +860,49 @@ fn paper_probes(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
 "#
         ),
     )?;
-    let coda = root.join("documents/paper/parts/coda.tex");
-    let source = fs::read_to_string(&coda)?;
-    let start = source.find("Three tenses of one verb.").unwrap();
-    let end = source[start..].find("\n\n").unwrap() + start;
-    let key = crate::hex(&sha2::Sha256::digest(&source.as_bytes()[start..end]));
-    let id = format!("sec:corpus:{key}");
-    let marker = format!("% generated: {id}");
-    fs::write(
-        coda,
-        format!("{}{marker}{}", &source[..start], &source[end..]),
-    )?;
-    // The temporary slot replaces the original handle at its source position.
-    let mints = root.join("documents/paper-build/label-mints.tsv");
-    let rows = fs::read_to_string(&mints)?;
-    let owner = "snk:two\tdocuments/paper/parts/coda.tex\n";
-    assert!(rows.contains(owner));
-    fs::write(mints, rows.replace(owner, ""))?;
-    let scope = root.join("units/scopes/coda.toml");
-    let order = fs::read_to_string(&scope)?;
-    let position = order.find("unit = \"sec:coda:audit-bottoms\"").unwrap();
-    let entry = format!("unit = \"{id}\"\nrole = \"corpus-slot\"\n\n[[scope.occurrences]]\n");
-    fs::write(
-        scope,
-        format!("{}{entry}{}", &order[..position], &order[position..]),
-    )?;
-    let body = r#"
+    if scopes {
+        let grant = fs::read_to_string(&result)?
+            .replace("c:Gstar", "c:nu")
+            .replace("explanation=[]", r#"explanation=[{kind="text",decoded="the baseline converter is the ledger's one open debt: the registry posts its dimension, and what stays open is its calibration"}]"#)
+            .replace("source=\"x\"", r"source='\moralvel'")
+            .replace("source=\"y\"", r"source='\alignrateactual-\alignrateself'")
+            .replace("source=\"a\"", r"source='\framepull'")
+            .replace("source=\"b\"", r"source='\proptoconst{c:nu} \nabla_{\leanbare}\left(\selfweight{i}\transpose\outcomechange{i}+\sum_j\foldchangeterm{i}{j}\right)'");
+        fs::write(&result, grant)?;
+    }
+    if scopes {
+        let text = fs::read_to_string(&result)?;
+        let tail = r#"{kind="paragraph",runs=[{kind="text",decoded="Divide out "},{kind="math",source='\quoted{\normGcov{\caringcovector{i}{j}}}'},{kind="text",decoded=". The tie holds "},{kind="math",source='\quoted{\normGcov{\caringcovector{i}{j}}}>0'},{kind="text",decoded=". The pure cosine divides "},{kind="math",source='\quoted{\normGcov{\caringcovector{i}{j}}}'},{kind="text",decoded=" out."}]}"#;
+        let (head, _) = text.rsplit_once("{kind=\"paragraph\"").unwrap();
+        fs::write(&result, format!("{head}{tail}\n]\n"))?;
+    }
+    if !reduced {
+        let coda = root.join("documents/paper/parts/coda.tex");
+        let source = fs::read_to_string(&coda)?;
+        let start = source.find("Three tenses of one verb.").unwrap();
+        let end = source[start..].find("\n\n").unwrap() + start;
+        let key = crate::hex(&sha2::Sha256::digest(&source.as_bytes()[start..end]));
+        let id = format!("sec:corpus:{key}");
+        let marker = format!("% generated: {id}");
+        fs::write(
+            coda,
+            format!("{}{marker}{}", &source[..start], &source[end..]),
+        )?;
+        // The temporary slot replaces the original handle at its source position.
+        let mints = root.join("documents/paper-build/label-mints.tsv");
+        let rows = fs::read_to_string(&mints)?;
+        let owner = "snk:two\tdocuments/paper/parts/coda.tex\n";
+        assert!(rows.contains(owner));
+        fs::write(mints, rows.replace(owner, ""))?;
+        let scope = root.join("units/scopes/coda.toml");
+        let order = fs::read_to_string(&scope)?;
+        let position = order.find("unit = \"sec:coda:audit-bottoms\"").unwrap();
+        let entry = format!("unit = \"{id}\"\nrole = \"corpus-slot\"\n\n[[scope.occurrences]]\n");
+        fs::write(
+            scope,
+            format!("{}{entry}{}", &order[..position], &order[position..]),
+        )?;
+        let body = r#"
 [unit.documentary-targets]
 "snk:two" = "snk:two"
 
@@ -714,12 +942,13 @@ runs = [
 {kind="text",decoded=" applied to the theory itself: a posit is readable only where it is spent, and spending happens in the direction of failure. Whether that is the deepest consistency or the most elegant immunization is the one question this document cannot close — and by its own lights, should not be able to. Duty is the thing a life can only ever fail to prove."}
 ]
 "#;
-    fs::write(
-        root.join(format!("units/corpus/paragraph-{}.toml", &key[..24])),
-        format!(
-            "schema = 1\n\n[unit]\nid = \"{id}\"\ndocument = \"paper-pilot\"\ncomposition = \"corpus-slot\"\nlanguage = \"en\"\n{body}"
-        ),
-    )?;
+        fs::write(
+            root.join(format!("units/corpus/paragraph-{}.toml", &key[..24])),
+            format!(
+                "schema = 1\n\n[unit]\nid = \"{id}\"\ndocument = \"paper-pilot\"\ncomposition = \"corpus-slot\"\nlanguage = \"en\"\n{body}"
+            ),
+        )?;
+    }
     let original = fs::read_to_string(root.join("units/corpus/paper-readability.toml"))?;
     let anchor = original
         .lines()
@@ -820,6 +1049,9 @@ label = ""
 runs = [{kind="text",decoded="What does the premise buy?"}]"#,
         ),
     ] {
+        if reduced && id != "block:probe:display" {
+            continue;
+        }
         let unit = format!(
             r#"schema = 1
 
@@ -905,6 +1137,9 @@ language = "en"
             entries,
             "[[scope.occurrences]]\nunit = \"{id}\"\nrole = \"corpus-slot\"\n"
         )?;
+    }
+    if reduced {
+        return Ok(());
     }
     let id = anchor.split('"').nth(1).unwrap();
     for (file, marker, extra) in [

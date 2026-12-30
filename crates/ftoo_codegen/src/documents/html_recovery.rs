@@ -407,6 +407,11 @@ fn candidate_glyphs(node: &Node) -> bool {
     visit(node, regular, math)
 }
 
+pub(super) fn quoted_screen(source: &str) -> bool {
+    const NORM: &str = r"{\lVert {\mathbf{m}}_{{i}\,{j}}\rVert{}}_{{{G}_{\star{}}}^{−1}}";
+    matches!(source.strip_prefix(NORM), Some("" | ">0"))
+}
+
 pub(super) fn candidate_inline_source(source: &str, parent: CandidateMathParent) -> bool {
     source.len() <= 4096
         && !source
@@ -736,6 +741,9 @@ pub(super) fn candidate_inline_math(
     source: &str,
     parent: CandidateMathParent,
 ) -> Option<Node> {
+    if quoted_screen(source) && matches!(parent, CandidateMathParent::ResultBody) {
+        return equation_math_fragment(fragment, source);
+    }
     if !candidate_inline_source(source, parent) {
         return None;
     }
@@ -774,6 +782,9 @@ pub(super) fn math_profile(fragment: &Node, expanded: &str) -> Option<Node> {
     }
     fn leaf(name: &str, attrs: &[(&str, &str)], value: &str) -> Node {
         e(name, attrs, vec![Node::Text(value.into())])
+    }
+    if quoted_screen(expanded) {
+        return equation_math_fragment(fragment, expanded);
     }
     let sub = || {
         e(
@@ -2101,7 +2112,7 @@ fn check_main(
             let [header, children @ ..] = section else {
                 return Err(mismatch(plan, "HTML result inventory"));
             };
-            if children.len() != result.children.len() {
+            if children.len() != result.children.len() + result.visible_grants().count() {
                 return Err(mismatch(plan, "HTML result child count"));
             }
             let header = element(plan, known, header, "header", &[], "HTML result header")?;
@@ -2151,7 +2162,16 @@ fn check_main(
             let mut equation_leaves = prepared
                 .iter()
                 .filter(|item| item.block == index && item.run >= super::html::EQUATION_RUN_BASE);
-            for (child, expected) in children.iter().zip(&result.children) {
+            let mut cursor = children.iter();
+            for (position, expected) in result.children.iter().enumerate() {
+                if let Some(grant) = result.grant_at(position)
+                    && !matches_grant(cursor.next(), grant)
+                {
+                    return Err(mismatch(plan, "HTML grant opening"));
+                }
+                let child = cursor
+                    .next()
+                    .ok_or_else(|| mismatch(plan, "HTML grant body"))?;
                 match expected {
                     super::equation::ResultChildPlan::Use {
                         runs: runs_expected,
@@ -2651,6 +2671,10 @@ fn check_licences(
         }
     }
     Ok(())
+}
+
+pub(super) fn matches_grant(node: Option<&Node>, grant: &super::plan::GrantSpan) -> bool {
+    node == Some(&super::html::grant_node(grant))
 }
 
 #[allow(clippy::too_many_lines)] // Independent document sections report separate mismatches.
@@ -3205,7 +3229,9 @@ pub(super) fn recover_slot(
             result.title,
             result.suffix()
         );
-        if heading != expected_heading || children.len() != result.children.len() + 1 {
+        if heading != expected_heading
+            || children.len() != result.children.len() + result.visible_grants().count() + 1
+        {
             return Err(mismatch(plan, "HTML corpus result header"));
         }
         let mut parts = vec![
@@ -3220,7 +3246,16 @@ pub(super) fn recover_slot(
         let mut equation_leaves = prepared
             .iter()
             .filter(|item| item.block == block_index && item.run >= super::html::EQUATION_RUN_BASE);
-        for (index, child) in children[1..].iter().enumerate() {
+        let mut cursor = children[1..].iter();
+        for index in 0..result.children.len() {
+            if let Some(grant) = result.grant_at(index)
+                && !matches_grant(cursor.next(), grant)
+            {
+                return Err(mismatch(plan, "HTML corpus grant"));
+            }
+            let child = cursor
+                .next()
+                .ok_or_else(|| mismatch(plan, "HTML corpus grant body"))?;
             parts.push(match &result.children[index] {
                 super::equation::ResultChildPlan::Use { runs, .. }
                 | super::equation::ResultChildPlan::Paragraph(runs) => {

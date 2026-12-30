@@ -51,6 +51,19 @@ pub(super) enum Node {
     },
 }
 
+pub(super) fn grant_node(grant: &super::plan::GrantSpan) -> Node {
+    let (key, tail) = grant.lead();
+    element(
+        "p",
+        &[],
+        vec![
+            Node::Text("(granting ".into()),
+            element("i", &[], vec![Node::Text(key.into())]),
+            Node::Text(tail),
+        ],
+    )
+}
+
 fn element(name: &str, attributes: &[(&str, &str)], children: Vec<Node>) -> Node {
     Node::Element {
         name: name.into(),
@@ -226,7 +239,14 @@ pub(super) fn candidate_realizable(
 ) -> bool {
     runs.iter().all(|run| match run {
         Inline::Text(_) => true,
-        Inline::Math { markdown, .. } => html_recovery::candidate_inline_source(markdown, parent),
+        Inline::Math {
+            markdown, latex, ..
+        } => {
+            (matches!(parent, html_recovery::CandidateMathParent::ResultBody)
+                && latex.starts_with(r"\quoted{")
+                && html_recovery::quoted_screen(markdown))
+                || html_recovery::candidate_inline_source(markdown, parent)
+        }
         _ => false,
     })
 }
@@ -358,10 +378,14 @@ pub(super) fn prepare_math(
                         .map_err(|error| math_failure(site, &error, "strict MathML expression"))?;
                     let fragment = html_recovery::library_fragment(&returned)
                         .ok_or_else(|| math_failure(site, source, "bounded MathML fragment"))?;
-                    let node = html_recovery::admitted_display_equation_math(&fragment, source)
-                        .ok_or_else(|| {
-                            math_failure(site, source, "exact prepared MathML annotation")
-                        })?;
+                    let node = if super::equation::scoped_display(equation) {
+                        html_recovery::equation_math_fragment(&fragment, source)
+                    } else {
+                        html_recovery::admitted_display_equation_math(&fragment, source)
+                    }
+                    .ok_or_else(|| {
+                        math_failure(site, source, "exact prepared MathML annotation")
+                    })?;
                     prepared.push(MathRun {
                         block,
                         run: run_index,
@@ -1349,7 +1373,10 @@ pub(super) fn model(
             let mut equation_leaves = prepared
                 .iter()
                 .filter(|item| item.block == index && item.run >= EQUATION_RUN_BASE);
-            for child in &result.children {
+            for (position, child) in result.children.iter().enumerate() {
+                if let Some(grant) = result.grant_at(position) {
+                    contents.push(grant_node(grant));
+                }
                 contents.push(match child {
                     super::equation::ResultChildPlan::Use { runs, .. }
                     | super::equation::ResultChildPlan::Paragraph(runs) => {

@@ -3641,8 +3641,39 @@ fn support_required_079_granting_spends_only_within_scope() -> Result<(), Box<dy
         r"{ 0 } { \errmessage{grant~scope}",
     );
     run(&display)?;
-    assert!(run(&display.replace(r"\alignstand{i}{j}", r"\proptoconst{c:nu}")).is_err());
-    assert!(run(&body.replace("c:Gstar", "c:nu")).is_err());
+    let posted = body
+        .replace("c:Gstar", "c:nu")
+        .replace(r"\alignstand{i}{j}", r"x\proptoconst{c:nu}y")
+        .replace(
+            r"\ExplSyntaxOn",
+            r"\(\quoted{x\proptoconst{c:nu}y}\)
+\ExplSyntaxOn
+\prop_get:NeN \g__ftoo_const_status_prop { \tl_to_str:n {c:nu} } \l_tmpa_tl
+\tl_if_eq:NnF \l_tmpa_tl {posted} { \errmessage{status} }
+\prop_get:NeN \g__ftoo_const_dim_prop { \tl_to_str:n {c:nu} } \l_tmpa_tl
+\tl_if_eq:NnF \l_tmpa_tl { \Wnode{i}[-1] \Time[-1] } { \errmessage{dimension} }
+\prop_get:NeN \g__ftoo_const_anchor_prop { \tl_to_str:n {c:nu} } \l_tmpa_tl
+\tl_if_eq:NnF \l_tmpa_tl {generate} { \errmessage{anchor} }",
+        );
+    run(&posted)?;
+    // Both metric calls and the inner product stay inside their TeX group.
+    // The following unquoted comparison spends only after the group closes.
+    let metric = posted.replace(
+        r"\ExplSyntaxOn",
+        r"\[\quoted{\frac{\ipGcov{\caringcovector{i}{j}}{\feelingcovector{j}}} {\normGcov{\caringcovector{i}{j}}\,\normGcov{\feelingcovector{j}}}}\]
+\(\quoted{\normGcov{\caringcovector{i}{j}}}>0\)
+\ExplSyntaxOn",
+    );
+    run(&metric)?;
+    assert!(
+        run(&metric.replace(
+            r"\quoted{\normGcov{\caringcovector{i}{j}}}",
+            r"\normGcov{\caringcovector{i}{j}}"
+        ))
+        .is_err()
+    );
+    assert!(run(&posted.replace("c:nu", "c:missing")).is_err());
+    assert!(run(&posted.replace(r"\quoted", "")).is_err());
     let displaced = body
         .replace(r"\end{granting}", "")
         .replace(r"\ExplSyntaxOn", r"\end{granting}\ExplSyntaxOn");
