@@ -49,3 +49,16 @@ At `4ed4046`, column zero of `explainer-pilot/en.annotated.md:61` began with `<!
 | paper-pilot | [en.annotated.md](markdown-inline-styles/candidates/079/paper-pilot/en.annotated.md) | `c28a3ced75bea8363baabafc2b7e37847ddde5ae9dee389228d6ab90e8791bc2` | ACCEPT WITH NOTES |
 | paper-pilot | [en.html](markdown-inline-styles/candidates/079/paper-pilot/en.html) | `10d0c34466c5cd28e81b133fe6bd4f7332fd69b2ef6786fb5a1a5c90f2dc3eb6` | ACCEPT WITH NOTES |
 | paper-pilot | [en.md](markdown-inline-styles/candidates/079/paper-pilot/en.md) | `19567448e0173d18f2a8222104fd75df6b0d974c6a861d40e49f1639eeda7eb5` | ACCEPT WITH NOTES |
+
+## ADR 080 Stage A
+
+Independent review at 1024 × 768 and 375 × 812 passed all six retained surfaces under (`dec:documents:reviewed-paper-references-and-economics-departures`). Both local HTML pages returned HTTP 200 without external requests or console errors. Signed-out GitHub rendered reader and annotated Markdown alike without visible comments. All pages held their width.
+
+The companion displayed the documentary record link and five formal-note links with the expected arrow, title and page. The coda kept both overlapping keys. Economics 13.1 showed emphasis, inline w, strong text, B4 and both linked citations inside one cell with a right-aligned footer. Economics 22.1 retained A. Sen 1999 and its own departure.
+
+**ACCEPT WITH NOTES** for the listed contexts. Other engines, zoom levels and speech output remain unobserved.
+
+| Surface | SHA-256 | Result |
+| --- | --- | --- |
+| [explainer-pilot/en.html](markdown-inline-styles/candidates/080/explainer-pilot/en.html) | `1303b61086fc546e6d18a4710a2d6459cb30e655d9ec5cee69f838edc04ac755` | PASS |
+| [paper-pilot/en.html](markdown-inline-styles/candidates/080/paper-pilot/en.html) | `de7a6bbc6109e0330d665623bde17c11be193f3346faa7e08a22e73e27f6ae5e` | PASS |

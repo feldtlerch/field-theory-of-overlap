@@ -5,7 +5,7 @@
     "documents/paper-build/paper-tags.tsv": "f02a1776046e45b3079e4e5e61172c367f0e4c32994c2b7e77cf9f0985d1bdf0",
     "documents/paper-build/provisional-tags.toml": "900078426f9c6bb5601f0a98ffc3d73eac5da8fd0f6a8620324efbb93c0959d6",
     "documents/paper-build/reader-hooks.tex": "4ca1933463ce9b907b88d2158250f2addb33c9ad1888b0c706d9588e46cdf385",
-    "documents/paper-build/reader-tags.toml": "bf71ea98272fc1ce6c6f9e60bc0618f13c11e17443233f55ddc5975664fed396",
+    "documents/paper-build/reader-tags.toml": "f45b48adf97a24667dd1123b1df1b768f6764b5d2567cb9855d815b8a4508a1e",
     "documents/paper-build/runtime.toml": "307e90ac85968e59cee1e1b2d25378d61fc1a157130c48bdf2f192f090638ebe",
     "documents/paper-build/sources.tsv": "e3fa37f59b91c9d640737b309e7dcbd72e532fd29d998f6841b0ef117ea111fd",
     "documents/paper-build/templates.toml": "e1d2a7cf086245365fe96c90bb1bd890b89e69c1543c30d3a71a86fa522c4022",
@@ -323,8 +323,8 @@
     "tools/assembly/native-lock.toml": "4d483a627b55c1d8eabefbcdbd8c5422bffa4344787ed9e772f9c4c46190f284",
     "tools/paper/bibroute.py": "d79c3596628dec7b6e4bb41308aace8c8bcc65f32cf03e7441a7e8063631506b",
     "tools/paper/common.py": "4d6530b6d264b599a97261fc698c1a57b23c4d120a5e875690a172cc02a7eac7",
-    "tools/paper/identities.py": "13b9b84e2bfd27c27bb37724d77fd24e8a52b4555dd47b393fc28b2c26f04124",
+    "tools/paper/identities.py": "d44f52b2ef44d18ca3f7760c203305733ba511dd9af0e0c1f432d2659e3e3c1d",
     "tools/paper/inputs.py": "b84aae480a97de804f7e31e65289ba2e7e42a9e6fa132099b4e1bf0d5a614fd0",
-    "tools/paper/prepare.py": "8b15c9a5af1c15044a5aba9544b8b6f857193bdbe75b1d3e79deb0c7ecd34372"
+    "tools/paper/prepare.py": "5e53781c728510481665b04abc36dad6a5cd219ee9176e16a17f0ea4007ebb01"
   }
 }

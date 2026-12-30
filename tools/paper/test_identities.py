@@ -38,6 +38,15 @@ class Identities(unittest.TestCase):
         self.assertEqual(equation_target_requests(files, files.__getitem__), {
             'eq:one': ('units/corpus/one.toml', 'unit:one'),
             'eq:two': ('units/corpus/two.toml', 'unit:two')})
+        for kind in ('statement', 'app-block', 'result-unbacked', 'result-title-only'):
+            files['units/corpus/two.toml'] = child.replace('kind = "result"', f'kind = "{kind}"')
+            self.assertIn('eq:two', equation_target_requests(files, files.__getitem__))
+        files['units/corpus/two.toml'] = child.rstrip().replace('kind = "result"', 'kind = "series-list"').replace(
+            'children = [', 'items = [{key = "X:one", children = [') + '}]'
+        self.assertIn('eq:two', equation_target_requests(files, files.__getitem__))
+        files['units/corpus/two.toml'] = child.rstrip().replace('children = [', 'children = [{kind = "granting", children = [') + '}]'
+        self.assertIn('eq:two', equation_target_requests(files, files.__getitem__))
+        files['units/corpus/two.toml'] = child
         mixed = source.replace('[[unit.blocks]]\nkind = "equation"',
                                '"nrm:handle" = "nrm:handle"\n'
                                '[[unit.blocks]]\nkind = "paragraph"\n'
@@ -463,7 +472,19 @@ class Identities(unittest.TestCase):
                             for row in rows.values() if row['status']=='candidate'))
         self.assertTrue(rows['g:knock']['corpus_reference'])
         self.assertEqual(rows['g:knock']['target_kind'], 'documentary')
-        self.assertFalse(rows['J:triage']['corpus_reference'])
+        self.assertTrue(rows['J:triage']['corpus_reference'])
+        for source, count, reviewed in [('explainer/explainer', 118, 37), ('parts/partG', 34, 7)]:
+            tex = (self.root/('documents/paper/'+source+'.tex')).read_text(encoding='utf-8')
+            keys = set(re.findall(r'\\(?:ptg|ftag)\*?\{([^{}]+)\}', tex))
+            self.assertEqual(len(keys), count)
+            self.assertEqual(sum(rows[key]['corpus_reference'] for key in keys), reviewed)
+            self.assertTrue(all(rows[key]['status'] in ('paper', 'alias') or
+                                rows[key]['corpus_reference'] and rows[key]['target_kind'] == 'documentary'
+                                for key in keys))
+        for key in ('dyn:response', 'cor:tremble:curve'):
+            self.assertEqual(rows[key]['status'], 'alias')
+            self.assertFalse(rows[key]['corpus_reference'])
+        self.assertNotIn('missing:invented', rows)
         for lines in ('', 'key = "dyn:exact"\nkey = "dyn:exact"\n'):
             with self.assertRaisesRegex(ValueError,
                                         'M063: key evidence differs: dyn:exact'):
@@ -473,7 +494,7 @@ class Identities(unittest.TestCase):
         file='documents/paper-build/reader-tags.toml'
         original=read(self.root/file)
         self.assertNotIn('corpus-reference', next(row for row in
-            tomllib.loads(original)['admissions'] if row['key']=='J:triage'))
+            tomllib.loads(original)['admissions'] if row['key']=='eq:dyn:flow'))
         self.assertTrue(bindings(self.root)['g:knock']['corpus-reference'])
         write(self.root/file,original.replace('corpus-reference = true',
                                               'corpus-reference = "true"',1))

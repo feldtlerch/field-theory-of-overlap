@@ -426,7 +426,8 @@ pub(super) fn prepare_math(
             else {
                 continue;
             };
-            if !admitted_math(source, latex) && !super::plan::semantic_math(site, source) {
+            let semantic = super::plan::semantic_math(site, source);
+            if !admitted_math(source, latex) && !semantic {
                 return Err(math_failure(site, source, "realizable mathematical source"));
             }
             let adapter =
@@ -439,7 +440,7 @@ pub(super) fn prepare_math(
                 .map_err(|error| math_failure(site, &error, "strict MathML expression"))?;
             let fragment = html_recovery::library_fragment(&returned)
                 .ok_or_else(|| math_failure(site, source, "bounded MathML fragment"))?;
-            let candidate = super::plan::semantic_math(site, source)
+            let candidate = semantic
                 .then(|| html_recovery::semantic_math(&fragment, source))
                 .flatten();
             let node = match candidate {

@@ -80,6 +80,23 @@ def input_paths(repo, captured=None, requests=None):
                   {file for file, _ in equations.values()})
 
 
+def equation_blocks(blocks):
+    """Visit only the equation positions supported by corpus admission."""
+    for parent in blocks:
+        kind = parent['kind']
+        if kind == 'equation':
+            yield parent
+        elif kind in ('result', 'result-unbacked', 'result-title-only', 'statement', 'app-block'):
+            for child in parent.get('children', ()):
+                if child['kind'] == 'equation':
+                    yield child
+                elif kind.startswith('result') and child['kind'] == 'granting':
+                    yield from (leaf for leaf in child['children'] if leaf['kind'] == 'equation')
+        elif kind == 'series-list':
+            for item in parent['items']:
+                yield from (leaf for leaf in item.get('children', ()) if leaf['kind'] == 'equation')
+
+
 def equation_target_requests(files, read_text, load_toml=None):
     """Collect keyed outer equation rows without minting theory identities."""
     targets = {}
@@ -90,10 +107,7 @@ def equation_target_requests(files, read_text, load_toml=None):
             continue
         unit = load_toml(file)['unit']
         blocks = unit.get('blocks', ())
-        equations = [block for parent in blocks for block in
-                     ([parent] if parent['kind'] == 'equation' else
-                      parent.get('children', ()) if parent['kind'] == 'result' else ())
-                     if block['kind'] == 'equation']
+        equations = list(equation_blocks(blocks))
         if not equations:
             continue
         require((unit['document'], unit['composition'], unit['language']) ==
@@ -113,16 +127,18 @@ def equation_target_requests(files, read_text, load_toml=None):
                             'M063: duplicate or malformed equation target: '+key)
                     targets[key] = (file, unit['id'])
                     keys.add(key)
+        for parent in blocks:
+            if parent['kind'] == 'statement' and parent.get('label'):
+                handles.add(parent['label'])
+            elif parent['kind'] == 'app-block' and parent.get('key'):
+                handles.add(parent['key'])
+            elif parent['kind'] == 'series-list':
+                handles.update(item['key'] for item in parent['items'])
         for selector, key in declared.items():
-            if key in keys:
-                require(selector in keys and selector == key,
-                        'M063: equation target selector differs: '+file)
-            else:
-                require(selector == key and key in handles or
-                        any(parent['kind'] == 'result' and
-                            parent.get('key') == key and parent.get('target') == selector
-                            for parent in blocks),
-                        'M063: equation target selector differs: '+file)
+            header = any(parent['kind'] == 'result' and parent.get('key') == key
+                         and parent.get('target') == selector for parent in blocks)
+            require((selector == key and key in (keys | handles)) or (header and key not in keys),
+                    'M063: equation target selector differs: '+file)
     return targets
 
 
@@ -143,10 +159,7 @@ def native_target_requests(files, read_text, load_toml=None):
         declarations = unit.get('documentary-targets', {})
         if not selectors:
             continue
-        equation_keys = {row[field]['key'] for parent in unit.get('blocks', ())
-                         for block in ([parent] if parent['kind'] == 'equation' else
-                                       parent.get('children', ()) if parent['kind'] == 'result' else ())
-                         if block['kind'] == 'equation' for row in block['rows']
+        equation_keys = {row[field]['key'] for block in equation_blocks(unit.get('blocks', ())) for row in block['rows']
                          for field in ('label', 'tag') if field in row}
         native_declarations = {selector: key for selector, key in declarations.items()
                                if key not in equation_keys}
@@ -176,7 +189,11 @@ def result_header_requests(files, read_text, load_toml=None):
         key = results[0]['key']
         selector = results[0].get('target')
         declarations = unit.get('documentary-targets', {})
-        require(isinstance(selector, str) and len(declarations) == 1 and
+        equation_keys = {row[field]['key'] for display in equation_blocks(unit['blocks'])
+                         for row in display['rows'] for field in ('label', 'tag') if field in row}
+        require(isinstance(selector, str) and selector not in equation_keys and
+                all(name == selector or name == target and target in equation_keys
+                    for name, target in declarations.items()) and
                 declarations.get(selector) == key,
                 'M063: result header selector differs: '+file)
         require(KEY.fullmatch(key) and key not in targets,
@@ -375,17 +392,13 @@ def assembly_json(repo):
         corpus_files, captured.read, load_toml=captured.toml)
     for file in {file for file, _ in equations.values()}:
         unit = captured.toml(file)['unit']
-        for parent in unit['blocks']:
-            for block in ([parent] if parent['kind'] == 'equation' else
-                          parent.get('children', ()) if parent['kind'] == 'result' else ()):
-                if block['kind'] != 'equation':
-                    continue
-                for row in block['rows']:
-                    if 'tag' in row and row['tag']['key'] in rows:
-                        key = row['tag']['key']
-                        require(rows[key]['source_status'] == 'paper' and
-                                rows[key]['spelling'] == key,
-                                'M063: equation tag paper binding differs: '+key)
+        for block in equation_blocks(unit['blocks']):
+            for row in block['rows']:
+                if 'tag' in row and row['tag']['key'] in rows:
+                    key = row['tag']['key']
+                    require(rows[key]['source_status'] == 'paper' and
+                            rows[key]['spelling'] == key,
+                            'M063: equation tag paper binding differs: '+key)
     all_econ = native_target_requests(
         statement_files + corpus_files, captured.read, load_toml=captured.toml)
     requests = result_header_requests(

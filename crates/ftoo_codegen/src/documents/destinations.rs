@@ -1849,6 +1849,32 @@ pub(super) fn target_from_inputs(
     target_from_inputs_with_slots(label, mints, inputs, &BTreeMap::new())
 }
 
+fn equation_destination(
+    label: &str,
+    number: &str,
+    inputs: &BTreeMap<String, Vec<u8>>,
+) -> Result<Target, DestinationError> {
+    let main = std::str::from_utf8(
+        inputs
+            .get("documents/paper/main.tex")
+            .ok_or_else(|| DestinationError::MissingSource("documents/paper/main.tex".into()))?,
+    )
+    .map_err(|_| DestinationError::UnsupportedOutline("main equation prefix".into()))?;
+    if !main.contains("type=equation, Name-sg={Eq.}, name-sg={Eq.}") {
+        return Err(DestinationError::UnsupportedOutline(
+            "main equation prefix".into(),
+        ));
+    }
+    Ok(Target {
+        document: Reading::Paper,
+        label: label.into(),
+        decoded_title: format!("Equation {number}"),
+        address: Address::Equation,
+        available: false,
+        locator: format!("Eq. {number}"),
+    })
+}
+
 #[allow(clippy::too_many_lines)] // Heading and checked equation destinations share one source scan.
 pub(super) fn target_from_inputs_with_slots(
     label: &str,
@@ -1856,12 +1882,33 @@ pub(super) fn target_from_inputs_with_slots(
     inputs: &BTreeMap<String, Vec<u8>>,
     slots: &BTreeMap<String, ftoo_manifest::corpus::CheckedSlot>,
 ) -> Result<Target, DestinationError> {
-    let Some(ftoo_manifest::MintOrigin {
-        kind: ftoo_manifest::MintKind::PaperTex,
-        site: ftoo_manifest::LabelSite::PaperMintFile { file },
-    }) = mints.get(label)
-    else {
-        return Err(DestinationError::UnknownTarget(label.into()));
+    use ftoo_manifest::{LabelSite, MintKind, MintOrigin};
+    let file = match mints.get(label) {
+        Some(MintOrigin {
+            kind: MintKind::PaperTex,
+            site: LabelSite::PaperMintFile { file },
+        }) => file,
+        Some(MintOrigin {
+            kind: MintKind::UnitPaperMint,
+            site: LabelSite::UnitPaperMint { unit, selector, .. },
+        }) => {
+            slots
+                .get(unit.as_str())
+                .filter(|slot| {
+                    slot.document() == "paper-pilot"
+                        && slot
+                            .equation_mints()
+                            .iter()
+                            .any(|mint| mint.key == label && mint.selector == *selector)
+                })
+                .ok_or_else(|| DestinationError::UnknownTarget(label.into()))?;
+            let inventory = equation_inventory(inputs, slots)?.0;
+            let (number, _) = inventory
+                .get(label)
+                .ok_or_else(|| DestinationError::UnknownTarget(label.into()))?;
+            return equation_destination(label, number, inputs);
+        }
+        _ => return Err(DestinationError::UnknownTarget(label.into())),
     };
     if [
         ftoo_manifest::corpus::SeriesFamily::Buildable,
@@ -1962,23 +2009,7 @@ pub(super) fn target_from_inputs_with_slots(
                         "{label} in {actual_file}, declared in {file}"
                     )));
                 }
-                let main = std::str::from_utf8(inputs.get("documents/paper/main.tex").ok_or_else(
-                    || DestinationError::MissingSource("documents/paper/main.tex".into()),
-                )?)
-                .map_err(|_| DestinationError::UnsupportedOutline("main equation prefix".into()))?;
-                if !main.contains("type=equation, Name-sg={Eq.}, name-sg={Eq.}") {
-                    return Err(DestinationError::UnsupportedOutline(
-                        "main equation prefix".into(),
-                    ));
-                }
-                return Ok(Target {
-                    document: Reading::Paper,
-                    label: label.into(),
-                    decoded_title: format!("Equation {number}"),
-                    address: Address::Equation,
-                    available: false,
-                    locator: format!("Eq. {number}"),
-                });
+                return equation_destination(label, number, inputs);
             }
         }
     }

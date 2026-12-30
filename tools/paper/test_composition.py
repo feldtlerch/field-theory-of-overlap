@@ -459,6 +459,12 @@ class ContainerPreparation(unittest.TestCase):
                 self.check(result, '\\begin{lemma}[\\hdrtitleonly{A}]\n  \\begin{granting}{'
                            +','.join(constants)+'}\n  Body.\n  \\end{granting}\n\\end{lemma}\n')
 
+    def test_unplaced_container_targets_refuse(self):
+        for block in (dict(kind='gateway', key='app:x', title=self.title),
+                      dict(kind='statement', label='app:x', title=self.title, children=[self.prose])):
+            with self.assertRaisesRegex(ValueError, 'M055: Container target differs'):
+                self.check(block, 'invalid', targets={'app:x': 'app:x', 'eq:x': 'eq:x'})
+
     def test_statement_and_epist(self):
         block = dict(kind='statement', label='s:a', title=self.title, children=[self.prose])
         with self.assertRaisesRegex(ValueError, 'Container target'):
@@ -540,14 +546,25 @@ class ContainerPreparation(unittest.TestCase):
                            paper=False, mints={'sec:x'})
         runs = [dict(kind='virtue', companion=True, word='care'),
                 dict(kind='bibliography-citation', command=r'\textcite', keys=['foil:duhem']),
-                dict(kind='companion-reference', command=r'\papercref', star=True, key='sec:x'),
+                dict(kind='companion-reference', command=r'\papercref', star=False, key='sec:x'),
                 dict(kind='math', source='x')]
         note = dict(kind='formal-note', layout=[], runs=runs)
-        tex = '\\formalfoot{\\papervirtue{care}\\textcite{foil:duhem}\\papercref*{sec:x}$x$}\n'
+        tex = '\\formalfoot{\\papervirtue{care}\\textcite{foil:duhem}\\papercref{sec:x}$x$}\n'
         self.check(note, tex, paper=False)
         for old, new in (('care', 'bogus'), ('duhem', 'missing'), ('cref', 'see'), ('$x$', '$y$')):
             with self.assertRaisesRegex(ValueError, 'Container body'):
                 self.check(note, tex.replace(old, new), paper=False)
+        for command in (r'\psee', r'\papertitlecref*'):
+            ref = runs[2] | dict(command=command.rstrip('*'), star=command.endswith('*'))
+            self.check(note | dict(runs=[ref]), '\\formalfoot{'+command+'{sec:x}}\n', paper=False)
+        with self.assertRaisesRegex(ValueError, 'Container fields'):
+            self.check(note, tex, paper=False, targets={'unused': 'unused'})
+        with self.assertRaisesRegex(ValueError, 'Container fields'):
+            self.check(note | dict(runs=[runs[2] | dict(command=r'\papertitlecref')]), 'bad', paper=False)
+        for command in (r'\psee', r'\papercref'):
+            with self.assertRaisesRegex(ValueError, 'Container fields'):
+                self.check(note | dict(runs=[runs[2] | dict(command=command, star=True)]),
+                           'bad', paper=False)
         for name, run, body in (
                 ('paper-tag', dict(command=r'\ftag', star=False), r'\ftag{pr:test}'),
                 ('visible-handle', {}, r'\handle{pr:test}')):
@@ -699,6 +716,13 @@ class CorpusSlotPreparation(unittest.TestCase):
                 (root/register).write_bytes(b'  { nrm:modest }\n  { f:eff~/~nrm:modest }\n')
                 marker = ('% generated: '+unit+'\n').encode()
                 ref = b'\\begin{epist}[label=e:a, title={Title},\n  ref=nrm:modest]\n'
+                for suffix in (b', cites={a:test}', b''):
+                    econ = b'\\begin{econ}[label=e:a, title={Title},\n  ref=nrm:modest'+suffix+b']\n'
+                    (root/source).write_bytes(marker+econ)
+                    declared_fragments(root, [source, register])
+                    (root/source).write_bytes(marker+econ.replace(b'e:a', b'nrm:modest'))
+                    with self.assertRaisesRegex(ValueError, 'outside a reference'):
+                        declared_fragments(root, [source, register])
                 (root/source).write_bytes(marker+ref)
                 declared_fragments(root, [source, register])
                 for extra in (b'nrm:modest', b'ref=nrm:modest]', b'\\label{nrm:modest}'):
@@ -862,12 +886,26 @@ class CorpusSlotPreparation(unittest.TestCase):
                 inspect(mixed.replace(b'foil:duhem', b'foil:missing'))
             path.write_text(original)
             self.assertEqual(label, 'e:test')
+            with self.assertRaisesRegex(ValueError, 'citation order'):
+                inspect(data.replace(b'{a:signaling} body', b'{foil:duhem} body'))
+            inspect(data.replace(b' body', b' body \\textcite{foil:duhem}'))
+            rich = data.replace(b' body', rb' \emph{test} \textbf{body} \(w\)')
+            with self.assertRaisesRegex(ValueError, 'Econ body'):
+                inspect(rich)
+            def power(value):
+                return checked_econ_fragment(value, 'sec:econ:pow', 'fragment.tex', root,
+                                             {'sec:econ:pow': label}, True,
+                                             statement_by_id={'sec:econ:pow': [tomllib.loads(original)['unit']]})
+            power(rich)
+            for other in (rb'\leanbare', rb'\anchormetric', rb'\dimwelfare', rb'\dimratio',
+                          rb'(\horizon,\welfarescale)', b'x', b'ww'):
+                with self.assertRaisesRegex(ValueError, 'Econ body'):
+                    power(rich.replace(rb'\(w\)', rb'\('+other+rb'\)'))
+            with self.assertRaisesRegex(ValueError, 'Citation binding'):
+                inspect(data.replace(b' body', b' \\textcite{foil:missing}'))
             for changed, reason in (
                 (data.replace(b'title={Test}', b'title={Other}'), 'Econ options differ'),
                 (data.replace(b'\\textcite{a:signaling}', b''), 'Econ citation order differs'),
-                (data.replace(b'\\textcite{a:signaling}',
-                              b'\\textcite{a:signaling}\\textcite{a:signaling}'),
-                 'Econ citation order differs'),
             ):
                 with self.assertRaisesRegex(ValueError, reason):
                     checked_econ_fragment(changed, 'sec:econ:test', 'fragment.tex', root, target, True)

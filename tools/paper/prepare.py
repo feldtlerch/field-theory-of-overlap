@@ -8,7 +8,7 @@ import shutil
 import tomllib
 from bibroute import derive
 from identities import (CapturedInputs, assembly_json, bindings, emit, label_mints,
-                        equation_target_requests, virtue_roster)
+                        equation_blocks, equation_target_requests, virtue_roster)
 from common import require, read, write, timed, runtime
 
 INPUTS = ["tools/paper/prepare.py", "tools/paper/bibroute.py", "tools/paper/identities.py", "tools/paper/common.py", "documents/paper-build/sources.tsv", "documents/paper-build/compat.tex", "documents/paper-build/fontconfig.conf", "documents/paper-build/templates.toml", "documents/paper-build/runtime.toml", "generated/documents/inclusions.tsv"]
@@ -117,7 +117,7 @@ def checked_paragraph_body(body, fragment, source, repository, auxiliary_keys,
 
 
 def checked_econ_fragment(data, unit, fragment, repository, native_targets, ordered,
-                          load_unit=None, statement_units=None, statement_by_id=None, get_mints=None):
+                          load_unit=None, statement_units=None, statement_by_id=None, get_mints=None, get_bindings=None):
     if ordered:
         require(data.endswith(b'\\end{econ}\n\\par\n'),
                 'M055: Econ fragment body differs: '+fragment)
@@ -145,11 +145,24 @@ def checked_econ_fragment(data, unit, fragment, repository, native_targets, orde
         key = rb'(?:a|foil):[A-Za-z0-9-]+'
         citation = rb'\\(?:parencite|textcite)\{'+key+rb'(?:,'+key+rb')*\}'
         reference = rb'\\(?:see|zcref)\{[A-Za-z0-9_:-]+\}'
-        require(body and re.fullmatch(rb'(?:[^{}\\]|'+citation+rb'|'+reference+rb')+', body),
+        style = rb'\\(?:emph|textbf)\{[^{}\\\r\n]+\}'
+        tag = rb'\\ftag\{[A-Za-z0-9_:-]+\}'
+        forms = [citation, reference, style, tag]
+        if unit == 'sec:econ:pow':
+            forms.append(rb'\\\(w\\\)')
+        inline = rb'|'.join(forms)
+        require(body and re.fullmatch(rb'(?:[^{}\\]|'+inline+rb')+', body),
                 'M055: Econ body differs: '+fragment)
         keys = [key.decode('ascii') for entry in re.findall(
             rb'\\(?:parencite|textcite)\{([^{}]+)\}', body) for key in entry.split(b',')]
-        require(keys == econ['citations'], 'M055: Econ citation order differs: '+fragment)
+        remaining = iter(keys)
+        require(econ['citations'] and len(set(econ['citations'])) == len(econ['citations'])
+                and all(key in remaining for key in econ['citations']), 'M055: Econ citation order differs: '+fragment)
+        tags = re.findall(rb'\\ftag\{([^{}]+)\}', body)
+        if tags:
+            available = get_bindings() if get_bindings else bindings(repository)
+            require(all(available.get(tag.decode('ascii'), {}).get('source_status') == 'paper'
+                        for tag in tags), 'M055: Econ tag differs: '+fragment)
         refs = re.findall(rb'\\(?:see|zcref)\{([^{}]+)\}', body)
         if refs:
             mints = get_mints() if get_mints else {key for key, _ in label_mints(repository)}
@@ -237,13 +250,14 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
         if result:
             allowed.update(('result-kind', 'children', 'grade', 'grade-gap'))
         require(set(block) <= allowed, 'M055: Unknown container field: '+fragment)
-        if kind in ('result-title-only', 'result-unbacked'):
-            displays = [leaf for child in block['children']
-                        for leaf in (child['children'] if child['kind'] == 'granting' else [child])
-                        if leaf['kind'] == 'equation']
-            equation_keys = {row[field]['key'] for display in displays for row in display['rows']
-                             for field in ('label', 'tag') if field in row}
-            require(set(declarations.values()) <= equation_keys, error)
+        if kind in ('result-title-only', 'result-unbacked', 'gateway', 'statement', 'epist', 'app-block', 'series-list'):
+            equation_keys = {row[field]['key'] for display in equation_blocks([block])
+                             for row in display['rows'] for field in ('label', 'tag') if field in row}
+            placed = {item.get('label') or item.get('key') for item in block.get('items', [block])
+                      if paper and kind not in ('result-title-only', 'result-unbacked')}
+            require(all(selector == key and key in (placed | equation_keys)
+                        for selector, key in declarations.items()),
+                    error if kind.startswith('result') else 'M055: Container target differs: '+fragment)
 
         def owned(key):
             require(declarations.get(key) == key, 'M055: Container target differs: '+fragment)
@@ -319,9 +333,10 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                         require(command == r'\ftag' or command == r'\ptg' and not paper, error)
                         row = get_bindings().get(key)
                         require(row and (row['source_status'] in ('paper', 'alias') or
-                                command == r'\ftag' and row['source_status'] == 'admitted'
+                                row['source_status'] == 'admitted'
                                 and row.get('corpus-reference') is True), error)
                     else:
+                        require(kind != 'formal-note' or run.get('star', False) == (command == r'\papertitlecref'), error)
                         require(not paper and (command in (r'\papercref', r'\papertitlecref')
                                 or command == r'\psee' and not run['star']), error)
                     require(isinstance(run.get('star', False), bool), error)
@@ -522,6 +537,7 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                 expected += '\\end{serieslist}\n'
         elif kind in ('formal-note', 'refrain-body', 'refrain'):
             if kind == 'formal-note':
+                require(not declarations, error)
                 layout = block['layout']
                 require(not paper and layout in ([], ['stretch=2em'], ['stretch=2em', 'wholewords']), error)
                 expected = '\\formalfoot{'
@@ -578,7 +594,7 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                 'M055: Corpus econ child differs: '+fragment)
         body, _ = checked_econ_fragment(data, child['unit'], fragment, repository,
                                         {row['unit']: row['key'] for row in native_targets}, True,
-                                        load_unit, statement_units, statement_by_id, get_mints)
+                                        load_unit, statement_units, statement_by_id, get_mints, get_bindings)
         return [body], {child['unit']}
     if re.match(rb'\\begin\{(?:equation|align)\*?\}', data):
         owners = (corpus_by_id.get(unit, []) if corpus_by_id is not None else
@@ -669,7 +685,8 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                     'M055: Corpus slot paragraph differs: '+fragment)
             for key in re.findall(rb'\\ptg\*?\{([^{}]+)\}', prose):
                 row = get_bindings().get(key.decode('ascii'))
-                require(row and row['source_status'] in ('paper', 'alias'),
+                require(row and (row['source_status'] in ('paper', 'alias') or
+                        row['source_status'] == 'admitted' and row.get('corpus-reference') is True),
                         'M042: Corpus slot companion binding differs: '+fragment)
             tag_keys = re.findall(rb'\\ftag\*?\{([^{}]+)\}', prose)
             available = get_bindings() if tag_keys else {}
@@ -839,7 +856,7 @@ def declared_fragments(repository, rows, *, ownership=None):
             rb'(?m)^\\prop_gput:Nnn \\g_ftoo_[A-Za-z_]+_prop \{ [^{}]+ \} \{ [^{}]+ \}$',
             b'', re.sub(rb'\\ftaglist\{[^{}]*\}', b'', data))
         stripped_source = re.sub(
-            rb'(\\begin\{epist\}\[[^\]]*?,\s*ref=)[A-Za-z0-9_:-]+(?=\])', rb'\1', stripped_source)
+            rb'(\\begin\{(?:epist|econ)\}\[[^\]]*?,\s*ref=)[A-Za-z0-9_:-]+(?=[,\]])', rb'\1', stripped_source)
         if source == 'documents/paper/data/ftoo_registers.tex':
             stripped_source = re.sub(
                 rb'(?m)^  \{ [A-Za-z0-9_:-]+(?:~(?:---|/)~[^{}]*)? \}$', b'', stripped_source)

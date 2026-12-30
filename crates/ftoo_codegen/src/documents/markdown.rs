@@ -324,34 +324,35 @@ fn check_runs(
                     "table body cell" => Some(super::html_recovery::CandidateMathParent::TableCell),
                     _ => None,
                 };
-                let candidate_admitted =
-                    (matches!(context, "gloss explanation" | "prose quotation")
+                let candidate_admitted = (context == "ordinary prose"
+                    && super::plan::economics_math(site, markdown))
+                    || (matches!(context, "gloss explanation" | "prose quotation")
                         && super::plan::semantic_math(site, markdown))
-                        || candidate_parent.is_some_and(|parent| {
-                            use super::html_recovery::CandidateMathParent as Parent;
-                            match parent {
-                                Parent::Paragraph => matches!(
-                                    markdown.as_str(),
-                                    "g=0"
-                                        | "{−x}"
-                                        | "−x"
-                                        | r"{−\frac{1}{2}}"
-                                        | "a−b"
-                                        | "{−{−x}}"
-                                        | "a−{−b}"
-                                        | "x^{−1}"
-                                        | "ω"
-                                        | "ϕ"
-                                        | "σ"
-                                ),
-                                Parent::Heading => markdown == "g=0",
-                                Parent::ListItem => markdown == "{−x}",
-                                Parent::TableCell => {
-                                    matches!(markdown.as_str(), r"a\vert b" | "{−x}" | "a−b")
-                                }
-                                Parent::ResultBody | Parent::Note => false,
+                    || candidate_parent.is_some_and(|parent| {
+                        use super::html_recovery::CandidateMathParent as Parent;
+                        match parent {
+                            Parent::Paragraph => matches!(
+                                markdown.as_str(),
+                                "g=0"
+                                    | "{−x}"
+                                    | "−x"
+                                    | r"{−\frac{1}{2}}"
+                                    | "a−b"
+                                    | "{−{−x}}"
+                                    | "a−{−b}"
+                                    | "x^{−1}"
+                                    | "ω"
+                                    | "ϕ"
+                                    | "σ"
+                            ),
+                            Parent::Heading => markdown == "g=0",
+                            Parent::ListItem => markdown == "{−x}",
+                            Parent::TableCell => {
+                                matches!(markdown.as_str(), r"a\vert b" | "{−x}" | "a−b")
                             }
-                        });
+                            Parent::ResultBody | Parent::Note => false,
+                        }
+                    });
                 check_math_body(
                     plan,
                     unit,
@@ -859,9 +860,10 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
                     reference_at..reference_at + text(&econ.reference).len(),
                     econ.reference.clone(),
                 ));
-                output.push_str("<p>");
-                inline(&mut output, &block.runs);
-                output.push_str("</p>\n");
+                // End the raw HTML block so Forge parses the economics prose as Markdown.
+                output.push('\n');
+                inline_with_paper_spans(&mut output, &mut paper_spans, &block.runs);
+                output.push_str("\n\n");
                 let footer_start = output.len();
                 writeln!(
                     output,
@@ -1205,16 +1207,12 @@ pub(super) fn check_reader(
         })
         .filter(|(range, key)| reader.get(range.clone()) == Some(text(key).as_str()))
         .collect();
-    // The coda has a second known label as the prefix of a checked tag.
-    // The full escaped spelling above must still match its planned span.
+    // A shorter known key can begin a complete, independently checked spelling.
     let permitted = |range: &Range<usize>, label: &str| {
         allowed.iter().any(|(span, key)| {
-            (span == range && key == label)
-                || (super::plan::observing_fixture()
-                    && key == "snk:anch-t"
-                    && label == "snk:anch"
-                    && span.start == range.start
-                    && reader.get(range.end..span.end) == Some("&#45;t"))
+            span.start == range.start
+                && key.starts_with(label)
+                && range.end == range.start + text(label).len()
         })
     };
     let mut leak = None;

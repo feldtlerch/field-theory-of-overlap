@@ -70,3 +70,24 @@ At `4ed4046`, column zero of `explainer-pilot/en.annotated.md:61` began with `<!
 | paper-pilot | [en.annotated.md](../markdown-inline-styles/candidates/079/paper-pilot/en.annotated.md) | `c28a3ced75bea8363baabafc2b7e37847ddde5ae9dee389228d6ab90e8791bc2` | ACCEPT WITH NOTES |
 | paper-pilot | [en.html](../markdown-inline-styles/candidates/079/paper-pilot/en.html) | `10d0c34466c5cd28e81b133fe6bd4f7332fd69b2ef6786fb5a1a5c90f2dc3eb6` | ACCEPT WITH NOTES |
 | paper-pilot | [en.md](../markdown-inline-styles/candidates/079/paper-pilot/en.md) | `19567448e0173d18f2a8222104fd75df6b0d974c6a861d40e49f1639eeda7eb5` | ACCEPT WITH NOTES |
+
+## ADR 080 Stage A
+
+Independent review at 1024 × 768 and 375 × 812 passed all six retained surfaces under (`dec:documents:reviewed-paper-references-and-economics-departures`). Both local HTML pages returned HTTP 200 without external requests or console errors. Signed-out GitHub rendered reader and annotated Markdown alike without visible comments. All pages held their width.
+
+The companion displayed the documentary record link and five formal-note links with the expected arrow, title and page. The coda kept both overlapping keys. Economics 13.1 showed emphasis, inline w, strong text, B4 and both linked citations inside one cell with a right-aligned footer. Economics 22.1 retained A. Sen 1999 and its own departure.
+
+The first Forge reading left the emphasis delimiters and math backticks visible inside the raw economics paragraph. The second reading covered the two corrected paper Markdown files. Blank lines now separate the cell header, prose and footer. Four surfaces retained their first reading unchanged.
+
+The companion gloss retained −1 and 1. The proof-of-work variable between Compare and at appeared as inline MathML in HTML and as a single w in the Forge math renderer without quotes or backticks. Other economics expressions and parents remain outside this reading.
+
+**ACCEPT WITH NOTES** for the listed contexts. Other engines, zoom levels and speech output remain unobserved.
+
+| Surface | SHA-256 | Result |
+| --- | --- | --- |
+| [explainer-pilot/en.annotated.md](candidates/080/explainer-pilot/en.annotated.md) | `eaf94ab3207d23637e62748771ae17ff3fcc4b18fe32c41cbf65e10d5db97baa` | PASS |
+| [explainer-pilot/en.html](candidates/080/explainer-pilot/en.html) | `1303b61086fc546e6d18a4710a2d6459cb30e655d9ec5cee69f838edc04ac755` | PASS |
+| [explainer-pilot/en.md](candidates/080/explainer-pilot/en.md) | `58da6171c944bb7ebbaa2a755f1b6e66207481cc7ebafd7bf72b6b8552501860` | PASS |
+| [paper-pilot/en.annotated.md](candidates/080/paper-pilot/en.annotated.md) | `dae7c9364497f1826b8dbc64723ec6ffe4290e12b100723962b8cdedb6235fa9` | PASS |
+| [paper-pilot/en.html](candidates/080/paper-pilot/en.html) | `de7a6bbc6109e0330d665623bde17c11be193f3346faa7e08a22e73e27f6ae5e` | PASS |
+| [paper-pilot/en.md](candidates/080/paper-pilot/en.md) | `8ac3539789669e17cfcedfdece6ca7f2738d6a07d1c97ff96ae6be04fb8728a9` | PASS |

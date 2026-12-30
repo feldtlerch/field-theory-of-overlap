@@ -16,6 +16,104 @@ from prepare import declared_fragments
 
 
 class CompanionEvidence(unittest.TestCase):
+    def test_paragraph_tag_pairing_distinguishes_companion_commands(self):
+        import json
+        from ledger import check_corpus_slot_tag_modes
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            for name in ('tools/paper/fixtures', 'units/corpus', 'generated/documents'):
+                (root/name).mkdir(parents=True)
+            (root/'generated/documents/inclusions.tsv').write_text('part.tex\tbox\tbox.tex\tcorpus-slot\t10\n')
+            (root/'tools/paper/fixtures/tag-print-real.json').write_text(json.dumps(dict(records=[])))
+
+            def check(command, star, fragment):
+                (root/'units/corpus/box.toml').write_text(
+                    '[unit]\nid="box"\n[[unit.blocks]]\nkind="paragraph"\n'
+                    f"runs=[{{kind='paper-tag',command='{command}',star={str(star).lower()},key='a'}}]\n")
+                (root/'box.tex').write_text(fragment)
+                check_corpus_slot_tag_modes(root, [], {}, {}, None)
+
+            check(r'\ptg', False, r'\ptg{a}')
+            check(r'\ptg', True, r'\ptg*{a}')
+            with self.assertRaisesRegex(ValueError, 'Corpus tag command sequence'):
+                check(r'\ftag', False, '')
+
+    def test_result_tags_pair_across_grants_in_body_order(self):
+        import json
+        from ledger import check_corpus_slot_tag_modes
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            for name in ('tools/paper/fixtures', 'units/corpus', 'generated/documents'):
+                (root/name).mkdir(parents=True)
+            (root/'generated/documents/inclusions.tsv').write_text('part.tex\tbox\tbox.tex\tcorpus-slot\t10\n')
+            fixture = root/'tools/paper/fixtures/tag-print-real.json'
+            fixture.write_text(json.dumps(dict(records=[])))
+            slot = root/'units/corpus/box.toml'
+            fragment = root/'box.tex'
+            header = '[unit]\nid="box"\n[[unit.blocks]]\nkind="result"\n'
+            child = '[[unit.blocks.children]]\n'
+            grant = child+'kind="granting"\n[[unit.blocks.children.children]]\n'
+            slot.write_text(header+child+'kind="equation"\n'+grant+'kind="paragraph"\nruns=[]\n'
+                            +child+'kind="use"\nrole="paragraph"\nunit="prose"\n')
+            fragment.write_text('Body.')
+            check_corpus_slot_tag_modes(root, [], {}, {}, None)
+
+            def paragraph(key):
+                return ("kind='paragraph'\n"
+                        f"runs=[{{kind='paper-tag',command='\\ftag',star=false,key='{key}'}}]\n")
+
+            slot.write_text(header+child+paragraph('a')+grant+paragraph('b')+child+paragraph('c'))
+            keys = 'abc'
+            records = [dict(mode='located', source='part.tex:10', site='part:10', command='ftag',
+                            star=False, key=k, spelling=k, target_anchor=k, target_page=1) for k in keys]
+            fixture.write_text(json.dumps(dict(records=records)))
+            rows = [dict(document='main', site='part:10', kind=kind, key=k, spelling=k)
+                    for k in keys for kind in ('identity', 'locator')]
+
+            def inspect(order):
+                fragment.write_text(''.join(r'\ftag{'+key+'}' for key in order))
+                check_corpus_slot_tag_modes(root, rows, {k: dict(spelling=k) for k in keys},
+                                            {k: dict(anchor=k, page=1) for k in keys}, unittest.mock.Mock())
+
+            with unittest.mock.patch('ledger.check_destination') as destination:
+                inspect(keys)
+                self.assertEqual(destination.call_count, 3)
+                for bad in ('bac', 'ac'):
+                    with self.assertRaisesRegex(ValueError, 'Corpus tag command sequence'):
+                        inspect(bad)
+
+    def test_economics_tags_pair_in_body_order(self):
+        import json
+        from ledger import check_corpus_slot_tag_modes
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            for name in ('tools/paper/fixtures', 'units/corpus', 'units/statements', 'generated/documents'):
+                (root/name).mkdir(parents=True)
+            (root/'generated/documents/inclusions.tsv').write_text('part.tex\tbox\tbox.tex\tcorpus-slot\t10\n')
+            (root/'units/corpus/box.toml').write_text(
+                '[unit]\nid="box"\n[[unit.blocks]]\nkind="use"\nrole="econ"\nunit="econ"\n')
+            (root/'units/statements/body.toml').write_text(
+                '[unit]\nid="econ"\n[unit.texts]\nen="@tag{a} and @tag{b}"\n')
+            keys = ['a', 'b']
+            capture = [dict(mode='located', source='part.tex:10', site='part:10', command='ftag', star=False,
+                            key=k, spelling=k, target_anchor=k, target_page=1) for k in keys]
+            (root/'tools/paper/fixtures/tag-print-real.json').write_text(json.dumps(dict(records=capture)))
+            rows = [dict(document='main', site='part:10', kind=kind, key=k, spelling=k)
+                    for k in keys for kind in ('identity', 'locator')]
+            pdf = unittest.mock.Mock()
+            pdf.destination.return_value = (1, 'a')
+            def inspect(value):
+                (root/'box.tex').write_text(value)
+                check_corpus_slot_tag_modes(root, rows, {k: dict(spelling=k) for k in keys},
+                                            {k: dict(anchor=k, page=1) for k in keys}, pdf)
+            with unittest.mock.patch('ledger.check_destination') as destination:
+                inspect(r'\ftag{a}\ftag{b}')
+                self.assertEqual(destination.call_count, 2)
+                for bad in ('', r'\ftag{b}', r'\ftag{a}\ftag{b}\ftag{c}',
+                            r'\ftag{b}\ftag{a}', r'\ftag*{a}\ftag{b}'):
+                    with self.assertRaisesRegex(ValueError, 'Corpus tag command sequence'):
+                        inspect(bad)
+
     def test_appendix_body_keeps_one_owner(self):
         import ledger
         block = {'kind': 'app-block'}

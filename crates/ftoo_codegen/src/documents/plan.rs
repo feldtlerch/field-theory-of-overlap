@@ -231,6 +231,18 @@ mod econ_controls {
         )
         .unwrap();
         assert_eq!(planned.citations, vec!["a:sencapability", "a:signaling"]);
+        let subset = econ_plan_with_slots(
+            &unit,
+            "en",
+            &ordered,
+            &book,
+            Some(&lookup),
+            &inputs,
+            &BTreeMap::new(),
+            true,
+        )
+        .unwrap();
+        assert_eq!(subset.citations.len(), 1);
         let swapped = vec![textual, Inline::Text(" and ".into()), citation()];
         assert!(
             format!(
@@ -1776,7 +1788,7 @@ fn excerpt_paragraph(source: &str, block: &Block) -> Option<String> {
 }
 fn excerpt_econ(source: &str, block: &Block, econ: &EconPlan) -> Option<Vec<Recovered>> {
     let header = format!(
-        "<table>\n<tr>\n<td>\n<p><a id=\"{}\"></a><strong>Economics {}. {}</strong> (on {}<!-- label {} -->)</p><!-- econ {} {} -->\n<p>",
+        "<table>\n<tr>\n<td>\n<p><a id=\"{}\"></a><strong>Economics {}. {}</strong> (on {}<!-- label {} -->)</p><!-- econ {} {} -->\n\n",
         econ.fragment,
         econ.number,
         super::markdown::text(&econ.title),
@@ -1786,7 +1798,7 @@ fn excerpt_econ(source: &str, block: &Block, econ: &EconPlan) -> Option<Vec<Reco
         econ.target
     );
     let footer = format!(
-        "</p>\n<p align=\"right\">{}<!-- label {} --> · d:{}<!-- label {} --></p>\n</td>\n</tr>\n</table>",
+        "\n\n<p align=\"right\">{}<!-- label {} --> · d:{}<!-- label {} --></p>\n</td>\n</tr>\n</table>",
         super::markdown::text(&econ.target),
         econ.target_identity,
         super::markdown::text(&econ.departure),
@@ -2129,7 +2141,9 @@ fn grouped_excerpt_chunks(plan: &DocumentPlan, source: &str) -> Vec<String> {
                     .iter()
                     .find(|block| block.unit == unit)
                     .is_some_and(|block| {
-                        let expected = if let Some(result) = &block.result {
+                        let expected = if block.econ.is_some() {
+                            3
+                        } else if let Some(result) = &block.result {
                             1 + result
                                 .children
                                 .iter()
@@ -3458,8 +3472,23 @@ pub(super) fn observing_fixture() -> bool {
     false
 }
 
+pub(super) fn economics_style(kind: StyleKind, children: &[Inline]) -> bool {
+    matches!(kind, StyleKind::Emphasis | StyleKind::Strong)
+        && !children.is_empty()
+        && children
+            .iter()
+            .all(|child| matches!(child, Inline::Text(text) if !text.is_empty()))
+}
+
+pub(super) fn economics_math(site: &UnitSite, source: &str) -> bool {
+    site.file == "units/statements/econ-pow.toml" && source == "w"
+}
+
 pub(super) fn semantic_math(site: &UnitSite, source: &str) -> bool {
     use ftoo_manifest::PathPart::Key;
+    if economics_math(site, source) {
+        return true;
+    }
     let [.., Key(parent), Key(runs), Key(_)] = site.path.as_slice() else {
         return false;
     };
@@ -4157,7 +4186,10 @@ pub(super) fn screen_gap(
 }
 
 fn formal_note_reference(command: &str) -> bool {
-    matches!(command, r"\ptg" | r"\ptg*" | r"\papercref")
+    matches!(
+        command,
+        r"\ptg" | r"\ptg*" | r"\papercref" | r"\psee" | r"\papertitlecref*"
+    )
 }
 
 #[allow(clippy::too_many_lines)] // Validate all admitted families against one ordered excerpt.
@@ -4165,6 +4197,23 @@ pub(super) fn check_excerpt_shape(
     plan: &DocumentPlan,
     site: &UnitSite,
 ) -> Result<(), DocumentError> {
+    for block in &plan.blocks {
+        if matches!(block.plain, Some(PlainBlock::FormalNote { .. }))
+            && let Some(Inline::See { site, .. }) = block.runs.iter().find(|run| {
+                matches!(run, Inline::See { source_command: Some(command), .. }
+                    if !formal_note_reference(command))
+            })
+        {
+            return Err(screen_failure(
+                plan,
+                site,
+                AssemblyFault::ExcerptShape {
+                    document: plan.document.clone(),
+                    positions: plan.blocks.len(),
+                },
+            ));
+        }
+    }
     let shape = plan.blocks.len() >= 2
         && plan.blocks[0].depth == Some(1)
         && plan.blocks[1..].iter().all(|block| {
@@ -4200,10 +4249,10 @@ pub(super) fn check_excerpt_shape(
                         && runs.iter().all(|run| match run {
                             Inline::Text(_) => true,
                             Inline::See {
-                                source_command: Some(command),
+                                source_command: Some(_),
                                 ..
-                            } if matches!(plain, PlainBlock::FormalNote { .. }) => {
-                                formal_note_reference(command)
+                            } => {
+                                matches!(plain, PlainBlock::FormalNote { .. })
                             }
                             Inline::Styled { kind, children, .. } => {
                                 matches!(kind, StyleKind::Strong | StyleKind::Emphasis)
@@ -4253,7 +4302,9 @@ pub(super) fn check_excerpt_shape(
                             | Inline::BibliographyCitation { .. }
                             | Inline::See { .. }
                             | Inline::Virtue { .. } => true,
-                            Inline::Math { latex, .. } => native_paragraph_command(latex),
+                            Inline::Math { latex, .. } => {
+                                native_paragraph_command(latex) || block.econ.is_some()
+                            }
                             Inline::Styled { kind, children, .. } => {
                                 (matches!(
                                     kind,
@@ -4263,7 +4314,8 @@ pub(super) fn check_excerpt_shape(
                                         | StyleKind::RegisterName
                                 ) && corpus_child)
                                     || (*kind == StyleKind::Emphasis
-                                        || (*kind == StyleKind::Strong && corpus_child))
+                                        || (*kind == StyleKind::Strong
+                                            && (corpus_child || block.econ.is_some())))
                                         && children
                                             .iter()
                                             .all(|child| matches!(child, Inline::Text(_)))
@@ -6386,6 +6438,22 @@ fn slot_paragraph_inline(
                             site: run_site,
                         });
                     }
+                    ftoo_manifest::PaperResolution::Documentary(value)
+                        if command == "\\ptg"
+                            && value.key == *key
+                            && owner.document == "explainer-pilot"
+                            && owner.language == "en" =>
+                    {
+                        output.push(Inline::See {
+                            label: key.clone(),
+                            source_command: Some(if *star { "\\ptg*" } else { "\\ptg" }.into()),
+                            locator: value.spelling,
+                            owner: String::new(),
+                            language: String::new(),
+                            fragment: String::new(),
+                            site: run_site,
+                        });
+                    }
                     _ => {
                         return Err(super::failure(
                             RuleId::M042,
@@ -7676,6 +7744,14 @@ fn econ_plan_with_slots(
     for run in runs {
         match run {
             Inline::Text(_) => {}
+            Inline::PaperTag {
+                mint: None,
+                star: false,
+                ..
+            } if corpus_econ => {}
+            Inline::Styled { kind, children, .. }
+                if corpus_econ && economics_style(*kind, children) => {}
+            Inline::Math { latex, site, .. } if corpus_econ && economics_math(site, latex) => {}
             Inline::See {
                 source_command: Some(command),
                 ..
@@ -7721,8 +7797,12 @@ fn econ_plan_with_slots(
         return Err(refuse(citation_sites[1], EconReason::CitationMismatch));
     }
     if option_citations.is_empty()
-        || (corpus_econ
-            && citations.iter().flatten().cloned().collect::<Vec<_>>() != option_citations)
+        || (corpus_econ && {
+            let mut body = citations.iter().flatten();
+            option_citations
+                .iter()
+                .any(|key| !body.any(|candidate| candidate == key))
+        })
         || (!corpus_econ && (citations.len() != 1 || citations[0] != option_citations))
     {
         return Err(refuse(
@@ -9854,13 +9934,30 @@ mod spacing_tests {
     };
 
     #[test]
+    fn economics_080_rejects_other_sources_and_owners() {
+        let site = super::super::input::site("units/statements/econ-pow.toml");
+        assert!(economics_math(&site, "w"));
+        for other in ["x", "ww", r"\dimratio", r"\dimwelfare", r"\leanbare"] {
+            assert!(!economics_math(&site, other));
+        }
+        let other = super::super::input::site("units/statements/other.toml");
+        assert!(!economics_math(&other, "w"));
+    }
+
+    #[test]
     fn formal_note_commands_are_closed() {
-        for command in [r"\ptg", r"\ptg*", r"\papercref"] {
+        for command in [
+            r"\ptg",
+            r"\ptg*",
+            r"\papercref",
+            r"\psee",
+            r"\papertitlecref*",
+        ] {
             assert!(formal_note_reference(command), "{command}");
         }
         for command in [
-            r"\psee",
             r"\papertitlecref",
+            r"\psee*",
             r"\see",
             r"\zcref",
             r"\papercref*",
@@ -10517,7 +10614,7 @@ mod spacing_tests {
         let unflagged = [ftoo_manifest::corpus::SlotRun::PaperTag {
             command: r"\ftag".into(),
             star: false,
-            key: "J:triage".into(),
+            key: "eq:dyn:flow".into(),
         }];
         let Err(error) = slot_inline(
             &unflagged,

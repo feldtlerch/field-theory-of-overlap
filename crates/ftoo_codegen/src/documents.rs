@@ -1434,11 +1434,7 @@ fn fragment_line(block: &plan::Block) -> Result<String, DocumentError> {
     ))
 }
 
-fn econ_fragment_line(
-    block: &plan::Block,
-    econ: &plan::EconPlan,
-    corpus_econ: bool,
-) -> Result<String, DocumentError> {
+fn econ_fragment_body(block: &plan::Block, corpus_econ: bool) -> Result<String, DocumentError> {
     use std::fmt::Write;
     let refuse = |site: &ftoo_manifest::UnitSite, reason: &str| {
         failure(
@@ -1450,25 +1446,26 @@ fn econ_fragment_line(
             },
         )
     };
+    let checked_text = |value: &str| {
+        if adjacent_dash_marks(value) {
+            return Err(refuse(&block.site, "adjacent dash marks in econ body"));
+        }
+        let emitted = latex::prose_text(value).replace('—', "---");
+        if emitted
+            .chars()
+            .any(|c| matches!(c, '{' | '}' | '\\' | '\n' | '\r'))
+        {
+            return Err(refuse(
+                &block.site,
+                "econ body requires unsupported TeX escape",
+            ));
+        }
+        Ok(emitted)
+    };
     let mut body = String::new();
     for run in &block.runs {
         match run {
-            plan::Inline::Text(value) => {
-                if adjacent_dash_marks(value) {
-                    return Err(refuse(&block.site, "adjacent dash marks in econ body"));
-                }
-                let emitted = latex::prose_text(value).replace('—', "---");
-                if emitted
-                    .chars()
-                    .any(|c| matches!(c, '{' | '}' | '\\' | '\n' | '\r'))
-                {
-                    return Err(refuse(
-                        &block.site,
-                        "econ body requires unsupported TeX escape",
-                    ));
-                }
-                body.push_str(&emitted);
-            }
+            plan::Inline::Text(value) => body.push_str(&checked_text(value)?),
             plan::Inline::BibliographyCitation {
                 kind,
                 entries,
@@ -1503,9 +1500,46 @@ fn econ_fragment_line(
             } if corpus_econ && matches!(command.as_str(), "\\see" | "\\zcref") => {
                 write!(body, "{command}{{{label}}}").expect("string write");
             }
+            plan::Inline::PaperTag {
+                mint: None,
+                star: false,
+                ..
+            } if corpus_econ => latex::prose_inline(&mut body, std::slice::from_ref(run)),
+            plan::Inline::Math { site, latex, .. }
+                if corpus_econ && plan::economics_math(site, latex) =>
+            {
+                latex::prose_inline(&mut body, std::slice::from_ref(run));
+            }
+            plan::Inline::Styled { kind, children, .. }
+                if corpus_econ && plan::economics_style(*kind, children) =>
+            {
+                body.push_str(if *kind == plan::StyleKind::Emphasis {
+                    r"\emph{"
+                } else {
+                    r"\textbf{"
+                });
+                let mut plain = String::new();
+                for child in children {
+                    let plan::Inline::Text(text) = child else {
+                        return Err(refuse(&block.site, "unsupported econ style child"));
+                    };
+                    plain.push_str(text);
+                }
+                body.push_str(&checked_text(&plain)?);
+                body.push('}');
+            }
             _ => return Err(refuse(&block.site, "unsupported econ body run")),
         }
     }
+    Ok(body)
+}
+
+fn econ_fragment_line(
+    block: &plan::Block,
+    econ: &plan::EconPlan,
+    corpus_econ: bool,
+) -> Result<String, DocumentError> {
+    let body = econ_fragment_body(block, corpus_econ)?;
     let options = [
         &econ.target,
         &econ.title,
@@ -1518,11 +1552,16 @@ fn econ_fragment_line(
             .chars()
             .any(|c| matches!(c, '{' | '}' | '[' | ']' | '\\' | '%' | '#' | '\n' | '\r'))
     }) {
-        return Err(refuse(
-            &block.site,
-            "econ option requires unsupported TeX syntax",
+        return Err(failure(
+            RuleId::M055,
+            AssemblyStage::Emission,
+            AssemblySite::Source(block.site.clone()),
+            AssemblyFault::UnsupportedParagraphBody {
+                reason: "econ option requires unsupported TeX syntax".into(),
+            },
         ));
     }
+
     Ok(format!(
         "\\begin{{econ}}[label={{{}}},title={{{}}},ref={{{}}},cites={{{}}},departs={{{}}},stopsat={{{}}}]{}\\end{{econ}}\n",
         econ.target,

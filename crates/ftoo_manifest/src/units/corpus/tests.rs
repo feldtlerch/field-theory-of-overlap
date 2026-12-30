@@ -1925,6 +1925,20 @@ fn formal_note_transfer_keeps_layout_and_text() {
         }];
         assert!(admit_slot(proposed, "units/corpus/fixture.toml", |_, _, _| false).is_err());
     }
+    let mut unstarred = note.clone();
+    let [SlotBlock::FormalNote { runs, .. }] = unstarred.blocks.as_mut_slice() else {
+        unreachable!()
+    };
+    runs.push(SlotRun::CompanionReference {
+        command: r"\papertitlecref".into(),
+        star: false,
+        key: "sec:generators".into(),
+    });
+    runs.push(SlotRun::Text(".".into()));
+    assert_eq!(
+        admit_slot(unstarred, "units/corpus/fixture.toml", |_, _, _| true),
+        Err(SlotFault::UnsupportedRun { index: 1 })
+    );
     let checked = admit_slot(note, "units/corpus/fixture.toml", |_, _, _| false).unwrap();
     check_transfer(&checked, &decoded, &decoded.path, source.as_bytes(), 1, 1).unwrap();
     for changed in [source.replace("2em", "4em"), source.replace("One", "Two")] {

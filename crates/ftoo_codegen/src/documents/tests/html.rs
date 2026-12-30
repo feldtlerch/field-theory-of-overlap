@@ -1251,6 +1251,145 @@ fn math(site: UnitSite) -> plan::Inline {
     }
 }
 
+fn economics_test_tags(site: &ftoo_manifest::UnitSite) -> (plan::Inline, plan::Inline) {
+    let evidence = ftoo_manifest::PaperEvidenceSite {
+        file: "reader-tags.toml".into(),
+        line: 1,
+    };
+    let tag = plan::Inline::PaperTag {
+        value: ftoo_manifest::PaperTagValue {
+            key: "J:occ".into(),
+            spelling: "J:occ".into(),
+            target: "sem:joint:occupancy".into(),
+            target_kind: "node".into(),
+            lookup_site: evidence.clone(),
+            alias_site: None,
+            declaration_sites: vec![evidence],
+        },
+        mint: None,
+        source_command: None,
+        star: false,
+        site: site.clone(),
+    };
+    let documentary = plan::Inline::DocumentaryPaperTag {
+        value: ftoo_manifest::DocumentaryPaperTagValue {
+            key: "g:knock".into(),
+            spelling: "g:knock".into(),
+            target: "g:knock".into(),
+            lookup_site: ftoo_manifest::PaperEvidenceSite {
+                file: "documents/paper-build/reader-tags.toml".into(),
+                line: 1,
+            },
+            declaring_owner: "documents/paper/parts/front.tex".into(),
+            confirmation: "dec:reader:confirmed-tags".into(),
+        },
+        source_command: r"\ftag".into(),
+        star: false,
+        site: site.clone(),
+    };
+    (tag, documentary)
+}
+
+#[test]
+fn economics_emission_refuses_unreviewed_runs() {
+    use plan::{Inline, StyleKind};
+    assert!(!plan::observing_fixture());
+    let mut document = prose_plan("Body");
+    let block = &mut document.blocks[1];
+    let site = input::site("units/statements/econ-pow.toml");
+    let mut emit = |run: Inline, corpus| {
+        block.runs = vec![run];
+        super::super::econ_fragment_body(block, corpus)
+    };
+    let math = |source: &str, owner: &str| Inline::Math {
+        definition_site: site.clone(),
+        key: "sample".into(),
+        markdown: source.into(),
+        latex: source.into(),
+        pending: Vec::new(),
+        site: input::site(owner),
+    };
+    let style = |kind, children: Vec<Inline>| Inline::Styled {
+        kind,
+        child_sites: vec![site.clone(); children.len()],
+        children,
+        site: site.clone(),
+    };
+    let (tag, documentary) = economics_test_tags(&site);
+    let bare = math("w", &site.file);
+    for good in [
+        tag.clone(),
+        bare.clone(),
+        style(StyleKind::Emphasis, vec![Inline::Text("one".into())]),
+        style(StyleKind::Strong, vec![Inline::Text("two".into())]),
+    ] {
+        assert!(emit(good.clone(), true).is_ok());
+        assert!(emit(good, false).is_err());
+    }
+    assert!(emit(documentary, true).is_err());
+    let mut changed = tag.clone();
+    let Inline::PaperTag { star, .. } = &mut changed else {
+        unreachable!()
+    };
+    *star = true;
+    assert!(emit(changed, true).is_err());
+    let mut changed = tag.clone();
+    let Inline::PaperTag { mint, .. } = &mut changed else {
+        unreachable!()
+    };
+    *mint = Some("owner".into());
+    assert!(emit(changed, true).is_err());
+    assert!(emit(math("w", "other.toml"), true).is_err());
+    for source in [
+        "x",
+        "ww",
+        r"\leanbare",
+        r"\anchormetric",
+        r"\dimwelfare",
+        r"\dimratio",
+        r"(\horizon,\welfarescale)",
+    ] {
+        assert!(emit(math(source, &site.file), true).is_err());
+    }
+    for kind in [
+        StyleKind::Gloss,
+        StyleKind::Quoted,
+        StyleKind::GradeWord,
+        StyleKind::RegisterName,
+        StyleKind::Smallcaps,
+        StyleKind::Regular,
+    ] {
+        assert!(emit(style(kind, vec![Inline::Text("test".into())]), true).is_err());
+    }
+    let citation = Inline::BibliographyCitation {
+        kind: ftoo_manifest::BibliographyCitationKind::Textual,
+        entries: vec![],
+        label: String::new(),
+        site: site.clone(),
+    };
+    for kind in [StyleKind::Emphasis, StyleKind::Strong] {
+        for children in [
+            vec![],
+            vec![citation.clone()],
+            vec![tag.clone()],
+            vec![bare.clone()],
+            vec![style(kind, vec![Inline::Text("nested".into())])],
+            vec![Inline::Text("--".into())],
+            vec![Inline::Text("{".into())],
+        ] {
+            assert!(emit(style(kind, children), true).is_err());
+        }
+    }
+    assert_eq!(
+        emit(
+            style(StyleKind::Strong, vec![Inline::Text("a—b".into())]),
+            true
+        )
+        .unwrap(),
+        r"\textbf{a---b}"
+    );
+}
+
 #[test]
 fn support_required_real_econ_box_recovery_refuses_changed_html_and_markdown_title() {
     let source: toml_edit::DocumentMut =
@@ -1332,6 +1471,25 @@ fn support_required_real_econ_box_recovery_refuses_changed_html_and_markdown_tit
     assert_ne!(changed, markdown);
     assert!(
         plan::check_emission(&plan, &changed, ftoo_manifest::DocumentTarget::Markdown).is_err()
+    );
+
+    let block = &mut plan.blocks[1];
+    block.runs.insert(
+        0,
+        plan::Inline::Styled {
+            kind: plan::StyleKind::Gloss,
+            children: vec![plan::Inline::Text("Compare".into())],
+            child_sites: vec![block.site.clone()],
+            site: block.site.clone(),
+        },
+    );
+    let annotated = super::super::markdown::render(&plan);
+    assert!(annotated.contains("-->\n\n<!-- semantic gloss -->\nCompare<!-- /semantic gloss -->"));
+    let reader = super::super::markdown::erase_annotations(&annotated).unwrap();
+    let original = super::super::markdown::erase_annotations(&markdown).unwrap();
+    assert_eq!(
+        reader,
+        original.replacen(")</p>\n\n", ")</p>\n\nCompare", 1)
     );
 }
 

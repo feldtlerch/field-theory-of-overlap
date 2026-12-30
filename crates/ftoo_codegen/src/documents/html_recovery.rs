@@ -715,6 +715,15 @@ pub(super) fn semantic_source(parent: &str, source: &str) -> bool {
 }
 
 pub(super) fn semantic_math(fragment: &Node, source: &str) -> Option<Node> {
+    if source == "w" {
+        let math = equation_math_fragment(fragment, source)?;
+        let core = candidate_core_math(&math).filter(candidate_glyphs)?;
+        let mut rendered = String::new();
+        super::html::serialize(&core, &mut rendered);
+        return (crate::hex(&Sha256::digest(rendered.as_bytes()))
+            == "654f31f765c0ffbd31fe56911f44532878e048528521c2464f881069e29297a8")
+            .then_some(core);
+    }
     let digest = semantic_digest(source)?;
     let math = equation_math_fragment(fragment, source)?;
     let mut rendered = String::new();
@@ -931,12 +940,9 @@ fn public_run_text(
         .any(|range| !paper.contains(range))
         || known.iter().any(|label| {
             value.match_indices(label).any(|(start, _)| {
-                let longer_tag = super::plan::observing_fixture()
-                    && *label == "snk:anch"
-                    && paper
-                        .iter()
-                        .any(|span| span.start == start && &value[span.clone()] == "snk:anch-t");
-                !longer_tag && !paper.contains(&(start..start + label.len()))
+                !paper
+                    .iter()
+                    .any(|span| span.start == start && start + label.len() <= span.end)
             })
         })
         || paper.iter().any(|range| {
@@ -3029,22 +3035,6 @@ fn slot_node_math_text(
     Ok(output)
 }
 
-fn econ_slot_text(node: &Node) -> Option<String> {
-    match node {
-        Node::Text(value) => Some(value.clone()),
-        Node::Element { name, children, .. }
-            if matches!(name.as_str(), "p" | "span" | "a" | "em" | "strong") =>
-        {
-            let mut text = String::new();
-            for child in children {
-                text.push_str(&econ_slot_text(child)?);
-            }
-            Some(text)
-        }
-        Node::Element { .. } => None,
-    }
-}
-
 #[cfg(test)]
 pub(super) fn slot_html_text(
     plan: &DocumentPlan,
@@ -3254,10 +3244,11 @@ pub(super) fn recover_slot(
     if let [ftoo_manifest::corpus::SlotBlock::Use { unit, role }] = slot.blocks()
         && role == "econ"
     {
-        let block = plan
+        let (index, block) = plan
             .blocks
             .iter()
-            .find(|block| block.unit == *unit)
+            .enumerate()
+            .find(|(_, block)| block.unit == *unit)
             .ok_or_else(|| mismatch(plan, "HTML corpus economics plan"))?;
         let econ = block
             .econ
@@ -3272,29 +3263,10 @@ pub(super) fn recover_slot(
         let body = children
             .get(1)
             .ok_or_else(|| mismatch(plan, "HTML corpus economics body"))?;
+        let children = element(plan, &[], body, "p", &[], "HTML corpus economics body")?;
+        runs(plan, &[], &block.runs, children, false, index, prepared)?;
         let actual =
-            econ_slot_text(body).ok_or_else(|| mismatch(plan, "HTML corpus economics body"))?;
-        let mut expected = String::new();
-        for run in &block.runs {
-            match run {
-                Inline::Text(value) => expected.push_str(value),
-                Inline::BibliographyCitation { label, .. } => expected.push_str(label),
-                Inline::See {
-                    source_command: Some(command),
-                    locator,
-                    ..
-                } => {
-                    if command == "\\see" {
-                        expected.push_str("→ ");
-                    }
-                    expected.push_str(locator);
-                }
-                _ => return Err(mismatch(plan, "HTML corpus economics body")),
-            }
-        }
-        if actual != expected {
-            return Err(mismatch(plan, "HTML corpus economics body"));
-        }
+            slot_node_text(body).ok_or_else(|| mismatch(plan, "HTML corpus economics text"))?;
         return Ok(format!(
             "Economics {}. {} (on {}) {} {} d:{}",
             econ.number, econ.title, econ.reference, actual, econ.target, econ.departure

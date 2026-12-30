@@ -17,6 +17,7 @@ spelling = "dyn:tcurve"
 key = "eq:coda:feet"
 spelling = "eq:tenses"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "eq:dyn:flow"
@@ -62,6 +63,7 @@ confirmation = "dec:reader:confirmed-tags"
 key = "tbl:branches"
 spelling = "tbl:branches"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "tbl:corners"
@@ -87,6 +89,7 @@ confirmation = "dec:reader:confirmed-tags"
 key = "tbl:cosine:propagation"
 spelling = "tbl:propagation"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "tbl:cosine:stake"
@@ -112,16 +115,19 @@ confirmation = "dec:reader:confirmed-tags"
 key = "tbl:epi:spend"
 spelling = "tbl:spend-route"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "tbl:equivalences"
 spelling = "tbl:equivalences"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "tbl:ev"
 spelling = "tbl:ev"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "tbl:fabline"
@@ -132,11 +138,13 @@ confirmation = "dec:reader:confirmed-tags"
 key = "tbl:falsifiers"
 spelling = "tbl:falsifiers"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "tbl:gen:grades"
 spelling = "tbl:grades"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "tbl:good:kernel"
@@ -153,6 +161,7 @@ confirmation = "dec:reader:confirmed-tags"
 key = "tbl:gw:bottomleft"
 spelling = "tbl:sacrifice"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "tbl:gw:ladder"
@@ -163,6 +172,7 @@ confirmation = "dec:reader:confirmed-tags"
 key = "tbl:ledger"
 spelling = "tbl:ledger"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "tbl:log:concordance"
@@ -183,11 +193,13 @@ confirmation = "dec:reader:confirmed-tags"
 key = "tbl:ont:zeros"
 spelling = "tbl:zeros"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "tbl:P:antichain"
 spelling = "tbl:lives"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "tbl:P:gates"
@@ -203,6 +215,7 @@ confirmation = "dec:reader:confirmed-tags"
 key = "tbl:rulings"
 spelling = "tbl:rulings"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "tbl:scales"
@@ -228,16 +241,19 @@ confirmation = "dec:reader:confirmed-tags"
 key = "tbl:still:tenants"
 spelling = "tbl:tenants"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "tbl:verify"
 spelling = "tbl:verify"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "tbl:W:rests"
 spelling = "tbl:rests"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "tbl:will:reach"
@@ -278,76 +294,91 @@ confirmation = "dec:reader:confirmed-tags"
 key = "subsec:fixed:exact"
 spelling = "sec:closure-scope"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "B:belief"
 spelling = "B:belief"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "B:record"
 spelling = "B:record"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "B:relevance"
 spelling = "B:relevance"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "B:salience"
 spelling = "B:salience"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "R:askonly"
 spelling = "R:askonly"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "R:nostake"
 spelling = "R:nostake"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "R:trusted"
 spelling = "R:trusted"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "T:audited"
 spelling = "T:audited"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "T:justice"
 spelling = "T:justice"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "T:wound"
 spelling = "T:wound"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "W:connect"
 spelling = "rest:connect"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "W:keepers"
 spelling = "rest:keepers"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "W:lookout"
 spelling = "rest:lookout"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "W:seed"
 spelling = "rest:seed"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "f:cap"
@@ -371,6 +402,7 @@ corpus-reference = true
 key = "J:triage"
 spelling = "J:triage"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "P:leak"
@@ -438,6 +470,7 @@ confirmation = "dec:reader:confirmed-tags"
 key = "mod:reg"
 spelling = "mod:reg"
 confirmation = "dec:reader:confirmed-tags"
+corpus-reference = true
 
 [[admissions]]
 key = "xstmt:comovement"

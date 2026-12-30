@@ -510,7 +510,9 @@ Not yet converted: intervening material is omitted from this excerpt.
 <tr>
 <td>
 <p><a id="costly-proof-splits-credibility"></a><strong>Economics 13.1. Costly proof splits credibility</strong> (on pr:span<!-- label sem:reader:colour-span -->)</p><!-- econ sec:econ:pow e:pow -->
-<p><a href="#bibliography-spence-1973">Spence &#40;1973&#41;</a><!-- bibcite a:signaling -->’s signal separates types when the false type pays more to mimic it. Proof&#45;of&#45;work is the same single&#45;crossing shape in engineered form: costly to produce, cheap to verify. The field grants the mechanism and splits what it certifies. Costly proof anchors a spent magnitude, visible to every colour; cheap verification recruits colour&#45;span; neither anchors alignment. Economics reads one scalar, credibility. The field reads expenditure, cross&#45;colour convergence on a state, and the lean that remains uncertified. The departure is therefore one&#45;axis flattening where the field needs the spent length, the bracketing span, and the alignment kept apart.</p>
+
+<a href="#bibliography-spence-1973">Spence &#40;1973&#41;</a><!-- bibcite a:signaling -->’s signal separates types when the false type pays more to mimic it. Proof&#45;of&#45;work is the same single&#45;crossing shape in engineered form: costly to produce, cheap to verify. The field grants the mechanism and splits what it certifies. Costly proof anchors a spent magnitude, visible to every colour; cheap verification recruits colour&#45;span; neither anchors alignment. Economics reads one scalar, credibility. The field reads expenditure, cross&#45;colour convergence on a state, and the lean that remains uncertified. The departure is therefore one&#45;axis flattening where the field needs the spent length, the bracketing span, and the alignment kept apart.
+
 <p align="right">e:pow<!-- label sem:membrane:pow --> · d:flatten<!-- label sem:departure:flatten --></p>
 </td>
 </tr>
@@ -834,7 +836,9 @@ Not yet converted: intervening material is omitted from this excerpt.
 <tr>
 <td>
 <p><a id="the-flourishing-pole"></a><strong>Economics 22.1. The flourishing pole</strong> (on op:vmoral<!-- label sem:operator:moral-baseline -->)</p><!-- econ sec:coda:flourishing-pole e:capability -->
-<p>The flourishing pole is Sen’s capability approach (<a href="#bibliography-sen-1999">A. Sen 1999</a>)<!-- bibcite a:sencapability -->: wellbeing as freedom to achieve functionings, not utility and not the record. Virtue&#45;as&#45;enlargement is enlarged freedom&#45;to&#45;achieve, relational and unscalarizable — exactly the information welfarism discards. The genealogy reads as one shape: economics builds outward from the funded interior and stops, each time, at a different face of one wall — the input it cannot move, the aggregate that does not exist, the score that is a value&#45;theory, the judge that is built not detached, the testimony it cannot de&#45;colour, the cycle that rotates only when coupling is directed, the standing less aggregable than price, the edge that is a rate, the restraint priced only at the menu, the payroll it cannot total, the flourishing that is the history&#45;metric.</p>
+
+The flourishing pole is Sen’s capability approach (<a href="#bibliography-sen-1999">A. Sen 1999</a>)<!-- bibcite a:sencapability -->: wellbeing as freedom to achieve functionings, not utility and not the record. Virtue&#45;as&#45;enlargement is enlarged freedom&#45;to&#45;achieve, relational and unscalarizable — exactly the information welfarism discards. The genealogy reads as one shape: economics builds outward from the funded interior and stops, each time, at a different face of one wall — the input it cannot move, the aggregate that does not exist, the score that is a value&#45;theory, the judge that is built not detached, the testimony it cannot de&#45;colour, the cycle that rotates only when coupling is directed, the standing less aggregable than price, the edge that is a rate, the restraint priced only at the menu, the payroll it cannot total, the flourishing that is the history&#45;metric.
+
 <p align="right">e:capability<!-- label sem:membrane:capability --> · d:annex<!-- label sem:departure:annex --></p>
 </td>
 </tr>

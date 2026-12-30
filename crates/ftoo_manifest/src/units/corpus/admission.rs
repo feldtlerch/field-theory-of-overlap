@@ -1043,14 +1043,17 @@ fn admit_slot_inner(
                 && !matches!(layout.as_slice(), [one] if one == "stretch=2em")
                 && !matches!(layout.as_slice(), [one, two] if one == "stretch=2em" && two == "wholewords")
             || !valid_runs(runs, false)
-            || runs
-                .iter()
-                .any(|run| matches!(run, SlotRun::PaperTag { command, .. } if command != r"\ptg"))
-            || runs
-                .iter()
-                .any(|run| paragraph_semantic(run) && !semantic_run(run, true))
         {
             return Err(SlotFault::UnsupportedRun { index: 0 });
+        }
+        for (index, run) in runs.iter().enumerate() {
+            if matches!(run, SlotRun::PaperTag { command, .. } if command != r"\ptg")
+                || matches!(run, SlotRun::CompanionReference { command, star, .. }
+                    if *star != (command == r"\papertitlecref"))
+                || paragraph_semantic(run) && !semantic_run(run, true)
+            {
+                return Err(SlotFault::UnsupportedRun { index });
+            }
         }
         return Ok(CheckedSlot {
             draft,

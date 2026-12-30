@@ -104,23 +104,114 @@ fn support_required_078_slot_forms_reach_all_writers_and_recovery()
         );
         return Ok(());
     }
-    semantic_fixture(false)
+    semantic_fixture(false, false)
 }
 
 #[test]
 fn support_required_079_screen_probes() -> Result<(), Box<dyn std::error::Error>> {
+    semantic_fixture(true, false)
+}
+
+#[test]
+fn retained_080_bytes() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../registry/markdown-inline-styles/candidates/080");
+    for (file, digest) in [
+        (
+            "explainer-pilot/en.annotated.md",
+            "eaf94ab3207d23637e62748771ae17ff3fcc4b18fe32c41cbf65e10d5db97baa",
+        ),
+        (
+            "explainer-pilot/en.html",
+            "1303b61086fc546e6d18a4710a2d6459cb30e655d9ec5cee69f838edc04ac755",
+        ),
+        (
+            "explainer-pilot/en.md",
+            "58da6171c944bb7ebbaa2a755f1b6e66207481cc7ebafd7bf72b6b8552501860",
+        ),
+        (
+            "paper-pilot/en.annotated.md",
+            "dae7c9364497f1826b8dbc64723ec6ffe4290e12b100723962b8cdedb6235fa9",
+        ),
+        (
+            "paper-pilot/en.html",
+            "de7a6bbc6109e0330d665623bde17c11be193f3346faa7e08a22e73e27f6ae5e",
+        ),
+        (
+            "paper-pilot/en.md",
+            "8ac3539789669e17cfcedfdece6ca7f2738d6a07d1c97ff96ae6be04fb8728a9",
+        ),
+    ] {
+        let bytes = fs::read(root.join(file)).unwrap();
+        assert_eq!(crate::hex(&sha2::Sha256::digest(bytes)), digest, "{file}");
+    }
+}
+
+fn check_080_scope(expected: &[u8], actual: &[u8], pilot: &str, file: &str) {
+    let retained = std::str::from_utf8(expected).unwrap();
+    let rendered = std::str::from_utf8(actual).unwrap();
+    let scopes: &[(&str, &str, &str)] = if pilot == "paper-pilot" {
+        &[
+            ("Economics 13.1.", "<section", "</footer></section>"),
+            ("Economics 22.1.", "<section", "</footer></section>"),
+            ("Three tenses of one verb.", "<p>", "</p>"),
+        ]
+    } else {
+        &[
+            ("cosines", "<p>", "</p>"),
+            ("Formal:", "<p class=\"formal-note\">", "</p>"),
+            ("Compare <a href=\"../paper-pilot/en.", "<p>", "</p>"),
+        ]
+    };
+    for &(marker, opening, closing) in scopes {
+        let (before, tail) = retained.split_once(marker).unwrap();
+        let (start, end) = if file == "en.html" {
+            (opening, closing)
+        } else if marker.starts_with("Economics ") {
+            ("<table>", "</table>")
+        } else {
+            ("\n\n", "\n\n")
+        };
+        let (_, prefix) = before.rsplit_once(start).unwrap();
+        let (body, _) = tail.split_once(end).unwrap();
+        assert!(
+            rendered.contains(&format!("{start}{prefix}{marker}{body}{end}")),
+            "{pilot}/{file}: {marker}"
+        );
+    }
+}
+
+#[test]
+fn support_required_080_screen_probes() -> Result<(), Box<dyn std::error::Error>> {
+    semantic_fixture(true, true)
+}
+
+fn economics_probe(root: &Path, rich: bool) -> std::io::Result<()> {
+    let econ = root.join("units/statements/econ-pow.toml");
+    let text = fs::read_to_string(&econ)?;
+    fs::write(
+            econ,
+            text.replace(
+                "@textcite{",
+                if rich {
+                    "@emphasis{Compare} @math{sample} at @strong{stake} at @tag{pr:agg} and @zcref{B:salience}. @textcite{a:lemons} and @textcite{"
+                } else {
+                    "@see{sec:generators} and @zcref{B:salience}. @textcite{"
+                },
+            ).replace("[unit.math]", if rich { "[unit.math]\nsample = 'w'" } else { "[unit.math]" }),
+        )?;
+    Ok(())
+}
+
+fn semantic_fixture(probes: bool, rich: bool) -> Result<(), Box<dyn std::error::Error>> {
+    use std::fmt::Write as _;
     struct Reset(bool);
     impl Drop for Reset {
         fn drop(&mut self) {
             super::super::plan::SCREEN_PROBE.set(self.0);
         }
     }
-    let _reset = Reset(super::super::plan::SCREEN_PROBE.replace(true));
-    semantic_fixture(true)
-}
-
-fn semantic_fixture(probes: bool) -> Result<(), Box<dyn std::error::Error>> {
-    use std::fmt::Write as _;
+    let _reset = Reset(super::super::plan::SCREEN_PROBE.replace(probes));
     let fixture = prefix_fixture()?;
     let root = &fixture.directory.0;
     let support = NativeSupport::from_environment(root).map_err(|error| format!("{error:?}"))?;
@@ -175,6 +266,16 @@ runs = [{{ kind = "text", decoded = "Read " }}, {{ kind = "{kind}", command = '\
             if star { "*" } else { "" }
         ));
     }
+    if rich {
+        let index = source.matches("[[unit.blocks]]").count();
+        let key = "B:record";
+        tags.push(format!(r#"{{"unit":"sec:explainer:plain::paragraph:{index}","key":"{key}","star":true,"located":false}}"#));
+        source.push_str(r#"
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{kind="text",decoded="Compare "},{kind="paper-tag",command='\ptg',star=true,key="B:record"},{kind="text",decoded="."}]
+"#);
+    }
     if probes {
         tags.push(
             r#"{"unit":"block:probe:links","key":"pr:agg","star":true,"located":false}"#.into(),
@@ -205,15 +306,7 @@ runs = [{{ kind = "text", decoded = "Read " }}, {{ kind = "{kind}", command = '\
     paragraph.push_str(r#", {kind = "text", decoded = " Read "}, {kind = "bibliography-citation", command = '\parencite', keys = ["a:lemons","a:signaling"]}, {kind = "text", decoded = " alongside "}, {kind = "bibliography-citation", command = '\textcite', keys = ["a:screening"]}, {kind = "text", decoded = "."}]
 "#);
     if probes {
-        let econ = root.join("units/statements/econ-pow.toml");
-        let text = fs::read_to_string(&econ)?;
-        fs::write(
-            econ,
-            text.replace(
-                "@textcite{",
-                "@see{sec:generators} and @zcref{B:salience}. @textcite{",
-            ),
-        )?;
+        economics_probe(root, rich)?;
         source.push_str(r#"
 [[unit.blocks]]
 kind = "paragraph"
@@ -247,12 +340,50 @@ runs = [
         }
         fs::write(&path, &admitted)?;
     }
-    direct_notes(root, probes)?;
+    direct_notes(root, probes, rich)?;
     if probes {
         reviewed_paper_excerpt(root)?;
         paper_probes(root)?;
     }
+    if !probes {
+        assert!(!super::super::plan::observing_fixture());
+        economics_probe(root, true)?;
+    }
     let prepared = generate_documents(root, &support)?;
+    if !probes {
+        let tex = prepared
+            .artifacts()
+            .iter()
+            .find(|item| {
+                Path::new(item.path())
+                    .extension()
+                    .is_some_and(|ext| ext == "tex")
+                    && item
+                        .bytes()
+                        .windows(12)
+                        .any(|bytes| bytes == b"\\begin{econ}")
+            })
+            .unwrap();
+        assert!(
+            std::str::from_utf8(tex.bytes())?
+                .contains(r"\emph{Compare} \(w\) at \textbf{stake} at \ftag{pr:agg}")
+        );
+        for suffix in ["en.md", "en.labels.md", "en.html"] {
+            let path = format!("generated/documents/paper-pilot/{suffix}");
+            let item = prepared
+                .artifacts()
+                .iter()
+                .find(|item| item.path() == path)
+                .unwrap();
+            let text = std::str::from_utf8(item.bytes())?;
+            let expected = if suffix == "en.html" {
+                "<strong>stake</strong>"
+            } else {
+                "*Compare* $\x60w\x60$ at **stake**"
+            };
+            assert!(text.contains(expected), "{suffix}");
+        }
+    }
     for suffix in ["en.md", "en.labels.md", "en.html"] {
         let name = format!("generated/documents/explainer-pilot/{suffix}");
         let actual = prepared
@@ -330,8 +461,14 @@ runs = [
     }
     if probes {
         let registry = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../registry/markdown-inline-styles/candidates/079");
-        let output = std::env::var_os("FTOO_WRITE_079_CANDIDATES").map(std::path::PathBuf::from);
+            .join("../../registry/markdown-inline-styles/candidates")
+            .join(if rich { "080" } else { "079" });
+        let output = std::env::var_os(if rich {
+            "FTOO_WRITE_080_CANDIDATES"
+        } else {
+            "FTOO_WRITE_079_CANDIDATES"
+        })
+        .map(std::path::PathBuf::from);
         for pilot in ["paper-pilot", "explainer-pilot"] {
             let artifact = |file: &str| {
                 let name = format!("generated/documents/{pilot}/{file}");
@@ -343,6 +480,9 @@ runs = [
                     .bytes()
             };
             let labels = std::str::from_utf8(artifact("en.labels.md"))?;
+            if pilot == "paper-pilot" && rich {
+                assert!(labels.contains("e:pow -->\n\n*Compare* $`w`$ at **stake**"));
+            }
             if pilot == "explainer-pilot" {
                 let reader = std::str::from_utf8(artifact("en.md"))?;
                 assert!(reader.contains("\n\n  Keep the standing balance apart from each event."));
@@ -362,34 +502,63 @@ runs = [
                     fs::create_dir_all(directory.join(pilot))?;
                     fs::write(directory.join(&relative), artifact(file))?;
                 }
-                let expected = match (pilot, candidate) {
-                    ("explainer-pilot", "en.annotated.md") => {
-                        "c40d743f91cfc6bfa2c193c4dd7ddc1ec5d9a40d0971b2bf3e1692c3668b29f3"
+                if !rich {
+                    let expected = match (pilot, candidate) {
+                        ("explainer-pilot", "en.annotated.md") => {
+                            "c40d743f91cfc6bfa2c193c4dd7ddc1ec5d9a40d0971b2bf3e1692c3668b29f3"
+                        }
+                        ("explainer-pilot", "en.html") => {
+                            "8452aa7e8fb9de4ff7f7d4e37c2ef5c5de9652a97b8f2d35bea2f62e0ebc6c99"
+                        }
+                        ("explainer-pilot", "en.md") => {
+                            "12cb05c48cc871bc9d8b033658ebee9f491b3f45d374575f0763a7d09ae86f98"
+                        }
+                        ("paper-pilot", "en.annotated.md") => {
+                            "c28a3ced75bea8363baabafc2b7e37847ddde5ae9dee389228d6ab90e8791bc2"
+                        }
+                        ("paper-pilot", "en.html") => {
+                            "10d0c34466c5cd28e81b133fe6bd4f7332fd69b2ef6786fb5a1a5c90f2dc3eb6"
+                        }
+                        ("paper-pilot", "en.md") => {
+                            "19567448e0173d18f2a8222104fd75df6b0d974c6a861d40e49f1639eeda7eb5"
+                        }
+                        _ => unreachable!(),
+                    };
+                    let reviewed = fs::read(registry.join(&relative))?;
+                    assert_eq!(crate::hex(&sha2::Sha256::digest(&reviewed)), expected);
+                }
+                let expected = fs::read(output.as_ref().unwrap_or(&registry).join(relative))?;
+                if rich {
+                    check_080_scope(&expected, artifact(file), pilot, file);
+                } else if pilot == "paper-pilot" && file != "en.html" && output.is_none() {
+                    // Replay the retained 079 paragraph wrappers without rewriting the evidence.
+                    let mut historical = std::str::from_utf8(artifact(file))?.to_owned();
+                    for (header, _) in labels.match_indices("<!-- econ ") {
+                        let body = labels[header..].split("\n\n").nth(1).unwrap();
+                        let prose = if file == "en.md" {
+                            markdown::erase_annotations(body).unwrap()
+                        } else {
+                            body.to_owned()
+                        };
+                        historical = historical.replacen(
+                            &format!("\n\n{prose}\n\n"),
+                            &format!("\n<p>{prose}</p>\n"),
+                            1,
+                        );
                     }
-                    ("explainer-pilot", "en.html") => {
-                        "8452aa7e8fb9de4ff7f7d4e37c2ef5c5de9652a97b8f2d35bea2f62e0ebc6c99"
-                    }
-                    ("explainer-pilot", "en.md") => {
-                        "12cb05c48cc871bc9d8b033658ebee9f491b3f45d374575f0763a7d09ae86f98"
-                    }
-                    ("paper-pilot", "en.annotated.md") => {
-                        "c28a3ced75bea8363baabafc2b7e37847ddde5ae9dee389228d6ab90e8791bc2"
-                    }
-                    ("paper-pilot", "en.html") => {
-                        "10d0c34466c5cd28e81b133fe6bd4f7332fd69b2ef6786fb5a1a5c90f2dc3eb6"
-                    }
-                    ("paper-pilot", "en.md") => {
-                        "19567448e0173d18f2a8222104fd75df6b0d974c6a861d40e49f1639eeda7eb5"
-                    }
-                    _ => unreachable!(),
-                };
-                let reviewed = fs::read(registry.join(&relative))?;
-                assert_eq!(crate::hex(&sha2::Sha256::digest(&reviewed)), expected);
-                if output.is_none() {
-                    assert_eq!(reviewed, artifact(file), "{pilot}/{candidate}");
+                    assert_eq!(expected, historical.as_bytes());
+                } else {
+                    assert_eq!(expected, artifact(file));
                 }
             }
         }
+    }
+    if rich {
+        super::super::plan::SCREEN_PROBE.set(false);
+        assert!(!super::super::plan::observing_fixture());
+        let error = generate_documents(root, &support)
+            .expect_err("epistemology requires the probe inventory");
+        assert!(format!("{error:?}").contains("resolved epistemology reference"));
     }
     Ok(())
 }
@@ -584,6 +753,7 @@ children = [{kind="paragraph",runs=[{kind="text",decoded="The derivation graph i
             "block:probe:display",
             r#"[unit.documentary-targets]
 "app:alignment" = "app:alignment"
+"eq:op:recess" = "eq:op:recess"
 
 [[unit.blocks]]
 kind = "app-block"
@@ -669,6 +839,11 @@ language = "en"
             let path = root.join(file);
             let mut source = fs::read_to_string(&path)?;
             let label = r"\label{eq:op:recess}";
+            let inventory = root.join("documents/paper-build/label-mints.tsv");
+            let rows = fs::read_to_string(&inventory)?;
+            let previous = format!("eq:op:recess\t{file}\n");
+            assert_eq!(rows.matches(&previous).count(), 1);
+            fs::write(inventory, rows.replace(&previous, ""))?;
             let at = source.find(r"\begin{equation}").unwrap();
             let stop = source[at..].find(r"\end{equation}").unwrap() + at + r"\end{equation}".len();
             assert!(source[at..stop].contains(label));
@@ -752,7 +927,7 @@ language = "en"
     Ok(())
 }
 
-fn direct_notes(root: &Path, probes: bool) -> Result<(), Box<dyn std::error::Error>> {
+fn direct_notes(root: &Path, probes: bool, rich: bool) -> Result<(), Box<dyn std::error::Error>> {
     use std::fmt::Write as _;
     let path = root.join("documents/paper/explainer/explainer.tex");
     let text = fs::read_to_string(&path)?;
@@ -793,6 +968,14 @@ runs = [{kind="text",decoded="What does the premise buy?"}]"#,
         if matches!(name, "list" | "links") && !probes {
             continue;
         }
+        let body = if name == "links" && rich {
+            body.replace(
+                r#"command='\papercref',star=false,key="sec:generators""#,
+                r#"command='\psee',star=false,key="sec:generators"},{kind="text",decoded=" and "},{kind="companion-reference",command='\papertitlecref',star=true,key="sec:generators""#,
+            )
+        } else {
+            body.to_owned()
+        };
         let id = format!("block:probe:{name}");
         let unit = format!(
             r#"schema = 1
@@ -1769,6 +1952,9 @@ fn support_required_formal_note_layout_and_gateway_navigation_recover()
                     || block.unit == probe_id
                     || heading == "Sample" && block.unit == "sec:econ:pow"
             });
+            if heading == "Sample heading." {
+                formal_note_shape_control(&mut plans[0], &probe_id);
+            }
             let plan = &plans[0];
             let slot = &slots[id];
             let entry = plan.blocks.iter().find(|b| b.unit == slot.id()).unwrap();
@@ -1790,9 +1976,11 @@ fn support_required_formal_note_layout_and_gateway_navigation_recover()
             }
             let wrong = tex.replace(body, "Corrupted.");
             assert!(plan::recover_plain_latex(&wrong, entry).is_none());
-            // This unboxed series display falls outside the observed appendix profile.
             if tex.contains(r"\begin{equation}") {
                 assert!(plan::check_excerpt_shape(plan, &entry.site).is_err());
+                if heading == "Display heading." {
+                    appendix_shape_control(&mut plans[0], &probe_id);
+                }
                 continue;
             }
             plan::plan_screens_with_slots(
@@ -1946,4 +2134,79 @@ fn remaining_source_equation_shapes_keep_their_outer_owner()
         }
     }
     Ok(())
+}
+
+fn appendix_shape_control(plan: &mut super::super::plan::DocumentPlan, id: &str) {
+    use super::super::equation::{EquationNodePlan, ResultChildPlan};
+    use super::super::plan::{PlainBlock, check_excerpt_shape};
+    let position = plan
+        .blocks
+        .iter()
+        .position(|block| block.unit == id)
+        .unwrap();
+    let site = plan.blocks[position].site.clone();
+    let display = |plan: &mut super::super::plan::DocumentPlan, boxed| {
+        let Some(PlainBlock::SeriesList { items }) = &mut plan.blocks[position].plain else {
+            unreachable!()
+        };
+        let ResultChildPlan::Equation(eq) = &mut items[0].children[0] else {
+            unreachable!()
+        };
+        if boxed {
+            eq.rows[0].number = Some("18.1".into());
+            eq.rows[0].fragment = Some("equation-eq-op-recess".into());
+            let cell = &mut eq.rows[0].cells[0];
+            *cell = EquationNodePlan::Boxed {
+                child: Box::new(cell.clone()),
+                site: eq.site.clone(),
+            };
+        } else {
+            eq.rows[0].label = None;
+            eq.rows[0].fragment = None;
+        }
+    };
+    display(plan, true);
+    check_excerpt_shape(plan, &site).unwrap();
+    display(plan, false);
+    assert!(check_excerpt_shape(plan, &site).is_err());
+}
+
+fn formal_note_shape_control(plan: &mut super::super::plan::DocumentPlan, id: &str) {
+    use super::super::plan::{Inline, PlainBlock, check_excerpt_shape};
+    let position = plan
+        .blocks
+        .iter()
+        .position(|block| block.unit == id)
+        .unwrap();
+    let block = &mut plan.blocks[position];
+    let original = block.plain.replace(PlainBlock::FormalNote {
+        layout: Vec::new(),
+        lead: String::new(),
+    });
+    let outer = block.site.clone();
+    let site = outer.child("runs").child("1");
+    let runs = std::mem::replace(
+        &mut block.runs,
+        vec![
+            Inline::Text("Read ".into()),
+            Inline::See {
+                label: "sec:generators".into(),
+                source_command: Some(r"\papercref".into()),
+                locator: "§0".into(),
+                owner: "paper-pilot".into(),
+                language: "en".into(),
+                fragment: "generators".into(),
+                site: site.clone(),
+            },
+        ],
+    );
+    check_excerpt_shape(plan, &outer).unwrap();
+    let Inline::See { source_command, .. } = &mut plan.blocks[position].runs[1] else {
+        unreachable!()
+    };
+    *source_command = Some(r"\psee*".into());
+    let refused = check_excerpt_shape(plan, &outer).unwrap_err();
+    assert!(format!("{refused:?}").contains(&format!("{site:?}")));
+    plan.blocks[position].plain = original;
+    plan.blocks[position].runs = runs;
 }

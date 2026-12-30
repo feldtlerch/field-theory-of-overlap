@@ -379,7 +379,8 @@ def check_explainer_occurrences(screen, targets, shipped, lookup, prints=(), pag
         tag = command.startswith('ptg')
         if tag:
             row = lookup.get(key)
-            require(row and row['status'] in ('paper', 'alias'),
+            require(row and (row['status'] in ('paper', 'alias') or
+                    row['status'] == 'admitted' and row.get('corpus-reference') is True),
                     'M042: unbound companion tag: '+key)
             identity = ('identity', key, row['spelling'], row['status'])
             require(evidence[identity] > 0, 'M042: missing companion identity: '+key)
@@ -537,6 +538,10 @@ def check_corpus_slot_tag_modes(repo, rows, lookup, targets, pdf):
     fixture = json.loads((repo / 'tools/paper/fixtures/tag-print-real.json').read_text(
         encoding='utf-8'))
     corpus_by_id = corpus_owners(repo)
+    statements = collections.defaultdict(list)
+    for path in (repo/'units/statements').glob('*.toml'):
+        owner = tomllib.loads(path.read_text(encoding='utf-8'))['unit']
+        statements[owner['id']].append(owner)
     for line in (repo / 'generated/documents/inclusions.tsv').read_text(
             encoding='utf-8').splitlines():
         source, unit, fragment, role, marker = line.split('\t')
@@ -545,17 +550,22 @@ def check_corpus_slot_tag_modes(repo, rows, lookup, targets, pdf):
         body = (repo / fragment).read_text(encoding='utf-8')
         printed = [(bool(star), key) for star, key in re.findall(
             r'\\ftag(\*)?\{([A-Za-z][A-Za-z0-9_:-]*)\}', body)]
-        if not printed:
-            continue
         owners = corpus_by_id[unit]
         require(len(owners) == 1, 'M055: Corpus tag owner differs: ' + unit)
         native = []
         for block in owners[0]['blocks']:
-            paragraphs = ([block] if block['kind'] == 'paragraph' else
-                          block['children'] if block['kind'] == 'result' else [])
-            for paragraph in paragraphs:
-                for run in paragraph['runs']:
-                    if run['kind'] == 'paper-tag':
+            if block['kind'] == 'use' and block['role'] == 'econ':
+                matches = statements[block['unit']]
+                require(len(matches) == 1, 'M055: Econ tag owner differs: '+unit)
+                native.extend((r'\ftag', False, key)
+                              for key in re.findall(r'@tag\{([^{}]+)\}', matches[0]['texts']['en']))
+            children = ([block] if block['kind'] == 'paragraph' else
+                        block['children'] if block['kind'] == 'result' else [])
+            leaves = [leaf for child in children
+                      for leaf in (child['children'] if child['kind'] == 'granting' else [child])]
+            for leaf in leaves:
+                for run in leaf.get('runs', []):
+                    if run['kind'] == 'paper-tag' and run['command'] == r'\ftag':
                         native.append((run['command'], run['star'], run['key']))
         require(native == [('\\ftag', star, key) for star, key in printed],
                 'M055: Corpus tag command sequence differs: ' + unit)
