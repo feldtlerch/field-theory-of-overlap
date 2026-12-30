@@ -289,6 +289,8 @@ The commitments are one&#45;sided where the framework’s epistemology says they
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+# Gateway I: The anchor <a id="result-part-gw-anchor"></a>
+
 ## Independence and the Sybil wall
 
 ### Independence is not internally computed
@@ -306,6 +308,8 @@ Not yet converted: intervening material is omitted from this excerpt.
 ### The second foot
 
 Not yet converted: intervening material is omitted from this excerpt.
+
+# Gateway II: The hip <a id="result-part-gw-hip"></a>
 
 ## Weight is not overlap
 
@@ -483,6 +487,10 @@ Not yet converted: intervening material is omitted from this excerpt.
 Not yet converted: intervening material is omitted from this excerpt.
 
 ### The reachability gates
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+A node carries the descriptive field as its outcomes can co&#45;move and its acts can be differentially registered; it carries the moral readout as it clears further gates, read as thresholds on the trait coordinates:
 
 Not yet converted: intervening material is omitted from this excerpt.
 

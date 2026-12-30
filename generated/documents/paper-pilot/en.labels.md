@@ -368,6 +368,9 @@ The commitments are one&#45;sided where the framework’s epistemology says they
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit block:gateway:anchor document paper-pilot language en -->
+# Gateway I: The anchor <a id="result-part-gw-anchor"></a>
+
 <!-- unit sec:anchor document paper-pilot language en -->
 ## Independence and the Sybil wall
 
@@ -390,6 +393,9 @@ Not yet converted: intervening material is omitted from this excerpt.
 ### The second foot
 
 Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit block:gateway:hip document paper-pilot language en -->
+# Gateway II: The hip <a id="result-part-gw-hip"></a>
 
 <!-- unit sec:hip document paper-pilot language en -->
 ## Weight is not overlap
@@ -617,6 +623,11 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 <!-- unit subsec:prof:gates document paper-pilot language en -->
 ### The reachability gates
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:profile:gate-thresholds document paper-pilot language en -->
+A node carries the descriptive field as its outcomes can co&#45;move and its acts can be differentially registered; it carries the moral readout as it clears further gates, read as thresholds on the trait coordinates:
 
 Not yet converted: intervening material is omitted from this excerpt.
 

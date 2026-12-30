@@ -249,6 +249,7 @@ runs = [
     }
     direct_notes(root, probes)?;
     if probes {
+        reviewed_paper_excerpt(root)?;
         paper_probes(root)?;
     }
     let prepared = generate_documents(root, &support)?;
@@ -361,12 +362,86 @@ runs = [
                     fs::create_dir_all(directory.join(pilot))?;
                     fs::write(directory.join(&relative), artifact(file))?;
                 }
-                assert_eq!(
-                    fs::read(output.as_ref().unwrap_or(&registry).join(relative))?,
-                    artifact(file)
-                );
+                let expected = match (pilot, candidate) {
+                    ("explainer-pilot", "en.annotated.md") => {
+                        "c40d743f91cfc6bfa2c193c4dd7ddc1ec5d9a40d0971b2bf3e1692c3668b29f3"
+                    }
+                    ("explainer-pilot", "en.html") => {
+                        "8452aa7e8fb9de4ff7f7d4e37c2ef5c5de9652a97b8f2d35bea2f62e0ebc6c99"
+                    }
+                    ("explainer-pilot", "en.md") => {
+                        "12cb05c48cc871bc9d8b033658ebee9f491b3f45d374575f0763a7d09ae86f98"
+                    }
+                    ("paper-pilot", "en.annotated.md") => {
+                        "c28a3ced75bea8363baabafc2b7e37847ddde5ae9dee389228d6ab90e8791bc2"
+                    }
+                    ("paper-pilot", "en.html") => {
+                        "10d0c34466c5cd28e81b133fe6bd4f7332fd69b2ef6786fb5a1a5c90f2dc3eb6"
+                    }
+                    ("paper-pilot", "en.md") => {
+                        "19567448e0173d18f2a8222104fd75df6b0d974c6a861d40e49f1639eeda7eb5"
+                    }
+                    _ => unreachable!(),
+                };
+                let reviewed = fs::read(registry.join(&relative))?;
+                assert_eq!(crate::hex(&sha2::Sha256::digest(&reviewed)), expected);
+                if output.is_none() {
+                    assert_eq!(reviewed, artifact(file), "{pilot}/{candidate}");
+                }
             }
         }
+    }
+    Ok(())
+}
+
+// Recreate the reviewed excerpt before adding the synthetic gateway at its original site.
+// These authored boundaries are specific to the frozen screen fixture.
+fn reviewed_paper_excerpt(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    use std::fmt::Write as _;
+
+    let mints = root.join("documents/paper-build/label-mints.tsv");
+    let mut rows = fs::read_to_string(&mints)?;
+    for (name, title) in [("anchor", "The anchor"), ("hip", "The hip")] {
+        let path = root.join("documents/paper/parts/gateways.tex");
+        let text = fs::read_to_string(&path)?;
+        let marker = format!("% generated: block:gateway:{name}");
+        let command = format!(r"\gateway{{part:gw:{name}}}{{{title}}}");
+        fs::write(path, text.replace(&marker, &command))?;
+        writeln!(rows, "part:gw:{name}\tdocuments/paper/parts/gateways.tex")?;
+    }
+    let mut lines: Vec<_> = rows.lines().collect();
+    lines.sort_unstable();
+    fs::write(mints, format!("{}\n", lines.join("\n")))?;
+
+    for (part, unit, file, role) in [
+        (
+            "gateways",
+            "block:gateway:anchor",
+            "corpus/gateway-anchor",
+            "corpus-slot",
+        ),
+        (
+            "gateways",
+            "block:gateway:hip",
+            "corpus/gateway-hip",
+            "corpus-slot",
+        ),
+        (
+            "partE",
+            "sec:profile:gate-thresholds",
+            "statements/profile-gate-thresholds",
+            "paragraph",
+        ),
+    ] {
+        let path = root.join(format!("documents/paper/parts/{part}.tex"));
+        let source = fs::read_to_string(&path)?;
+        fs::write(path, source.replace(&format!("% generated: {unit}\n"), ""))?;
+        let scope = root.join(format!("units/scopes/{}.toml", part.to_lowercase()));
+        let order = fs::read_to_string(&scope)?;
+        let row = format!("[[scope.occurrences]]\nunit = \"{unit}\"\nrole = \"{role}\"\n");
+        assert_eq!(order.matches(&row).count(), 1);
+        fs::write(scope, order.replace(&row, ""))?;
+        fs::remove_file(root.join(format!("units/{file}.toml")))?;
     }
     Ok(())
 }
@@ -1031,6 +1106,24 @@ fn support_required_nested_existing_paragraph_recovers_all_renderings()
     let plain = std::str::from_utf8(artifact("generated/documents/explainer-pilot/en.md").bytes())?;
     let html =
         std::str::from_utf8(artifact("generated/documents/explainer-pilot/en.html").bytes())?;
+    // Each screen writer emits the eight words together in one paragraph.
+    let paragraph = |text: &str| {
+        let mut lines = text
+            .lines()
+            .filter(|line| line.contains("eight welded words"));
+        let line = lines.next().unwrap();
+        assert!(lines.next().is_none());
+        line.split("<p>")
+            .find(|body| body.contains("eight welded words"))
+            .unwrap()
+            .split("</p>")
+            .next()
+            .unwrap()
+            .to_owned()
+    };
+    let labelled = paragraph(labelled);
+    let plain = paragraph(plain);
+    let html = paragraph(html);
     for word in words {
         assert_eq!(
             labelled
@@ -1481,7 +1574,7 @@ fn support_required_formal_note_layout_and_gateway_navigation_recover()
     let (drafts, display_drafts) = input::assembly_sources(&sources, &displays)?;
     let (metadata, owners) = super::super::metadata(&statements);
     let document_sites = super::super::document_sites(&corpus);
-    let (mut slots, _) = super::super::corpus::load(&root, &corpus)?;
+    let (slots, _) = super::super::corpus::load(&root, &corpus)?;
     let skeletons = ftoo_manifest::check_skeletons_with_slots(
         &corpus,
         &drafts,
@@ -1507,27 +1600,13 @@ fn support_required_formal_note_layout_and_gateway_navigation_recover()
     );
     let selected = crate::units::toml::selected_targets(&declaration).unwrap();
     let scopes = input::sources(&root, &input::discover(&root, "units/scopes", false)?)?;
-    let mut inclusions =
-        input::composition_with_slots(&root, &declaration, &scopes, &drafts, &slots)?;
+    let inclusions = input::composition_with_slots(&root, &declaration, &scopes, &drafts, &slots)?;
     let known: Vec<_> = registry_joint.mints().keys().map(String::as_str).collect();
     let readability = fs::read_to_string(root.join("units/corpus/paper-readability.toml"))?;
     let id = readability
         .lines()
         .find_map(|line| line.strip_prefix("id = \"")?.strip_suffix('"'))
         .unwrap();
-    // Exercise each checked block at the same physical position in the paper excerpt.
-    let position = inclusions.iter_mut().find(|row| row.unit == id).unwrap();
-    position.unit = "block:probe:gateway".into();
-    position.fragment = input::fragment_path("paper-pilot", &position.unit);
-    let probe_id = position.unit.clone();
-    let owner = slots[id].source().to_owned();
-    let site = input::site(&owner);
-    let mint = |key: &str| SlotPaperMint {
-        selector: key.into(),
-        key: key.into(),
-        declaration: site.clone(),
-        placement: site.clone(),
-    };
     let prose = |value: &str| vec![SlotRun::Text(value.into())];
     let child = |value: &str| ResultChild::Paragraph(prose(value));
     let series = |children| SlotBlock::SeriesList {
@@ -1587,7 +1666,7 @@ fn support_required_formal_note_layout_and_gateway_navigation_recover()
         ),
         (
             SlotBlock::Gateway {
-                key: "part:sample".into(),
+                key: "part:gw:anchor".into(),
                 title: prose("Sample gateway"),
             },
             "Sample gateway",
@@ -1605,6 +1684,25 @@ fn support_required_formal_note_layout_and_gateway_navigation_recover()
     ];
     crate::notation::with_preparation(None, &catalogue, |notation| -> Result<(), DocumentError> {
         for (block, heading, body) in cases {
+            // Keep the gateway counter bounded by replacing its first owner.
+            let mut slots = slots.clone();
+            let mut inclusions = inclusions.clone();
+            let gateway = matches!(&block, SlotBlock::Gateway { .. });
+            let id = if gateway { "block:gateway:anchor" } else { id };
+            let position = inclusions.iter_mut().find(|row| row.unit == id).unwrap();
+            if !gateway {
+                position.unit = "block:probe:gateway".into();
+                position.fragment = input::fragment_path("paper-pilot", &position.unit);
+            }
+            let probe_id = position.unit.clone();
+            let owner = slots[id].source().to_owned();
+            let site = input::site(&owner);
+            let mint = |key: &str| SlotPaperMint {
+                selector: key.into(),
+                key: key.into(),
+                declaration: site.clone(),
+                placement: site.clone(),
+            };
             let paper_mint = match &block {
                 SlotBlock::AppBlock { key, .. } | SlotBlock::Gateway { key, .. } => Some(mint(key)),
                 _ => None,

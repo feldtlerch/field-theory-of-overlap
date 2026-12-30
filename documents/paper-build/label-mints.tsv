@@ -390,8 +390,6 @@ op:read	documents/paper/parts/partB.tex
 op:recess	documents/paper/parts/partF.tex
 op:vel	documents/paper/parts/partA.tex
 op:vmoral	documents/paper/parts/partC.tex
-part:gw:anchor	documents/paper/parts/gateways.tex
-part:gw:hip	documents/paper/parts/gateways.tex
 pr:agg	documents/paper/parts/partD.tex
 pr:certnull	documents/paper/parts/partD.tex
 pr:colour	documents/paper/parts/partD.tex

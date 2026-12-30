@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:d208924c7d170e1f27de2b427542f70989687b70ef0d0393b9580a082d400019"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "text", decoded = "So the theory is anti-selfish but also anti-self-erasure. Sacrifice for someone truly inside the held self can be wise; sacrifice for a stranger may be good but not wise — the contested bottom-left corner of the opening grid, resolved exactly as the paper resolves it: the grenade fallen on for a child held close is wise, its discriminator a standing state, present-tense; the martyr for strangers is good and not wise, and the resolution is not to forbid the martyr but to widen holding until the stranger is not one. Goodness can exceed wisdom — that is not a failure; it is one of the ways humans are luminous. The paper’s own weld: the holding that draws the self-boundary along held edges is " }, { kind = "virtue", word = "love", companion = true }, { kind = "text", decoded = "; the guard of the whole boundary — refusing self-erasure on one wall and exploitation on the other — is " }, { kind = "virtue", word = "wisdom", companion = true }, { kind = "text", decoded = "." }]

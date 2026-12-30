@@ -1,0 +1,17 @@
+schema = 1
+
+[unit]
+id = "block:gateway:hip"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[unit.documentary-targets]
+"part:gw:hip" = "part:gw:hip"
+
+[[unit.blocks]]
+kind = "gateway"
+key = "part:gw:hip"
+title = [
+  { kind = "text", decoded = "The hip" }
+]

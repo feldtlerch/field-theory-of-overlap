@@ -1,0 +1,11 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:5ea16e4e57c917cac65b339896b0062eec540ee7b341e9d3c485e7a14330aa9b"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [{ kind = "style", style = "strong", children = [{ kind = "text", decoded = "Scores." }] }, { kind = "space", space = "en-space" }, { kind = "text", decoded = "Acts can be recorded. Persons cannot be graded. A life has many kinds of measure in it — how entangled, how witnessed, how hard-holding, how self-aware, how restrained — and these do not share a unit, any more than temperature and distance do. Any single life-score therefore smuggles in exchange rates somebody chose: so many units of talent per unit of kindness. That choice is a moral judgment wearing the costume of arithmetic. Ask anyone offering to rank people one question — " }, { kind = "style", style = "emphasis", children = [{ kind = "text", decoded = "show me your conversion rates" }] }, { kind = "text", decoded = " — and the ranking unravels on its own. The paper takes its own medicine here: every exchange rate it uses is declared on a public ledger, and every result carries a grade saying what kind of rate it leans on. Where a result is written in the paper’s checked notation, it cannot claim to lean on less than it does; elsewhere the grade is the author’s word, open to inspection." }]

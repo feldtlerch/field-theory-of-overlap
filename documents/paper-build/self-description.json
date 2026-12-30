@@ -114,11 +114,11 @@
     },
     {
       "id": 13,
-      "file": "documents/paper/explainer/explainer.tex",
-      "start": 4296,
-      "end": 4622,
-      "sha256": "284d376bca3767ddf1fc44fb4515b26d883f65f9bcc8e1604888cf0b6f9e5900",
-      "reading_acceptance": "Accepted text is the text identified by this SHA256.",
+      "file": "units/corpus/paragraph-5ea16e4e57c917cac65b3398.toml",
+      "start": 1066,
+      "end": 1396,
+      "sha256": "a52e0c5863ad187e503ae9a5da2db99dc373eb2d7f7ec43ee820fe67ce3f2de3",
+      "reading_acceptance": "Independent acceptance pending. See registry/paper-layout/passage-13-corpus-renewal.md.",
       "anchor": "takes its own medicine here: every exchange rate it uses is declared on a public"
     },
     {

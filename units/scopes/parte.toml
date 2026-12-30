@@ -17,6 +17,10 @@ unit = "subsec:prof:gates"
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "sec:profile:gate-thresholds"
+role = "paragraph"
+
+[[scope.occurrences]]
 unit = "subsec:prof:nonorm"
 role = "corpus-slot"
 

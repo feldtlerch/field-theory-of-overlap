@@ -8,980 +8,980 @@
       "page": 1
     },
     {
-      "site": "explainer/explainer.tex:227",
+      "site": "explainer/explainer.tex:218",
       "key": "sec:say:direction",
       "star": true,
       "mode": "bare",
       "page": 7
     },
     {
-      "site": "explainer/explainer.tex:236",
+      "site": "explainer/explainer.tex:227",
       "key": "gen:obj",
       "star": false,
       "mode": "located",
       "page": 7
     },
     {
-      "site": "explainer/explainer.tex:236",
+      "site": "explainer/explainer.tex:227",
       "key": "op:cos",
       "star": false,
       "mode": "located",
       "page": 7
     },
     {
-      "site": "explainer/explainer.tex:236",
+      "site": "explainer/explainer.tex:227",
       "key": "op:cosev",
       "star": false,
       "mode": "located",
       "page": 7
     },
     {
-      "site": "explainer/explainer.tex:236",
+      "site": "explainer/explainer.tex:227",
       "key": "f:cap",
       "star": false,
       "mode": "located",
       "page": 7
     },
     {
-      "site": "explainer/explainer.tex:236",
+      "site": "explainer/explainer.tex:227",
       "key": "f:stake",
       "star": false,
       "mode": "located",
       "page": 8
     },
     {
-      "site": "explainer/explainer.tex:236",
+      "site": "explainer/explainer.tex:227",
       "key": "f:felt",
       "star": false,
       "mode": "located",
       "page": 8
     },
     {
-      "site": "explainer/explainer.tex:236",
+      "site": "explainer/explainer.tex:227",
       "key": "f:split",
       "star": false,
       "mode": "located",
       "page": 8
     },
     {
-      "site": "explainer/explainer.tex:236",
+      "site": "explainer/explainer.tex:227",
       "key": "f:couple",
       "star": false,
       "mode": "located",
       "page": 8
     },
     {
-      "site": "explainer/explainer.tex:236",
+      "site": "explainer/explainer.tex:227",
       "key": "f:ceiling",
       "star": false,
       "mode": "located",
       "page": 8
     },
     {
-      "site": "explainer/explainer.tex:282",
+      "site": "explainer/explainer.tex:273",
       "key": "gen:alph",
       "star": false,
       "mode": "located",
       "page": 10
     },
     {
-      "site": "explainer/explainer.tex:282",
+      "site": "explainer/explainer.tex:273",
       "key": "epi:conv",
       "star": false,
       "mode": "located",
       "page": 10
     },
     {
-      "site": "explainer/explainer.tex:282",
+      "site": "explainer/explainer.tex:273",
       "key": "epi:fact",
       "star": false,
       "mode": "located",
       "page": 10
     },
     {
-      "site": "explainer/explainer.tex:282",
+      "site": "explainer/explainer.tex:273",
       "key": "epi:shadow",
       "star": false,
       "mode": "located",
       "page": 10
     },
     {
-      "site": "explainer/explainer.tex:282",
+      "site": "explainer/explainer.tex:273",
       "key": "tbl:epi:spend",
       "star": false,
       "mode": "located",
       "page": 10
     },
     {
-      "site": "explainer/explainer.tex:282",
+      "site": "explainer/explainer.tex:273",
       "key": "c:Gstar",
       "star": false,
       "mode": "located",
       "page": 10
     },
     {
-      "site": "explainer/explainer.tex:282",
+      "site": "explainer/explainer.tex:273",
       "key": "gen:trich",
       "star": false,
       "mode": "located",
       "page": 10
     },
     {
-      "site": "explainer/explainer.tex:282",
+      "site": "explainer/explainer.tex:273",
       "key": "snk:ker",
       "star": false,
       "mode": "located",
       "page": 10
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "gen:will",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "ev:decay-occ",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "ev:knee-rate",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "ev:resid-ex",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "ev:resid-opp",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "tbl:ev",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "J:occ",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "J:power",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "w:signed",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "w:anti",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "mod:branch",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "tbl:branches",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "dyn:flow",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "dyn:gamma",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "dyn:gamma",
       "star": false,
       "mode": "bare",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "subsec:fixed:exact",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "dyn:bif",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "dyn:tri",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "J:tremble",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "tbl:still:tenants",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:360",
+      "site": "explainer/explainer.tex:351",
       "key": "J:seal",
       "star": false,
       "mode": "located",
       "page": 12
     },
     {
-      "site": "explainer/explainer.tex:406",
+      "site": "explainer/explainer.tex:389",
       "key": "nrm:grid",
       "star": false,
       "mode": "located",
       "page": 13
     },
     {
-      "site": "explainer/explainer.tex:406",
+      "site": "explainer/explainer.tex:389",
       "key": "nrm:incl",
       "star": false,
       "mode": "located",
       "page": 13
     },
     {
-      "site": "explainer/explainer.tex:406",
+      "site": "explainer/explainer.tex:389",
       "key": "nrm:annex",
       "star": false,
       "mode": "located",
       "page": 13
     },
     {
-      "site": "explainer/explainer.tex:406",
+      "site": "explainer/explainer.tex:389",
       "key": "J:hip",
       "star": false,
       "mode": "located",
       "page": 13
     },
     {
-      "site": "explainer/explainer.tex:406",
+      "site": "explainer/explainer.tex:389",
       "key": "nrm:self",
       "star": false,
       "mode": "located",
       "page": 13
     },
     {
-      "site": "explainer/explainer.tex:406",
+      "site": "explainer/explainer.tex:389",
       "key": "f:felt",
       "star": false,
       "mode": "located",
       "page": 13
     },
     {
-      "site": "explainer/explainer.tex:406",
+      "site": "explainer/explainer.tex:389",
       "key": "tbl:gw:bottomleft",
       "star": false,
       "mode": "located",
       "page": 13
     },
     {
-      "site": "explainer/explainer.tex:406",
+      "site": "explainer/explainer.tex:389",
       "key": "nrm:self",
       "star": false,
       "mode": "bare",
       "page": 13
     },
     {
-      "site": "explainer/explainer.tex:406",
+      "site": "explainer/explainer.tex:389",
       "key": "J:hip",
       "star": false,
       "mode": "bare",
       "page": 13
     },
     {
-      "site": "explainer/explainer.tex:406",
+      "site": "explainer/explainer.tex:389",
       "key": "nrm:telos",
       "star": false,
       "mode": "located",
       "page": 13
     },
     {
-      "site": "explainer/explainer.tex:451",
+      "site": "explainer/explainer.tex:434",
       "key": "op:recess",
       "star": false,
       "mode": "located",
       "page": 14
     },
     {
-      "site": "explainer/explainer.tex:451",
+      "site": "explainer/explainer.tex:434",
       "key": "op:L",
       "star": false,
       "mode": "located",
       "page": 14
     },
     {
-      "site": "explainer/explainer.tex:451",
+      "site": "explainer/explainer.tex:434",
       "key": "epist:duhem",
       "star": false,
       "mode": "located",
       "page": 14
     },
     {
-      "site": "explainer/explainer.tex:451",
+      "site": "explainer/explainer.tex:434",
       "key": "P:nonorm",
       "star": false,
       "mode": "located",
       "page": 14
     },
     {
-      "site": "explainer/explainer.tex:451",
+      "site": "explainer/explainer.tex:434",
       "key": "op:afriat",
       "star": false,
       "mode": "located",
       "page": 14
     },
     {
-      "site": "explainer/explainer.tex:451",
+      "site": "explainer/explainer.tex:434",
       "key": "src:nd",
       "star": false,
       "mode": "located",
       "page": 14
     },
     {
-      "site": "explainer/explainer.tex:484",
+      "site": "explainer/explainer.tex:467",
       "key": "f:acc",
       "star": false,
       "mode": "located",
       "page": 15
     },
     {
-      "site": "explainer/explainer.tex:484",
+      "site": "explainer/explainer.tex:467",
       "key": "f:cap",
       "star": false,
       "mode": "located",
       "page": 15
     },
     {
-      "site": "explainer/explainer.tex:484",
+      "site": "explainer/explainer.tex:467",
       "key": "f:stake",
       "star": false,
       "mode": "located",
       "page": 15
     },
     {
-      "site": "explainer/explainer.tex:484",
+      "site": "explainer/explainer.tex:467",
       "key": "tbl:cosine:propagation",
       "star": false,
       "mode": "located",
       "page": 15
     },
     {
-      "site": "explainer/explainer.tex:484",
+      "site": "explainer/explainer.tex:467",
       "key": "tbl:ont:zeros",
       "star": false,
       "mode": "located",
       "page": 15
     },
     {
-      "site": "explainer/explainer.tex:484",
+      "site": "explainer/explainer.tex:467",
       "key": "f:ambiv",
       "star": false,
       "mode": "located",
       "page": 15
     },
     {
-      "site": "explainer/explainer.tex:484",
+      "site": "explainer/explainer.tex:467",
       "key": "f:feltzero",
       "star": false,
       "mode": "located",
       "page": 15
     },
     {
-      "site": "explainer/explainer.tex:484",
+      "site": "explainer/explainer.tex:467",
       "key": "f:sealed",
       "star": false,
       "mode": "located",
       "page": 15
     },
     {
-      "site": "explainer/explainer.tex:484",
+      "site": "explainer/explainer.tex:467",
       "key": "f:seal-law",
       "star": false,
       "mode": "located",
       "page": 15
     },
     {
-      "site": "explainer/explainer.tex:484",
+      "site": "explainer/explainer.tex:467",
       "key": "nrm:incl-expo",
       "star": false,
       "mode": "located",
       "page": 15
     },
     {
-      "site": "explainer/explainer.tex:533",
+      "site": "explainer/explainer.tex:516",
       "key": "sec:say:enemy-to-none",
       "star": true,
       "mode": "bare",
       "page": 16
     },
     {
-      "site": "explainer/explainer.tex:545",
+      "site": "explainer/explainer.tex:528",
       "key": "pr:report",
       "star": false,
       "mode": "located",
       "page": 17
     },
     {
-      "site": "explainer/explainer.tex:545",
+      "site": "explainer/explainer.tex:528",
       "key": "bf:cred",
       "star": false,
       "mode": "located",
       "page": 17
     },
     {
-      "site": "explainer/explainer.tex:545",
+      "site": "explainer/explainer.tex:528",
       "key": "bf:mot",
       "star": false,
       "mode": "located",
       "page": 17
     },
     {
-      "site": "explainer/explainer.tex:545",
+      "site": "explainer/explainer.tex:528",
       "key": "pr:silence",
       "star": false,
       "mode": "located",
       "page": 17
     },
     {
-      "site": "explainer/explainer.tex:545",
+      "site": "explainer/explainer.tex:528",
       "key": "f:eff",
       "star": false,
       "mode": "located",
       "page": 17
     },
     {
-      "site": "explainer/explainer.tex:545",
+      "site": "explainer/explainer.tex:528",
       "key": "J:anchor",
       "star": false,
       "mode": "located",
       "page": 17
     },
     {
-      "site": "explainer/explainer.tex:545",
+      "site": "explainer/explainer.tex:528",
       "key": "pr:span",
       "star": false,
       "mode": "located",
       "page": 17
     },
     {
-      "site": "explainer/explainer.tex:545",
+      "site": "explainer/explainer.tex:528",
       "key": "pr:span-ident",
       "star": false,
       "mode": "located",
       "page": 17
     },
     {
-      "site": "explainer/explainer.tex:545",
+      "site": "explainer/explainer.tex:528",
       "key": "pr:deltaspan",
       "star": false,
       "mode": "located",
       "page": 17
     },
     {
-      "site": "explainer/explainer.tex:545",
+      "site": "explainer/explainer.tex:528",
       "key": "bd:fab-power",
       "star": false,
       "mode": "located",
       "page": 17
     },
     {
-      "site": "explainer/explainer.tex:545",
+      "site": "explainer/explainer.tex:528",
       "key": "pr:woven",
       "star": false,
       "mode": "located",
       "page": 17
     },
     {
-      "site": "explainer/explainer.tex:545",
+      "site": "explainer/explainer.tex:528",
       "key": "pr:forge",
       "star": false,
       "mode": "located",
       "page": 17
     },
     {
-      "site": "explainer/explainer.tex:545",
+      "site": "explainer/explainer.tex:528",
       "key": "snk:anch",
       "star": false,
       "mode": "located",
       "page": 17
     },
     {
-      "site": "explainer/explainer.tex:578",
+      "site": "explainer/explainer.tex:561",
       "key": "dyn:split",
       "star": false,
       "mode": "located",
       "page": 18
     },
     {
-      "site": "explainer/explainer.tex:578",
+      "site": "explainer/explainer.tex:561",
       "key": "dyn:loop",
       "star": false,
       "mode": "located",
       "page": 18
     },
     {
-      "site": "explainer/explainer.tex:578",
+      "site": "explainer/explainer.tex:561",
       "key": "tbl:falsifiers",
       "star": false,
       "mode": "located",
       "page": 18
     },
     {
-      "site": "explainer/explainer.tex:578",
+      "site": "explainer/explainer.tex:561",
       "key": "dyn:pitch",
       "star": false,
       "mode": "located",
       "page": 18
     },
     {
-      "site": "explainer/explainer.tex:578",
+      "site": "explainer/explainer.tex:561",
       "key": "dyn:pitchpair",
       "star": false,
       "mode": "located",
       "page": 18
     },
     {
-      "site": "explainer/explainer.tex:578",
+      "site": "explainer/explainer.tex:561",
       "key": "dyn:jac",
       "star": false,
       "mode": "located",
       "page": 18
     },
     {
-      "site": "explainer/explainer.tex:578",
+      "site": "explainer/explainer.tex:561",
       "key": "dyn:stand",
       "star": false,
       "mode": "located",
       "page": 18
     },
     {
-      "site": "explainer/explainer.tex:578",
+      "site": "explainer/explainer.tex:561",
       "key": "dyn:rot",
       "star": false,
       "mode": "located",
       "page": 18
     },
     {
-      "site": "explainer/explainer.tex:578",
+      "site": "explainer/explainer.tex:561",
       "key": "dyn:whereskew",
       "star": false,
       "mode": "located",
       "page": 18
     },
     {
-      "site": "explainer/explainer.tex:578",
+      "site": "explainer/explainer.tex:561",
       "key": "J:tremble",
       "star": false,
       "mode": "located",
       "page": 18
     },
     {
-      "site": "explainer/explainer.tex:578",
+      "site": "explainer/explainer.tex:561",
       "key": "dyn:gamma",
       "star": false,
       "mode": "located",
       "page": 18
     },
     {
-      "site": "explainer/explainer.tex:624",
+      "site": "explainer/explainer.tex:607",
       "key": "pr:stand",
       "star": false,
       "mode": "located",
       "page": 20
     },
     {
-      "site": "explainer/explainer.tex:624",
+      "site": "explainer/explainer.tex:607",
       "key": "pr:agg",
       "star": false,
       "mode": "located",
       "page": 20
     },
     {
-      "site": "explainer/explainer.tex:624",
+      "site": "explainer/explainer.tex:607",
       "key": "pr:certnull",
       "star": false,
       "mode": "located",
       "page": 20
     },
     {
-      "site": "explainer/explainer.tex:624",
+      "site": "explainer/explainer.tex:607",
       "key": "pr:detach",
       "star": false,
       "mode": "located",
       "page": 20
     },
     {
-      "site": "explainer/explainer.tex:624",
+      "site": "explainer/explainer.tex:607",
       "key": "J:triage",
       "star": false,
       "mode": "located",
       "page": 20
     },
     {
-      "site": "explainer/explainer.tex:624",
+      "site": "explainer/explainer.tex:607",
       "key": "P:vec",
       "star": false,
       "mode": "located",
       "page": 20
     },
     {
-      "site": "explainer/explainer.tex:624",
+      "site": "explainer/explainer.tex:607",
       "key": "P:nonorm",
       "star": false,
       "mode": "located",
       "page": 20
     },
     {
-      "site": "explainer/explainer.tex:624",
+      "site": "explainer/explainer.tex:607",
       "key": "P:leak",
       "star": false,
       "mode": "located",
       "page": 20
     },
     {
-      "site": "explainer/explainer.tex:624",
+      "site": "explainer/explainer.tex:607",
       "key": "P:order",
       "star": false,
       "mode": "located",
       "page": 20
     },
     {
-      "site": "explainer/explainer.tex:624",
+      "site": "explainer/explainer.tex:607",
       "key": "tbl:P:antichain",
       "star": false,
       "mode": "located",
       "page": 20
     },
     {
-      "site": "explainer/explainer.tex:624",
+      "site": "explainer/explainer.tex:607",
       "key": "P:akrasia",
       "star": false,
       "mode": "located",
       "page": 20
     },
     {
-      "site": "explainer/explainer.tex:624",
+      "site": "explainer/explainer.tex:607",
       "key": "mod:reg",
       "star": false,
       "mode": "located",
       "page": 20
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "art:directive",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "c:q",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "B:record",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "B:belief",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "pr:deltaspan",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "B:relevance",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "B:salience",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "R:nostake",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "R:trusted",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "R:askonly",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "T:wound",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "T:justice",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "T:audited",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "W:connect",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "W:lookout",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "W:keepers",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "W:seed",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:669",
+      "site": "explainer/explainer.tex:652",
       "key": "tbl:W:rests",
       "star": false,
       "mode": "located",
       "page": 22
     },
     {
-      "site": "explainer/explainer.tex:689",
+      "site": "explainer/explainer.tex:672",
       "key": "tbl:ledger",
       "star": false,
       "mode": "located",
       "page": 23
     },
     {
-      "site": "explainer/explainer.tex:689",
+      "site": "explainer/explainer.tex:672",
       "key": "tbl:rulings",
       "star": false,
       "mode": "located",
       "page": 23
     },
     {
-      "site": "explainer/explainer.tex:689",
+      "site": "explainer/explainer.tex:672",
       "key": "tbl:branches",
       "star": false,
       "mode": "located",
       "page": 23
     },
     {
-      "site": "explainer/explainer.tex:689",
+      "site": "explainer/explainer.tex:672",
       "key": "tbl:equivalences",
       "star": false,
       "mode": "located",
       "page": 23
     },
     {
-      "site": "explainer/explainer.tex:689",
+      "site": "explainer/explainer.tex:672",
       "key": "tbl:ev",
       "star": false,
       "mode": "located",
       "page": 23
     },
     {
-      "site": "explainer/explainer.tex:689",
+      "site": "explainer/explainer.tex:672",
       "key": "mod:facets",
       "star": false,
       "mode": "located",
       "page": 23
     },
     {
-      "site": "explainer/explainer.tex:689",
+      "site": "explainer/explainer.tex:672",
       "key": "tbl:gen:grades",
       "star": false,
       "mode": "located",
       "page": 23
     },
     {
-      "site": "explainer/explainer.tex:689",
+      "site": "explainer/explainer.tex:672",
       "key": "tbl:verify",
       "star": false,
       "mode": "located",
       "page": 23
     },
     {
-      "site": "explainer/explainer.tex:706",
+      "site": "explainer/explainer.tex:689",
       "key": "sec:coda:record-limit",
       "star": true,
       "mode": "bare",
       "page": 24
     },
     {
-      "site": "explainer/explainer.tex:715",
+      "site": "explainer/explainer.tex:698",
       "key": "eq:coda:feet",
       "star": false,
       "mode": "located",
       "page": 24
     },
     {
-      "site": "explainer/explainer.tex:715",
+      "site": "explainer/explainer.tex:698",
       "key": "snk:two",
       "star": false,
       "mode": "located",
       "page": 24
     },
     {
-      "site": "explainer/explainer.tex:715",
+      "site": "explainer/explainer.tex:698",
       "key": "snk:ker",
       "star": false,
       "mode": "located",
       "page": 24
     },
     {
-      "site": "explainer/explainer.tex:715",
+      "site": "explainer/explainer.tex:698",
       "key": "snk:anch",
       "star": false,
       "mode": "located",
       "page": 24
     },
     {
-      "site": "explainer/explainer.tex:715",
+      "site": "explainer/explainer.tex:698",
       "key": "snk:anch-t",
       "star": false,
       "mode": "located",
       "page": 24
     },
     {
-      "site": "explainer/explainer.tex:715",
+      "site": "explainer/explainer.tex:698",
       "key": "snk:anch-G",
       "star": false,
       "mode": "located",
       "page": 24
     },
     {
-      "site": "explainer/explainer.tex:715",
+      "site": "explainer/explainer.tex:698",
       "key": "src:nd",
       "star": false,
       "mode": "located",
       "page": 24
     },
     {
-      "site": "explainer/explainer.tex:715",
+      "site": "explainer/explainer.tex:698",
       "key": "epi:shadow",
       "star": false,
       "mode": "located",
       "page": 24
     },
     {
-      "site": "explainer/explainer.tex:715",
+      "site": "explainer/explainer.tex:698",
       "key": "J:tremble",
       "star": false,
       "mode": "located",
       "page": 24
     },
     {
-      "site": "explainer/explainer.tex:715",
+      "site": "explainer/explainer.tex:698",
       "key": "dyn:pitch",
       "star": false,
       "mode": "located",
       "page": 24
     },
     {
-      "site": "explainer/explainer.tex:715",
+      "site": "explainer/explainer.tex:698",
       "key": "dyn:loop",
       "star": false,
       "mode": "located",

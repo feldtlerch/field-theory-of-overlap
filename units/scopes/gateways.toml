@@ -5,6 +5,10 @@ document = "paper-pilot"
 source = "documents/paper/parts/gateways.tex"
 
 [[scope.occurrences]]
+unit = "block:gateway:anchor"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:anchor"
 role = "corpus-slot"
 
@@ -22,6 +26,10 @@ role = "corpus-slot"
 
 [[scope.occurrences]]
 unit = "subsec:anchor:second-foot"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "block:gateway:hip"
 role = "corpus-slot"
 
 [[scope.occurrences]]
