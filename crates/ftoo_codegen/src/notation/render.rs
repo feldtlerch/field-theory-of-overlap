@@ -106,6 +106,13 @@ fn parts(operation: PrimitiveOperation, target: RenderTarget, spelling: Spelling
         VariantRho, Zeta,
     };
     match operation {
+        PrimitiveOperation::PrimeMark => vec![F(r"\prime{}")],
+        PrimitiveOperation::AsteriskMark => vec![F(r"\ast{}")],
+        PrimitiveOperation::ParallelMark => vec![F(r"\parallel{}")],
+        PrimitiveOperation::EmptyIndex => vec![F(r"\mathord{}")],
+        PrimitiveOperation::Condition => vec![A(0), F(":"), A(1)],
+        PrimitiveOperation::Restriction => vec![F("{"), A(0), F(r"}\big|_{"), A(1), F("}")],
+
         PrimitiveOperation::UprightActual => vec![F("\\mathrm{actual}")],
         PrimitiveOperation::UprightAnch => vec![F("\\mathrm{anch}")],
         PrimitiveOperation::UprightAuth => vec![F("\\mathrm{auth}")],
@@ -471,10 +478,10 @@ fn binding(operation: PrimitiveOperation) -> u8 {
         | PrimitiveOperation::Implies => 1,
         Add | Subtract | PrimitiveOperation::PlusMinus => 2,
         Multiply | Times | PrimitiveOperation::Slash | PrimitiveOperation::Wedge => 3,
-        PrimitiveOperation::Comma => 0,
+        PrimitiveOperation::Comma | PrimitiveOperation::Condition => 0,
         TightJoin | Juxtapose => 4,
         Negate | PrimitiveOperation::PlusMinusPrefix => 5,
-        Subscript | Superscript => 6,
+        Subscript | Superscript | PrimitiveOperation::Restriction => 6,
         _ => 7,
     }
 }
@@ -677,6 +684,14 @@ fn spacing_parts(
     let mut out = Vec::new();
     let mut seen = 0;
     let mut emitted = vec![false; events.len()];
+    // A delimiter owns the final gap just inside its closing token.
+    let delimiter = matches!(
+        operation,
+        PrimitiveOperation::Braces
+            | PrimitiveOperation::Parentheses
+            | PrimitiveOperation::Dimension
+    );
+
     for part in pieces {
         if operation == PrimitiveOperation::Juxtapose
             && matches!(part, Part::Fixed("\\,"))
@@ -700,6 +715,14 @@ fn spacing_parts(
             seen += 1;
         }
         out.push(part);
+        if delimiter && matches!(part, Part::Argument(0)) {
+            for (index, (boundary, _, command)) in events.iter().enumerate() {
+                if *boundary == 1 && !emitted[index] {
+                    out.push(Part::Fixed(command));
+                    emitted[index] = true;
+                }
+            }
+        }
     }
     for (index, (_, _, command)) in events.iter().enumerate() {
         if !emitted[index] {
@@ -939,6 +962,23 @@ fn definition<'a, Use>(
         stack.push(Action::Text("\\underbrace{".into(), origins));
     }
 }
+std::thread_local! {
+    static DISPLAY_GROUPS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+impl super::RenderableNotation<'_, '_, '_> {
+    pub(crate) fn with_display_groups<T>(render: impl FnOnce() -> T) -> T {
+        struct Restore(bool);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                DISPLAY_GROUPS.set(self.0);
+            }
+        }
+        let _restore = Restore(DISPLAY_GROUPS.replace(true));
+        render()
+    }
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // One renderer carries target, owner, case and spelling boundaries.
 fn emit<'a, Use>(
     effective: Option<&ftoo_audit::retention::RetainedNotation<'_, '_, '_>>,
@@ -952,6 +992,10 @@ fn emit<'a, Use>(
     print: Option<&[MathPrintEvent]>,
     invocation: InvocationContext,
 ) -> Result<Candidate> {
+    // Display projection may supply invisible grouping only where the
+    // source-aware reparse checks the expanded tree and print events.
+    let display_group = DISPLAY_GROUPS.get() && print.is_some();
+
     let unmarked = matches!(mode, Mode::PendingBody);
     let mut output = Candidate {
         source: String::new(),
@@ -977,7 +1021,8 @@ fn emit<'a, Use>(
                     } else {
                         None
                     };
-                    if print.is_some()
+                    if !display_group
+                        && print.is_some()
                         && groups
                             .as_ref()
                             .is_some_and(|groups| groups.iter().any(|group| *group))
@@ -997,6 +1042,25 @@ fn emit<'a, Use>(
                 };
                 match frame.expr {
                     ExprDraft::Literal { value } => {
+                        // A script consisting of one literal has no argument
+                        // boundary for spacing_parts to visit.
+                        if display_group && let Some(path) = &frame.position {
+                            for event in print.into_iter().flatten().filter(|e| e.path == *path) {
+                                if let MathPrintKind::Spacing {
+                                    boundary: 0,
+                                    intent: ftoo_manifest::MathSpacingIntent::Thin,
+                                } = event.kind
+                                {
+                                    append(
+                                        &mut output,
+                                        r"\,",
+                                        origins.clone(),
+                                        owner.clone(),
+                                        case,
+                                    )?;
+                                }
+                            }
+                        }
                         append(&mut output, value, origins, owner.clone(), case)?;
                     }
                     ExprDraft::Text { runs } => {
@@ -1159,7 +1223,8 @@ fn emit<'a, Use>(
                                                     ..
                                                 }
                                             );
-                                        if required
+                                        if !display_group
+                                            && required
                                             && !definition_juxtapose
                                             && print.is_some()
                                             && !authored
@@ -1175,8 +1240,10 @@ fn emit<'a, Use>(
                                                 },
                                             ));
                                         }
-                                        let braces =
-                                            formal_boundary || authored || nonprinting_juxtapose;
+                                        let braces = display_group
+                                            || formal_boundary
+                                            || authored
+                                            || nonprinting_juxtapose;
                                         let (open, close) =
                                             if braces { ("{", "}") } else { ("(", ")") };
                                         if !braces

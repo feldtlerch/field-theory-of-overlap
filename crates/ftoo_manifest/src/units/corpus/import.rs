@@ -53,26 +53,94 @@ fn equation_targets(text: &str, draft: &EquationDraft) -> Vec<TargetDraft> {
     targets
 }
 
+impl AnnotationRun {
+    /// The closed commands shared by authored tags and native annotation slots.
+    #[must_use]
+    pub fn valid_command(source: &str) -> bool {
+        if matches!(source, r"$\times$" | "$=$") {
+            return true;
+        }
+        let Some((name, _)) = source.split_once('{') else {
+            return false;
+        };
+        let Some((value, end)) = braced(source, name.len()) else {
+            return false;
+        };
+        end == source.len()
+            && match name {
+                r"\emph" => {
+                    !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_alphabetic())
+                }
+                r"\ftag*" => equation_key(value),
+                r"\gradeword" => value == "cont-anch",
+                _ => false,
+            }
+    }
+}
+
 fn equation_annotation(
     note: &str,
     parse_math: &mut EquationLeafParser<'_>,
 ) -> Result<Vec<AnnotationRun>, String> {
+    if let Some(boxes) = note
+        .strip_prefix(r"\vtop{")
+        .and_then(|tail| tail.strip_suffix('}'))
+    {
+        let (first, next) = braced(boxes, r"\hbox".len()).ok_or("missing first tag line")?;
+        let second_box = boxes[next..].trim_start();
+        let (second, end) = braced(second_box, r"\hbox".len()).ok_or("missing second tag line")?;
+        if !boxes.starts_with(r"\hbox{")
+            || !second_box.starts_with(r"\hbox{")
+            || end != second_box.len()
+            || first.contains(r"\vtop")
+            || second.contains(r"\vtop")
+        {
+            return Err("unsupported stacked tag".into());
+        }
+        let mut lines = equation_annotation(first, parse_math)?;
+        lines.push(AnnotationRun::LineBreak);
+        lines.extend(equation_annotation(
+            second.strip_prefix(r"\ ").unwrap_or(second),
+            parse_math,
+        )?);
+        return Ok(lines);
+    }
     let mut runs = Vec::new();
     let mut rest = note;
-    while let Some(open) = rest.find('$') {
+    while !rest.is_empty() {
+        let open = rest.find(['$', '\\']).unwrap_or(rest.len());
         if open > 0 {
-            let prose = &rest[..open];
-            if prose.contains('\\') {
+            if rest[..open].contains(['{', '}']) {
+                return Err("unbound annotation group".into());
+            }
+            runs.push(AnnotationRun::Prose(rest[..open].into()));
+            rest = &rest[open..];
+            continue;
+        }
+        if rest.starts_with('\\') {
+            let at = rest.find('{').ok_or("missing eqtag argument")?;
+            let (_, end) = braced(rest, at).ok_or("unclosed eqtag argument")?;
+            let command = &rest[..end];
+            if !AnnotationRun::valid_command(command) {
                 return Err("unsupported eqtag prose command".into());
             }
-            runs.push(AnnotationRun::Prose(prose.into()));
+            runs.push(AnnotationRun::Command(command.into()));
+            rest = &rest[end..];
+            continue;
         }
         let tail = &rest[open + 1..];
         let close = tail.find('$').ok_or("eqtag math unclosed")?;
-        if close == 0 {
+        if tail[..close].trim().is_empty() {
             return Err("empty eqtag math".into());
         }
         let source = tail[..close].trim();
+        // A relation named in prose has no operands. Keep its exact
+        // spelling separate from the checked expression grammar.
+        if matches!(source, r"\times" | "=") {
+            runs.push(AnnotationRun::Command(format!("${source}$")));
+            rest = &tail[close + 1..];
+            continue;
+        }
         runs.push(match parse_math(source)? {
             Some(expression) => AnnotationRun::Math {
                 source: source.into(),
@@ -81,12 +149,6 @@ fn equation_annotation(
             None => AnnotationRun::RawMath(source.into()),
         });
         rest = &tail[close + 1..];
-    }
-    if !rest.is_empty() {
-        if rest.contains('\\') {
-            return Err("unsupported eqtag prose command".into());
-        }
-        runs.push(AnnotationRun::Prose(rest.into()));
     }
     if runs.is_empty() {
         return Err("empty eqtag annotation".into());
@@ -1271,6 +1333,74 @@ mod equation_decoder_tests {
         assert_eq!(grouped.checking.len(), 1);
         assert_eq!(grouped.checking[0].scope, CheckingScope::Row(0));
         assert!(grouped.checking[0].site.end_byte < grouped.rows[1].site.start_byte);
+    }
+
+    #[test]
+    fn equation_annotation_covers_authored_tagged_alignments() {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../documents/paper/parts");
+        let mut totals = [0_usize; 4];
+        for entry in std::fs::read_dir(root).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|ext| ext != "tex") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            for entry in decode_authored_equation_numbering("paper", &text, 0, text.len()).unwrap()
+            {
+                if !entry.rows.iter().any(|row| row.tag.is_some()) {
+                    continue;
+                }
+                let display =
+                    decode_equation_source("paper", &text, entry.site.start_byte).unwrap();
+                totals[0] += 1;
+                for tag in display.rows.iter().filter_map(|row| row.tag.as_ref()) {
+                    totals[1] += 1;
+                    totals[2] += usize::from(tag.star);
+                    totals[3] += tag
+                        .annotation
+                        .iter()
+                        .filter(|part| matches!(part, AnnotationRun::LineBreak))
+                        .count();
+                }
+            }
+        }
+        assert_eq!(totals, [17, 41, 1, 2]);
+    }
+
+    #[test]
+    fn equation_annotation_preserves_bounded_commands_and_order() {
+        let mut raw = |_: &str| Ok(None);
+        let runs = equation_annotation(
+            r"\vtop{\hbox{\emph{only} \ftag*{x:y},}
+            \hbox{\ $x$, \gradeword{cont-anch}}}",
+            &mut raw,
+        )
+        .unwrap();
+        assert!(matches!(
+            runs.as_slice(),
+            [
+                AnnotationRun::Command(_),
+                AnnotationRun::Prose(_),
+                AnnotationRun::Command(_),
+                AnnotationRun::Prose(_),
+                AnnotationRun::LineBreak,
+                AnnotationRun::RawMath(_),
+                AnnotationRun::Prose(_),
+                AnnotationRun::Command(_)
+            ]
+        ));
+        for note in [
+            r"\emph{}",
+            r"\ftag{x:y}",
+            r"\ftag*{}",
+            r"\gradeword{other}",
+            r"\vtop{\hbox{one}}",
+            r"\vtop{\hbox{a}\hbox{b}\hbox{c}}",
+            r"\other{x}",
+        ] {
+            assert!(equation_annotation(note, &mut raw).is_err(), "{note}");
+        }
     }
 
     #[test]

@@ -364,7 +364,7 @@ fn check_runs(
                     context,
                     (admitted && !super::html_recovery::is_candidate_inline_source(markdown))
                         || candidate_admitted,
-                    markdown,
+                    &super::plan::forge_inline_math(markdown),
                     adjacent
                         .clone()
                         .or_else(|| following_math_edge(&runs[index + 1..])),
@@ -465,7 +465,14 @@ pub(super) fn check_math_admission(plan: &DocumentPlan) -> Result<(), DocumentEr
                             plan,
                             &block.unit,
                             eq,
-                            super::equation::DisplayParent::Granting,
+                            match &result.kind {
+                                super::plan::ContainerKind::Result(kind)
+                                    if result.grants.is_empty() =>
+                                {
+                                    super::equation::DisplayParent::Result(*kind)
+                                }
+                                _ => super::equation::DisplayParent::Granting,
+                            },
                         )?;
                     }
                 }
@@ -563,6 +570,11 @@ fn check_equation_math(
     equation: &super::equation::EquationPlan,
     parent: super::equation::DisplayParent,
 ) -> Result<(), DocumentError> {
+    if super::equation::observed_display(equation, parent) {
+        // The retained block covers alignment characters, annotation runs
+        // and display-only escapes as one reviewed occurrence.
+        return Ok(());
+    }
     let admitted = super::equation::markdown_admitted(equation, parent);
     for run in equation.inline_runs() {
         if let Inline::Math {
@@ -1820,7 +1832,8 @@ pub(super) fn inline(output: &mut String, runs: &[Inline]) {
                 .expect("string write");
             }
             Inline::Math { markdown, .. } => {
-                write!(output, "$`{markdown}`$").expect("string write");
+                write!(output, "$`{}`$", super::plan::forge_inline_math(markdown))
+                    .expect("string write");
             }
             Inline::Citation {
                 text: label,

@@ -867,6 +867,12 @@ fn complete_native_inventory_distinguishes_definition_and_primitive_owners()
         (P::Absolute, 1),
         (P::Norm, 1),
         (P::AngleBrackets, 1),
+        (P::PrimeMark, 0),
+        (P::AsteriskMark, 0),
+        (P::ParallelMark, 0),
+        (P::Restriction, 2),
+        (P::Condition, 2),
+        (P::EmptyIndex, 0),
     ];
     for (id, arity) in primitives {
         rows.push(NativeCase::Sweep {
@@ -892,7 +898,7 @@ fn complete_native_inventory_distinguishes_definition_and_primitive_owners()
             }
         }
     }
-    assert_eq!(rows.len(), 19_339);
+    assert_eq!(rows.len(), 20_731);
     assert_eq!(native::sweep_inventory(&catalogue, &rows), Ok(()));
     let missing = NativeCase::Sweep {
         owner: RenderOwner::Definition(D::Dimension),

@@ -205,6 +205,8 @@ pub struct EquationLabel {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AnnotationRun {
     Prose(String),
+    Command(String),
+    LineBreak,
     Math {
         source: String,
         expression: ExprDraft,
@@ -400,12 +402,22 @@ impl Count {
         if tag.key.is_empty() || tag.annotation.is_empty() {
             return Err(EquationFault::Label);
         }
-        for run in &tag.annotation {
+        let mut line_break = false;
+        for (position, run) in tag.annotation.iter().enumerate() {
+            if matches!(run, AnnotationRun::LineBreak) {
+                if line_break || position == 0 || position + 1 == tag.annotation.len() {
+                    return Err(EquationFault::Shape);
+                }
+                line_break = true;
+            }
             match run {
                 AnnotationRun::Math { expression, .. } => self.expression(expression)?,
                 AnnotationRun::RawMath(_) => return Err(EquationFault::Unparsed),
                 AnnotationRun::Prose(text) if text.is_empty() => return Err(EquationFault::Shape),
-                AnnotationRun::Prose(_) => {}
+                AnnotationRun::Command(command) if !AnnotationRun::valid_command(command) => {
+                    return Err(EquationFault::Shape);
+                }
+                AnnotationRun::Command(_) | AnnotationRun::LineBreak | AnnotationRun::Prose(_) => {}
             }
         }
         Ok(())
@@ -421,13 +433,24 @@ impl Count {
         if let Some(tag) = &row.tag {
             self.annotation(tag)?;
         }
+        let aligned = row.cells.len() > 1
+            && row
+                .cells
+                .iter()
+                .any(|cell| !matches!(cell, EquationNodeDraft::EmptyAlignmentCell { .. }));
         for cell in &row.cells {
-            self.node(cell, depth)?;
+            self.node(cell, depth, aligned)?;
         }
         Ok(())
     }
-    fn node(&mut self, root: &EquationNodeDraft, depth: usize) -> Result<(), EquationFault> {
-        let mut pending = vec![(root, depth, false)];
+    #[allow(clippy::too_many_lines)] // One traversal enforces nested shape and aggregate limits.
+    fn node(
+        &mut self,
+        root: &EquationNodeDraft,
+        depth: usize,
+        aligned: bool,
+    ) -> Result<(), EquationFault> {
+        let mut pending = vec![(root, depth, aligned)];
         while let Some((node, depth, allow_empty)) = pending.pop() {
             if depth > MAX_NESTING {
                 return Err(EquationFault::Nesting);
@@ -440,7 +463,33 @@ impl Count {
                 EquationNodeDraft::EmptyAlignmentCell { .. } | EquationNodeDraft::Outer { .. } => {
                     return Err(EquationFault::Shape);
                 }
-                EquationNodeDraft::Punctuation { mark, .. } if !matches!(mark, ',' | ';' | '.') => {
+                EquationNodeDraft::Punctuation { mark, .. }
+                    if !matches!(
+                        mark,
+                        '/' | ','
+                            | ';'
+                            | '.'
+                            | ':'
+                            | '='
+                            | '⟹'
+                            | '⇒'
+                            | '⟺'
+                            | '⇔'
+                            | '≠'
+                            | '≥'
+                            | '⊥'
+                            | '≡'
+                            | '∈'
+                            | '⊊'
+                            | '⊋'
+                            | '⟼'
+                            | '⇏'
+                            | '⧸'
+                            | '≈'
+                            | '+'
+                            | '≤'
+                    ) =>
+                {
                     return Err(EquationFault::Shape);
                 }
                 EquationNodeDraft::Punctuation { .. } | EquationNodeDraft::Spacing { .. } => {}
@@ -507,7 +556,370 @@ impl Count {
     }
 }
 
+fn operand_span(owner: &Site, body: &str, start: usize, len: usize) -> Site {
+    let relative = start - owner.start_byte;
+    let mut span = super::import::site(&owner.path, body, relative, relative + len);
+    span.start_byte += owner.start_byte;
+    span.end_byte += owner.start_byte;
+    span.start_line += owner.start_line - 1;
+    span.end_line += owner.start_line - 1;
+    span
+}
+
+// Presentation marks at an outer cell boundary are independent of
+// the catalogue expression. Each operand retains its own original bytes.
+#[allow(clippy::too_many_lines)] // Keep the source cursor and operand bounds together.
+fn display_operands(source: &str, location: &Site, align: bool) -> Vec<EquationNodeDraft> {
+    let from = location.start_byte;
+
+    let to = location.end_byte;
+    let mut parts = Vec::new();
+    let mut begin = from;
+    let mut rest = source;
+    while !rest.is_empty() {
+        let span = |n| operand_span(location, source, begin, n);
+        let width;
+        if rest.starts_with(r"\,") || rest.starts_with(r"\!") {
+            let intent = if rest.starts_with(r"\,") {
+                crate::MathSpacingIntent::Thin
+            } else {
+                crate::MathSpacingIntent::NegativeThin
+            };
+            width = 2;
+            parts.push(EquationNodeDraft::Spacing {
+                intent,
+                site: span(width),
+            });
+            rest = rest[width..].trim_start();
+            begin = to - rest.len();
+            continue;
+        }
+        if rest.starts_with("\\\n") {
+            width = 2;
+            parts.push(EquationNodeDraft::Spacing {
+                intent: crate::MathSpacingIntent::ExplicitSpace,
+                site: span(width),
+            });
+            rest = rest[width..].trim_start();
+            begin = to - rest.len();
+            continue;
+        }
+        if let Some(after) = rest.strip_prefix("%\n") {
+            rest = after.trim_start();
+            begin = to - rest.len();
+            continue;
+        }
+        let relation = [
+            (r"\Big/", '⧸'),
+            (r"\le", '≤'),
+            (r"\approx", '≈'),
+            (r"\supsetneq", '⊋'),
+            (r"\not\Rightarrow", '⇏'),
+            (r"\neq", '≠'),
+            (r"\subsetneq", '⊊'),
+            (r"\longmapsto", '⟼'),
+            (r"\Longrightarrow", '⟹'),
+            (r"\Rightarrow", '⇒'),
+            (r"\Longleftrightarrow", '⟺'),
+            (r"\iff", '⇔'),
+            (r"\ge", '≥'),
+            (r"\perp", '⊥'),
+            (r"\equiv", '≡'),
+            (r"\in", '∈'),
+        ];
+        if let Some((command, mark)) = relation.into_iter().find(|(name, _)| {
+            rest.strip_prefix(name)
+                .is_some_and(|tail| !tail.starts_with(|c: char| c.is_ascii_alphabetic()))
+        }) {
+            width = command.len();
+            parts.push(EquationNodeDraft::Punctuation {
+                mark,
+                site: span(width),
+            });
+        } else if let Some(mark @ ('+' | ':' | '=' | ',' | ';' | '.' | '/')) = rest.chars().next() {
+            width = 1;
+            parts.push(EquationNodeDraft::Punctuation {
+                mark,
+                site: span(1),
+            });
+        } else if let Some((token, intent)) = [
+            (r"\ ", crate::MathSpacingIntent::ExplicitSpace),
+            (r"\qquad", crate::MathSpacingIntent::DoubleQuad),
+            (r"\quad", crate::MathSpacingIntent::Quad),
+            (r"\;", crate::MathSpacingIntent::Thick),
+        ]
+        .into_iter()
+        .find(|(token, _)| rest.starts_with(token))
+        {
+            width = token.len();
+            parts.push(EquationNodeDraft::Spacing {
+                intent,
+                site: span(width),
+            });
+        } else {
+            // Respect existing ownership of macro arguments. A marker
+            // inside an argument cannot divide the surrounding formula.
+            let mut end = rest.len();
+            let mut cursor = 0;
+            let mut delimited = 0usize;
+            while cursor < rest.len() {
+                let Some((offset, symbol)) = rest[cursor..]
+                    .char_indices()
+                    .find(|(_, ch)| matches!(ch, '{' | '}' | ':' | ',' | '=' | '.' | '\\' | ';'))
+                else {
+                    break;
+                };
+                let at = cursor + offset;
+                let suffix = &rest[at..];
+                if symbol == '{' {
+                    let Some((_, after)) = super::import::braced(rest, at) else {
+                        return Vec::new();
+                    };
+                    cursor = after;
+                    continue;
+                }
+                let boundary = if symbol == '\\' {
+                    let (command, after) = super::import::command_at(rest, at);
+                    if command == r"\{" {
+                        let Some((_, tail)) = suffix.split_once(r"\}") else {
+                            return Vec::new();
+                        };
+                        cursor = rest.len() - tail.len();
+                        continue;
+                    }
+                    cursor = after;
+                    if matches!(command, r"\bigl" | r"\Bigl" | r"\left") {
+                        delimited += 1;
+                    } else if matches!(command, r"\bigr" | r"\Bigr" | r"\right") {
+                        delimited = delimited.saturating_sub(1);
+                    }
+                    matches!(command, r"\qquad" | r"\quad" | r"\ " | "\\\n")
+                        || relation.iter().any(|(token, _)| *token == command)
+                        || suffix.starts_with(r"\Big/")
+                        || suffix.starts_with(r"\not\Rightarrow")
+                        || suffix.starts_with(r"\approx+")
+                } else {
+                    cursor = at + 1;
+                    matches!(symbol, ':' | ';')
+                        || (symbol == ',' && suffix.len() == 1)
+                        || (symbol == '.'
+                            && (suffix.len() == 1
+                                || (rest[..at].ends_with(|c: char| c.is_ascii_digit())
+                                    && suffix[1..].starts_with(|c: char| c.is_ascii_digit()))))
+                        || (symbol == ','
+                            && [r"\qquad", r"\quad", r"\ "]
+                                .iter()
+                                .any(|gap| suffix[1..].trim_start().starts_with(*gap)))
+                        || (symbol == '='
+                            && (align || suffix.len() == 1 || rest[..at].ends_with(':')))
+                };
+                if delimited == 0
+                    && boundary
+                    && at > 0
+                    && !rest[..at].ends_with(['+', '-'])
+                    && (!rest[..at].contains(r"\quoted") || symbol == '.')
+                {
+                    end = at;
+                    break;
+                }
+            }
+            width = if rest[..end].ends_with(r"\ ") {
+                end
+            } else {
+                rest[..end].trim_end().len()
+            };
+            if width == 0 {
+                return Vec::new();
+            }
+            parts.push(EquationNodeDraft::RawMath {
+                source: rest[..width].into(),
+                site: span(width),
+            });
+        }
+        rest = rest[width..].trim_start();
+        begin = to - rest.len();
+    }
+    if begin < to {
+        return Vec::new();
+    }
+    if matches!(parts.as_slice(),[EquationNodeDraft::RawMath{source:only,..}] if only==source) {
+        parts.clear();
+    }
+    parts
+}
+
+fn check_operand_source(
+    source: &mut String,
+    location: &mut Site,
+    text: &str,
+) -> Result<(), (Site, String)> {
+    let end = location.end_byte;
+    if text.get(location.start_byte..end) != Some(source.as_str()) {
+        return Err((location.clone(), "display source changed".into()));
+    }
+    if source.ends_with('\\') && text[end..].starts_with([' ', '\n']) {
+        source.push_str(&text[end..=end]);
+        *location = super::import::site(&location.path, text, location.start_byte, end + 1);
+    }
+    Ok(())
+}
+
+fn prepare_operand(
+    cell: &mut EquationNodeDraft,
+    text: Option<&str>,
+    align: bool,
+    parse: &mut dyn FnMut(&str) -> Result<crate::ExprDraft, String>,
+) -> Result<(), (Site, String)> {
+    match cell {
+        EquationNodeDraft::Grid { rows, .. } => {
+            for row in rows {
+                for nested in &mut row.cells {
+                    prepare_operand(nested, text, true, parse)?;
+                }
+            }
+        }
+        EquationNodeDraft::Sequence { children, .. } => {
+            for child in children {
+                prepare_operand(child, text, align, parse)?;
+            }
+        }
+        EquationNodeDraft::Boxed { child, .. } => prepare_operand(child, text, true, parse)?,
+        _ => {}
+    }
+    if let EquationNodeDraft::Math {
+        source,
+        site,
+        expression,
+    } = cell
+    {
+        if let Ok(checked) = parse(source) {
+            *expression = checked;
+            return Ok(());
+        }
+        let source = source.clone();
+        let site = site.clone();
+        *cell = EquationNodeDraft::RawMath { source, site };
+    }
+    let EquationNodeDraft::RawMath {
+        source,
+        site: location,
+    } = cell
+    else {
+        return Ok(());
+    };
+
+    if let Some(text) = text {
+        check_operand_source(source, location, text)?;
+    }
+    if let Some(inner) = source
+        .strip_prefix(r"\mathrlap{")
+        .and_then(|body| body.strip_suffix('}'))
+    {
+        // The overlap is a print width instruction. Keep the
+        // complete source for recovery and check its contents.
+        let start = location.start_byte + r"\mathrlap{".len();
+        if super::import::braced(source, r"\mathrlap".len())
+            .is_some_and(|(_, end)| end == source.len())
+        {
+            let body = inner.trim();
+            let begin = start + inner.len() - inner.trim_start().len();
+            let mut nested = EquationNodeDraft::RawMath {
+                site: operand_span(location, source, begin, body.len()),
+                source: body.into(),
+            };
+            prepare_operand(&mut nested, text, true, parse)?;
+            *cell = EquationNodeDraft::Sequence {
+                children: vec![nested],
+                site: location.clone(),
+            };
+            return Ok(());
+        }
+    }
+    if !align
+        && !source.ends_with('.')
+        && let Ok(expression) = parse(source)
+    {
+        *cell = EquationNodeDraft::Math {
+            source: source.clone(),
+            expression,
+            site: location.clone(),
+        };
+        return Ok(());
+    }
+    let mut parts = display_operands(source, location, align);
+
+    for part in &mut parts {
+        if matches!(part,EquationNodeDraft::RawMath{source,..} if source.starts_with(r"\mathrlap{") && source.ends_with('}'))
+        {
+            prepare_operand(part, text, true, parse)?;
+        }
+    }
+    if parts.is_empty() {
+        return Ok(());
+    }
+    *cell = if parts.len() == 1 {
+        parts.remove(0)
+    } else {
+        EquationNodeDraft::Sequence {
+            children: parts,
+            site: location.clone(),
+        }
+    };
+    Ok(())
+}
+
 impl EquationContainer {
+    /// Recover the owned tree for display-specific operand checking.
+    #[must_use]
+    pub fn display_draft(&self) -> EquationDraft {
+        EquationDraft {
+            layout: self.layout.clone(),
+            kind: self.kind,
+            starred: self.starred,
+            rows: self.rows.iter().map(|row| row.draft.clone()).collect(),
+            numbering: self.numbering.clone(),
+            site: self.site.clone(),
+            checking: self.checking.clone(),
+        }
+    }
+
+    /// Decode one display using the source importer, keeping alignment
+    /// punctuation outside the individually checked notation operands.
+    ///
+    /// # Errors
+    /// Returns a located source, expression or shape refusal.
+    pub fn from_display_source(
+        path: &str,
+        text: &str,
+        start: usize,
+        parse: &mut dyn FnMut(&str) -> Result<ExprDraft, String>,
+    ) -> Result<Self, (Site, String)> {
+        use super::import::decode_equation_source;
+
+        let draft = decode_equation_source(path, text, start)?;
+        Self::prepare_display(draft, Some(text), parse)
+    }
+
+    /// Check the stored display leaves independently of edited document positions.
+    /// # Errors
+    /// Refuses a malformed operand, checking effect or equation structure.
+    pub fn prepare_display(
+        mut draft: EquationDraft,
+        text: Option<&str>,
+        parse: &mut dyn FnMut(&str) -> Result<ExprDraft, String>,
+    ) -> Result<Self, (Site, String)> {
+        for row in &mut draft.rows {
+            for cell in &mut row.cells {
+                prepare_operand(cell, text, draft.kind == EquationKind::Align, parse)?;
+            }
+        }
+        let owner = draft.site.clone();
+        Self::admit_with_parser(draft, parse).map_err(|error| match error {
+            EquationAdmissionFault::Leaf { site, reason } => (site, reason),
+            EquationAdmissionFault::Structure(fault) => (owner, format!("{fault:?}")),
+        })
+    }
+
     /// Parse each source leaf with the caller's checked notation catalogue, then admit the tree.
     /// # Errors
     /// Returns a located leaf refusal or a bounded structural refusal.

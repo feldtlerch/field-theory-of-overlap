@@ -2949,7 +2949,7 @@ fn incomplete_and_output_boundaries_have_exact_sites() {
 
 // This oracle has no descriptor, declaration or writer reads. Its closed input
 // inventory and exact strings deliberately duplicate the reviewed specification.
-const PRIMITIVES: [(PrimitiveId, &str, usize); 189] = [
+const PRIMITIVES: [(PrimitiveId, &str, usize); 195] = [
     (PrimitiveId::UprightActual, "upright-actual", 0),
     (PrimitiveId::UprightAnch, "upright-anch", 0),
     (PrimitiveId::UprightAuth, "upright-auth", 0),
@@ -3139,6 +3139,12 @@ const PRIMITIVES: [(PrimitiveId, &str, usize); 189] = [
     (PrimitiveId::Absolute, "absolute", 1),
     (PrimitiveId::Norm, "norm", 1),
     (PrimitiveId::AngleBrackets, "angle-brackets", 1),
+    (PrimitiveId::PrimeMark, "prime-mark", 0),
+    (PrimitiveId::AsteriskMark, "asterisk-mark", 0),
+    (PrimitiveId::ParallelMark, "parallel-mark", 0),
+    (PrimitiveId::Restriction, "restriction", 2),
+    (PrimitiveId::Condition, "condition", 2),
+    (PrimitiveId::EmptyIndex, "empty-index", 0),
 ];
 #[test]
 fn support_required_scalar_grammar_scalar_spellings_pass_strict_adapter() {
@@ -3292,10 +3298,10 @@ fn test_binding(id: PrimitiveId) -> u8 {
         | PrimitiveId::Implies => 1,
         Add | Subtract | PrimitiveId::PlusMinus => 2,
         Multiply | Times | PrimitiveId::Slash | PrimitiveId::Wedge => 3,
-        PrimitiveId::Comma => 0,
+        PrimitiveId::Comma | PrimitiveId::Condition => 0,
         TightJoin | Juxtapose => 4,
         Negate | PrimitiveId::PlusMinusPrefix => 5,
-        Subscript | Superscript => 6,
+        Subscript | Superscript | PrimitiveId::Restriction => 6,
         _ => 7,
     }
 }
@@ -3634,6 +3640,12 @@ fn oracle_in(expr: &ExprDraft, unicode: bool, parent: Option<(PrimitiveId, usize
             PrimitiveId::Nu => if unicode { "ν" } else { r"\nu{}" }.into(),
             PrimitiveId::VariantRho => if unicode { "ϱ" } else { r"\varrho{}" }.into(),
             PrimitiveId::ForAll => if unicode { "∀" } else { r"\forall{}" }.into(),
+            PrimitiveId::PrimeMark => r"\prime{}".into(),
+            PrimitiveId::AsteriskMark => r"\ast{}".into(),
+            PrimitiveId::ParallelMark => r"\parallel{}".into(),
+            PrimitiveId::EmptyIndex => r"\mathord{}".into(),
+            PrimitiveId::Condition => format!("{}:{}", a[0], a[1]),
+            PrimitiveId::Restriction => format!(r"{{{}}}\big|_{{{}}}", a[0], a[1]),
             PrimitiveId::Exists => if unicode { "∃" } else { r"\exists{}" }.into(),
             PrimitiveId::UprightK => r"\mathrm{K}".into(),
             PrimitiveId::UprightLowerA => r"\mathrm{a}".into(),
@@ -3881,7 +3893,7 @@ fn complete_row_key_invocation_and_both_form_inventory() {
         })
         .collect();
     assert_eq!(actual, expected);
-    assert_eq!(actual.len(), 19_340);
+    assert_eq!(actual.len(), 20_732);
     for (owner, case, expr) in sweep::cases(&n) {
         let checked = ftoo_manifest::check_expression(&n, expr).unwrap();
         for target in [RenderTarget::Macro, RenderTarget::Unicode] {
@@ -4256,6 +4268,7 @@ fn support_required_corpus_display_real_leaves() {
     let catalogue = ftoo_manifest::notation(&book).unwrap();
     let prepared = prepare_notation(&catalogue).unwrap();
     for source in [
+        r"\readout",
         r"\operatorname{col}(x)",
         r"\operatorname{Var}(x)",
         r"\operatorname{Re}(x)",
@@ -4349,12 +4362,10 @@ fn support_required_corpus_display_real_leaves() {
     for target in [RenderTarget::Macro, RenderTarget::Unicode] {
         inline.render_source(target).unwrap();
     }
-    for source in [r"\readout", r"\FtooNProduct{x}{y}"] {
-        assert!(ftoo_manifest::ParsedAssemblyMath::parse_corpus(&catalogue, source).is_err());
-        assert!(
-            ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, source).is_err()
-        );
-    }
+    assert!(ftoo_manifest::ParsedAssemblyMath::parse_corpus(&catalogue, r"\readout").is_err());
+    let internal = r"\FtooNProduct{x}{y}";
+    assert!(ftoo_manifest::ParsedAssemblyMath::parse_corpus(&catalogue, internal).is_err());
+    assert!(ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, internal).is_err());
 }
 
 #[test]

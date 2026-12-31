@@ -769,7 +769,7 @@ fn recover_markdown<'a>(
         } else if let Some(tail) = tail.strip_prefix("$`") {
             flush_text(&mut output, &mut text);
             let end = tail.find("`$")?;
-            output.push(Recovered::Math(tail[..end].into()));
+            output.push(Recovered::Math(recover_inline_math(&tail[..end])?));
             at += end + 4;
         } else if tail.starts_with('$') {
             return None;
@@ -3132,7 +3132,7 @@ impl ResultPlan {
         {
             return matches!(self.children.as_slice(), [
                 ResultChildPlan::Paragraph(_), ResultChildPlan::Equation(eq), ResultChildPlan::Paragraph(runs)
-            ] if super::equation::scoped_parent(eq, DisplayParent::Granting) && observed_norms(runs));
+            ] if (super::equation::scoped_parent(eq, DisplayParent::Granting) || markdown_admitted(eq,DisplayParent::Granting) && super::equation::html_admitted(eq,DisplayParent::Granting)) && observed_norms(runs));
         }
         grant.explanation.is_empty()
             && grant.constants == "c:Gstar"
@@ -3144,7 +3144,24 @@ impl ResultPlan {
             ] if markdown_admitted(eq, DisplayParent::Granting))
     }
 
+    pub(super) fn equation_parent(&self) -> super::equation::DisplayParent {
+        match self.kind {
+            ContainerKind::Result(kind) if self.grants.is_empty() => {
+                super::equation::DisplayParent::Result(kind)
+            }
+            _ => super::equation::DisplayParent::Granting,
+        }
+    }
+
     pub(super) fn admits_display(&self, eq: &super::equation::EquationPlan) -> bool {
+        if self.grants.is_empty()
+            && let ContainerKind::Result(kind) = &self.kind
+        {
+            return super::equation::markdown_admitted(
+                eq,
+                super::equation::DisplayParent::Result(*kind),
+            );
+        }
         self.admitted_grants() && self.grants.iter().any(|grant| {
             matches!(&self.children[grant.range.start], super::equation::ResultChildPlan::Equation(child) if std::ptr::eq(child, eq))
         })
@@ -3572,12 +3589,76 @@ pub(super) fn check_equation_shape(block: &Block) -> Result<(), DocumentError> {
     Ok(())
 }
 
-// The forge consumes a backslash before punctuation before handing a display
-// to its mathematics renderer. The dimensioned command carries the observed
-// thick-space width through that transport.
+// Operator names and authored upright words share a visual alphabet.
+// In code spans protect only colliding upright words with a printer group.
+const FORGE_NAMES: [&str; 16] = [
+    "Im",
+    "Re",
+    "Var",
+    "col",
+    "colour",
+    "im",
+    "integrity",
+    "report",
+    "sign",
+    "stake",
+    "supp",
+    "reach",
+    "info",
+    "verdict",
+    "diag",
+    "rank",
+];
+
+fn forge_operators(source: &str) -> String {
+    source
+        .replace(r"\operatorname*{arg\,max}", r"\mathop{\mathrm{arg\,max}}")
+        .replace(r"\operatorname*{arg\,min}", r"\mathop{\mathrm{arg\,min}}")
+        .replace(r"\operatorname{", r"\mathrm{")
+}
+
+pub(super) fn forge_inline_math(source: &str) -> String {
+    let mut checked = source.to_owned();
+    for name in FORGE_NAMES {
+        let upright = format!(r"\mathrm{{{name}}}");
+        if checked.contains(&upright) {
+            checked = checked.replace(&upright, &format!(r"\mathrm{{{{{name}}}}}"));
+        }
+    }
+    forge_operators(&checked)
+}
+
+fn recover_inline_math(source: &str) -> Option<String> {
+    let mut original = source
+        .replace(r"\mathop{\mathrm{arg\,max}}", r"\operatorname*{arg\,max}")
+        .replace(r"\mathop{\mathrm{arg\,min}}", r"\operatorname*{arg\,min}");
+    for name in FORGE_NAMES {
+        let upright = format!(r"\mathrm{{{name}}}");
+        original = original
+            .replace(&upright, &format!(r"\operatorname{{{name}}}"))
+            .replace(&format!(r"\mathrm{{{{{name}}}}}"), &upright);
+    }
+    (forge_inline_math(&original) == source).then_some(original)
+}
+
+#[test]
+fn forge_operator_transport_preserves_upright_names_and_hashes() {
+    let source = r"\mathrm{im}\operatorname{im}\operatorname*{arg\,min}\#";
+    let emitted = forge_inline_math(source);
+    assert_eq!(
+        emitted,
+        r"\mathrm{{im}}\mathrm{im}\mathop{\mathrm{arg\,min}}\#"
+    );
+    assert_eq!(recover_inline_math(&emitted).as_deref(), Some(source));
+    assert!(recover_inline_math(source).is_none());
+    assert!(markdown_display_spelling(source).ends_with(r"\\#"));
+}
+
+// Forge consumes punctuation escapes outside inline code spans.
 pub(super) fn markdown_display_spelling(source: &str) -> String {
-    let mut result = source.to_owned();
+    let mut result = forge_operators(source);
     for (from, to) in [
+        (r"\#", r"\\#"),
         (r"\;", r"\hspace{0.2778em}"),
         (r"\,", r"\hspace{0.1667em}"),
         (r"\:", r"\hspace{0.2222em}"),
@@ -4674,7 +4755,11 @@ pub(super) fn html_gaps(plan: &DocumentPlan) -> BTreeMap<usize, ScreenGap> {
                 match plain {
                     PlainBlock::Table(_) => false,
                     PlainBlock::Equation(eq) => {
-                        !super::equation::scoped_display(eq) && super::equation::html_admitted(eq)
+                        !super::equation::scoped_display(eq)
+                            && super::equation::html_admitted(
+                                eq,
+                                super::equation::DisplayParent::TopLevel,
+                            )
                     }
                     PlainBlock::Refrain { .. }
                     | PlainBlock::RefrainBody { .. }
@@ -4690,7 +4775,7 @@ pub(super) fn html_gaps(plan: &DocumentPlan) -> BTreeMap<usize, ScreenGap> {
                             }
                             super::equation::ResultChildPlan::Equation(eq) => {
                                 super::equation::markdown_admitted(eq, item.display_parent())
-                                    && super::equation::html_admitted(eq)
+                                    && super::equation::html_admitted(eq, item.display_parent())
                             }
                             super::equation::ResultChildPlan::Use { .. } => false,
                         })
@@ -4716,7 +4801,8 @@ pub(super) fn html_gaps(plan: &DocumentPlan) -> BTreeMap<usize, ScreenGap> {
                             )
                     }
                     super::equation::ResultChildPlan::Equation(eq) => {
-                        result.admits_display(eq) && super::equation::html_admitted(eq)
+                        result.admits_display(eq)
+                            && super::equation::html_admitted(eq, result.equation_parent())
                     }
                 })
             } else if block.depth.is_some() {
@@ -6938,6 +7024,7 @@ fn slot_blocks(
                     ));
                 };
                 let planned = super::equation::plan_equation(
+                    super::equation::DisplayParent::TopLevel,
                     checked,
                     notation,
                     paper_lookup,
@@ -7118,6 +7205,12 @@ fn slot_blocks(
                                     })
                                     .ok_or_else(|| missing(key))?;
                                 let equation = super::equation::plan_equation(
+                                    match kind {
+                                        EntryKind::Appendix => {
+                                            super::equation::DisplayParent::Appendix
+                                        }
+                                        _ => super::equation::DisplayParent::Series,
+                                    },
                                     checked,
                                     notation,
                                     paper_lookup,
@@ -7377,7 +7470,7 @@ fn slot_blocks(
                     equation: false,
                     econ: None,
                     result: Some(ResultPlan {
-                        kind,
+                        kind: kind.clone(),
                         key: key.to_owned(),
                         title,
                         registered,
@@ -7388,106 +7481,130 @@ fn slot_blocks(
                             SlotBlock::Result { effects, .. } => effects.clone(),
                             _ => Vec::new(),
                         },
-                        grants,
+                        grants: grants.clone(),
                         children: ordered
                             .into_iter()
-                            .map(|(child, address, child_site)| match child {
-                                ftoo_manifest::corpus::ResultChild::Block(inner) => {
-                                    let ftoo_manifest::corpus::SlotBlock::Use { unit, .. } =
-                                        inner.as_ref()
-                                    else {
-                                        unreachable!("admitted nested inclusion")
-                                    };
-                                    let (owner_index, checked) = corpus
-                                        .units()
-                                        .iter()
-                                        .enumerate()
-                                        .find(|(_, entry)| {
-                                            entry.label().as_str() == unit && entry.econ().is_none()
+                            .enumerate()
+                            .map(
+                                |(position_in_body, (child, address, child_site))| match child {
+                                    ftoo_manifest::corpus::ResultChild::Block(inner) => {
+                                        let ftoo_manifest::corpus::SlotBlock::Use { unit, .. } =
+                                            inner.as_ref()
+                                        else {
+                                            unreachable!("admitted nested inclusion")
+                                        };
+                                        let (owner_index, checked) = corpus
+                                            .units()
+                                            .iter()
+                                            .enumerate()
+                                            .find(|(_, entry)| {
+                                                entry.label().as_str() == unit
+                                                    && entry.econ().is_none()
+                                            })
+                                            .ok_or_else(|| {
+                                                super::failure(
+                                                    RuleId::M055,
+                                                    AssemblyStage::Ownership,
+                                                    AssemblySite::Source(child_site.clone()),
+                                                    AssemblyFault::UnknownToken {
+                                                        value: unit.clone(),
+                                                        expected: vec![
+                                                            "checked paragraph owner".into(),
+                                                        ],
+                                                    },
+                                                )
+                                            })?;
+                                        check_reader_literals(checked, language, displays, errors);
+                                        check_handle_position(
+                                            document,
+                                            checked,
+                                            language,
+                                            true,
+                                            paper_documents,
+                                            errors,
+                                        );
+                                        let body = runs(
+                                            owner_index,
+                                            checked,
+                                            language,
+                                            welded,
+                                            equations,
+                                            bibliography,
+                                            paper_lookup,
+                                        )?;
+                                        Ok(super::equation::ResultChildPlan::Use {
+                                            unit: unit.clone(),
+                                            site: child_site,
+                                            runs: body,
                                         })
-                                        .ok_or_else(|| {
-                                            super::failure(
+                                    }
+                                    ftoo_manifest::corpus::ResultChild::Paragraph(runs) => {
+                                        slot_inline(
+                                            runs,
+                                            &child_site,
+                                            paper_lookup,
+                                            Some(notation),
+                                            SlotInlineContext::ContainerBody,
+                                            owner,
+                                        )
+                                        .map(super::equation::ResultChildPlan::Paragraph)
+                                    }
+                                    ftoo_manifest::corpus::ResultChild::Equation(_) => {
+                                        let checked = slot
+                                            .equations()
+                                            .iter()
+                                            .find(|(path, _)| path == &address);
+                                        let Some((_, checked)) = checked else {
+                                            return Err(super::failure(
                                                 RuleId::M055,
                                                 AssemblyStage::Ownership,
                                                 AssemblySite::Source(child_site.clone()),
                                                 AssemblyFault::UnknownToken {
-                                                    value: unit.clone(),
+                                                    value: key.to_owned(),
                                                     expected: vec![
-                                                        "checked paragraph owner".into(),
+                                                        "checked nested equation".into(),
                                                     ],
                                                 },
-                                            )
-                                        })?;
-                                    check_reader_literals(checked, language, displays, errors);
-                                    check_handle_position(
-                                        document,
-                                        checked,
-                                        language,
-                                        true,
-                                        paper_documents,
-                                        errors,
-                                    );
-                                    let body = runs(
-                                        owner_index,
-                                        checked,
-                                        language,
-                                        welded,
-                                        equations,
-                                        bibliography,
-                                        paper_lookup,
-                                    )?;
-                                    Ok(super::equation::ResultChildPlan::Use {
-                                        unit: unit.clone(),
-                                        site: child_site,
-                                        runs: body,
-                                    })
-                                }
-                                ftoo_manifest::corpus::ResultChild::Paragraph(runs) => slot_inline(
-                                    runs,
-                                    &child_site,
-                                    paper_lookup,
-                                    Some(notation),
-                                    SlotInlineContext::ContainerBody,
-                                    owner,
-                                )
-                                .map(super::equation::ResultChildPlan::Paragraph),
-                                ftoo_manifest::corpus::ResultChild::Equation(_) => {
-                                    let checked =
-                                        slot.equations().iter().find(|(path, _)| path == &address);
-                                    let Some((_, checked)) = checked else {
-                                        return Err(super::failure(
-                                            RuleId::M055,
-                                            AssemblyStage::Ownership,
-                                            AssemblySite::Source(child_site.clone()),
-                                            AssemblyFault::UnknownToken {
-                                                value: key.to_owned(),
-                                                expected: vec!["checked nested equation".into()],
+                                            ));
+                                        };
+                                        super::equation::plan_equation(
+                                            match &kind {
+                                                ContainerKind::Result(family)
+                                                    if !grants.iter().any(|grant| {
+                                                        grant.range.contains(&position_in_body)
+                                                    }) =>
+                                                {
+                                                    super::equation::DisplayParent::Result(*family)
+                                                }
+                                                _ => super::equation::DisplayParent::Granting,
                                             },
-                                        ));
-                                    };
-                                    super::equation::plan_equation(
-                                        checked,
-                                        notation,
-                                        paper_lookup,
-                                        &BTreeMap::new(),
-                                        inputs,
-                                        Some(equation_row_numbers),
-                                        &child_site,
-                                    )
-                                    .map(super::equation::ResultChildPlan::Equation)
-                                    .map_err(|reason| {
-                                        super::failure(
-                                            RuleId::M055,
-                                            AssemblyStage::Ownership,
-                                            AssemblySite::Source(child_site.clone()),
-                                            AssemblyFault::UnknownToken {
-                                                value: reason,
-                                                expected: vec!["planned nested equation".into()],
+                                            checked,
+                                            notation,
+                                            paper_lookup,
+                                            &BTreeMap::new(),
+                                            inputs,
+                                            Some(equation_row_numbers),
+                                            &child_site,
+                                        )
+                                        .map(super::equation::ResultChildPlan::Equation)
+                                        .map_err(
+                                            |reason| {
+                                                super::failure(
+                                                    RuleId::M055,
+                                                    AssemblyStage::Ownership,
+                                                    AssemblySite::Source(child_site.clone()),
+                                                    AssemblyFault::UnknownToken {
+                                                        value: reason,
+                                                        expected: vec![
+                                                            "planned nested equation".into(),
+                                                        ],
+                                                    },
+                                                )
                                             },
                                         )
-                                    })
-                                }
-                            })
+                                    }
+                                },
+                            )
                             .collect::<Result<Vec<_>, _>>()?,
                         fragment,
                     }),

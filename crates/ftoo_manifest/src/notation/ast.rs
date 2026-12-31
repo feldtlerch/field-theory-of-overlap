@@ -18,7 +18,7 @@ pub const MAX_EXPRESSION_TEXT_BYTES: usize = 4_096;
 impl TextRun {
     // At a decoded character boundary, return the width of one plain token.
     // The source scanner separately handles the single physical line wrap.
-    pub(crate) fn plain_width(text: &str, at: usize, corpus: bool) -> Option<usize> {
+    pub(crate) fn plain_width(text: &str, at: usize, corpus: bool, display: bool) -> Option<usize> {
         let bytes = text.as_bytes();
         let byte = *bytes.get(at)?;
         if byte.is_ascii_alphabetic() {
@@ -31,7 +31,8 @@ impl TextRun {
                 && right.starts_with(|c: char| c.is_ascii_alphabetic()))
             .then_some(3);
         }
-        let admitted = b" ,-".contains(&byte) || (corpus && b"+;.()".contains(&byte));
+        let admitted = b" ,-".contains(&byte)
+            || (corpus && (b"+;.()".contains(&byte) || display && byte == b':'));
         (admitted && (at == 0 || bytes[at - 1] != byte)).then_some(1)
     }
 
@@ -50,12 +51,23 @@ fn valid_text(text: &str, corpus: bool) -> bool {
     }
     let mut at = 0;
     while at < text.len() {
-        let Some(width) = TextRun::plain_width(text, at, corpus) else {
+        let Some(width) = TextRun::plain_width(text, at, corpus, true) else {
             return false;
         };
         at += width;
     }
     true
+}
+
+#[test]
+fn colon_in_text_requires_a_corpus_display() {
+    use crate::{ParsedAssemblyMath, addressing, notation, seed};
+    let graph = seed().unwrap();
+    let book = addressing(&graph).unwrap();
+    let catalogue = notation(&book).unwrap();
+    let body = r"\text{value: known}";
+    assert!(ParsedAssemblyMath::parse_corpus_display(&catalogue, body).is_ok());
+    assert!(ParsedAssemblyMath::parse_corpus(&catalogue, body).is_err());
 }
 
 #[test]

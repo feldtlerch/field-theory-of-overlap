@@ -2561,6 +2561,12 @@ fn n01_primitive_inventory_and_signatures() -> TestResult {
         (PrimitiveId::Bold, "bold", 1),
         (PrimitiveId::SansSerif, "sans-serif", 1),
         (PrimitiveId::Blackboard, "blackboard", 1),
+        (PrimitiveId::PrimeMark, "prime-mark", 0),
+        (PrimitiveId::AsteriskMark, "asterisk-mark", 0),
+        (PrimitiveId::ParallelMark, "parallel-mark", 0),
+        (PrimitiveId::Restriction, "restriction", 2),
+        (PrimitiveId::Condition, "condition", 2),
+        (PrimitiveId::EmptyIndex, "empty-index", 0),
     ];
     let n = notation(&book)?;
     assert_eq!(
@@ -2611,7 +2617,7 @@ fn n01_primitive_inventory_and_signatures() -> TestResult {
         &[diag(
             RuleId::M047,
             NotationStage::Catalogue,
-            primitive_site(Alpha, 188, &["id"]),
+            primitive_site(Alpha, 194, &["id"]),
             NotationFault::CatalogMultiplicity {
                 entry: RegistryEntry::Primitive(Alpha),
                 expected: 1,
@@ -2619,7 +2625,7 @@ fn n01_primitive_inventory_and_signatures() -> TestResult {
                 positions: vec![],
             },
         )],
-        "M047 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/primitives.rs\", entry: Primitive(Alpha), index: 188, path: [Field(\"id\")] }: CatalogMultiplicity { entry: Primitive(Alpha), expected: 1, actual: 0, positions: [] }\n",
+        "M047 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/primitives.rs\", entry: Primitive(Alpha), index: 194, path: [Field(\"id\")] }: CatalogMultiplicity { entry: Primitive(Alpha), expected: 1, actual: 0, positions: [] }\n",
     );
     let mut p = primitives::catalogue();
     let mut duplicate = p[0].clone();
@@ -2635,10 +2641,10 @@ fn n01_primitive_inventory_and_signatures() -> TestResult {
                 entry: RegistryEntry::Primitive(Alpha),
                 expected: 1,
                 actual: 2,
-                positions: vec![0, 189],
+                positions: vec![0, 195],
             },
         )],
-        "M047 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/primitives.rs\", entry: Primitive(Alpha), index: 0, path: [Field(\"id\")] }: CatalogMultiplicity { entry: Primitive(Alpha), expected: 1, actual: 2, positions: [0, 189] }\n",
+        "M047 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/primitives.rs\", entry: Primitive(Alpha), index: 0, path: [Field(\"id\")] }: CatalogMultiplicity { entry: Primitive(Alpha), expected: 1, actual: 2, positions: [0, 195] }\n",
     );
     let mut p = primitives::catalogue();
     p[1].token = "alpha";
@@ -3823,8 +3829,8 @@ fn n16_renderer_register_has_no_existing_transitions() {
             ),
             (
                 RuleId::M051,
-                "Both notation forms derive from the same checked AST with explicit token boundaries and within the output limit; full Unicode expansion contains no project commands and every returned expression passes the pinned KaTeX grammar. For inherited definitions instead, the paper form invokes the existing checked source declaration by name, whose body is source-compared with the admitted AST, and the strict screen form derives from that AST; pending marks and visible pending explanations are omitted only when every pending reason is an inherited missing binding. Rendering uses parent precedence and operand position rather than unconditional visible wrappers. For source-backed corpus expressions in an admitted grammar, both visual spellings preserve the decoded source's ordered mathematical symbol choices under the compared declaration and admitted symbol mappings and authored visible delimiters, using checked nonprinting groups and operator intent where the expression tree alone is insufficient. Missing or inconsistent presentation intent refuses that form. This preservation concerns admitted symbol mappings and grouping, not PDF extraction code points, glyph outlines, spacing or page layout; it does not waive observed screen profiles or final reading. Generated inherited native invocations retain their source name and optional-state spelling; temporary strict invocations use distinct internal names and lowered fixed arities. A compared postfix source modifier emits its checked receiver before its native source name. Expanded mathematical minus uses U+2212 for unary and binary forms, while native TeX uses ASCII minus; all rendering paths preserve operator identity and checked grouping under this mapping.",
-                "Generated declaration bodies, macro invocations, fully expanded notation expressions and admitted source-backed corpus expressions in their checked contexts, including named inherited paper invocations and their checked source-comparison exception. This includes required, absent, default and populated optional invocations and the compared postfix receiver form. This includes source-free, source-backed, inline, display and mathematical script-minus spellings.",
+                "Both notation forms derive from the same checked AST with explicit token boundaries and within the output limit; full Unicode expansion contains no project commands and every returned expression passes the pinned KaTeX grammar. For inherited definitions instead, the paper form invokes the existing checked source declaration by name, whose body is source-compared with the admitted AST, and the strict screen form derives from that AST; pending marks and visible pending explanations are omitted only when every pending reason is an inherited missing binding. Rendering uses parent precedence and operand position rather than unconditional visible wrappers. For source-backed corpus expressions in an admitted grammar, both visual spellings preserve the decoded source's ordered mathematical symbol choices under the compared declaration and admitted symbol mappings and authored visible delimiters, using checked nonprinting groups and operator intent where the expression tree alone is insufficient. Missing or inconsistent presentation intent refuses that form. This preservation concerns admitted symbol mappings and grouping, not PDF extraction code points, glyph outlines, spacing or page layout; it does not waive observed screen profiles or final reading. Generated inherited native invocations retain their source name and optional-state spelling; temporary strict invocations use distinct internal names and lowered fixed arities. A compared postfix source modifier emits its checked receiver before its native source name. Expanded mathematical minus uses U+2212 for unary and binary forms, while native TeX uses ASCII minus; all rendering paths preserve operator identity and checked grouping under this mapping. Display spelling preserves checked Unicode symbols, invisible argument groups and script spacing through both reparsers.",
+                "Generated declaration bodies, macro invocations, fully expanded notation expressions and admitted source-backed corpus expressions in their checked contexts, including named inherited paper invocations and their checked source-comparison exception. This includes required, absent, default and populated optional invocations and the compared postfix receiver form. This includes source-free, source-backed, inline, display and mathematical script-minus spellings. Includes corpus display leaves and mathematical row annotations under ADR 088.",
                 RuleState::Enforced,
                 None
             ),
@@ -3953,7 +3959,7 @@ fn n01_definition_multiplicity_tokens_and_every_call_arity() -> TestResult {
             diag(
                 RuleId::M047,
                 NotationStage::Catalogue,
-                primitive_site(PrimitiveId::Beta, 189, &["operation"]),
+                primitive_site(PrimitiveId::Beta, 195, &["operation"]),
                 NotationFault::CatalogMultiplicity {
                     entry: RegistryEntry::Primitive(PrimitiveId::Beta),
                     expected: 1,
@@ -3962,7 +3968,7 @@ fn n01_definition_multiplicity_tokens_and_every_call_arity() -> TestResult {
                 },
             ),
         ],
-        "M047 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/primitives.rs\", entry: Primitive(Alpha), index: 0, path: [Field(\"operation\")] }: CatalogMultiplicity { entry: Primitive(Alpha), expected: 1, actual: 2, positions: [0, 1] }\nM047 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/primitives.rs\", entry: Primitive(Beta), index: 189, path: [Field(\"operation\")] }: CatalogMultiplicity { entry: Primitive(Beta), expected: 1, actual: 0, positions: [] }\n",
+        "M047 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/primitives.rs\", entry: Primitive(Alpha), index: 0, path: [Field(\"operation\")] }: CatalogMultiplicity { entry: Primitive(Alpha), expected: 1, actual: 2, positions: [0, 1] }\nM047 Catalogue at Registry { file: \"crates/ftoo_manifest/src/notation/primitives.rs\", entry: Primitive(Beta), index: 195, path: [Field(\"operation\")] }: CatalogMultiplicity { entry: Primitive(Beta), expected: 1, actual: 0, positions: [] }\n",
     );
     notation(&book)?;
     Ok(())
@@ -4436,7 +4442,7 @@ fn complete_seed_consumer() {
     let book = addressing(&graph).unwrap();
     let n = retained_notation(&book).unwrap();
     assert_eq!(n.definitions().len(), 47);
-    assert_eq!(n.primitives().len(), 189);
+    assert_eq!(n.primitives().len(), 195);
     assert_eq!(
         n.definitions()
             .iter()

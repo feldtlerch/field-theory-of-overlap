@@ -1103,7 +1103,7 @@ fn support_required_adr068_forge_candidate_probe() {
             let checked = EquationContainer::admit(draft).unwrap();
             let numbers = BTreeMap::from([(key.to_owned(), "2.3".to_owned())]);
             let sources = BTreeMap::from([(path.to_owned(), source.as_bytes().to_vec())]);
-            let planned = super::super::equation::plan_equation(
+            let planned = super::super::equation::plan_equation(super::super::equation::DisplayParent::TopLevel,
                 &checked, notation, None, &numbers, &sources, None, &site,
             ).unwrap();
             assert!(markdown_admitted(&planned, DisplayParent::TopLevel), "{key}");

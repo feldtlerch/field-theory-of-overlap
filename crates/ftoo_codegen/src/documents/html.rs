@@ -14,6 +14,11 @@ use std::{
 };
 
 const MAX_HTML_BYTES: usize = 16_777_216;
+pub(super) const DISPLAY_CANDIDATE_CSS: &str = concat!(
+    ".annotation-break{display:block}",
+    ".equation[data-kind='align']>.equation-row{grid-template-columns:repeat(4,minmax(0,1fr)) repeat(3,auto)}",
+    ".equation>.equation-row>.equation-tag,.equation>.equation-row>.equation-annotation,.equation>.equation-row>.equation-number{grid-column:auto;white-space:normal}",
+);
 pub(super) const EQUATION_LAYOUT_CSS: &str = concat!(
     ".equation[data-kind]{max-width:100%;min-width:0}",
     ".equation>.equation-row{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:baseline;max-width:100%;min-width:0}",
@@ -147,6 +152,20 @@ pub(super) struct MathRun {
     pub(super) node: Node,
 }
 pub(super) const EQUATION_RUN_BASE: usize = 1_000_000;
+
+pub(super) fn equation_css(plan: &DocumentPlan) -> String {
+    let mut css = EQUATION_LAYOUT_CSS.to_owned();
+    if plan.blocks.iter().enumerate().any(|(index, block)| {
+        !plan
+            .screen
+            .as_ref()
+            .is_some_and(|screen| screen.html_gaps.contains_key(&index))
+            && block_equations(block).any(super::equation::requires_display_css)
+    }) {
+        css.push_str(DISPLAY_CANDIDATE_CSS);
+    }
+    css
+}
 
 pub(super) fn has_visible_equation(plan: &DocumentPlan) -> bool {
     plan.blocks.iter().enumerate().any(|(index, block)| {
@@ -679,7 +698,7 @@ fn css(plan: &DocumentPlan, fonts: &Fonts) -> String {
         result.push_str(".equation{max-width:100%;min-width:0;overflow-x:auto}.equation:focus-visible{outline:3px solid #a34500;outline-offset:3px}\n");
     }
     if has_visible_equation(plan) {
-        result.push_str(EQUATION_LAYOUT_CSS);
+        result.push_str(&equation_css(plan));
         result.push('\n');
     }
     result
@@ -1136,7 +1155,10 @@ pub(super) fn prose_only(plan: &DocumentPlan) -> Result<(), DocumentError> {
                             false
                         } else if let Some(super::plan::PlainBlock::Equation(eq)) = &block.plain {
                             !super::equation::scoped_display(eq)
-                                && super::equation::html_admitted(eq)
+                                && super::equation::html_admitted(
+                                    eq,
+                                    super::equation::DisplayParent::TopLevel,
+                                )
                         } else if block.equation {
                             realizable_equation(block)
                         } else if let Some(result) = &block.result {
@@ -1150,7 +1172,11 @@ pub(super) fn prose_only(plan: &DocumentPlan) -> Result<(), DocumentError> {
                                         )
                                 }
                                 super::equation::ResultChildPlan::Equation(eq) => {
-                                    result.admits_display(eq) && super::equation::html_admitted(eq)
+                                    result.admits_display(eq)
+                                        && super::equation::html_admitted(
+                                            eq,
+                                            result.equation_parent(),
+                                        )
                                 }
                             })
                         } else if block.depth.is_some() {

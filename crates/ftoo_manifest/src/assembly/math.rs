@@ -215,7 +215,7 @@ impl ParsedAssemblyMath {
         source: &str,
         expl3: bool,
     ) -> std::result::Result<DiagnosticTokens, (Range<usize>, Fault)> {
-        lex_in_regime(source, expl3, false)
+        lex_in_regime(source, expl3, false, false)
             .map(|tokens| {
                 tokens
                     .into_iter()
@@ -419,13 +419,8 @@ fn limit(bytes: Range<usize>, resource: Resource, maximum: usize) -> Failure {
         },
     ))
 }
-#[allow(clippy::too_many_lines)] // Keep token and text-body ranges in one bounded scan.
-fn lex(source: &str, corpus: bool) -> Result<Vec<Token>> {
-    lex_in_regime(source, false, corpus)
-}
-
 #[allow(clippy::too_many_lines)] // The captured regime changes only control-name token boundaries.
-fn lex_in_regime(source: &str, expl3: bool, corpus: bool) -> Result<Vec<Token>> {
+fn lex_in_regime(source: &str, expl3: bool, corpus: bool, display: bool) -> Result<Vec<Token>> {
     if source.len() > 262_144 {
         return Err(limit(262_144..262_145, Resource::MathBytes, 262_144));
     }
@@ -487,8 +482,11 @@ fn lex_in_regime(source: &str, expl3: bool, corpus: bool) -> Result<Vec<Token>> 
                     continue;
                 }
                 let body = &source[body_start..];
-                let Some(width) = TextRun::plain_width(body, at - body_start, corpus) else {
-                    let expected = if corpus {
+                let Some(width) = TextRun::plain_width(body, at - body_start, corpus, display)
+                else {
+                    let expected = if corpus && display {
+                        "ASCII letter, single space, comma, hyphen, + ; : . ( ), word dash or one wrap"
+                    } else if corpus {
                         "ASCII letter, single space, comma, hyphen, + ; . ( ), word dash or one wrap"
                     } else {
                         "ASCII letter, single space, comma or single hyphen"
@@ -556,7 +554,10 @@ impl Parser<'_, '_, '_> {
     fn corpus_admits(&self, callee: Callee) -> bool {
         match callee {
             Callee::Primitive(_) => true,
-            Callee::Definition(id) => id != DefinitionId::Readout && self.vocabulary.inherited(id),
+            Callee::Definition(id) => {
+                (self.corpus_display || id != DefinitionId::Readout)
+                    && self.vocabulary.inherited(id)
+            }
         }
     }
     fn token(&self) -> Token {
@@ -706,6 +707,9 @@ impl Parser<'_, '_, '_> {
     }
     fn relation(&self) -> Option<PrimitiveId> {
         let text = self.token().text;
+        if self.corpus_display && text == ":" {
+            return Some(PrimitiveId::Condition);
+        }
         if text == "=" {
             return Some(PrimitiveId::Equal);
         }
@@ -834,6 +838,9 @@ impl Parser<'_, '_, '_> {
         if token.text == "#" && self.template_arity.is_some() {
             return true;
         }
+        if self.corpus_display && self.is("|") {
+            return self.tokens[self.at + 1..].iter().any(|t| t.text == "|");
+        }
         if self.relation().is_some()
             || matches!(
                 token.text.as_str(),
@@ -858,13 +865,45 @@ impl Parser<'_, '_, '_> {
         {
             return false;
         }
-        token
-            .text
-            .as_bytes()
-            .first()
-            .is_some_and(u8::is_ascii_alphanumeric)
+        (self.corpus_display
+            && token
+                .text
+                .chars()
+                .next()
+                .is_some_and(|c| !c.is_ascii() && c.is_alphabetic()))
+            || token
+                .text
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_alphanumeric)
             || matches!(token.text.as_str(), "{" | "(" | "[" | "α" | "β")
             || (token.text.starts_with('\\') && self.infix().is_none())
+    }
+    fn adjacency(&self, left: &Node, right: &Node) -> PrimitiveId {
+        // The inherited decay term expands with an unspaced gamma-sigma
+        // join. Distinguish that operation from a separated product during
+        // source-aware display reparse.
+        if self.corpus_display
+            && left.bytes.end == right.bytes.start
+            && matches!(
+                &left.draft,
+                ExprDraft::Call {
+                    callee: Callee::Primitive(PrimitiveId::Gamma),
+                    ..
+                }
+            )
+            && matches!(
+                &right.draft,
+                ExprDraft::Call {
+                    callee: Callee::Primitive(PrimitiveId::Sigma),
+                    ..
+                }
+            )
+        {
+            PrimitiveId::TightJoin
+        } else {
+            PrimitiveId::Juxtapose
+        }
     }
     fn product(&mut self) -> Result<Node> {
         let mut left = self.unary()?;
@@ -890,6 +929,11 @@ impl Parser<'_, '_, '_> {
                 self.unary()?
             };
             let bytes = left.bytes.start..right.bytes.end;
+            let id = if id == PrimitiveId::Juxtapose {
+                self.adjacency(&left, &right)
+            } else {
+                id
+            };
             left = self.primitive(id, vec![left, right], bytes)?;
         }
         Ok(left)
@@ -899,7 +943,8 @@ impl Parser<'_, '_, '_> {
         while self.atom_start() && self.infix().is_none() {
             let right = self.unary()?;
             let bytes = left.bytes.start..right.bytes.end;
-            left = self.primitive(PrimitiveId::Juxtapose, vec![left, right], bytes)?;
+            let product = self.adjacency(&left, &right);
+            left = self.primitive(product, vec![left, right], bytes)?;
         }
         Ok(left)
     }
@@ -927,6 +972,29 @@ impl Parser<'_, '_, '_> {
         }
         Ok(node)
     }
+    fn display_postfix(&mut self, mut node: Node) -> Result<Node> {
+        if self.is("'") {
+            let tick = self.take();
+            let bytes = node.bytes.start..tick.bytes.end;
+            let prime = self.primitive(PrimitiveId::PrimeMark, Vec::new(), tick.bytes)?;
+            node = self.primitive(PrimitiveId::Superscript, vec![node, prime], bytes)?;
+        }
+        if self.is(r"\big") && self.tokens.get(self.at + 1).is_some_and(|t| t.text == "|") {
+            self.take();
+            self.take();
+            if !self.is("_") {
+                return Err(self.syntax(Reason::UnexpectedToken, &["_"]));
+            }
+            self.take();
+            if !self.is("{") {
+                return Err(self.syntax(Reason::UnexpectedToken, &["{"]));
+            }
+            let script = self.group("}", false)?;
+            let bytes = node.bytes.start..script.bytes.end;
+            node = self.primitive(PrimitiveId::Restriction, vec![node, script], bytes)?;
+        }
+        Ok(node)
+    }
     fn scripted(&mut self) -> Result<Node> {
         let mut node = if self.corpus_display && self.is("\\lim") {
             let token = self.take();
@@ -937,11 +1005,14 @@ impl Parser<'_, '_, '_> {
         } else {
             self.atom()?
         };
+        if self.corpus_display {
+            node = self.display_postfix(node)?;
+        }
         let mut sub = None;
         let mut sup = None;
         while self.is("_") || self.is("^") {
             let is_sub = self.is("_");
-            if self.corpus && (sub.is_some() || sup.is_some()) {
+            if self.corpus && !self.corpus_display && (sub.is_some() || sup.is_some()) {
                 return Err(self.syntax(Reason::UnexpectedToken, &["one script per base"]));
             }
             if (is_sub && sub.is_some()) || (!is_sub && sup.is_some()) {
@@ -1130,6 +1201,31 @@ impl Parser<'_, '_, '_> {
         }
         if token.text == "\\transpose" {
             return Err(self.syntax(Reason::ExpectedAtom, &["transpose receiver"]));
+        }
+        if self.corpus_display
+            && self.is(r"\mathord")
+            && self.tokens.get(self.at + 1).is_some_and(|t| t.text == "{")
+            && self.tokens.get(self.at + 2).is_some_and(|t| t.text == "}")
+        {
+            let start = self.take().bytes.start;
+            self.take();
+            let end = self.take().bytes.end;
+            return self.primitive(PrimitiveId::EmptyIndex, Vec::new(), start..end);
+        }
+        if self.corpus_display && (self.is(r"\ast") || self.is("*")) {
+            let star = self.take();
+            self.command_boundary(&star);
+            return self.primitive(PrimitiveId::AsteriskMark, Vec::new(), star.bytes);
+        }
+        if self.corpus_display && self.is(r"\prime") {
+            let prime = self.take();
+            self.command_boundary(&prime);
+            return self.primitive(PrimitiveId::PrimeMark, Vec::new(), prime.bytes);
+        }
+        if self.corpus_display && self.is(r"\parallel") {
+            let symbol = self.take();
+            self.command_boundary(&symbol);
+            return self.primitive(PrimitiveId::ParallelMark, Vec::new(), symbol.bytes);
         }
         if token.text == "#"
             && let Some(arity) = self.template_arity
@@ -1430,7 +1526,19 @@ impl Parser<'_, '_, '_> {
                     },
                 )));
             }
-            let node = self.one_token_atom()?;
+            let node = if self.corpus_display
+                && argument == 0
+                && arity == 2
+                && token.text == r"\alignpair"
+                && self.is("{")
+                && self.tokens.get(self.at + 1).is_some_and(|t| t.text == "}")
+            {
+                let start = self.take().bytes.start;
+                let end = self.take().bytes.end;
+                self.primitive(PrimitiveId::EmptyIndex, Vec::new(), start..end)?
+            } else {
+                self.one_token_atom()?
+            };
             if let Callee::Primitive(id) = &callee
                 && id.operation().font_role().is_some()
                 && !matches!(&node.draft, ExprDraft::Literal { value } if value.len() == 1 && value.as_bytes()[0].is_ascii_alphanumeric())
@@ -1446,7 +1554,10 @@ impl Parser<'_, '_, '_> {
         {
             self.take();
             end = self.take().bytes.end;
-            if self.corpus && (self.is("_") || self.is("^")) {
+            if self.corpus
+                && (self.is("_") || self.is("^"))
+                && !(self.corpus_display && matches!(callee, Callee::Definition(_)))
+            {
                 return Err(self.syntax(Reason::UnexpectedToken, &["script on the preceding atom"]));
             }
         }
@@ -1582,7 +1693,7 @@ fn parse_inner(
     template_arity: Option<u8>,
     diagnostic_aliases: bool,
 ) -> Result<ParsedAssemblyMath> {
-    let mut tokens = lex(source, corpus)?;
+    let mut tokens = lex_in_regime(source, false, corpus, corpus_display)?;
     if corpus {
         for index in 0..tokens.len() {
             let marker = match tokens[index].text.as_str() {

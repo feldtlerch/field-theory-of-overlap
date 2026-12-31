@@ -151,6 +151,27 @@ pub(super) fn library_fragment(source: &str) -> Option<Node> {
     (parser.at == source.len()).then_some(root)
 }
 
+#[cfg(test)]
+pub(super) fn recover_candidate_display(
+    source: &str,
+    plan: &super::equation::EquationPlan,
+    leaves: &[super::html::MathRun],
+) -> bool {
+    let mut prepared = leaves.iter();
+    let Some(expected) = super::equation::render_html(plan, &mut prepared) else {
+        return false;
+    };
+    let Some(recovered) = library_fragment(source) else {
+        return false;
+    };
+    // Adjacent prose and parentheses coalesce into one DOM text node.
+    let mut canonical = String::new();
+    let mut observed = String::new();
+    super::html::serialize(&expected, &mut canonical);
+    super::html::serialize(&recovered, &mut observed);
+    prepared.next().is_none() && observed == canonical
+}
+
 pub(super) fn equation_math_fragment(fragment: &Node, source: &str) -> Option<Node> {
     let Node::Element {
         name,
@@ -195,15 +216,28 @@ pub(super) fn observed_display_leaf(source: &str) -> Option<&'static Node> {
             }
             let mut leaves = std::collections::BTreeMap::new();
             let start = r#"<math xmlns="http://www.w3.org/1998/Math/MathML">"#;
-            for (offset, _) in page.match_indices(start) {
-                let tail = &page[offset..];
-                let end = tail.find("</math>")? + "</math>".len();
-                let tree = library_fragment(&tail[..end])?;
-                let key = math_annotation(&tree)?.to_owned();
-                if let Some(old) = leaves.insert(key, tree.clone())
-                    && old != tree
-                {
-                    return None;
+            let corpus = include_str!(
+                "../../../../registry/markdown-inline-styles/candidates/088a/paper-pilot/en.html"
+            );
+            if Sha256::digest(corpus.as_bytes()).as_slice()
+                != [
+                    198, 74, 15, 130, 3, 120, 135, 242, 35, 249, 200, 43, 57, 250, 171, 144, 176,
+                    2, 210, 32, 155, 1, 35, 50, 106, 11, 247, 234, 23, 167, 231, 163,
+                ]
+            {
+                return None;
+            }
+            for page in [page, corpus] {
+                for (offset, _) in page.match_indices(start) {
+                    let tail = &page[offset..];
+                    let end = tail.find("</math>")? + "</math>".len();
+                    let tree = library_fragment(&tail[..end])?;
+                    let key = math_annotation(&tree)?.to_owned();
+                    if let Some(old) = leaves.insert(key, tree.clone())
+                        && old != tree
+                    {
+                        return None;
+                    }
                 }
             }
             Some(leaves)
@@ -1821,7 +1855,7 @@ fn stylesheet(plan: &DocumentPlan, fonts: &Fonts, nodes: &[Node]) -> Result<(), 
         return Err(mismatch(plan, "HTML equation layout and focus"));
     }
     if super::html::has_visible_equation(plan)
-        && lines.next() != Some(super::html::EQUATION_LAYOUT_CSS)
+        && lines.next() != Some(super::html::equation_css(plan).as_str())
     {
         return Err(mismatch(plan, "HTML equation layout and focus"));
     }

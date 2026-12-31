@@ -1765,6 +1765,7 @@ fn support_required_checked_equation_fragments_keep_one_outer_inclusion_and_reco
         let sources = BTreeMap::from([(path.clone(), source.into_bytes())]);
         let numbers = BTreeMap::from([(key.to_owned(), number.to_owned())]);
         let equation = super::super::equation::plan_equation(
+            super::super::equation::DisplayParent::TopLevel,
             &slot.equations()[0].1,
             &notation,
             None,
@@ -1924,6 +1925,7 @@ fn support_required_mixed_result_equation_children_recover_only_in_source_order(
         "1.1".into(),
     )]);
     let equation = super::super::equation::plan_equation(
+        super::super::equation::DisplayParent::TopLevel,
         eq,
         &notation,
         None,
@@ -2037,6 +2039,11 @@ fn support_required_mixed_result_equation_children_recover_only_in_source_order(
 #[allow(clippy::too_many_lines)] // Exercise the real prefix through planning and every writer in one support context.
 fn support_required_formal_note_layout_and_gateway_navigation_recover()
 -> Result<(), Box<dyn std::error::Error>> {
+    prefix_planning(false)
+}
+
+#[allow(clippy::too_many_lines)] // Reuse the checked paper context for both native and authored fixtures.
+pub(super) fn prefix_planning(native_display: bool) -> Result<(), Box<dyn std::error::Error>> {
     use super::super::{corpus, html, html_recovery, input, markdown, plan, registry};
     use ftoo_manifest::corpus::{
         ResultChild, SeriesFamily, SeriesItem, SlotBlock, SlotDraft, SlotPaperMint, SlotRun,
@@ -2195,6 +2202,98 @@ fn support_required_formal_note_layout_and_gateway_navigation_recover()
         ),
     ];
     crate::notation::with_preparation(None, &catalogue, |notation| -> Result<(), DocumentError> {
+        if native_display {
+            use super::super::equation::{DisplayParent, html_admitted, markdown_admitted};
+            let path = "documents/paper/parts/front.tex";
+            let original = std::str::from_utf8(&inputs[path]).unwrap();
+            let start = original.find(r"\boxed{\text{no equating state}").unwrap();
+            let start = original[..start].rfind(r"\begin{equation}").unwrap();
+            let checked = ftoo_manifest::corpus::EquationContainer::from_display_source(
+                path,
+                original,
+                start,
+                &mut |source| {
+                    super::super::equation::parse_display_leaf(
+                        source,
+                        DisplayParent::TopLevel,
+                        notation,
+                        &paper_lookup,
+                    )
+                },
+            )
+            .unwrap();
+            let owner = slots[id].source();
+            let draft = SlotDraft {
+                schema: 1,
+                id: id.into(),
+                document: "paper-pilot".into(),
+                composition: "corpus-slot".into(),
+                language: "en".into(),
+                paper_mint: None,
+                handle_mints: vec![],
+                equation_mints: vec![],
+                blocks: vec![SlotBlock::Equation {
+                    draft: checked.display_draft(),
+                }],
+            };
+            let native = ftoo_manifest::corpus::admit_slot_with_equations(
+                draft,
+                owner,
+                |_, _, _| false,
+                &mut |leaf| {
+                    ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
+                        .map(|p| p.draft().clone())
+                        .map_err(|error| format!("{error:?}"))
+                },
+            )
+            .unwrap();
+            let mut active = slots.clone();
+            active.insert(id.to_string(), native);
+            let mut relocated = inputs.clone();
+            let marker = format!("% generated: {id}");
+            for (file, bytes) in &mut relocated {
+                if file.starts_with("documents/paper/parts/") {
+                    let mut converted = std::str::from_utf8(bytes).unwrap().to_owned();
+                    if file == path {
+                        converted.replace_range(start..checked.site().end_byte, &marker);
+                        converted.insert_str(0, "% shifted native ownership\n");
+                    } else if converted.contains(&marker) {
+                        converted = converted.replace(&marker, "% moved paragraph");
+                    }
+                    *bytes = converted.into_bytes();
+                }
+            }
+            for (shifted, source) in [(false, &inputs), (true, &relocated)] {
+                let built = plan::build_with_slots(
+                    &skeletons,
+                    &active,
+                    &welded,
+                    notation,
+                    &metadata,
+                    &displays,
+                    &bibliography,
+                    Some(&paper_lookup),
+                    source,
+                    &paper_documents,
+                )?;
+                let planned = built
+                    .iter()
+                    .flat_map(|doc| &doc.blocks)
+                    .find_map(|block| match &block.plain {
+                        Some(plan::PlainBlock::Equation(eq)) if block.unit == id => Some(eq),
+                        _ => None,
+                    })
+                    .expect("checked native equation");
+                assert!(
+                    markdown_admitted(planned, DisplayParent::TopLevel),
+                    "shifted={} {}",
+                    shifted,
+                    super::super::equation::render_markdown(planned)
+                );
+                assert!(html_admitted(planned, DisplayParent::TopLevel));
+            }
+            return Ok(());
+        }
         for (block, heading, body) in cases {
             // Keep the gateway counter bounded by replacing its first owner.
             let mut slots = slots.clone();

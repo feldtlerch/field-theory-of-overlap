@@ -121,7 +121,6 @@ The importer owns block splitting and diagnostic refusal counts. Its counts belo
 |---|---:|
 | `unsupported environment table` | 33 |
 | `unsupported environment econ` | 32 |
-| `unsupported eqtag prose command` | 7 |
 | `unsupported environment center` | 6 |
 | `unsupported result child` | 4 |
 | `styled mathematics` | 3 |
@@ -203,7 +202,7 @@ Input identities are Git blob IDs of the measured bytes. The importer source-lis
 | `documents/paper-build/sources.tsv` | `03eb4406b96f3f730b7b4113b9306983b2e88ad3` |
 | `generated/documents/inclusions.tsv` | `58b039d00312371623194011378e2cffeb1b9bd4` |
 | `tools/paper/native_coverage_capabilities.tsv` | `343f5d5827b2616506de93f730f239941524c499` |
-| `tools/paper/native_coverage_slot_census.json` | `723018b4143b76bec527f4350dfd0e73089c2e32` |
+| `tools/paper/native_coverage_slot_census.json` | `a8cd0de6fe677d82f0e4cb18566c8b7f66d08123` |
 | `generated/documents/explainer-pilot/block-itemize-b4d784ce464ef8b82ba2.tex` | `de98889424dd652d0d4680aaf0e4c1bac16587ae` |
 | `generated/documents/explainer-pilot/eq-explainer-overlap-flow.tex` | `b85e6aad8526aac08e02ea0bcf591bedf9fc060e` |
 | `generated/documents/explainer-pilot/sec-coda-record-limit.tex` | `a65badd079a35732942e07e0142456f85c0b96f3` |

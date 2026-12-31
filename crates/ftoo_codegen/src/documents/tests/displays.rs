@@ -39,6 +39,7 @@ fn support_required_checked_align_screen_numbers_only_unsuppressed_outer_rows()
                 .collect();
             let sources = BTreeMap::from([("align-fixture.tex".into(), paper.as_bytes().to_vec())]);
             let planned = super::super::equation::plan_equation(
+                super::super::equation::DisplayParent::TopLevel,
                 &checked,
                 notation,
                 None,
@@ -226,6 +227,7 @@ fn support_required_checked_align_screen_numbers_only_unsuppressed_outer_rows()
         ]);
         let sources = BTreeMap::from([("tag-fixture.tex".into(), tagged.as_bytes().to_vec())]);
         let plan = super::super::equation::plan_equation(
+            super::super::equation::DisplayParent::TopLevel,
             &checked,
             notation,
             None,
@@ -270,6 +272,7 @@ fn support_required_checked_align_screen_numbers_only_unsuppressed_outer_rows()
                 BTreeMap::from([(("unlabeled-fixture.tex".into(), 0, 0), value.into())])
             });
             let planned = super::super::equation::plan_equation(
+                super::super::equation::DisplayParent::TopLevel,
                 &checked,
                 notation,
                 None,
@@ -1467,4 +1470,437 @@ Relation \(({\FtooQCoefficientOne{}}={\frac{1}{3}})\); see \FtdocTag{dec:weld}{u
         plan::check_emission(&plan, &latex, DocumentTarget::Latex),
         Ok(())
     );
+}
+
+#[test]
+fn support_required_display_candidates() {
+    let graph = ftoo_manifest::seed().unwrap();
+    let book = ftoo_manifest::addressing(&graph).unwrap();
+    let catalogue = ftoo_manifest::notation(&book).unwrap();
+    let notation = crate::prepare_notation(&catalogue).unwrap();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut sources = BTreeMap::new();
+    let list = "documents/paper-build/sources.tsv";
+    for file in [
+        "documents/paper/main.tex",
+        "documents/paper/macros_overlap.tex",
+        list,
+    ] {
+        sources.insert(file.to_owned(), std::fs::read(root.join(file)).unwrap());
+    }
+    for file in std::fs::read_to_string(root.join(list))
+        .unwrap()
+        .lines()
+        .filter(|file| file.starts_with("documents/paper/parts/"))
+    {
+        sources.insert(file.to_owned(), std::fs::read(root.join(file)).unwrap());
+    }
+    let raw = sources.clone();
+    super::super::destinations::expand_heading_markers(&root, &mut sources);
+    let numbers =
+        super::super::destinations::equation_row_numbers(&sources, &BTreeMap::new()).unwrap();
+    let lookup = super::super::registry::CheckedPaperLookup::check(&root).unwrap();
+    notation
+        .with_support_scope(|| {
+            render_display_candidates(true, &root, &sources, &numbers, &lookup, &notation)?;
+            let declaration = crate::UnitSource {
+                file: "units/documents.toml".into(),
+                bytes: super::super::input::read(&root, "units/documents.toml").unwrap(),
+            };
+            let statements = super::super::input::sources(
+                &root,
+                &super::super::input::discover(&root, "units/statements", false).unwrap(),
+            )
+            .unwrap();
+            let corpus = crate::load_unit_sources(declaration, statements).unwrap();
+            let (slots, _) = super::super::corpus::load(&root, &corpus).unwrap();
+            let raw_numbers =
+                super::super::destinations::equation_row_numbers(&raw, &slots).unwrap();
+            render_display_candidates(false, &root, &raw, &raw_numbers, &lookup, &notation)
+        })
+        .unwrap();
+}
+
+fn render_display_candidates(
+    retain: bool,
+    root: &std::path::Path,
+    sources: &BTreeMap<String, Vec<u8>>,
+    numbers: &super::super::destinations::EquationRowNumbers,
+    lookup: &super::super::registry::CheckedPaperLookup,
+    notation: &crate::RenderableNotation<'_, '_, '_>,
+) -> Result<(), crate::NotationAdapterFault> {
+    use super::super::{equation, html, html_recovery};
+    use sha2::Digest as _;
+    let mut result_count = 0;
+    let mut tagged_count = 0;
+    let mut kinds = std::collections::BTreeSet::new();
+    let mut count = 0;
+    let mut tagged = 0;
+    let mut available = 0;
+    let mut pages = vec![(String::new(), String::new(), 0_usize)];
+    let mut html = String::from(
+        "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Display observations</title><body>\n",
+    );
+    html.push_str("<style>");
+    html.push_str(super::super::html::EQUATION_LAYOUT_CSS);
+    html.push_str(super::super::html::DISPLAY_CANDIDATE_CSS);
+    html.push_str("</style>\n");
+    for file in [
+        "front",
+        "partA",
+        "partB",
+        "partC",
+        "partD",
+        "partE",
+        "partF",
+        "partG",
+        "gateways",
+        "coda",
+        "appendices",
+    ] {
+        let path = format!("documents/paper/parts/{file}.tex");
+        let text = std::str::from_utf8(&sources[&path]).unwrap();
+        let source = ftoo_manifest::corpus::import_source(
+            &path,
+            text.as_bytes(),
+            crate::hex(&sha2::Sha256::digest(text.as_bytes())),
+            &[],
+        )
+        .unwrap();
+        let inventory =
+            ftoo_manifest::corpus::decode_authored_equation_numbering(&path, text, 0, text.len())
+                .unwrap();
+        for entry in inventory {
+            let at = entry.site.start_byte;
+            let line = entry.site.start_line;
+            let mut parent =
+                display_parent(&source.blocks, at, equation::DisplayParent::TopLevel, text);
+            // The paragraph hook can own the opening bytes in the import.
+            if parent == equation::DisplayParent::TopLevel
+                && text[..at]
+                    .trim_end()
+                    .ends_with(r"\PaperDisplayParagraph{equation}{lastline}")
+                && text[..at].rsplit_once(r"\begin{").is_some_and(|(_, tail)| {
+                    tail.starts_with("remark}") && !tail.contains(r"\end{remark}")
+                })
+            {
+                parent = equation::DisplayParent::Result(ftoo_manifest::corpus::ResultKind::Remark);
+            }
+
+            if let equation::DisplayParent::Result(kind) = parent {
+                result_count += 1;
+                kinds.insert(kind.name());
+            }
+            tagged_count += usize::from(entry.rows.iter().any(|row| row.tag.is_some()));
+
+            count += 1;
+            let unit = format!("display:{file}:{line}");
+            let checked = ftoo_manifest::corpus::EquationContainer::from_display_source(
+                &path,
+                text,
+                at,
+                &mut |leaf| equation::parse_display_leaf(leaf, parent, notation, lookup),
+            )
+            .unwrap_or_else(|error| panic!("{unit}: {error:?}"));
+            let result = equation::plan_equation(
+                parent,
+                &checked,
+                notation,
+                Some(lookup),
+                &BTreeMap::new(),
+                sources,
+                Some(numbers),
+                &super::super::input::site(&path),
+            );
+            let planned = result.unwrap_or_else(|reason| panic!("{unit}: {reason}"));
+
+            assert!(
+                equation::markdown_admitted(&planned, parent),
+                "{unit} raw={} {parent:?} {}",
+                !retain,
+                equation::render_markdown_with_unit(&planned, Some(&unit)).0
+            );
+            assert!(equation::html_admitted(&planned, parent), "{unit}");
+            let other = if parent == equation::DisplayParent::TopLevel {
+                equation::DisplayParent::Series
+            } else {
+                equation::DisplayParent::TopLevel
+            };
+            assert!(!equation::markdown_admitted(&planned, other), "{unit}");
+            let mut shifted = planned.clone();
+            shifted.site.start_line += 1;
+            assert!(equation::observed_display(&shifted, parent));
+            assert!(!equation::html_admitted(&planned, other));
+            let mut damaged = planned.clone();
+            if let Some(row) = damaged.rows.iter_mut().find(|row| row.number.is_some()) {
+                row.number = Some("999.999".into());
+                assert!(!equation::markdown_admitted(&damaged, parent));
+                assert!(!equation::html_admitted(&damaged, parent));
+            }
+            let mut leaves = Vec::new();
+            for run in planned.inline_runs() {
+                let plan::Inline::Math { markdown, .. } = run else {
+                    unreachable!()
+                };
+                let raw = notation.mathml_inline(markdown)?.unwrap();
+                let fragment = html_recovery::library_fragment(&raw).unwrap();
+                let node = html_recovery::equation_math_fragment(&fragment, markdown).unwrap();
+                leaves.push(html::MathRun {
+                    block: count,
+                    run: leaves.len(),
+                    source: markdown.clone(),
+                    node,
+                });
+            }
+            let mut prepared = leaves.iter();
+            let tree = equation::render_html(&planned, &mut prepared).unwrap();
+            assert!(prepared.next().is_none());
+            let mut page = String::new();
+            html::serialize(&tree, &mut page);
+            let clean = equation::render_markdown(&planned);
+            let math = clean.split("$$").nth(1).unwrap();
+            assert!(
+                !math.contains(r"\operatorname"),
+                "{unit}: unsupported display operator"
+            );
+            assert!(
+                !math.replace(r"\\#", "").contains(r"\#"),
+                "{unit}: bare display escape"
+            );
+            assert!(equation::recover_markdown(&clean, &planned).is_some());
+            assert!(
+                notation
+                    .check_markdown_display_source(&math.replace(r"\\#", r"\#"))
+                    .unwrap(),
+                "{unit}: adapter refused {math}"
+            );
+            assert!(html_recovery::recover_candidate_display(
+                &page, &planned, &leaves
+            ));
+            assert!(!html_recovery::recover_candidate_display(
+                &page.replacen("equation-row", "row", 1),
+                &planned,
+                &leaves
+            ));
+            let annotated = equation::render_markdown_with_unit(&planned, Some(&unit)).0;
+            assert_eq!(
+                super::super::markdown::erase_annotations(&annotated).unwrap(),
+                clean
+            );
+            assert!(equation::recover_annotated_markdown(&annotated, &planned, &unit).is_some());
+            assert!(equation::recover_markdown(&clean.replace("$$", "$"), &planned).is_none());
+            assert!(
+                equation::recover_annotated_markdown(
+                    &annotated.replace("equation-row", "row"),
+                    &planned,
+                    &unit
+                )
+                .is_none()
+            );
+            for mutation in 0..4 {
+                let mut trial = planned.clone();
+                let draft = &mut trial;
+                match mutation {
+                    0 => {
+                        let Some(row) = draft.rows.iter_mut().find(|row| row.number.is_some())
+                        else {
+                            continue;
+                        };
+                        row.number = Some("999.999".into());
+                    }
+                    1 => {
+                        let Some(label) = draft.rows.iter_mut().find(|row| row.label.is_some())
+                        else {
+                            continue;
+                        };
+                        label.label.as_mut().unwrap().key.push_str(":wrong");
+                        label.fragment = Some("equation-wrong".into());
+                    }
+                    2 => {
+                        let Some(tag) = draft.rows.iter_mut().find_map(|row| row.tag.as_mut())
+                        else {
+                            continue;
+                        };
+                        tag.annotation
+                            .push(equation::EquationAnnotationPlan::Prose(" altered".into()));
+                    }
+                    _ => {
+                        if draft.rows.len() < 2 {
+                            continue;
+                        }
+                        let gap = &mut draft.rows[0].gap;
+                        *gap = if *gap == ftoo_manifest::corpus::RowGap::None {
+                            ftoo_manifest::corpus::RowGap::FourPt
+                        } else {
+                            ftoo_manifest::corpus::RowGap::None
+                        };
+                    }
+                }
+                let mutated = equation::render_markdown_with_unit(draft, Some(&unit)).0;
+                assert_ne!(mutated, annotated, "{unit} mutation {mutation}");
+                assert!(equation::recover_annotated_markdown(&mutated, &planned, &unit).is_none());
+                assert!(
+                    !html_recovery::recover_candidate_display(&page, draft, &leaves),
+                    "{unit} mutation {mutation}"
+                );
+            }
+            if parent == equation::DisplayParent::Granting {
+                full_grant(&planned);
+                let mut changed = planned.clone();
+                changed.rows.swap(0, 1);
+                assert!(!equation::observed_display(&changed, parent));
+                assert!(!html_recovery::recover_candidate_display(
+                    &page, &changed, &leaves
+                ));
+            }
+            if parent == equation::DisplayParent::Appendix {
+                let changed = clean.replace("defined where", "always");
+                assert_ne!(changed, clean);
+                assert!(equation::recover_markdown(&changed, &planned).is_none());
+            }
+            // Preserve cell ownership as well as the surrounding row.
+            let changed_page = page.replacen("equation-cell", "missing-cell", 1);
+            assert!(!html_recovery::recover_candidate_display(
+                &changed_page,
+                &planned,
+                &leaves
+            ));
+            assert!(equation::recover_latex(&equation::render_latex(&planned), &planned).is_some());
+            available += 1;
+            tagged += usize::from(planned.rows.iter().any(|row| row.tag.is_some()));
+
+            let weight = 1 + clean.matches("$`").count();
+            if pages.last().unwrap().2 + weight > 28 {
+                pages.push((String::new(), String::new(), 0));
+            }
+            let (plain, marked, used) = pages.last_mut().unwrap();
+            *used += weight;
+            for (output, block) in [(&mut html, page), (plain, clean), (marked, annotated)] {
+                output.push_str(&block);
+                output.push_str("\n\n");
+            }
+        }
+    }
+    assert_eq!((available, tagged), (count, tagged_count));
+    assert_eq!((count, tagged_count), (141, 17));
+    assert_eq!((result_count, kinds.len()), (114, 8));
+    html.pop();
+    html.push_str("</body></html>\n");
+    if !retain {
+        return Ok(());
+    }
+    let directory = root.join("registry/markdown-inline-styles/candidates/088a/paper-pilot");
+    let mut files = vec![("en.html".to_owned(), html)];
+    assert_eq!(
+        pages.iter().map(|page| page.2).collect::<Vec<_>>(),
+        [28, 28, 28, 28, 28, 19]
+    );
+    for (index, (mut plain, mut marked, used)) in pages.into_iter().enumerate() {
+        let page = index + 1;
+        for body in [&mut plain, &mut marked] {
+            body.pop();
+            assert_eq!(
+                body.matches("$$").count() / 2 + body.matches("$`").count(),
+                used
+            );
+        }
+        assert!(used <= 28);
+        assert_eq!(
+            super::super::markdown::erase_annotations(&marked).unwrap(),
+            plain
+        );
+        files.push((format!("en-{page:02}.md"), plain));
+        files.push((format!("en-{page:02}.annotated.md"), marked));
+    }
+    for (name, bytes) in files {
+        let file = directory.join(name);
+        if std::env::var_os("FTOO_WRITE_088A_CANDIDATES").is_some() {
+            std::fs::create_dir_all(&directory).unwrap();
+            std::fs::write(&file, &bytes).unwrap();
+        }
+        assert_eq!(std::fs::read_to_string(file).unwrap(), bytes);
+    }
+    Ok(())
+}
+
+fn display_parent(
+    blocks: &[ftoo_manifest::corpus::BlockDraft],
+    at: usize,
+    parent: super::super::equation::DisplayParent,
+    text: &str,
+) -> super::super::equation::DisplayParent {
+    use super::super::equation::DisplayParent;
+    use ftoo_manifest::corpus::BlockFields;
+    let Some(block) = blocks
+        .iter()
+        .find(|block| (block.site.start_byte..block.site.end_byte).contains(&at))
+    else {
+        return parent;
+    };
+    let nested = match &block.fields {
+        BlockFields::Result { result_kind, .. } => DisplayParent::Result(*result_kind),
+        BlockFields::Granting { .. } => DisplayParent::Granting,
+        BlockFields::AppBlock { .. } => DisplayParent::Appendix,
+        BlockFields::ListItem { .. } => DisplayParent::Series,
+        BlockFields::Unresolved { .. } => {
+            let body = &text[block.site.start_byte..block.site.end_byte];
+            body.trim_start()
+                .strip_prefix(r"\begin{")
+                .and_then(|begin| begin.split_once('}'))
+                .and_then(|(name, _)| ftoo_manifest::corpus::ResultKind::from_name(name))
+                .map_or(parent, DisplayParent::Result)
+        }
+        _ => parent,
+    };
+    display_parent(&block.children, at, nested, text)
+}
+
+fn full_grant(display: &super::super::equation::EquationPlan) {
+    use super::super::equation::ResultChildPlan;
+    use super::super::plan::{ContainerKind, GrantSpan, Inline, ResultPlan};
+    let norm = r"{\lVert {\mathbf{m}}_{{i}\,{j}}\rVert{}}_{{{G}_{\star{}}}^{−1}}";
+    let prose = || Inline::Text(" ".into());
+    let math = |body: &str| Inline::Math {
+        definition_site: super::super::input::site("fixture"),
+        key: "fixture".into(),
+        markdown: body.into(),
+        latex: body.into(),
+        pending: vec![],
+        site: super::super::input::site("fixture"),
+    };
+    let tail = vec![
+        prose(),
+        math(norm),
+        prose(),
+        math(&format!("{norm}>0")),
+        prose(),
+        math(norm),
+        prose(),
+    ];
+    let mut result = ResultPlan {
+                    grants: vec![GrantSpan { range: 1..2, constants: "c:nu".into(), explanation: "the baseline converter is the ledger’s one open debt: the registry posts its dimension, and what stays open is its calibration".into(), opening: r"\begin{granting}{c:nu}".into() }],
+                    registered: true,
+                    kind: ContainerKind::Result(ftoo_manifest::corpus::ResultKind::Definition),
+                    key: "synthetic".into(),
+                    title: "Synthetic".into(),
+                    number: "1.1".into(),
+                    grade: None,
+                    grade_gap: false,
+                    effects: Vec::new(),
+                    children: vec![
+                        ResultChildPlan::Paragraph(vec![Inline::Text("Before.".into())]),
+                        ResultChildPlan::Equation(display.clone()),
+                        ResultChildPlan::Paragraph(tail),
+                    ],
+                    fragment: "result-synthetic".into(),
+                };
+    assert!(result.admitted_grants());
+    result.children.pop();
+    assert!(!result.admitted_grants());
+}
+
+#[test]
+fn support_required_native_display_survives_slot_replacement()
+-> Result<(), Box<dyn std::error::Error>> {
+    super::corpus::prefix_planning(true)
 }

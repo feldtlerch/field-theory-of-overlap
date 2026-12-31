@@ -109,8 +109,11 @@ fn observed_082_parents() {
     }
 }
 
-pub(super) fn html_admitted(eq: &EquationPlan) -> bool {
-    if scoped_display(eq) {
+pub(super) fn html_admitted(eq: &EquationPlan, parent: DisplayParent) -> bool {
+    if observed_parent(eq).is_some() && !observed_display(eq, parent) {
+        return false;
+    }
+    if observed_parent(eq).is_none() && scoped_display(eq) {
         return true;
     }
     let Some(leaves) = eq
@@ -132,20 +135,274 @@ pub(super) fn html_admitted(eq: &EquationPlan) -> bool {
         return false;
     };
     render_html(eq, &mut leaves.iter()).is_some_and(|tree| {
+        if observed_parent(eq).is_some() {
+            let mut projected = String::new();
+            super::html::serialize(&tree, &mut projected);
+            return include_str!(
+                "../../../../registry/markdown-inline-styles/candidates/088a/paper-pilot/en.html"
+            )
+            .contains(&projected);
+        }
         super::html_recovery::observed_equation(tree)
             || (eq.kind == EquationKind::Align && markdown_admitted(eq, DisplayParent::Granting))
     })
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum DisplayParent {
+    Result(ftoo_manifest::corpus::ResultKind),
     TopLevel,
     Appendix,
     Series,
     Granting,
 }
 
+pub(super) fn requires_display_css(eq: &EquationPlan) -> bool {
+    observed_parent(eq).is_some_and(|parent| observed_display(eq, parent))
+}
+
+// Bind the ordered keys to the file. The projection also identifies the unlabelled box.
+#[allow(clippy::too_many_lines)] // Keep each reviewed file and ordered key tuple explicit.
+fn observed_parent(eq: &EquationPlan) -> Option<DisplayParent> {
+    // The reduced ADR 082 operands have their own checked parents even
+    // when the probe retains the full display’s file and key.
+    if scoped_display(eq) {
+        return None;
+    }
+    let file = eq
+        .site
+        .path
+        .strip_prefix("documents/paper/parts/")?
+        .strip_suffix(".tex")?;
+    // ADR 079 transfers this anchor to a separately reviewed boxed operand.
+    if eq
+        .rows
+        .first()
+        .and_then(|row| row.label.as_ref())
+        .is_some_and(|label| label.key == "eq:op:recess")
+        && render_markdown(eq).split("\n\n").next() == Some("$$\n\\boxed{x}\n$$")
+    {
+        return None;
+    }
+    // ADR 068 probes these two corpus displays standalone at number 2.4 in adr068-display-matrix.html.
+    if eq.rows.len() == 1
+        && eq.rows[0].number.as_deref() == Some("2.4")
+        && matches!(
+            eq.rows[0].label.as_ref().map(|label| label.key.as_str()),
+            Some("eq:gen:trich" | "eq:pr:span-proof")
+        )
+    {
+        return None;
+    }
+    let keys = eq
+        .rows
+        .iter()
+        .filter_map(|row| {
+            row.label
+                .as_ref()
+                .map(|label| label.key.as_str())
+                .or_else(|| row.tag.as_ref().map(|tag| tag.key.as_str()))
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    Some(match (file, keys.as_str()) {
+        ("front", "gen:obj" | "gen:alph" | "eq:gen:fact" | "P:vec" | "")
+        | (
+            "partA",
+            "eq:epi:vel,eq:epi:null"
+            | "eq:loom:standing"
+            | "eq:loom:event"
+            | "f:ambiv,f:feltzero,f:sealed"
+            | "nrm:expo"
+            | "eq:opp:enemy",
+        )
+        | ("partB", "eq:fixed:beta")
+        | ("partC", "eq:vmoral:cancel-exact")
+        | ("partD", "eq:pr:span-proof" | "eq:conv:normalform")
+        | ("partF", "eq:bd:two" | "eq:bd:Gdef")
+        | ("gateways", "eq:anchor:split" | "nrm:assign" | "eq:hip:cartel")
+        | ("coda", "eq:coda:feet")
+        | ("appendices", "recov:estimand") => DisplayParent::TopLevel,
+        (
+            "front",
+            "eq:gen:goods,eq:gen:Srange,eq:gen:wgrade"
+            | "eq:gen:dimspace"
+            | "eq:gen:extdef,eq:gen:pool"
+            | "eq:gen:trich",
+        )
+        | (
+            "partA",
+            "eq:nrm:grid"
+            | "op:cos,op:cosev,f:couple"
+            | "eq:f:felt,f:feltmag,f:feltsign"
+            | "eq:f:cap,f:stake"
+            | "eq:c:exch"
+            | "eq:f:holonomy"
+            | "eq:f:holonomy-coherence"
+            | "eq:nrm:incl,eq:nrm:holding,eq:nrm:holding-cos"
+            | "eq:f:Ncount"
+            | "eq:f:defector"
+            | "eq:f:reach"
+            | "eq:f:eff"
+            | "eq:f:acc,eq:f:charge"
+            | "eq:f:rew"
+            | "eq:w:signed,w:con,w:rec,w:anti,w:sev,eq:will:passive-decay"
+            | "eq:w:faces,eq:w:virtue,w:exp,w:vir,w:enl,w:res",
+        )
+        | (
+            "partB",
+            "eq:dyn:flow,w:net,dyn:lapse,dyn:gamma,dyn:formclose"
+            | "eq:op:M,eq:op:Mproj"
+            | "eq:dyn:split,dyn:sym,dyn:skew"
+            | "eq:dyn:polar"
+            | "eq:dyn:pitch"
+            | "eq:dyn:jac"
+            | "eq:dyn:jaccouple",
+        )
+        | (
+            "partD",
+            "eq:pr:report,pr:colour"
+            | "eq:pr:gain"
+            | "eq:pr:span-moments"
+            | "eq:pr:span"
+            | "bf:ind,bf:unb,bf:cred,bf:mot"
+            | "eq:pr:info,eq:pr:info-unb,eq:pr:info-cred"
+            | "eq:pr:woven"
+            | "eq:pr:stand,pr:verdict",
+        )
+        | ("partF", "eq:op:recess" | "eq:deon:open" | "eq:bd:edge" | "eq:op:afriat")
+        | ("gateways", "eq:nrm:public") => {
+            DisplayParent::Result(ftoo_manifest::corpus::ResultKind::Definition)
+        }
+        ("partA", "eq:epi:decompose") => {
+            DisplayParent::Result(ftoo_manifest::corpus::ResultKind::Postulate)
+        }
+        ("partA", "eq:f:split")
+        | (
+            "partB",
+            "dyn:sub,dyn:seed,dyn:spont"
+            | "eq:dyn:moment"
+            | "eq:dyn:exact"
+            | "eq:dyn:response"
+            | "eq:J:occ"
+            | "eq:J:occ:exact"
+            | "eq:J:seal"
+            | "eq:J:broker"
+            | "eq:dyn:reconcile"
+            | "eq:dyn:floor"
+            | "eq:dyn:scramble"
+            | "eq:dyn:radial"
+            | "eq:dyn:loop"
+            | "eq:dyn:pitchpair"
+            | "eq:dyn:stand",
+        )
+        | ("partC", "eq:normative:lived-return")
+        | (
+            "partD",
+            "eq:verd:decompose"
+            | "eq:pr:agg"
+            | "eq:pr:fact-intercept"
+            | "eq:pr:verdict-colour"
+            | "eq:pr:colour-detached"
+            | "eq:conv:positive-holding"
+            | "eq:conv:telos"
+            | "eq:nrm:wedge"
+            | "eq:conv:forge",
+        )
+        | ("partE", "eq:P:nonorm-expand")
+        | ("partG", "eq:art:keepers")
+        | ("gateways", "eq:J:anchor")
+        | (
+            "appendices",
+            "eq:recov:covering" | "eq:recov:reparam" | "eq:recov:invariant" | "eq:recov:compare"
+            | "eq:recov:component",
+        ) => DisplayParent::Result(ftoo_manifest::corpus::ResultKind::Theorem),
+        ("partA", "eq:f:ceiling" | "eq:f:opp")
+        | ("partB", "eq:dyn:bif" | "eq:maint:knee" | "eq:maint:ident")
+        | ("partC", "eq:J:triage-cancel")
+        | ("partD", "eq:pr:span-model" | "eq:pr:span-ident")
+        | ("partF", "eq:decep:L")
+        | (
+            "appendices",
+            "eq:recov:woodJ,eq:recov:woodd,eq:recov:woodG"
+            | "eq:recov:sat"
+            | "eq:recov:block"
+            | "eq:recov:cleanreads,eq:recov:infopool"
+            | "recov:effreads,eq:recov:effprecision"
+            | "eq:recov:blocksum"
+            | "eq:recov:ceiling"
+            | "eq:recov:route"
+            | "eq:recov:routecorner"
+            | "eq:recov:effharm"
+            | "eq:recov:margclean"
+            | "eq:recov:marginfo"
+            | "eq:recov:certceil"
+            | "eq:recov:anchorprec"
+            | "eq:recov:anchorode"
+            | "eq:recov:anchordecay",
+        ) => DisplayParent::Result(ftoo_manifest::corpus::ResultKind::Proposition),
+        ("partB", "eq:J:power" | "eq:tremble:curve" | "eq:seal:floor")
+        | ("partD", "eq:pr:deltaspan") => {
+            DisplayParent::Result(ftoo_manifest::corpus::ResultKind::Corollary)
+        }
+        ("partC", "eq:op:vmoral,eq:op:vmoralself") => DisplayParent::Granting,
+        ("partC", "eq:vmoral:cancel") => {
+            DisplayParent::Result(ftoo_manifest::corpus::ResultKind::Lemma)
+        }
+        ("partF", "eq:bd:fabcount" | "eq:bd:burncost" | "eq:bd:fabpower")
+        | (
+            "appendices",
+            "eq:recov:reports"
+            | "eq:recov:covsplit"
+            | "eq:recov:gls"
+            | "eq:recov:spanmodel"
+            | "eq:recov:lhat,eq:recov:Q",
+        ) => DisplayParent::Result(ftoo_manifest::corpus::ResultKind::Remark),
+        ("partG", "eq:T:certnull-ceiling" | "eq:T:audited" | "eq:T:justice") => {
+            DisplayParent::Series
+        }
+        ("appendices", "eq:recov:split-cred,eq:recov:split-unbias") => {
+            DisplayParent::Result(ftoo_manifest::corpus::ResultKind::Insight)
+        }
+        ("appendices", "eq:cosine:def") => DisplayParent::Appendix,
+        _ => return None,
+    })
+}
+
+pub(super) fn observed_display(eq: &EquationPlan, parent: DisplayParent) -> bool {
+    if observed_parent(eq) != Some(parent) {
+        return false;
+    }
+    let file = eq
+        .site
+        .path
+        .rsplit('/')
+        .next()
+        .unwrap()
+        .trim_end_matches(".tex");
+    let prefix = format!("display:{file}:");
+
+    [
+        include_str!("../../../../registry/markdown-inline-styles/candidates/088a/paper-pilot/en-01.annotated.md"),
+        include_str!("../../../../registry/markdown-inline-styles/candidates/088a/paper-pilot/en-02.annotated.md"),
+        include_str!("../../../../registry/markdown-inline-styles/candidates/088a/paper-pilot/en-03.annotated.md"),
+        include_str!("../../../../registry/markdown-inline-styles/candidates/088a/paper-pilot/en-04.annotated.md"),
+        include_str!("../../../../registry/markdown-inline-styles/candidates/088a/paper-pilot/en-05.annotated.md"),
+        include_str!("../../../../registry/markdown-inline-styles/candidates/088a/paper-pilot/en-06.annotated.md"),
+    ]
+    .iter().any(|page| page.split("\n\n<!-- equation-row ").any(|block| {
+        let Some(unit)=block.trim().trim_start_matches("<!-- equation-row ").split_whitespace().next() else { return false; };
+        unit.starts_with(&prefix) && {
+            let marked=render_markdown_with_unit(eq,Some(unit)).0;
+            block.trim_end().trim_start_matches("<!-- equation-row ") == marked.trim_start_matches("<!-- equation-row ")
+        }
+    }))
+}
+
 pub(super) fn markdown_admitted(eq: &EquationPlan, parent: DisplayParent) -> bool {
+    if matches!(parent, DisplayParent::Result(_)) || observed_parent(eq).is_some() {
+        return observed_display(eq, parent);
+    }
     if scoped_display(eq) {
         return scoped_parent(eq, parent);
     }
@@ -275,6 +532,8 @@ pub(super) struct EquationTagPlan {
 
 #[derive(Clone)]
 pub(super) enum EquationAnnotationPlan {
+    Command { source: String, printed: String },
+    LineBreak,
     Prose(String),
     Math(Box<Inline>),
 }
@@ -398,6 +657,98 @@ pub(super) fn checking_visual(
     Ok((output, pending))
 }
 
+// This observed qualification lies outside the quotation. Its source is
+// compared in full before the scoped projection is used.
+const COSINE_DOMAIN: &str = r"\text{defined where }\caringcovector{i}{j}\neq0";
+
+pub(super) fn qualified_operand(source: &str) -> (&str, &str) {
+    if let Some(prefix) = source.strip_suffix(COSINE_DOMAIN)
+        && observed_operands(
+            DisplayParent::Appendix,
+            &[&prefix.split_whitespace().collect::<Vec<_>>().join(" ")],
+        )
+    {
+        return (prefix.trim_end(), COSINE_DOMAIN);
+    }
+    (source, "")
+}
+
+/// Width and font instructions belong to the display, outside the
+/// expression catalogue. Keep the source for exact native recovery and
+/// feed only checked operands and resolved annotation text to the renderer.
+pub(super) fn screen_operand(
+    source: &str,
+    lookup: Option<&super::registry::CheckedPaperLookup>,
+) -> Result<String, String> {
+    if let Some(text) = source
+        .strip_prefix(r"\textbf{")
+        .and_then(|b| b.strip_suffix('}'))
+    {
+        return Ok(format!(r"\text{{{text}}}"));
+    }
+    if let Some(body) = source.strip_prefix(r"\parbox{") {
+        let (width, contents) = body
+            .split_once(r"}{\centering")
+            .ok_or("missing centered text")?;
+        if !matches!(width, r"0.85\linewidth" | r"0.86\linewidth") {
+            return Err("unreviewed box width".into());
+        }
+        let value = contents.strip_suffix('}').ok_or("unclosed prose box")?;
+        let mut checked = String::new();
+        for (index, segment) in value.split('$').enumerate() {
+            if index % 2 == 0 {
+                write!(
+                    checked,
+                    r"\text{{{}}}",
+                    segment.split_whitespace().collect::<Vec<_>>().join(" ")
+                )
+                .expect("string write");
+            } else if matches!(segment, "=" | "k") {
+                checked.push_str(segment);
+            } else {
+                return Err("unsupported prose box operand".into());
+            }
+        }
+        return Ok(checked);
+    }
+    if !source.contains(r"\ftag") {
+        return Ok(source.into());
+    }
+    let mut rest = source;
+    let mut result = String::new();
+    while let Some((head, command)) = rest.split_once(r"\ftag") {
+        let (key, tail) = command
+            .strip_prefix("*{")
+            .or_else(|| command.strip_prefix('{'))
+            .and_then(|s| s.split_once('}'))
+            .ok_or("missing display reference")?;
+        let printed = match lookup.and_then(|book| book.resolve(key)) {
+            Some(ftoo_manifest::PaperResolution::Available(tag)) => tag.spelling,
+            Some(ftoo_manifest::PaperResolution::Documentary(tag)) => tag.spelling,
+            _ => return Err(format!("unresolved display reference {key}")),
+        };
+        if head.ends_with('(') && tail.starts_with(')') {
+            let prefix = head.trim_end_matches('(');
+            if prefix.trim().is_empty() {
+                write!(result, r"\text{{({printed})}}").expect("string write");
+                rest = &tail[1..];
+                continue;
+            }
+        }
+        if head.is_empty() && tail.is_empty() {
+            return Ok(format!(r"\text{{{printed}}}"));
+        }
+        if !head.contains(r"\text{") || !tail.starts_with(")}") {
+            return Err("unsupported display reference position".into());
+        }
+        result.push_str(&head.split_whitespace().collect::<Vec<_>>().join(" "));
+        result.push_str(&printed);
+        rest = tail;
+    }
+    result.push_str(rest);
+    Ok(result)
+}
+
 fn math_run(
     source: &str,
     expression: &ftoo_manifest::ExprDraft,
@@ -406,12 +757,22 @@ fn math_run(
     owner: &UnitSite,
     display: bool,
 ) -> Result<Inline, String> {
-    let (effect, operand) = ftoo_manifest::corpus::scoped_operand(source, display)?;
+    let (operand_source, qualification) = qualified_operand(source);
+    let (effect, operand) = ftoo_manifest::corpus::scoped_operand(operand_source, display)?;
     if let Some(scope) = effect {
         let (mut visual, pending) = checking_visual(&operand, notation)?;
         if scope == ftoo_manifest::corpus::MathScope::Grant {
             visual = format!("{} {visual}", r"\mathrel{\propto}_{\mathrm{c\colon nu}}");
         }
+        let pending = if qualification.is_empty() {
+            pending
+        } else {
+            let (tail, extra) = checking_visual(qualification, notation)?;
+            visual.push_str(&tail);
+            let mut merged = pending;
+            merged.extend(extra);
+            merged
+        };
         return Ok(Inline::Math {
             definition_site: owner.clone(),
             key: format!("{}:{}-{}", site.path, site.start_byte, site.end_byte),
@@ -483,6 +844,7 @@ fn math_run(
 }
 
 fn plan_node(
+    lookup: Option<&super::registry::CheckedPaperLookup>,
     node: &EquationNodeDraft,
     notation: &RenderableNotation<'_, '_, '_>,
     owner: &UnitSite,
@@ -493,7 +855,22 @@ fn plan_node(
             expression,
             site,
         } => EquationNodePlan::Math {
-            run: Box::new(math_run(source, expression, site, notation, owner, true)?),
+            run: Box::new({
+                let operand = screen_operand(source, lookup)?;
+                let run = math_run(operand.as_str(), expression, site, notation, owner, true)?;
+                let mut run = run;
+                if operand != *source
+                    && let Inline::Math {
+                        markdown, latex, ..
+                    } = &mut run
+                {
+                    latex.clone_from(source);
+                    if source.starts_with(r"\textbf{") {
+                        *markdown = markdown.replacen(r"\text{", r"\textbf{", 1);
+                    }
+                }
+                run
+            }),
             site: site.clone(),
         },
         EquationNodeDraft::EmptyAlignmentCell { site } => {
@@ -510,7 +887,7 @@ fn plan_node(
         EquationNodeDraft::Sequence { children, site } => EquationNodePlan::Sequence {
             children: children
                 .iter()
-                .map(|child| plan_node(child, notation, owner))
+                .map(|child| plan_node(lookup, child, notation, owner))
                 .collect::<Result<_, _>>()?,
             site: site.clone(),
         },
@@ -527,6 +904,7 @@ fn plan_node(
                 .iter()
                 .map(|row| {
                     plan_row(
+                        None,
                         row,
                         notation,
                         owner,
@@ -542,7 +920,7 @@ fn plan_node(
             site: site.clone(),
         },
         EquationNodeDraft::Boxed { child, site } => EquationNodePlan::Boxed {
-            child: Box::new(plan_node(child, notation, owner)?),
+            child: Box::new(plan_node(lookup, child, notation, owner)?),
             site: site.clone(),
         },
         EquationNodeDraft::RawMath { site, .. } | EquationNodeDraft::Outer { site, .. } => {
@@ -555,6 +933,7 @@ fn plan_node(
 }
 
 fn plan_tag(
+    lookup: Option<&super::registry::CheckedPaperLookup>,
     tag: &EquationTagCells,
     notation: &RenderableNotation<'_, '_, '_>,
     owner: &UnitSite,
@@ -562,9 +941,35 @@ fn plan_tag(
     let mut annotation = Vec::new();
     for run in &tag.annotation {
         annotation.push(match run {
+            AnnotationRun::LineBreak => EquationAnnotationPlan::LineBreak,
+            AnnotationRun::Command(source) if matches!(source.as_str(), r"$\times$" | "$=$") => {
+                EquationAnnotationPlan::Command {
+                    source: source.clone(),
+                    printed: if source == "$=$" { "=" } else { "×" }.into(),
+                }
+            }
+            AnnotationRun::Command(source) => {
+                let (name, value) = source.split_once('{').ok_or("missing annotation command")?;
+                let key = value
+                    .strip_suffix('}')
+                    .ok_or("unclosed annotation command")?;
+                let printed = match name {
+                    r"\ftag*" => match lookup.and_then(|book| book.resolve(key)) {
+                        Some(ftoo_manifest::PaperResolution::Available(tag)) => tag.spelling,
+                        Some(ftoo_manifest::PaperResolution::Documentary(tag)) => tag.spelling,
+                        _ => return Err(format!("unresolved equation reference {key}")),
+                    },
+                    r"\gradeword" | r"\emph" => key.to_owned(),
+                    _ => return Err("unsupported equation command".into()),
+                };
+                EquationAnnotationPlan::Command {
+                    source: source.clone(),
+                    printed,
+                }
+            }
             AnnotationRun::Prose(text) => EquationAnnotationPlan::Prose(text.clone()),
             AnnotationRun::Math { source, expression } => EquationAnnotationPlan::Math(Box::new(
-                math_run(source, expression, &tag.site, notation, owner, false)?,
+                math_run(source, expression, &tag.site, notation, owner, true)?,
             )),
             AnnotationRun::RawMath(_) => return Err("unparsed equation tag".into()),
         });
@@ -578,6 +983,7 @@ fn plan_tag(
 }
 
 fn plan_row(
+    lookup: Option<&super::registry::CheckedPaperLookup>,
     row: &EquationRowDraft,
     notation: &RenderableNotation<'_, '_, '_>,
     owner: &UnitSite,
@@ -629,7 +1035,7 @@ fn plan_row(
         cells: row
             .cells
             .iter()
-            .map(|node| plan_node(node, notation, owner))
+            .map(|node| plan_node(lookup, node, notation, owner))
             .collect::<Result<_, _>>()?,
         gap: row.gap,
         suppression: row.suppression,
@@ -638,7 +1044,7 @@ fn plan_row(
         tag: row
             .tag
             .as_ref()
-            .map(|tag| plan_tag(tag, notation, owner))
+            .map(|tag| plan_tag(lookup, tag, notation, owner))
             .transpose()?,
         number,
         fragment,
@@ -646,62 +1052,128 @@ fn plan_row(
     })
 }
 
+/// Check a stored operand in its enclosing display scope before projection.
+pub(super) fn parse_display_leaf(
+    leaf: &str,
+    parent: DisplayParent,
+    notation: &RenderableNotation<'_, '_, '_>,
+    lookup: &super::registry::CheckedPaperLookup,
+) -> Result<ftoo_manifest::ExprDraft, String> {
+    let checked = screen_operand(leaf, Some(lookup))?;
+    let (body, _) = qualified_operand(&checked);
+    let (effect, pure) = ftoo_manifest::corpus::scoped_operand(body, true)?;
+    if effect == Some(ftoo_manifest::corpus::MathScope::Grant) && parent != DisplayParent::Granting
+    {
+        return Err("relation outside grant".into());
+    }
+    if effect == Some(ftoo_manifest::corpus::MathScope::Quote) && parent != DisplayParent::Appendix
+    {
+        return Err("quotation outside appendix".into());
+    }
+    ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(notation.catalogue(), &pure)
+        .map(|p| p.draft().clone())
+        .map_err(|e| format!("{leaf}: {e:?}"))
+}
+
 /// Plan only a closed, admitted equation tree.
+#[allow(clippy::too_many_arguments)] // The enclosing context controls checking effects.
 pub(super) fn plan_equation(
+    parent: DisplayParent,
     equation: &EquationContainer,
     notation: &RenderableNotation<'_, '_, '_>,
-    _paper_lookup: Option<&super::registry::CheckedPaperLookup>,
+    paper_lookup: Option<&super::registry::CheckedPaperLookup>,
     numbers: &BTreeMap<String, String>,
     source: &BTreeMap<String, Vec<u8>>,
     row_numbers: Option<&super::destinations::EquationRowNumbers>,
     owner: &UnitSite,
 ) -> Result<EquationPlan, String> {
-    // The closed container owns rows; the row draft accessor is read-only.
-    let rows = equation
-        .rows()
-        .iter()
-        .enumerate()
-        .map(|(index, row)| {
-            let draft = EquationRowDraft {
-                cells: row
-                    .cells()
-                    .iter()
-                    .map(|cell| cell.draft().clone())
-                    .collect(),
-                site: row.site().clone(),
-                gap: row.gap(),
-                suppression: row.suppression(),
-                label: row.label().cloned(),
-                tag: row.tag().cloned(),
-            };
-            let outer_number = row_numbers.and_then(|numbers| {
-                numbers.get(&(
-                    equation.site().path.clone(),
-                    equation.site().start_byte,
-                    index,
-                ))
-            });
-            plan_row(
-                &draft,
-                notation,
-                owner,
-                numbers,
-                source,
-                outer_number.map(String::as_str),
-            )
-        })
-        .collect::<Result<_, _>>()?;
-    let mut plan = EquationPlan {
-        layout: equation.layout().clone(),
-        kind: equation.kind(),
-        starred: equation.starred(),
-        rows,
-        checking: equation.checking().to_vec(),
-        site: equation.site().clone(),
-        inline: Vec::new(),
-    };
-    plan.inline = plan.inline_runs().into_iter().cloned().collect();
-    Ok(plan)
+    if let (Some(lookup), Some(_)) = (paper_lookup, row_numbers)
+        && equation.site().path.starts_with("documents/paper/parts/")
+    {
+        let checked =
+            EquationContainer::prepare_display(equation.display_draft(), None, &mut |leaf| {
+                parse_display_leaf(leaf, parent, notation, lookup)
+            })
+            .map_err(|error| format!("{error:?}"))?;
+        return project_equation(
+            &checked,
+            notation,
+            paper_lookup,
+            numbers,
+            source,
+            row_numbers,
+            owner,
+        );
+    }
+    project_equation(
+        equation,
+        notation,
+        paper_lookup,
+        numbers,
+        source,
+        row_numbers,
+        owner,
+    )
+}
+
+fn project_equation(
+    equation: &EquationContainer,
+    notation: &RenderableNotation<'_, '_, '_>,
+    paper_lookup: Option<&super::registry::CheckedPaperLookup>,
+    numbers: &BTreeMap<String, String>,
+    source: &BTreeMap<String, Vec<u8>>,
+    row_numbers: Option<&super::destinations::EquationRowNumbers>,
+    owner: &UnitSite,
+) -> Result<EquationPlan, String> {
+    crate::RenderableNotation::with_display_groups(|| {
+        // The closed container owns rows; the row draft accessor is read-only.
+        let rows = equation
+            .rows()
+            .iter()
+            .enumerate()
+            .map(|(index, row)| {
+                let draft = EquationRowDraft {
+                    cells: row
+                        .cells()
+                        .iter()
+                        .map(|cell| cell.draft().clone())
+                        .collect(),
+                    site: row.site().clone(),
+                    gap: row.gap(),
+                    suppression: row.suppression(),
+                    label: row.label().cloned(),
+                    tag: row.tag().cloned(),
+                };
+                let outer_number = row_numbers.and_then(|numbers| {
+                    numbers.get(&(
+                        equation.site().path.clone(),
+                        equation.site().start_byte,
+                        index,
+                    ))
+                });
+                plan_row(
+                    paper_lookup,
+                    &draft,
+                    notation,
+                    owner,
+                    numbers,
+                    source,
+                    outer_number.map(String::as_str),
+                )
+            })
+            .collect::<Result<_, _>>()?;
+        let mut plan = EquationPlan {
+            layout: equation.layout().clone(),
+            kind: equation.kind(),
+            starred: equation.starred(),
+            rows,
+            checking: equation.checking().to_vec(),
+            site: equation.site().clone(),
+            inline: Vec::new(),
+        };
+        plan.inline = plan.inline_runs().into_iter().cloned().collect();
+        Ok(plan)
+    })
 }
 
 fn math_tex(run: &Inline) -> &str {
@@ -735,11 +1207,34 @@ fn environment(kind: GridKind) -> &'static str {
     }
 }
 
+fn display_mark(mark: char) -> String {
+    match mark {
+        '≈' => r"\approx ",
+        '≤' => r"\le ",
+        '⧸' => r"\Big/ ",
+        '⊊' => r"\subsetneq ",
+        '⊋' => r"\supsetneq ",
+        '⟼' => r"\longmapsto ",
+        '⇏' => r"\not\Rightarrow ",
+        '⟹' => r"\Longrightarrow ",
+        '⇒' => r"\Rightarrow ",
+        '⟺' => r"\Longleftrightarrow ",
+        '⇔' => r"\iff ",
+        '≠' => r"\neq ",
+        '≥' => r"\ge ",
+        '⊥' => r"\perp ",
+        '≡' => r"\equiv ",
+        '∈' => r"\in ",
+        _ => return mark.to_string(),
+    }
+    .into()
+}
+
 fn render_node(output: &mut String, node: &EquationNodePlan) {
     match node {
         EquationNodePlan::Math { run, .. } => output.push_str(math_tex(run)),
         EquationNodePlan::EmptyAlignmentCell { .. } => {}
-        EquationNodePlan::Punctuation { mark, .. } => output.push(*mark),
+        EquationNodePlan::Punctuation { mark, .. } => output.push_str(&display_mark(*mark)),
         EquationNodePlan::Spacing { intent, .. } => output.push_str(spacing(*intent)),
         EquationNodePlan::Sequence { children, .. } => {
             for child in children {
@@ -814,8 +1309,18 @@ fn screen_node(output: &mut String, node: &EquationNodePlan) {
     match node {
         EquationNodePlan::Math { run, .. } => output.push_str(screen_math(run)),
         EquationNodePlan::EmptyAlignmentCell { .. } => {}
-        EquationNodePlan::Punctuation { mark, .. } => output.push(*mark),
-        EquationNodePlan::Spacing { intent, .. } => output.push_str(spacing(*intent)),
+        EquationNodePlan::Punctuation { mark, .. } => output.push_str(&display_mark(*mark)),
+        EquationNodePlan::Spacing { intent, .. } => {
+            output.push_str(spacing(*intent));
+            // An expanded operand can begin with a Latin letter. End the
+            // control word before joining the Markdown display leaves.
+            if matches!(
+                intent,
+                MathSpacingIntent::Quad | MathSpacingIntent::DoubleQuad
+            ) {
+                output.push(' ');
+            }
+        }
         EquationNodePlan::Sequence { children, .. } => {
             for child in children {
                 screen_node(output, child);
@@ -944,6 +1449,8 @@ pub(super) fn render_markdown_with_unit(
         math.push_str("\n\\end{aligned}");
     }
     let math = super::plan::markdown_display_spelling(&math);
+    // Forge spelling may insert a separator after the last control word.
+    let math = math.trim_end();
     let mut output = format!("$$\n{math}\n$$");
     let mut spans = Vec::new();
     let mut trailing = String::new();
@@ -968,12 +1475,21 @@ pub(super) fn render_markdown_with_unit(
             }
             for annotation in &tag.annotation {
                 match annotation {
+                    EquationAnnotationPlan::LineBreak => trailing.push_str("<br>"),
+                    EquationAnnotationPlan::Command { source, printed } => {
+                        let value = super::markdown::text(printed);
+                        if source.starts_with(r"\emph{") {
+                            write!(trailing, "*{value}*").expect("string write");
+                        } else {
+                            trailing.push_str(&value);
+                        }
+                    }
                     EquationAnnotationPlan::Prose(value) => {
                         trailing.push_str(&super::markdown::text(value));
                     }
                     EquationAnnotationPlan::Math(run) => {
                         trailing.push_str("$`");
-                        trailing.push_str(screen_math(run));
+                        trailing.push_str(&super::plan::forge_inline_math(screen_math(run)));
                         trailing.push_str("`$");
                     }
                 }
@@ -1031,6 +1547,23 @@ pub(super) fn render_markdown_with_unit(
     (output, spans)
 }
 
+#[test]
+fn forge_display_spelling_keeps_operator_gaps_and_escapes_hashes() {
+    let source = r"{\operatorname{Var}}\hspace{0.1667em}{x}[\#]";
+    let projected = super::plan::markdown_display_spelling(source);
+    assert_eq!(projected, r"{\mathrm{Var}}\hspace{0.1667em}{x}[\\#]");
+    assert_eq!(
+        super::plan::markdown_display_spelling(r"\mathrm{Var}"),
+        r"\mathrm{Var}"
+    );
+    assert_eq!(
+        super::plan::markdown_display_spelling(r"\operatorname*{arg\,max}_{i}"),
+        r"\mathop{\mathrm{arg\hspace{0.1667em}max}}_{i}"
+    );
+}
+
+// Both recovery roles compare against the original plan's exact projection.
+// Blindly inverting upright prose would turn authored roman text into operators.
 #[allow(dead_code)] // Clean spelling remains available for corpus text recovery.
 pub(super) fn recover_markdown(source: &str, plan: &EquationPlan) -> Option<String> {
     (source == render_markdown(plan)).then(|| render_latex(plan))
@@ -1230,6 +1763,19 @@ fn html_row<'a>(
             }
             for run in &tag.annotation {
                 annotation.push(match run {
+                    EquationAnnotationPlan::LineBreak => html_element(
+                        "span",
+                        vec![("class".into(), "annotation-break".into())],
+                        vec![Node::Text("\n".into())],
+                    ),
+                    EquationAnnotationPlan::Command { source, printed } => {
+                        let name = if source.starts_with(r"\emph{") {
+                            "em"
+                        } else {
+                            "span"
+                        };
+                        html_element(name, vec![], vec![Node::Text(printed.clone())])
+                    }
                     EquationAnnotationPlan::Prose(value) => Node::Text(value.clone()),
                     EquationAnnotationPlan::Math(run) => {
                         let prepared = leaves.next()?;
@@ -1331,8 +1877,17 @@ pub(super) fn render_latex(plan: &EquationPlan) -> String {
                 tag.key
             )
             .expect("string write");
+            let stacked = tag
+                .annotation
+                .iter()
+                .any(|item| matches!(item, EquationAnnotationPlan::LineBreak));
+            if stacked {
+                output.push_str(r"\vtop{\hbox{");
+            }
             for run in &tag.annotation {
                 match run {
+                    EquationAnnotationPlan::Command { source, .. } => output.push_str(source),
+                    EquationAnnotationPlan::LineBreak => output.push_str(r"}\hbox{\ "),
                     EquationAnnotationPlan::Prose(text) => {
                         output.push_str(&super::latex::text(text));
                     }
@@ -1342,6 +1897,9 @@ pub(super) fn render_latex(plan: &EquationPlan) -> String {
                         output.push('$');
                     }
                 }
+            }
+            if stacked {
+                output.push_str("}}");
             }
             output.push('}');
         }
@@ -1385,7 +1943,7 @@ impl LatexCursor<'_> {
         match node {
             EquationNodePlan::Math { run, .. } => self.eat(math_tex(run)),
             EquationNodePlan::EmptyAlignmentCell { .. } => Some(()),
-            EquationNodePlan::Punctuation { mark, .. } => self.eat(&mark.to_string()),
+            EquationNodePlan::Punctuation { mark, .. } => self.eat(&display_mark(*mark)),
             EquationNodePlan::Spacing { intent, .. } => self.eat(spacing(*intent)),
             EquationNodePlan::Sequence { children, .. } => {
                 for child in children {
@@ -1474,8 +2032,17 @@ pub(super) fn recover_latex(source: &str, plan: &EquationPlan) -> Option<String>
                 if tag.star { "*" } else { "" },
                 tag.key
             ))?;
+            let stacked = tag
+                .annotation
+                .iter()
+                .any(|item| matches!(item, EquationAnnotationPlan::LineBreak));
+            if stacked {
+                cursor.eat(r"\vtop{\hbox{")?;
+            }
             for run in &tag.annotation {
                 match run {
+                    EquationAnnotationPlan::Command { source, .. } => cursor.eat(source)?,
+                    EquationAnnotationPlan::LineBreak => cursor.eat(r"}\hbox{\ ")?,
                     EquationAnnotationPlan::Prose(text) => cursor.eat(&super::latex::text(text))?,
                     EquationAnnotationPlan::Math(run) => {
                         cursor.eat("$")?;
@@ -1483,6 +2050,9 @@ pub(super) fn recover_latex(source: &str, plan: &EquationPlan) -> Option<String>
                         cursor.eat("$")?;
                     }
                 }
+            }
+            if stacked {
+                cursor.eat("}}")?;
             }
             cursor.eat("}")?;
         }
@@ -1624,6 +2194,7 @@ mod tests {
         };
         let checked = EquationContainer::admit(draft).unwrap();
         let plan = plan_equation(
+            super::DisplayParent::TopLevel,
             &checked,
             &notation,
             None,
@@ -1662,6 +2233,7 @@ mod tests {
             let sources = BTreeMap::from([(path.clone(), source.into_bytes())]);
             let numbers = BTreeMap::from([(key.to_owned(), "1.1".to_owned())]);
             let plan = plan_equation(
+                super::DisplayParent::TopLevel,
                 &checked,
                 &notation,
                 None,

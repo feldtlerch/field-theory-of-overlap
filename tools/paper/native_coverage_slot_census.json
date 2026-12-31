@@ -3,7 +3,7 @@
   "source": "documents/paper/explainer/explainer.tex",
   "source_sha256": "de6077178f755a6b746de408812a350ada62287718b52f7e4661b27af3a36031",
   "source_list_digest": "e3fa37f59b91c9d640737b309e7dcbd72e532fd29d998f6841b0ef117ea111fd",
-  "import_context_digest": "b6738ac37f8ca29b0dd5be659a665f6967fdd4ae70ee11473439123c3223529d",
+  "import_context_digest": "21a8ccb01f2a35e924c183352d4b0aceaa9c86da457f5f5266ab5eca15469cdf",
   "source_digests": {
     "documents/paper/explainer/explainer.tex": "de6077178f755a6b746de408812a350ada62287718b52f7e4661b27af3a36031",
     "documents/paper/parts/front.tex": "cd1ab44b4253c67b57f095c36837711444251fc895cade0492b8dca63d8cdf76",
@@ -156,8 +156,7 @@
       "refusal_kinds": {
         "unsupported environment center": 1,
         "unsupported environment econ": 9,
-        "unsupported environment table": 3,
-        "unsupported eqtag prose command": 5
+        "unsupported environment table": 3
       }
     },
     "documents/paper/parts/partB.tex": {
@@ -199,7 +198,6 @@
         "styled mathematics": 1,
         "unsupported environment econ": 7,
         "unsupported environment table": 1,
-        "unsupported eqtag prose command": 1,
         "unsupported result child": 1
       }
     },
@@ -272,8 +270,7 @@
       },
       "refusal_kinds": {
         "unsupported environment econ": 4,
-        "unsupported environment table": 4,
-        "unsupported eqtag prose command": 1
+        "unsupported environment table": 4
       }
     },
     "documents/paper/parts/partD.tex": {

@@ -207,6 +207,12 @@ pub enum PrimitiveOperation {
     CenteredDotMark,
     ForAll,
     Exists,
+    PrimeMark,
+    AsteriskMark,
+    ParallelMark,
+    Restriction,
+    Condition,
+    EmptyIndex,
 }
 impl PrimitiveOperation {
     /// Operations whose nullary spelling is an independent mathematical symbol.
@@ -263,6 +269,13 @@ impl PrimitiveOperation {
     #[allow(clippy::too_many_lines, clippy::match_same_arms)]
     pub const fn host_tokens(self) -> &'static [&'static str] {
         match self {
+            Self::PrimeMark => &["\\prime"],
+            Self::AsteriskMark => &["\\ast"],
+            Self::ParallelMark => &["\\parallel"],
+            Self::Restriction => &["\\big"],
+            Self::Condition => &[":"],
+            Self::EmptyIndex => &["\\mathord"],
+
             Self::UprightActual => &["\\mathrm"],
             Self::UprightAnch => &["\\mathrm"],
             Self::UprightAuth => &["\\mathrm"],
@@ -456,6 +469,13 @@ impl PrimitiveOperation {
     #[allow(clippy::too_many_lines, clippy::match_same_arms)]
     pub const fn unicode_scalar(self) -> Option<&'static str> {
         match self {
+            Self::PrimeMark
+            | Self::AsteriskMark
+            | Self::ParallelMark
+            | Self::Restriction
+            | Self::Condition
+            | Self::EmptyIndex => None,
+
             Self::UprightActual
             | Self::UprightAnch
             | Self::UprightAuth
@@ -651,7 +671,11 @@ impl PrimitiveOperation {
     #[allow(clippy::too_many_lines)]
     pub const fn arity(self) -> u8 {
         match self {
-            Self::UprightActual
+            Self::PrimeMark
+            | Self::AsteriskMark
+            | Self::ParallelMark
+            | Self::EmptyIndex
+            | Self::UprightActual
             | Self::UprightAnch
             | Self::UprightAuth
             | Self::UprightAuthor
@@ -798,7 +822,9 @@ impl PrimitiveOperation {
             | Self::Norm
             | Self::AngleBrackets => 1,
 
-            Self::Fraction
+            Self::Restriction
+            | Self::Condition
+            | Self::Fraction
             | Self::Subscript
             | Self::Superscript
             | Self::Add
@@ -1157,9 +1183,15 @@ pub enum PrimitiveId {
     CenteredDotMark,
     ForAll,
     Exists,
+    PrimeMark,
+    AsteriskMark,
+    ParallelMark,
+    Restriction,
+    Condition,
+    EmptyIndex,
 }
 impl PrimitiveId {
-    pub const ALL: [Self; 189] = [
+    pub const ALL: [Self; 195] = [
         Self::Alpha,
         Self::Beta,
         Self::Fraction,
@@ -1349,6 +1381,12 @@ impl PrimitiveId {
         Self::Bold,
         Self::SansSerif,
         Self::Blackboard,
+        Self::PrimeMark,
+        Self::AsteriskMark,
+        Self::ParallelMark,
+        Self::Restriction,
+        Self::Condition,
+        Self::EmptyIndex,
     ];
     #[must_use]
     #[allow(clippy::too_many_lines)]
@@ -1544,6 +1582,12 @@ impl PrimitiveId {
             Self::CenteredDotMark => "centered-dot-mark",
             Self::ForAll => "for-all",
             Self::Exists => "exists",
+            Self::PrimeMark => "prime-mark",
+            Self::AsteriskMark => "asterisk-mark",
+            Self::ParallelMark => "parallel-mark",
+            Self::Restriction => "restriction",
+            Self::Condition => "condition",
+            Self::EmptyIndex => "empty-index",
         }
     }
     #[must_use]
@@ -1740,6 +1784,12 @@ impl PrimitiveId {
             Self::CenteredDotMark => PrimitiveOperation::CenteredDotMark,
             Self::ForAll => PrimitiveOperation::ForAll,
             Self::Exists => PrimitiveOperation::Exists,
+            Self::PrimeMark => PrimitiveOperation::PrimeMark,
+            Self::AsteriskMark => PrimitiveOperation::AsteriskMark,
+            Self::ParallelMark => PrimitiveOperation::ParallelMark,
+            Self::Restriction => PrimitiveOperation::Restriction,
+            Self::Condition => PrimitiveOperation::Condition,
+            Self::EmptyIndex => PrimitiveOperation::EmptyIndex,
         }
     }
 }

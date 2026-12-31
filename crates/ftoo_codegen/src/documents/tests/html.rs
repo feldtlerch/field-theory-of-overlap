@@ -335,6 +335,7 @@ fn support_required_checked_equation_screens_render_and_refuse_mutations()
             let numbers = BTreeMap::from([(key.to_owned(), "2.3".to_owned())]);
             let sources = BTreeMap::from([(path.to_owned(), source.as_bytes().to_vec())]);
             let eq = super::super::equation::plan_equation(
+                super::super::equation::DisplayParent::TopLevel,
                 &checked,
                 notation,
                 None,
@@ -350,7 +351,10 @@ fn support_required_checked_equation_screens_render_and_refuse_mutations()
             plan.blocks[1].paragraph = false;
             plan.blocks[1].runs.clear();
             plan.blocks[1].plain = Some(plan::PlainBlock::Equation(Box::new(eq.clone())));
-            assert!(super::super::equation::html_admitted(&eq));
+            assert!(super::super::equation::html_admitted(
+                &eq,
+                super::super::equation::DisplayParent::TopLevel
+            ));
             if structure == "boxed" {
                 let mut unseen = eq.clone();
                 let super::super::equation::EquationNodePlan::Boxed { child, .. } =
@@ -505,6 +509,7 @@ fn support_required_checked_equation_screens_render_and_refuse_mutations()
             let numbers = BTreeMap::from([(key.to_owned(), "2.4".to_owned())]);
             let sources = BTreeMap::from([(path.clone(), source.into_bytes())]);
             let eq = super::super::equation::plan_equation(
+                super::super::equation::DisplayParent::TopLevel,
                 &checked,
                 notation,
                 None,
@@ -1970,7 +1975,10 @@ fn top_level_display_keeps_the_appendix_scope_gap() {
         inline: vec![],
     };
     assert!(super::super::equation::scoped_display(&equation));
-    assert!(super::super::equation::html_admitted(&equation));
+    assert!(super::super::equation::html_admitted(
+        &equation,
+        super::super::equation::DisplayParent::TopLevel
+    ));
     let mut plan = prose_plan("Words.");
     plan.blocks[1].plain = Some(plan::PlainBlock::Equation(Box::new(equation)));
     let gaps = plan::html_gaps(&plan);

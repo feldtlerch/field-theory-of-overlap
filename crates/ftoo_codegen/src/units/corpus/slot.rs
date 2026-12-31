@@ -124,8 +124,16 @@ fn equation_tag(node: &Node, text: &str) -> Result<EquationTagCells, Box<UnitDia
             let value = string(pair[1])?;
             match kind.as_str() {
                 "prose" => Ok(AnnotationRun::Prose(value)),
+                "command" if AnnotationRun::valid_command(&value) => {
+                    Ok(AnnotationRun::Command(value))
+                }
+                "line-break" if value.is_empty() => Ok(AnnotationRun::LineBreak),
                 "math" => Ok(AnnotationRun::RawMath(value)),
-                _ => Err(token(pair[0].site.clone(), kind, &["prose", "math"])),
+                _ => Err(token(
+                    pair[0].site.clone(),
+                    kind,
+                    &["prose", "command", "line-break", "math"],
+                )),
             }
         })
         .collect::<Result<Vec<_>, _>>()?;

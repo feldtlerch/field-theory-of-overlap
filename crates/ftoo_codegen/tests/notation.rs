@@ -32,8 +32,8 @@ fn support_required_complete_typesetter_consumer_requires_prepared_support()
     let snapshot = ftoo_manifest::Snapshot::capture(book.graph());
     let prepared = prepare_notation(&n)?;
     // The production catalogue includes all admitted generated declarations.
-    assert_eq!(prepared.sweep_rows().len(), 19_578);
-    assert_eq!(prepared.typesetting_calls(), 39_444);
+    assert_eq!(prepared.sweep_rows().len(), 20_970);
+    assert_eq!(prepared.typesetting_calls(), 42_228);
     let expression = prepared.check_expression(ExprDraft::Call {
         callee: Callee::Definition(DefinitionId::Dimension),
         arguments: vec![ExprDraft::Literal { value: "x".into() }],
