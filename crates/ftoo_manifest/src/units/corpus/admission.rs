@@ -14,8 +14,26 @@ pub enum SlotStyle {
     Emphasis,
 }
 
+impl SlotRun {
+    /// Canonical print prefix. Only paragraph admission accepts this run at position zero.
+    #[must_use]
+    pub fn paragraph_prefix(&self) -> Option<String> {
+        let Self::ParagraphLayout(intent) = self else {
+            return None;
+        };
+        match intent.as_str() {
+            "noindent" => Some("\\noindent ".into()),
+            "lastline" | "stretch=2em" | "stretch=2em,wholewords" => {
+                Some(format!("\\PaperParagraph{{{intent}}}"))
+            }
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SlotRun {
+    ParagraphLayout(String),
     Gloss {
         term: Vec<Self>,
         explanation: Vec<Self>,
@@ -66,6 +84,7 @@ pub enum SlotRun {
         kind: SlotStyle,
         children: Vec<Self>,
     },
+    ControlSpace,
     EnSpace,
     Quad,
     QQuad,
@@ -522,6 +541,16 @@ fn semantic_run(run: &SlotRun, companion: bool) -> bool {
     }
 }
 
+fn paragraph_runs(runs: &[SlotRun]) -> &[SlotRun] {
+    if let [prefix, prose @ ..] = runs
+        && prefix.paragraph_prefix().is_some()
+    {
+        prose
+    } else {
+        runs
+    }
+}
+
 fn valid_runs(runs: &[SlotRun], inside_style: bool) -> bool {
     if runs.is_empty() {
         return false;
@@ -530,6 +559,7 @@ fn valid_runs(runs: &[SlotRun], inside_style: bool) -> bool {
     let mut visible = false;
     for run in runs {
         match run {
+            SlotRun::ParagraphLayout(_) => return false,
             SlotRun::InvisibleHandle { key } => {
                 if inside_style
                     || visible
@@ -585,6 +615,7 @@ fn valid_runs(runs: &[SlotRun], inside_style: bool) -> bool {
             | SlotRun::CompanionReference { .. }
             | SlotRun::Quad
             | SlotRun::QQuad
+            | SlotRun::ControlSpace
             | SlotRun::EnSpace => {
                 if inside_style || merges_tex_text(&adjacent_text) {
                     return false;
@@ -628,6 +659,8 @@ fn has_invisible_handle(runs: &[SlotRun]) -> bool {
         | SlotRun::VisibleHandle { .. }
         | SlotRun::BibliographyCitation { .. }
         | SlotRun::CompanionReference { .. }
+        | SlotRun::ParagraphLayout(_)
+        | SlotRun::ControlSpace
         | SlotRun::EnSpace
         | SlotRun::Quad
         | SlotRun::QQuad
@@ -650,6 +683,8 @@ fn has_paper_tag(runs: &[SlotRun]) -> bool {
         | SlotRun::VisibleHandle { .. }
         | SlotRun::BibliographyCitation { .. }
         | SlotRun::CompanionReference { .. }
+        | SlotRun::ParagraphLayout(_)
+        | SlotRun::ControlSpace
         | SlotRun::EnSpace
         | SlotRun::Quad
         | SlotRun::QQuad
@@ -661,6 +696,19 @@ fn result_mint(draft: &SlotDraft, target: &str, key: &str, source: &str) -> bool
     matches!(&draft.paper_mint, Some(mint)
         if mint.selector == target && mint.key == key
             && mint.declaration.file == source && mint.placement.file == source)
+}
+
+fn checked_handles(draft: &SlotDraft, handles: &[&String], source: &str) -> bool {
+    let unique: std::collections::BTreeSet<_> = handles.iter().copied().collect();
+    (handles.is_empty() || draft.document == "paper-pilot")
+        && unique.len() == handles.len()
+        && handles.len() == draft.handle_mints.len()
+        && handles.iter().zip(&draft.handle_mints).all(|(key, mint)| {
+            mint.key == **key
+                && mint.selector == **key
+                && mint.declaration.file == source
+                && mint.placement.file == source
+        })
 }
 
 /// Admit the native grammar and resolve every inherited child without reading old source bytes.
@@ -854,7 +902,19 @@ fn admit_slot_inner(
                     draft.paper_mint.is_none()
                 }
             };
-            if !draft.handle_mints.is_empty() || !valid_mint {
+            let handles: Vec<_> = children
+                .iter()
+                .filter_map(|child| match child {
+                    ResultChild::Paragraph(runs) => Some(runs),
+                    _ => None,
+                })
+                .flatten()
+                .filter_map(|run| match run {
+                    SlotRun::VisibleHandle { key } => Some(key),
+                    _ => None,
+                })
+                .collect();
+            if !valid_mint || !checked_handles(&draft, &handles, source) {
                 return Err(SlotFault::SourceMint);
             }
             let valid_title = match header {
@@ -902,7 +962,23 @@ fn admit_slot_inner(
                 _ => return Err(SlotFault::ChildOrder { index: 0 }),
             };
             if !draft.handle_mints.is_empty()
-                || if label.is_empty() || draft.document == "explainer-pilot" {
+                || if draft.document == "explainer-pilot" {
+                    if label.is_empty() {
+                        draft.paper_mint.is_some()
+                    } else {
+                        !matches!(
+                            label.as_str(),
+                            "xstmt:plain"
+                                | "xstmt:comovement"
+                                | "xstmt:converter"
+                                | "xstmt:fact"
+                                | "xstmt:fidelity"
+                                | "xstmt:sweep"
+                                | "xstmt:verdict"
+                                | "xstmt:place"
+                        ) || !result_mint(&draft, label, label, source)
+                    }
+                } else if label.is_empty() {
                     draft.paper_mint.is_some()
                 } else {
                     !result_mint(&draft, label, label, source)
@@ -988,8 +1064,20 @@ fn admit_slot_inner(
                     }
                 }
                 ResultChild::Paragraph(runs)
-                    if valid_runs(runs, false)
-                        && !runs.iter().any(paragraph_semantic)
+                    if valid_runs(paragraph_runs(runs), false)
+                        && runs.iter().all(|run| match run {
+                            SlotRun::Virtue {
+                                companion: false, ..
+                            } => {
+                                matches!(container, SlotBlock::Statement { .. })
+                                    && semantic_run(run, false)
+                            }
+                            SlotRun::VisibleHandle { .. } => {
+                                matches!(container, SlotBlock::Result { .. })
+                                    && semantic_run(run, false)
+                            }
+                            _ => !paragraph_semantic(run),
+                        })
                         && !has_invisible_handle(runs) => {}
                 ResultChild::Equation(_) if matches!(container, SlotBlock::Epist { .. }) => {
                     return Err(SlotFault::ChildOrder { index });
@@ -1033,17 +1121,7 @@ fn admit_slot_inner(
     if let [SlotBlock::SeriesList { items }] = draft.blocks.as_slice() {
         handles.extend(items.iter().map(|item| &item.key));
     }
-    let unique: std::collections::BTreeSet<_> = handles.iter().copied().collect();
-    if !handles.is_empty() && draft.document != "paper-pilot"
-        || unique.len() != handles.len()
-        || handles.len() != draft.handle_mints.len()
-        || handles.iter().zip(&draft.handle_mints).any(|(key, mint)| {
-            mint.key != **key
-                || mint.selector != **key
-                || mint.declaration.file != source
-                || mint.placement.file != source
-        })
-    {
+    if !checked_handles(&draft, &handles, source) {
         return Err(SlotFault::SourceMint);
     }
     if let [
@@ -1256,7 +1334,7 @@ fn admit_slot_inner(
                 }
             }
             SlotBlock::Paragraph { runs }
-                if !valid_runs(runs, false)
+                if !valid_runs(paragraph_runs(runs), false)
                     || runs.iter().any(|run| {
                         paragraph_semantic(run)
                             && !semantic_run(run, draft.document == "explainer-pilot")
@@ -1310,6 +1388,16 @@ fn decoded_text(value: &str, final_run: bool) -> String {
     output
 }
 
+fn imported_spacing(intent: &str) -> Option<SlotRun> {
+    match intent {
+        "control-space" => Some(SlotRun::ControlSpace),
+        "en-space" => Some(SlotRun::EnSpace),
+        "quad" => Some(SlotRun::Quad),
+        "qquad" => Some(SlotRun::QQuad),
+        _ => None,
+    }
+}
+
 fn imported_runs(runs: &[Run], final_paragraph: bool, math: &[MathDraft]) -> Option<Vec<SlotRun>> {
     runs.iter()
         .enumerate()
@@ -1317,12 +1405,7 @@ fn imported_runs(runs: &[Run], final_paragraph: bool, math: &[MathDraft]) -> Opt
             Run::Text {
                 decoded,
                 spacing_intent,
-            } if decoded == " " && spacing_intent != "source" => match spacing_intent.as_str() {
-                "en-space" => Some(SlotRun::EnSpace),
-                "quad" => Some(SlotRun::Quad),
-                "qquad" => Some(SlotRun::QQuad),
-                _ => None,
-            },
+            } if decoded == " " && spacing_intent != "source" => imported_spacing(spacing_intent),
             Run::Text {
                 decoded,
                 spacing_intent,
@@ -1413,6 +1496,20 @@ fn imported_runs(runs: &[Run], final_paragraph: bool, math: &[MathDraft]) -> Opt
         .collect()
 }
 
+fn checked_paragraph(layout: &[String], runs: &[Run], math: &[MathDraft]) -> Option<Vec<SlotRun>> {
+    let mut decoded = imported_runs(runs, true, math)?;
+    match layout {
+        [] => {}
+        [intent] => {
+            let prefix = SlotRun::ParagraphLayout(intent.clone());
+            prefix.paragraph_prefix()?;
+            decoded.insert(0, prefix);
+        }
+        _ => return None,
+    }
+    Some(decoded)
+}
+
 fn imported_child(block: &super::BlockDraft, label: &str, math: &[MathDraft]) -> Option<SlotBlock> {
     if block.status != BlockStatus::Decoded {
         return None;
@@ -1439,8 +1536,8 @@ fn imported_child(block: &super::BlockDraft, label: &str, math: &[MathDraft]) ->
                 layout,
                 runs,
             },
-        ) if layout.is_empty() => Some(SlotBlock::Paragraph {
-            runs: imported_runs(runs, true, math)?,
+        ) => Some(SlotBlock::Paragraph {
+            runs: checked_paragraph(layout, runs, math)?,
         }),
         (BlockKind::ExistingNativeInclusion, BlockFields::NativeInclusion { unit, role, .. })
             if role == "paragraph" =>
@@ -2077,7 +2174,7 @@ pub fn check_transfer_with_headings(
                     layout,
                     runs: actual,
                 },
-            ) if layout.is_empty() => {
+            ) => {
                 let boundary = source
                     .paragraph_boundaries
                     .iter()
@@ -2098,7 +2195,7 @@ pub fn check_transfer_with_headings(
                 {
                     return Err(SlotFault::SourceBlock { index });
                 }
-                if imported_runs(actual, true, &source.math).as_deref() != Some(runs) {
+                if checked_paragraph(layout, actual, &source.math).as_deref() != Some(runs) {
                     return Err(SlotFault::SourceContent { index });
                 }
             }
@@ -2132,8 +2229,7 @@ fn check_container_children(
                 && *continuation
                     == (position > 0
                         && matches!(children[position - 1], ResultChild::Equation(_)))
-                && layout.is_empty()
-                && imported_runs(runs, true, &source.math).as_deref() == Some(expected) => {}
+                && checked_paragraph(layout, runs, &source.math).as_deref() == Some(expected) => {}
             (ResultChild::Block(inner), BlockFields::NativeInclusion { unit, role, marker })
                 if actual.kind == BlockKind::ExistingNativeInclusion
                     && matches!(inner.as_ref(),SlotBlock::Use {unit:expected,role:owner} if expected==unit && owner==role && marker==&format!("% generated: {unit}")) =>

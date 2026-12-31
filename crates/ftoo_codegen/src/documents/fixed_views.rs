@@ -659,16 +659,17 @@ fn concordance(
         decode_part(path, part, native, &mut origins, &mut rows)
             .map_err(|error| located(path, error))?;
         let local = &rows[start..];
-        let count = local.iter().filter(|row| row.origin == path).count();
         let wanted = match path {
             "documents/paper/parts/partA.tex" => 9,
             "documents/paper/parts/partB.tex" => 7,
-            "documents/paper/parts/partC.tex" | "documents/paper/parts/partD.tex" => 4,
-            "documents/paper/parts/front.tex" | "documents/paper/parts/partE.tex" => 1,
-            "documents/paper/parts/coda.tex" => 0,
+            "documents/paper/parts/partC.tex" => 4,
+            "documents/paper/parts/partD.tex" => 5,
+            "documents/paper/parts/front.tex"
+            | "documents/paper/parts/partE.tex"
+            | "documents/paper/parts/coda.tex" => 1,
             _ => 2,
         };
-        inventory(count, wanted, "economics").map_err(|error| located(path, error))?;
+        inventory(local.len(), wanted, "economics").map_err(|error| located(path, error))?;
         for entry in local {
             let tag = &entry.tag.raw;
             if !tags.insert(tag.clone()) {
@@ -1421,6 +1422,17 @@ mod tests {
         assert_eq!(views.skipped[0][1].raw, "stochastic");
     }
     #[test]
+    fn moving_one_native_marker_between_parts_refuses() {
+        let mut files = sources();
+        let marker = format!("% generated: {POW}");
+        assert!(files[10].contains(&marker));
+        files[10] = files[10].replace(&marker, "");
+        files[PART_START + 1].push('\n');
+        files[PART_START + 1].push_str(&marker);
+        assert!(parse_views(&slices(&files), &native()).is_err());
+    }
+
+    #[test]
     fn appendix_scope_and_native_origins() {
         let mut files = sources();
         let appendix = files.last_mut().unwrap();
@@ -1460,7 +1472,7 @@ mod tests {
         );
         assert_eq!(
             parse_views(&slices(&files), &native()[..1]).unwrap_err(),
-            Located(INPUTS[4].0, Box::new(MissingRow("economics")))
+            Located(PARTS[9], Box::new(MissingRow("economics")))
         );
     }
 }

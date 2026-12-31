@@ -12,7 +12,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from prepare import scope_fragments, declared_fragments, apply_fragment_replacements, corpus_slot_bodies, checked_econ_fragment, checked_equation_body
-from identities import input_paths
+from identities import EXPLAINER_STATEMENTS, input_paths
 import meson_adapter
 
 FRAGMENTS = tuple(row[:4] for row in scope_fragments(pathlib.Path(__file__).resolve().parents[2]))
@@ -419,6 +419,31 @@ class ContainerPreparation(unittest.TestCase):
                     check(changed)
         return bodies
 
+    def test_registered_child_owns_one_handle_and_reads_one_tag(self):
+        path = 'units/fixtures/result-modest.toml'
+        owner = tomllib.loads((self.repository/path).read_text())['unit']
+        block = owner['blocks'][0]
+        row = dict(unit=owner['id'], key=block['key'], unit_site=dict(file=path))
+        block['children'] = [dict(kind='paragraph', runs=[
+            dict(kind='text', decoded='Seen '), dict(kind='visible-handle', key='P:anti'),
+            dict(kind='text', decoded=' by '),
+            dict(kind='paper-tag', command=r'\ftag', key='g:rec', star=False)])]
+        owner['documentary-targets']['P:anti'] = 'P:anti'
+        data = ('\\begin{definition}[\\hdr{nrm:modest}]\\grade{nec}\\PaperGradeGap{-2pt}\n  Seen \\handle{P:anti} by \\ftag{g:rec}\n\\end{definition}\n').encode()
+        entries = {'P:anti': dict(source_status='paper', spelling='P:anti'),
+                   'g:rec': {'source_status': 'admitted', 'corpus-reference': True}}
+
+        def check(value):
+            return corpus_slot_bodies(value, owner['id'], 'fixture.tex', 'source.tex', self.repository,
+                                      set(), [row], corpus_by_id={owner['id']: [owner]},
+                                      load_unit=lambda file: owner if file == self.repository/path else {},
+                                      get_bindings=lambda: entries)
+
+        self.assertEqual(len(check(data)[0]), 1)
+        for altered in (data.replace(b'handle', b'handle*'), data.replace(b'P:anti', b'g:rec')):
+            with self.assertRaises(ValueError):
+                check(altered)
+
     def test_registered_source_and_duplicate_handle(self):
         path = 'units/fixtures/result-modest.toml'
         owner = tomllib.loads((self.repository/path).read_text())['unit']
@@ -490,6 +515,45 @@ class ContainerPreparation(unittest.TestCase):
         for owners in ([], [entry, entry], [entry | dict(document='explainer-pilot')]):
             with self.assertRaisesRegex(ValueError, '(?:Corpus child owner|Container fields)'):
                 self.check(block, tex, children={key: owners})
+
+    def test_statement_control_space_and_word(self):
+        def statement(word):
+            return dict(kind='statement', label='', title=self.title, children=[
+                dict(kind='paragraph', runs=[self.prose['runs'][0],
+                                            dict(kind='space', space='control-space'),
+                                            dict(kind='virtue', word=word, companion=False)])])
+
+        body = '\\begin{statement}{}{Title}\n  Body.\\ \\virtue{care}\n\\end{statement}\n'
+        self.check(statement('care'), body)
+        with self.assertRaises(ValueError):
+            self.check(statement('care'), body.replace('\\ ', ' '))
+        with self.assertRaises(ValueError):
+            self.check(statement('other'), body)
+
+    def test_result_layout_is_ordered_and_paper_only(self):
+        for intent in ('lastline', 'stretch=2em', 'stretch=2em,wholewords', 'noindent'):
+            runs = [dict(kind='paragraph-layout', intent=intent), *self.prose['runs']]
+            block = {'kind': 'result-title-only', 'result-kind': 'lemma', 'title': 'A',
+                     'children': [dict(kind='paragraph', runs=runs)]}
+            prefix = '\\noindent ' if intent == 'noindent' else '\\PaperParagraph{'+intent+'}'
+            tex = '\\begin{lemma}[\\hdrtitleonly{A}]\n  '+prefix+'Body.\n\\end{lemma}\n'
+            self.check(block, tex)
+            with self.assertRaises(ValueError):
+                self.check(block, tex.replace(prefix, ''))
+            runs.append(runs[0])
+            with self.assertRaises(ValueError):
+                self.check(block, tex)
+
+    def test_companion_statement_checks_the_mint_and_opening(self):
+        for label in sorted(EXPLAINER_STATEMENTS):
+            block = dict(kind='statement', label=label, title=self.title, children=[self.prose])
+            source = '\\begin{statement}{'+label+'}{Title}\n  Body.\n\\end{statement}\n'
+            self.check(block, source, paper=False, targets={label: label})
+            with self.assertRaises(ValueError):
+                self.check(block, source, paper=False)
+            with self.assertRaises(ValueError):
+                self.check(block, source.replace('Title', 'Changed'), paper=False,
+                           targets={label: label})
 
     def test_semantic_runs_and_grant_refusals(self):
         runs = [dict(kind='style', style='strong', children=self.title),
@@ -787,6 +851,42 @@ class CorpusSlotPreparation(unittest.TestCase):
                     (root/source).write_bytes(marker+ref+extra+b'\n')
                     with self.assertRaisesRegex(ValueError, 'outside a reference'):
                         declared_fragments(root, [source, register])
+
+    def test_prose_owns_both_sides_of_one_display(self):
+        unit = 'sec:corpus:' + 'a' * 64
+        blocks = [{'kind': 'paragraph', 'runs': [{'kind': 'text', 'decoded': 'Before,'}]},
+                  {'kind': 'equation', 'equation-kind': 'equation', 'star': False,
+                   'rows': [{'label': {'key': 'eq:one'}}]},
+                  {'kind': 'paragraph', 'runs': [{'kind': 'text', 'decoded': 'after.'}]}]
+        display = rb'\begin{equation}x\label{eq:one}\end{equation}'
+        body = b'Before,\n\n'+display+b'\n\nafter.\n\\par\n'
+
+        def check(data):
+            return corpus_slot_bodies(data, unit, 'sample.tex', 'part.tex', pathlib.Path('.'),
+                                      set(), [], corpus_by_id={unit: [dict(blocks=blocks)]})
+
+        self.assertEqual(check(body)[0], [b'Before,', display, b'after.'])
+        for changed in (body.replace(b'Before,', b'after.'), body.replace(b'eq:one', b'eq:two'),
+                        body.replace(b'after.', b'after.\n\nextra'), body.replace(b',', b'')):
+            with self.assertRaises(ValueError):
+                check(changed)
+
+    def test_paragraph_layout_has_one_ordered_prefix(self):
+        unit = 'sec:corpus:' + 'a' * 64
+        for option in ('lastline', 'stretch=2em', 'stretch=2em,wholewords', 'noindent'):
+            prefix = b'\\noindent ' if option == 'noindent' else ('\\PaperParagraph{'+option+'}').encode()
+            runs = [dict(kind='paragraph-layout', intent=option), dict(kind='text', decoded='Body.')]
+            owner = dict(blocks=[dict(kind='paragraph', runs=runs)])
+
+            def recover(body):
+                return corpus_slot_bodies(body+b'Body.\n\\par\n', unit, 'sample.tex', 'part.tex',
+                                          pathlib.Path('.'), set(), [], corpus_by_id={unit: [owner]})
+
+            self.assertEqual(recover(prefix)[0], [b'Body.'])
+            with self.assertRaises(ValueError):
+                recover(prefix+prefix)
+            with self.assertRaises(ValueError):
+                recover(b'\\noindent ' if option != 'noindent' else b'\\PaperParagraph{lastline}')
 
     def test_paragraph_tail_starts_with_its_prose(self):
         unit = 'sec:corpus:' + 'a' * 64

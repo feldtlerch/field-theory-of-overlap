@@ -914,6 +914,71 @@ fn part_heading_uses_title_address_and_sets_end_matter_level() {
 }
 
 #[test]
+fn support_required_explanation_recovery_binds_the_second_slot() {
+    use ftoo_manifest::corpus::{SlotBlock, SlotDraft, SlotRun, admit_slot};
+
+    let id = format!("sec:corpus:{}", "b".repeat(64));
+    let second = admit_slot(
+        SlotDraft {
+            schema: 1,
+            id: id.clone(),
+            document: "paper-pilot".into(),
+            composition: "corpus-slot".into(),
+            language: "en".into(),
+            paper_mint: None,
+            handle_mints: Vec::new(),
+            equation_mints: Vec::new(),
+            blocks: vec![SlotBlock::Paragraph {
+                runs: vec![SlotRun::Text("Original sentence.".into())],
+            }],
+        },
+        "units/corpus/fixture.toml",
+        |_, _, _| false,
+    )
+    .unwrap();
+    let site = input::site(second.source());
+    let first = format!("sec:corpus:{}", "a".repeat(64));
+    let mut plan = prose_plan("Original sentence.");
+    plan.blocks[1].unit = format!("{first}::paragraph:0");
+    let mut later = prose_plan("Original sentence.").blocks.pop().unwrap();
+    later.unit = format!("{id}::paragraph:0");
+    later.runs = vec![
+        plan::Inline::Text("Term.\u{a0}".into()),
+        plan::Inline::Styled {
+            kind: plan::StyleKind::Explanation,
+            children: vec![plan::Inline::Text("Meaning.".into())],
+            child_sites: vec![site.clone()],
+            site,
+        },
+    ];
+    plan.blocks.push(later);
+    plan.screen.as_mut().unwrap().gaps[1].position = GapPosition::Between;
+    plan.screen.as_mut().unwrap().gaps[1].message.clear();
+    plan.screen.as_mut().unwrap().gaps.push(plan::ScreenGap {
+        position: GapPosition::After,
+        message: "Later content is unavailable.".into(),
+        site: input::site("fixture.toml"),
+        boundaries: vec![],
+    });
+    let page = super::super::html::render(&plan, &support(), &[], None).unwrap();
+    let recover = |html: &str| html_recovery::slot_html_text(&plan, &second, html, &[]);
+    assert_eq!(recover(&page).unwrap(), "Term.\u{a0}(Meaning.)");
+    for changed in [
+        page.replace("<small>(", "<small>["),
+        page.replace("Term.\u{a0}", "Term. "),
+        page.replace("em>Meaning.", "strong>Meaning.")
+            .replace("/em>", "/strong>"),
+    ] {
+        assert_ne!(changed, page);
+        let reason = format!("{:?}", recover(&changed).unwrap_err());
+        assert!(reason.contains(id.as_str()), "{reason}");
+        assert!(reason.contains(second.source()), "{reason}");
+        assert!(reason.contains("blocks[0]"), "{reason}");
+        assert!(!reason.contains(first.as_str()), "{reason}");
+    }
+}
+
+#[test]
 fn support_required_corpus_paragraph_recovery_uses_plan_position() {
     use ftoo_manifest::corpus::{SlotBlock, SlotDraft, SlotRun, admit_slot};
 
@@ -1862,6 +1927,55 @@ fn support_required_html_paper_tag_span_allows_following_punctuation_only_when_p
     plan.blocks[1].runs = vec![plan::Inline::Text("is J:occ: yes.".into())];
     let error = super::super::html::render(&plan, &support, &["J:occ"], None).unwrap_err();
     assert!(format!("{error:?}").contains("HTML reader label literal"));
+}
+
+#[test]
+fn top_level_display_keeps_the_appendix_scope_gap() {
+    use super::super::equation::{EquationNodePlan, EquationPlan, EquationRowPlan};
+    use ftoo_manifest::corpus::{EquationKind, RowGap, Site, Suppression};
+    let site = Site {
+        path: "fixture.tex".into(),
+        start_byte: 0,
+        end_byte: 1,
+        start_line: 1,
+        end_line: 1,
+    };
+    let mut run = math(input::site("fixture.toml"));
+    let plan::Inline::Math { latex, .. } = &mut run else {
+        unreachable!()
+    };
+    *latex = r"\lean{i}{j}=\quoted{\frac{\ipGcov{\caringcovector{i}{j}}{\feelingcovector{j}}} {\normGcov{\caringcovector{i}{j}}\,\normGcov{\feelingcovector{j}}}} =\cos\angle(\caringcovector{i}{j},\,\feelingcovector{j}),\qquad\dimratio,\quad".into();
+    let equation = EquationPlan {
+        kind: EquationKind::Equation,
+        starred: false,
+        rows: vec![EquationRowPlan {
+            cells: vec![EquationNodePlan::Math {
+                run: Box::new(run),
+                site: site.clone(),
+            }],
+            gap: RowGap::None,
+            suppression: Suppression::None,
+            label: None,
+            label_command: None,
+            tag: None,
+            number: Some("18.1".into()),
+            fragment: None,
+            site: site.clone(),
+        }],
+        checking: vec![],
+        site,
+        inline: vec![],
+    };
+    assert!(super::super::equation::scoped_display(&equation));
+    assert!(super::super::equation::html_admitted(&equation));
+    let mut plan = prose_plan("Words.");
+    plan.blocks[1].plain = Some(plan::PlainBlock::Equation(Box::new(equation)));
+    let gaps = plan::html_gaps(&plan);
+    assert!(gaps.contains_key(&1));
+    plan.screen.as_mut().unwrap().html_gaps = gaps;
+    super::super::html::prose_only(&plan).unwrap();
+    plan.screen.as_mut().unwrap().html_gaps.clear();
+    assert!(super::super::html::prose_only(&plan).is_err());
 }
 
 #[test]

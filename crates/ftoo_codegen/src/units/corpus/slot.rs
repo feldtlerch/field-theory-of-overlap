@@ -499,17 +499,22 @@ fn run(node: &Node, text: &str) -> Result<SlotRun, Box<UnitDiagnostic>> {
                 source: string(fields[1])?,
             })
         }
+        "paragraph-layout" => {
+            let fields = toml::fixed(node, &["kind", "intent"])?;
+            Ok(SlotRun::ParagraphLayout(string(fields[1])?))
+        }
         "space" => {
             let fields = toml::fixed(node, &["kind", "space"])?;
             let value = string(fields[1])?;
             match value.as_str() {
+                "control-space" => Ok(SlotRun::ControlSpace),
                 "en-space" => Ok(SlotRun::EnSpace),
                 "quad" => Ok(SlotRun::Quad),
                 "qquad" => Ok(SlotRun::QQuad),
                 _ => Err(token(
                     fields[1].site.clone(),
                     value,
-                    &["en-space", "quad", "qquad"],
+                    &["control-space", "en-space", "quad", "qquad"],
                 )),
             }
         }
@@ -1030,6 +1035,11 @@ fn parse(source: &UnitSource) -> Result<SlotDraft, Box<UnitDiagnostic>> {
         [SlotBlock::Gateway { key, .. } | SlotBlock::AppBlock { key, .. }] => {
             Some((key, key, "key"))
         }
+        [SlotBlock::Statement { label, .. }]
+            if !label.is_empty() && string(fields[1])? == "explainer-pilot" =>
+        {
+            Some((label, label, "label"))
+        }
         [SlotBlock::Statement { label, .. } | SlotBlock::Epist { label, .. }]
             if !label.is_empty() && string(fields[1])? == "paper-pilot" =>
         {
@@ -1078,7 +1088,7 @@ fn parse(source: &UnitSource) -> Result<SlotDraft, Box<UnitDiagnostic>> {
             }
             SlotBlock::AppBlock { .. } | SlotBlock::Statement { .. } | SlotBlock::Result { .. } => {
                 let children = toml::typed(field(node, "children")?, ShapeKind::Array)?;
-                for child in &children.elements {
+                for (index, child) in children.elements.iter().enumerate() {
                     if string(field(child, "kind")?)? == "granting" {
                         for inner in
                             &toml::typed(field(child, "children")?, ShapeKind::Array)?.elements
@@ -1089,6 +1099,16 @@ fn parse(source: &UnitSource) -> Result<SlotDraft, Box<UnitDiagnostic>> {
                         }
                     } else if string(field(child, "kind")?)? == "equation" {
                         outer_equation_sites.extend(equation_sites(child)?);
+                    } else if let SlotBlock::Result { children: body, .. } = block
+                        && let ResultChild::Paragraph(runs) = &body[index]
+                    {
+                        let run_nodes =
+                            &toml::typed(field(child, "runs")?, ShapeKind::Array)?.elements;
+                        for (run, run_node) in runs.iter().zip(run_nodes) {
+                            if let SlotRun::VisibleHandle { key } = run {
+                                handle_sites.push((key, field(run_node, "key")?.site.clone()));
+                            }
+                        }
                     }
                 }
             }

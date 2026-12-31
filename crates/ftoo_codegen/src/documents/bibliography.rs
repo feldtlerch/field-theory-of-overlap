@@ -594,6 +594,7 @@ fn selected_entry<'a>(
 ) -> Result<(String, &'a str, &'a str), DocumentError> {
     // bibroute.py changes these entries before the paper typesets them.
     if !derived_book
+        && key != "a:multidim"
         && DERIVED_KEYS
             .iter()
             .any(|changed| changed.eq_ignore_ascii_case(key))
@@ -632,6 +633,40 @@ fn selected_entry<'a>(
     Ok((entry_kind, entry, body))
 }
 
+fn checked_article(
+    derived: &str,
+    entry: &str,
+    entry_kind: &str,
+    key: &str,
+    site: &UnitSite,
+    kind: ftoo_manifest::BibliographyCitationKind,
+) -> Result<Option<String>, DocumentError> {
+    if key != "a:multidim" {
+        return Ok(None);
+    }
+    if kind != ftoo_manifest::BibliographyCitationKind::Parenthetical
+        || entry_kind != "article"
+        || field_from_body(entry, "author")
+            != Some(r"Atkinson, Anthony B. and Bourguignon, Fran{\c{c}}ois")
+        || !field_from_body(entry, "title").is_some_and(|title| title.contains("Multi-Dimensioned"))
+    {
+        return Err(refuse(site, key, "checked parenthetical article"));
+    }
+    let expected = entry
+        .replacen(r"Fran{\c{c}}ois", r"Fran\c{c}ois", 1)
+        .replacen("Multi-Dimensioned", r"Multi-Dimen\-sioned", 1);
+    let rows = headers(derived).ok_or_else(|| refuse(site, key, "closed derived articles"))?;
+    let mut selected = rows
+        .iter()
+        .filter(|(_, candidate, _)| candidate.eq_ignore_ascii_case(key));
+    if selected.next().copied() != Some(("article", key, expected.as_str()))
+        || selected.next().is_some()
+    {
+        return Err(refuse(site, key, "derived article differs"));
+    }
+    Ok(Some(format!("@article{expected}")))
+}
+
 pub(super) fn resolve_with_lookup(
     source: &str,
     derived: &str,
@@ -652,8 +687,15 @@ pub(super) fn resolve_with_lookup(
     }
     let values = fields(content, &entry_kind)
         .ok_or_else(|| refuse(site, key, "simple braced bibliography fields"))?;
+    let compared = checked_article(derived, entry, &entry_kind, key, site, kind)?;
     let get = |field: &str| required(&values, field, site, key);
-    let author = names(&get("author")?).ok_or_else(|| refuse(site, key, "ordered authors"))?;
+    let author_field = get("author")?;
+    let author_source = if compared.is_some() {
+        author_field.replace(r"Fran{\c{c}}ois", "François")
+    } else {
+        author_field
+    };
+    let author = names(&author_source).ok_or_else(|| refuse(site, key, "ordered authors"))?;
     let authors: Vec<_> = author.split(" and ").collect();
     let surname = first_surname(authors[0]);
     let citation_authors = match authors.as_slice() {
@@ -682,7 +724,7 @@ pub(super) fn resolve_with_lookup(
         (
             entry_details(&entry_kind, &values, site, key)?,
             citation_authors,
-            format!("@{entry_kind}{{{body}}}"),
+            compared.unwrap_or_else(|| format!("@{entry_kind}{{{body}}}")),
         )
     };
     for (_, other_key, other_body) in &stock_headers {

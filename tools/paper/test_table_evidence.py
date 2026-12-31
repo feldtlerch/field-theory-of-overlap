@@ -180,6 +180,8 @@ class SyntheticTables(unittest.TestCase):
         pages = table.corpus_table(self, [page, other], 'table.1', title, (), [((4,), 8)] * 2, ('a',))
         self.assertEqual([item['page'] for item in pages], [1, 2])
         with self.assertRaisesRegex(table.EvidenceFault, 'CaptionAmbiguous'):
+            table.corpus_table(self, [page, page], 'table.1', title, (), [((4,), 8)], ('a',))
+        with self.assertRaisesRegex(table.EvidenceFault, 'CaptionAmbiguous'):
             table.corpus_table(self, [page, page], 'table.1', title, (), [((4,), 8)] * 2, ('a',))
         other = dict(text='a', rectangles=[(1, 5, 2, 6)])
         with self.assertRaisesRegex(table.EvidenceFault, 'CaptionAmbiguous'):

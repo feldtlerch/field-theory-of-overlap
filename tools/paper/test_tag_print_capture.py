@@ -57,6 +57,32 @@ def evidence(rows):
 
 
 class TagPrintCaptureTests(unittest.TestCase):
+    def test_named_slot_requires_one_matching_source_and_command(self):
+        from tempfile import TemporaryDirectory
+        from tag_print_capture import source_line
+
+        with TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            part = 'documents/paper/parts/example.tex'
+            generated = 'generated/documents/paper-pilot/result.tex'
+            for path in (part, generated):
+                (root / path).parent.mkdir(parents=True)
+            (root / part).write_text('% generated: sec:result\n', encoding='utf-8')
+            (root / generated).write_text(r'\ftag{a:b}', encoding='utf-8')
+            index = root / 'generated/documents/inclusions.tsv'
+            row = f'{part}\tsec:result\t{generated}\tcorpus-slot\t1\n'
+            request = dict(source=part + ':1', key='a:b', star=False)
+            index.write_text(row, encoding='utf-8')
+            self.assertEqual(len(source_line(root, request)), 64)
+            for changed in (row * 2, row.replace('sec:result', 'sec:other'),
+                            row.replace('corpus-slot', 'paragraph'), row.replace('\t1', '\t2')):
+                index.write_text(changed, encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, 'generated source command absent'):
+                    source_line(root, request)
+            index.write_text(row, encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'generated source command absent'):
+                source_line(root, dict(request, star=True))
+
     def setUp(self):
         self.rows = json.loads(FIXTURE.read_text(encoding='utf-8'))
         self.lookup = {'src:nd': {'spelling': 'src:nd', 'status': 'paper'}}

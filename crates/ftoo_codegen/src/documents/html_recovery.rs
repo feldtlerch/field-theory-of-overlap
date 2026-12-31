@@ -1047,6 +1047,15 @@ fn flat(runs: &[Inline]) -> String {
                 }
                 result.push_str(locator);
             }
+            Inline::Styled {
+                kind: StyleKind::Explanation,
+                children,
+                ..
+            } => {
+                result.push('(');
+                result.push_str(&flat(children));
+                result.push(')');
+            }
             Inline::Styled { children, .. } => result.push_str(&flat(children)),
             Inline::Virtue { word, .. } => result.push_str(word),
             Inline::BibliographyCitation { label, .. } => result.push_str(label),
@@ -3181,8 +3190,50 @@ fn slot_position(plan: &DocumentPlan, first: usize) -> Result<usize, DocumentErr
     Ok(at)
 }
 
-#[allow(clippy::too_many_lines)] // Slot recovery checks each admitted block form in source order.
+fn slot_failure(
+    slot: &ftoo_manifest::corpus::CheckedSlot,
+    index: usize,
+    error: DocumentError,
+) -> DocumentError {
+    let DocumentError::Assembly(errors) = &error else {
+        return error;
+    };
+    let mut diagnostics = errors.diagnostics().to_vec();
+    for diagnostic in &mut diagnostics {
+        diagnostic.unit = Some(slot.id().to_owned());
+        if diagnostic.rule == RuleId::M055 {
+            let mut site = super::input::site(slot.source()).child("blocks");
+            site.path.push(ftoo_manifest::PathPart::Index(index));
+            diagnostic.site = AssemblySite::Source(site);
+        }
+        if let AssemblyFault::UnknownToken { value, .. } = &mut diagnostic.fault {
+            *value = format!("{} blocks[{index}]: {value}", slot.id());
+        }
+    }
+    DocumentError::Assembly(
+        super::diagnostics::AssemblyErrors::from_diagnostics(diagnostics)
+            .expect("assembly failure"),
+    )
+}
+
 pub(super) fn recover_slot(
+    plan: &DocumentPlan,
+    slot: &ftoo_manifest::corpus::CheckedSlot,
+    root: &[Node],
+    prepared: &[super::html::MathRun],
+) -> Result<String, DocumentError> {
+    recover_slot_at(plan, slot, root, prepared).map_err(|error| {
+        if let DocumentError::Assembly(errors) = &error
+            && errors.diagnostics().iter().any(|item| item.unit.is_some())
+        {
+            return error;
+        }
+        slot_failure(slot, 0, error)
+    })
+}
+
+#[allow(clippy::too_many_lines)] // Slot recovery checks each admitted block form in source order.
+fn recover_slot_at(
     plan: &DocumentPlan,
     slot: &ftoo_manifest::corpus::CheckedSlot,
     root: &[Node],
@@ -3446,36 +3497,32 @@ pub(super) fn recover_slot(
             block.unit == slot.id() || block.unit == format!("{}::paragraph:0", slot.id())
         })
         .ok_or_else(|| mismatch(plan, "HTML corpus planned first block"))?;
-    for (offset, node) in main
-        .get(start..start + slot.blocks().len())
-        .ok_or_else(|| mismatch(plan, "HTML corpus children"))?
-        .iter()
-        .enumerate()
-    {
+    for offset in 0..slot.blocks().len() {
         let block_index = first_block + offset;
+        let at_block = |aspect| slot_failure(slot, offset, mismatch(plan, aspect));
+        let node = main
+            .get(start + offset)
+            .ok_or_else(|| at_block("HTML corpus child absent"))?;
+        let planned = plan
+            .blocks
+            .get(block_index)
+            .ok_or_else(|| at_block("HTML corpus plan child absent"))?;
         parts.push(
-            if let Some(super::plan::PlainBlock::Table(_)) = &plan.blocks[block_index].plain {
-                return Err(mismatch(plan, "withheld table in corpus slot"));
-            } else if let Some(super::plan::PlainBlock::Equation(eq)) =
-                &plan.blocks[block_index].plain
-            {
+            if let Some(super::plan::PlainBlock::Table(_)) = &planned.plain {
+                return Err(at_block("withheld table in corpus slot"));
+            } else if let Some(super::plan::PlainBlock::Equation(eq)) = &planned.plain {
                 let mut leaves = prepared.iter().filter(|item| {
                     item.block == block_index && item.run >= super::html::EQUATION_RUN_BASE
                 });
                 let expected = super::equation::render_html(eq, &mut leaves)
-                    .ok_or_else(|| mismatch(plan, "HTML corpus equation leaves"))?;
+                    .ok_or_else(|| at_block("HTML corpus equation leaves"))?;
                 if node != &expected || leaves.next().is_some() {
-                    return Err(mismatch(plan, "HTML corpus equation structure"));
+                    return Err(at_block("HTML corpus equation structure"));
                 }
                 super::equation::render_latex(eq)
             } else {
-                slot_node_math_text(
-                    plan,
-                    node,
-                    &plan.blocks[block_index].runs,
-                    prepared,
-                    block_index,
-                )?
+                slot_node_math_text(plan, node, &planned.runs, prepared, block_index)
+                    .map_err(|error| slot_failure(slot, offset, error))?
             },
         );
     }
@@ -3544,7 +3591,10 @@ fn slot_html_start(
             .ok_or_else(|| mismatch(plan, "HTML corpus paragraph position"))?;
         let at = slot_position(plan, first)?;
         let Some(Node::Element { name, .. }) = main.get(at) else {
-            return Err(mismatch(plan, "HTML corpus paragraph position"));
+            return Err(mismatch(
+                plan,
+                "HTML corpus paragraph position: missing element",
+            ));
         };
         let equation = matches!(
             slot.blocks().first(),
@@ -3561,7 +3611,10 @@ fn slot_html_start(
             _ => "p",
         };
         if name != expected_element {
-            return Err(mismatch(plan, "HTML corpus paragraph position"));
+            return Err(mismatch(
+                plan,
+                "HTML corpus paragraph position: wrong wrapper",
+            ));
         }
         if matches!(
             plan.blocks[first].plain,
@@ -3572,18 +3625,15 @@ fn slot_html_start(
         ) {
             return Ok(at);
         }
-        let expected_runs = plan.blocks[first]
-            .runs
-            .iter()
-            .filter(|run| !matches!(run, Inline::Math { .. }))
-            .cloned()
-            .collect::<Vec<_>>();
-        let expected = flat(&expected_runs);
+        let expected = flat(&plan.blocks[first].runs);
         if expected_element == "p"
             && slot_node_math_text(plan, &main[at], &plan.blocks[first].runs, prepared, first)?
                 != expected
         {
-            return Err(mismatch(plan, "HTML corpus paragraph position"));
+            return Err(mismatch(
+                plan,
+                "HTML corpus paragraph position: text differs",
+            ));
         }
         Ok(at)
     }

@@ -302,6 +302,10 @@ fn checked_result_child(child: &BlockDraft, text: &str) -> bool {
     match (&child.kind, &child.status, &child.fields) {
         (BlockKind::Paragraph, BlockStatus::Decoded, BlockFields::Paragraph { layout, .. }) => {
             layout.is_empty()
+                || matches!(layout.as_slice(), [option] if matches!(
+                    option.as_str(),
+                    "lastline" | "stretch=2em" | "stretch=2em,wholewords" | "noindent"
+                ))
         }
         (BlockKind::Display, BlockStatus::ResolutionNeeded, BlockFields::Equation { .. }) => true,
         (

@@ -252,6 +252,10 @@ fn paper_runs_inner(
                 *at += 1;
             }
             ftoo_manifest::corpus::SlotRun::Text(value) => output.push_str(&paper_text(value)),
+            ftoo_manifest::corpus::SlotRun::ParagraphLayout(_) => {
+                output.push_str(&run.paragraph_prefix().expect("admitted paragraph prefix"));
+            }
+            ftoo_manifest::corpus::SlotRun::ControlSpace => output.push_str("\\ "),
             ftoo_manifest::corpus::SlotRun::EnSpace => output.push_str("\\enspace "),
             ftoo_manifest::corpus::SlotRun::Quad => output.push_str("\\quad "),
             ftoo_manifest::corpus::SlotRun::QQuad => output.push_str("\\qquad "),

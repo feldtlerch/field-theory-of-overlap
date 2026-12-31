@@ -16,7 +16,7 @@ from unittest import mock
 import argparse
 from common import read, write, timed
 import compare_words
-from identities import CapturedInputs, _assignment_line, assembly_json, bindings, holds, virtue_roster, result_header_requests, native_target_requests, equation_target_requests
+from identities import CapturedInputs, _assignment_line, assembly_json, bindings, holds, virtue_roster, result_header_requests, native_target_requests, equation_target_requests, EXPLAINER_STATEMENTS, statement_owners
 from ledger import leaks, occurrence_differences, ledger_binding, check_destination, screen_references, check_screen_references, check_screen_results, virtue_site, check_native_virtue_row, check_virtue_context, check_virtue_inventory, check_companion_mints, auxiliary, native_virtue_plan
 from prepare import declared_fragments, versioned, paper_master, scope_fragments
 
@@ -24,6 +24,22 @@ FRAGMENTS = tuple(row[:4] for row in scope_fragments(pathlib.Path(__file__).reso
 
 
 class Identities(unittest.TestCase):
+    def test_statement_owner_is_unique_and_document_local(self):
+        for label in sorted(EXPLAINER_STATEMENTS):
+            owner = dict(document='explainer-pilot', id='block:x:test', composition='corpus-slot',
+                         language='en', blocks=[dict(kind='statement', label=label)])
+            owner['documentary-targets'] = {label: label}
+
+            def read_one(_):
+                return dict(unit=owner)
+
+            self.assertEqual(statement_owners(['one'], read_one), {label: owner['id']})
+            with self.assertRaises(ValueError):
+                statement_owners(['one', 'two'], read_one)
+            owner['documentary-targets'][label] = 'other:label'
+            with self.assertRaises(ValueError):
+                statement_owners(['one'], read_one)
+
     def test_equation_requests_cover_outer_and_result_children(self):
         source = ('[unit]\nid = "unit:one"\ndocument = "paper-pilot"\n'
                   'composition = "corpus-slot"\nlanguage = "en"\n'
@@ -134,6 +150,25 @@ class Identities(unittest.TestCase):
                  'units/corpus/existing.toml': '[unit]\nid = "sec:plain"\nblocks = [{kind = "paragraph"}]\n'}
         self.assertEqual(result_header_requests(files, files.__getitem__),
                          {'f:pool': ('units/corpus/pool.toml', 'result:f:pool')})
+        mixed = (source.replace('header = "f:pool"', 'header = "f:pool"\n"eq:pool" = "eq:pool"')
+                 + 'children = [{kind = "equation", rows = [{label = {key = "eq:pool"}}]}]\n')
+        single = {'units/corpus/pool.toml': mixed}
+        placed = mixed.replace('[[unit.blocks]]', '"P:anti" = "P:anti"\n[[unit.blocks]]')
+        placed = placed.replace('children = [', 'children = [{kind = "paragraph", runs = ['
+                                '{kind = "visible-handle", key = "P:anti"}]}, ')
+        self.assertIn('P:anti', native_target_requests(single, lambda _: placed))
+        self.assertEqual(result_header_requests(single, lambda _: placed),
+                         result_header_requests(single, single.__getitem__))
+        with self.assertRaises(ValueError):
+            result_header_requests(single, lambda _: placed.replace('P:anti', 'x:other', 1))
+        self.assertEqual(result_header_requests(single, single.__getitem__),
+                         result_header_requests(files, files.__getitem__))
+        self.assertEqual(equation_target_requests(single, single.__getitem__),
+                         {'eq:pool': ('units/corpus/pool.toml', 'result:f:pool')})
+        for altered in (mixed.split('children =')[0], mixed.replace('target = "header"', 'target = "eq:pool"'),
+                        mixed.replace('[unit.documentary-targets]', '[unit.documentary-targets]\nx = "a:b"')):
+            with self.assertRaisesRegex(ValueError, 'result header selector differs'):
+                result_header_requests(single, lambda _: altered)
         files['units/corpus/other.toml'] = source.replace('result:f:pool', 'result:f:other')
         with self.assertRaisesRegex(ValueError, 'duplicate or malformed result header key'):
             result_header_requests(files, files.__getitem__)
@@ -141,6 +176,21 @@ class Identities(unittest.TestCase):
         files['units/corpus/pool.toml'] = source.replace('target = "header"', 'target = "other"')
         with self.assertRaisesRegex(ValueError, 'result header selector differs'):
             result_header_requests(files, files.__getitem__)
+
+    def test_series_owners_retain_each_selector(self):
+        unit = dict(id='block:b:list', composition='corpus-slot',
+                    blocks=[dict(kind='series-list', items=[dict(key='B:one'), dict(key='B:two')])])
+        unit['documentary-targets'] = {'B:one': 'B:one', 'B:two': 'B:two'}
+
+        def request():
+            return native_target_requests(['fixture'], None, lambda _: dict(unit=unit))
+
+        self.assertEqual(list(request()), ['B:one', 'B:two'])
+        unit['blocks'][0]['items'].reverse()
+        self.assertEqual(list(request()), ['B:two', 'B:one'])
+        unit['documentary-targets']['B:two'] = 'B:other'
+        with self.assertRaisesRegex(ValueError, 'native target selectors differ'):
+            request()
 
     def test_corpus_handle_targets_have_exact_declarations(self):
         source = ('[unit]\nid = "sec:corpus:one"\ndocument = "paper-pilot"\n'
@@ -427,6 +477,14 @@ class Identities(unittest.TestCase):
             shutil.copyfile(source/name,target)
 
     def tearDown(self):self.temp.cleanup()
+
+    def test_companion_statement_conflicts_with_an_authored_mint(self):
+        from unittest.mock import patch
+        key = 'xstmt:plain'
+        with patch('identities.label_mints', return_value={key: 'authored'}), \
+                patch('identities.statement_owners', return_value={key: 'block:x:test'}), \
+                self.assertRaisesRegex(ValueError, 'Companion statement duplicates an authored mint'):
+            assembly_json(self.root)
 
     def test_kernel_table_documentary_spelling_and_corpus_reference(self):
         file = 'documents/paper-build/reader-tags.toml'

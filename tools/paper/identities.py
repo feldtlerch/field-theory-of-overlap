@@ -97,6 +97,12 @@ def equation_blocks(blocks):
                 yield from (leaf for leaf in item.get('children', ()) if leaf['kind'] == 'equation')
 
 
+def direct_result_handles(parent):
+    """Only paragraph children can own the displayed result handles."""
+    return [run['key'] for child in parent.get('children', ()) if child['kind'] == 'paragraph'
+            for run in child['runs'] if run['kind'] == 'visible-handle']
+
+
 def equation_target_requests(files, read_text, load_toml=None):
     """Collect keyed outer equation rows without minting theory identities."""
     targets = {}
@@ -128,7 +134,9 @@ def equation_target_requests(files, read_text, load_toml=None):
                     targets[key] = (file, unit['id'])
                     keys.add(key)
         for parent in blocks:
-            if parent['kind'] == 'statement' and parent.get('label'):
+            if parent['kind'] == 'result':
+                handles.update(direct_result_handles(parent))
+            elif parent['kind'] == 'statement' and parent.get('label'):
                 handles.add(parent['label'])
             elif parent['kind'] == 'app-block' and parent.get('key'):
                 handles.add(parent['key'])
@@ -156,14 +164,20 @@ def native_target_requests(files, read_text, load_toml=None):
                 if block['kind'] == 'paragraph':
                     selectors.extend(run['key'] for run in block['runs']
                                      if run['kind'] in ('invisible-handle', 'visible-handle'))
+                elif block['kind'] == 'result':
+                    selectors.extend(direct_result_handles(block))
+                elif block['kind'] == 'series-list':
+                    selectors.extend(item['key'] for item in block['items'])
         declarations = unit.get('documentary-targets', {})
         if not selectors:
             continue
         equation_keys = {row[field]['key'] for block in equation_blocks(unit.get('blocks', ())) for row in block['rows']
                          for field in ('label', 'tag') if field in row}
+        headers = {block['target'] for block in unit.get('blocks', ()) if block['kind'] == 'result'}
         native_declarations = {selector: key for selector, key in declarations.items()
-                               if key not in equation_keys}
+                               if key not in equation_keys and selector not in headers}
         require(set(selectors) == set(native_declarations)
+                and ('econ' in unit or all(native_declarations[name] == name for name in selectors))
                 and len(selectors) == len(set(selectors)),
                 'M063: native target selectors differ: '+file)
         for selector in selectors:
@@ -191,8 +205,12 @@ def result_header_requests(files, read_text, load_toml=None):
         declarations = unit.get('documentary-targets', {})
         equation_keys = {row[field]['key'] for display in equation_blocks(unit['blocks'])
                          for row in display['rows'] for field in ('label', 'tag') if field in row}
-        require(isinstance(selector, str) and selector not in equation_keys and
-                all(name == selector or name == target and target in equation_keys
+        placements = direct_result_handles(results[0])
+        require(len(placements) == len(set(placements)) and key not in placements
+                and not (set(placements) & equation_keys)
+                and isinstance(selector, str) and selector not in placements and key not in equation_keys and
+                set(declarations) == {selector} | equation_keys | set(placements) and
+                all(name == selector or name == target and target in (equation_keys | set(placements))
                     for name, target in declarations.items()) and
                 declarations.get(selector) == key,
                 'M063: result header selector differs: '+file)
@@ -200,6 +218,31 @@ def result_header_requests(files, read_text, load_toml=None):
                 'M063: duplicate or malformed result header key: '+key)
         targets[key] = (file, unit['id'])
     return targets
+
+
+EXPLAINER_STATEMENTS = frozenset({
+    'xstmt:plain', 'xstmt:comovement', 'xstmt:converter', 'xstmt:fact',
+    'xstmt:fidelity', 'xstmt:sweep', 'xstmt:verdict', 'xstmt:place',
+})
+
+
+def statement_owners(files, read_unit):
+    """Match one companion statement header to its native documentary declaration."""
+    owners = {}
+    for file in files:
+        owner = read_unit(file)['unit']
+        if owner.get('document') != 'explainer-pilot':
+            continue
+        for block in owner.get('blocks', ()):
+            if block['kind'] != 'statement' or not block.get('label'):
+                continue
+            key = block['label']
+            require(key in EXPLAINER_STATEMENTS and key not in owners
+                    and owner['composition'] == 'corpus-slot' and owner['language'] == 'en'
+                    and len(owner['blocks']) == 1 and owner.get('documentary-targets') == {key: key},
+                    'M063: Companion statement owner differs: '+key)
+            owners[key] = owner['id']
+    return owners
 
 
 def label_mints(repo, read_text=read):
@@ -387,6 +430,9 @@ def assembly_json(repo):
     statement_files = sorted(path.relative_to(repo).as_posix()
                              for path in (repo/'units/statements').glob('*.toml'))
     mint_owners = dict(label_mints(repo, captured.read))
+    statements = statement_owners(corpus_files, captured.toml)
+    require(not (set(statements) & set(mint_owners)),
+            'M063: Companion statement duplicates an authored mint')
     rows = bindings(repo, captured=captured, mint_rows=mint_owners)
     equations = equation_target_requests(
         corpus_files, captured.read, load_toml=captured.toml)
@@ -488,8 +534,12 @@ def assembly_json(repo):
     require(not (set(equations) & (set(mint_owners) | set(all_econ))),
             'M063: equation target duplicates an existing mint')
     for key, (file, unit_id, selector) in all_econ.items():
-        require(rows.get(key, {}).get('source_status') == 'paper' and
-                rows[key]['target'] not in (None, key),
+        binding = rows.get(key, {})
+        paper = binding.get('source_status') == 'paper' and binding.get('target') not in (None, key)
+        confirmed = (file.startswith('units/corpus/') and binding.get('source_status') == 'admitted'
+                     and binding.get('corpus-reference') is True and binding.get('confirmation')
+                     and key in mint_owners and binding.get('target') == key)
+        require(paper or confirmed,
                 'M063: native target binding differs: '+key)
         source_lines = captured.read(repo/file).splitlines()
         sites = [number for number, line in enumerate(source_lines, 1)

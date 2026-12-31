@@ -207,7 +207,7 @@ fn bibliography_article_shape_and_derived_keys_refuse() {
     }
     for key in super::super::bibliography::DERIVED_KEYS
         .into_iter()
-        .filter(|key| *key != "a:sencapability")
+        .filter(|key| *key != "a:sencapability" && *key != "a:multidim")
     {
         let error = super::super::bibliography::resolve(ANDREONI, key, &site).unwrap_err();
         assert!(format!("{error:?}").contains("entry changed by bibliography derivation"));
@@ -224,6 +224,51 @@ fn bibliography_article_shape_and_derived_keys_refuse() {
     assert!(super::super::bibliography::resolve(&collision, "a:andreoni", &site).is_err());
     let upper = ANDREONI.replace("a:andreoni", "A:ANDREONI");
     assert!(super::super::bibliography::resolve(&upper, "a:andreoni", &site).is_ok());
+}
+
+#[test]
+fn textual_citation_refuses_the_compared_article() {
+    use super::super::bibliography::resolve_with_derived;
+    let stock = include_str!("../../../../../documents/paper/references.bib");
+    let derived = stock
+        .replace(r"Fran{\c{c}}ois", r"Fran\c{c}ois")
+        .replace("Multi-Dimensioned", r"Multi-Dimen\-sioned");
+    let resolve = |kind| {
+        resolve_with_derived(
+            stock,
+            &derived,
+            "a:multidim",
+            &input::site("references.bib"),
+            kind,
+        )
+    };
+    assert!(resolve(BibliographyCitationKind::Parenthetical).is_ok());
+    assert!(resolve(BibliographyCitationKind::Textual).is_err());
+}
+
+#[test]
+fn compared_article_accepts_only_the_pinned_derivation() {
+    use super::super::bibliography::{resolve_with_derived, screen_text};
+    let stock = include_str!("../../../../../documents/paper/references.bib");
+    let site = input::site("references.bib");
+    let derived = stock
+        .replace(r"Fran{\c{c}}ois", r"Fran\c{c}ois")
+        .replace("Multi-Dimensioned", r"Multi-Dimen\-sioned");
+    let resolve = |data: &str| {
+        resolve_with_derived(
+            stock,
+            data,
+            "a:multidim",
+            &site,
+            BibliographyCitationKind::Parenthetical,
+        )
+    };
+    let entry = resolve(&derived).unwrap();
+    assert!(screen_text(&entry).contains("Multi-Dimensioned"));
+    assert!(entry.raw.contains(r"Multi-Dimen\-sioned"));
+    assert!(resolve(stock).is_err());
+    assert!(resolve(&derived.replace("Atkinson, Anthony", "Atkinson, Other")).is_err());
+    assert!(resolve(&derived.replace(r"Multi-Dimen\-sioned", r"Multi-Dimen\-sioned\-")).is_err());
 }
 
 #[test]

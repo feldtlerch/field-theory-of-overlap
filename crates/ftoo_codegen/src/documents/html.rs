@@ -1134,9 +1134,9 @@ pub(super) fn prose_only(plan: &DocumentPlan) -> Result<(), DocumentError> {
                         .is_some_and(|screen| screen.html_gaps.contains_key(&index))
                         == if matches!(block.plain, Some(super::plan::PlainBlock::Table(_))) {
                             false
-                        } else if matches!(block.plain, Some(super::plan::PlainBlock::Equation(_)))
-                        {
-                            block_equations(block).all(super::equation::html_admitted)
+                        } else if let Some(super::plan::PlainBlock::Equation(eq)) = &block.plain {
+                            !super::equation::scoped_display(eq)
+                                && super::equation::html_admitted(eq)
                         } else if block.equation {
                             realizable_equation(block)
                         } else if let Some(result) = &block.result {

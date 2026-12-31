@@ -1100,21 +1100,16 @@ fn paragraph_keeps_escaped_punctuation_and_inline_structure() {
             .iter()
             .any(|event| event.source.starts_with("\\label"))
     );
-    assert!(
-        result
-            .events
-            .iter()
-            .any(|event| event.source.starts_with("\\PaperParagraph"))
-    );
     let paragraph = result
         .blocks
         .iter()
         .find(|block| block.kind == BlockKind::Paragraph)
         .unwrap();
     assert_eq!(result.blocks.len(), 1);
-    let BlockFields::Paragraph { runs, .. } = &paragraph.fields else {
+    let BlockFields::Paragraph { runs, layout, .. } = &paragraph.fields else {
         panic!("paragraph fields")
     };
+    assert_eq!(layout, &["stretch=2em"]);
     assert!(matches!(
         runs.as_slice(),
         [
@@ -1130,7 +1125,10 @@ fn paragraph_keeps_escaped_punctuation_and_inline_structure() {
             && key == "test:key"
             && last == ".\n"
     ));
-    assert_eq!(paragraph.site.start_byte, source.find("A 20").unwrap());
+    assert_eq!(
+        paragraph.site.start_byte,
+        source.find("\\PaperParagraph").unwrap()
+    );
     assert_eq!(paragraph.site.end_byte, source.len());
     assert_eq!(result.metadata_targets.len(), 2);
     assert_eq!(result.metadata_targets[0].source_command, "\\label");
@@ -1148,6 +1146,42 @@ fn paragraph_keeps_escaped_punctuation_and_inline_structure() {
     );
     assert_eq!(result.metadata_targets[1].occurrence, 1);
     assert_eq!(result.refusals.len(), 0);
+}
+
+#[test]
+fn paragraph_intent_is_distinct_from_prose_and_rejects_reordering() {
+    for intent in ["lastline", "stretch=2em", "stretch=2em,wholewords"] {
+        let source = draft(&format!("\\PaperParagraph{{{intent}}}Words.\n"));
+        assert!(matches!(
+            &source.blocks[0].fields,
+            BlockFields::Paragraph { layout, .. } if layout.as_slice() == [intent]
+        ));
+    }
+    let plain = draft("\\noindent Words.\n");
+    assert!(matches!(
+        &plain.blocks[0].fields,
+        BlockFields::Paragraph { layout, .. } if layout.as_slice() == ["noindent"]
+    ));
+    for changed in ["wholewords,stretch=2em", "lastline,lastline", "spread=5em"] {
+        let bad = draft(&format!("\\PaperParagraph{{{changed}}}Words.\n"));
+        assert!(!bad.blocks.iter().any(|block| matches!(
+            &block.fields,
+            BlockFields::Paragraph { layout, .. } if !layout.is_empty()
+        )));
+    }
+}
+
+#[test]
+fn control_space_retains_one_source_boundary() {
+    let source = draft("Compare vs.\\ next.\n");
+    let BlockFields::Paragraph { runs, .. } = &source.blocks[0].fields else {
+        panic!("paragraph fields");
+    };
+    assert!(matches!(
+        runs.as_slice(),
+        [Run::Text { .. }, Run::Text { decoded, spacing_intent }, Run::Text { decoded: tail, .. }]
+        if decoded == " " && spacing_intent == "control-space" && tail == "next.\n"
+    ));
 }
 
 #[test]
@@ -1880,6 +1914,89 @@ fn container_display_targets_precede_later_paragraph_tags() {
             .collect();
         assert!(commands.ends_with(&["\\eqtag", "\\ftag"]), "{commands:?}");
     }
+}
+
+#[test]
+fn paragraph_layout_transfers_only_with_the_matching_prefix() {
+    let source = "\n\\PaperParagraph{stretch=2em}One breath.\n\n";
+    let decoded = draft(source);
+    let slot = SlotDraft {
+        schema: 1,
+        id: format!("sec:corpus:{}", "a".repeat(64)),
+        document: "paper-pilot".into(),
+        composition: "corpus-slot".into(),
+        language: "en".into(),
+        paper_mint: None,
+        handle_mints: Vec::new(),
+        equation_mints: Vec::new(),
+        blocks: vec![SlotBlock::Paragraph {
+            runs: vec![
+                SlotRun::ParagraphLayout("stretch=2em".into()),
+                SlotRun::Text("One breath.".into()),
+            ],
+        }],
+    };
+
+    let checked = admit_slot(slot, "units/corpus/layout.toml", |_, _, _| false).unwrap();
+    check_transfer(&checked, &decoded, &decoded.path, source.as_bytes(), 2, 2).unwrap();
+    let changed = source.replace("stretch=2em", "lastline");
+    let wrong = draft(&changed);
+    assert!(check_transfer(&checked, &wrong, &wrong.path, changed.as_bytes(), 2, 2).is_err());
+}
+
+#[test]
+fn companion_statement_admission_requires_a_registered_label_and_mint() {
+    let owner = "units/corpus/statement.toml";
+    let site = crate::UnitSite {
+        file: owner.into(),
+        path: Vec::new(),
+        anchor: crate::SourceAnchor::Unavailable,
+        decoded: None,
+        occurrence: None,
+    };
+    let make = |label: &str| SlotDraft {
+        schema: 1,
+        id: "block:statement:fixture".into(),
+        document: "explainer-pilot".into(),
+        composition: "corpus-slot".into(),
+        language: "en".into(),
+        paper_mint: Some(SlotPaperMint {
+            selector: label.into(),
+            key: label.into(),
+            declaration: site.clone(),
+            placement: site.clone(),
+        }),
+        handle_mints: Vec::new(),
+        equation_mints: Vec::new(),
+        blocks: vec![SlotBlock::Statement {
+            label: label.into(),
+            title: vec![SlotRun::Text("One breath".into())],
+            grade: None,
+            children: vec![ResultChild::Paragraph(vec![SlotRun::Text("Words.".into())])],
+        }],
+    };
+    for key in [
+        "xstmt:plain",
+        "xstmt:comovement",
+        "xstmt:converter",
+        "xstmt:fact",
+        "xstmt:fidelity",
+        "xstmt:sweep",
+        "xstmt:verdict",
+        "xstmt:place",
+    ] {
+        let mut slot = make(key);
+        admit_slot(slot.clone(), owner, |_, _, _| false).unwrap();
+        slot.paper_mint = None;
+        assert_eq!(
+            admit_slot(slot, owner, |_, _, _| false),
+            Err(SlotFault::SourceMint)
+        );
+    }
+    assert_eq!(
+        admit_slot(make("xstmt:unknown"), owner, |_, _, _| false),
+        Err(SlotFault::SourceMint)
+    );
 }
 
 #[test]

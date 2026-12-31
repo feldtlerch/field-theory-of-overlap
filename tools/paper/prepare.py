@@ -8,6 +8,7 @@ import shutil
 import tomllib
 from bibroute import derive
 from identities import (CapturedInputs, assembly_json, bindings, emit, label_mints,
+                        EXPLAINER_STATEMENTS, direct_result_handles,
                         equation_blocks, equation_target_requests, virtue_roster)
 from common import require, read, write, timed, runtime
 
@@ -237,6 +238,21 @@ def checked_equation_body(data, block, fragment, auxiliary_keys, keys=()):
         auxiliary_keys.add(key)
 
 
+def paragraph_prefix(runs):
+    if not runs or runs[0]['kind'] != 'paragraph-layout':
+        return b''
+    token = runs[0]
+    require(set(token) == {'kind', 'intent'} and len(runs) > 1
+            and all(run['kind'] != 'paragraph-layout' for run in runs[1:]),
+            'M055: Paragraph layout placement differs')
+    option = token['intent']
+    if option == 'noindent':
+        return b'\\noindent '
+    require(option in ('lastline', 'stretch=2em', 'stretch=2em,wholewords'),
+            'M055: Paragraph layout option differs')
+    return ('\\PaperParagraph{'+option+'}').encode()
+
+
 def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                        result_headers, native_targets=(), get_bindings=None,
                        load_unit=None, corpus_units=None, statement_units=None,
@@ -283,7 +299,10 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
             equation_keys = {row[field]['key'] for display in equation_blocks([block])
                              for row in display['rows'] for field in ('label', 'tag') if field in row}
             placed = {item.get('label') or item.get('key') for item in block.get('items', [block])
-                      if paper and kind not in ('result-title-only', 'result-unbacked')}
+                      if (paper or kind == 'statement' and block.get('label') in EXPLAINER_STATEMENTS)
+                      and kind not in ('result-title-only', 'result-unbacked')}
+            placed.update(run['key'] for child in block.get('children', ()) if child['kind'] == 'paragraph'
+                          for run in child['runs'] if run['kind'] == 'visible-handle' and kind == 'result')
             require(all(selector == key and key in (placed | equation_keys)
                         for selector, key in declarations.items()),
                     error if kind.startswith('result') else 'M055: Container target differs: '+fragment)
@@ -308,14 +327,17 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
             children.add(key)
             return owners[0]
 
-        def tex_runs(runs, prose=False, argument=False):
+        def tex_runs(runs, prose=False, argument=False, direct=False):
             require(runs, error)
             output = ''
             for run in runs:
                 name = run['kind']
                 if kind not in ('refrain-body', 'formal-note') and not argument:
                     require(name in ('text', 'style', 'mention', 'math', 'paper-tag', 'reference')
-                            or name == 'space' and run['space'] == 'en-space', error)
+                            or name == 'space' and run['space'] in ('en-space', 'control-space')
+                            or kind == 'statement' and name == 'virtue' and not run['companion']
+                            or kind == 'result' and name == 'visible-handle' and direct,
+                            error)
                     require(run.get('command') != r'\ptg', error)
                 if argument:
                     require(name in ('text', 'math', 'style'), error)
@@ -340,7 +362,7 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                     output += '\\'+command+'{'+tex_runs(run['children'], prose)+'}'
                 elif name == 'space':
                     require(set(run) == {'kind', 'space'}, error)
-                    spaces = {'en-space': '\\enspace ', 'quad': '\\quad ', 'qquad': '\\qquad '}
+                    spaces = {'control-space': '\\ ', 'en-space': '\\enspace ', 'quad': '\\quad ', 'qquad': '\\qquad '}
                     require(run['space'] in spaces, error)
                     output += spaces[run['space']]
                 elif name == 'mention':
@@ -401,7 +423,9 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                             repository, get_bindings(), captured)}, error)
                         captured.verify()
                     output += ('\\virtue{' if paper else '\\papervirtue{')+word+'}'
-                elif name == 'visible-handle' and paper and kind == 'refrain-body':
+                elif name == 'visible-handle' and paper and kind in ('refrain-body', 'result'):
+                    if kind == 'result':
+                        owned(run['key'])
                     row = get_bindings().get(run['key'])
                     require(row and row['source_status'] == 'paper'
                             and row['spelling'] == run['key'], error)
@@ -490,7 +514,9 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                     text = emitted.decode()
                 else:
                     require(role == 'paragraph', error)
-                    text = paragraph(tex_runs(child['runs']))
+                    prefix = paragraph_prefix(child['runs'])
+                    require(not prefix or result and not granting, error)
+                    text = prefix.decode()+paragraph(tex_runs(child['runs'][int(bool(prefix)):], direct=not granting))
                 if previous and role != 'equation':
                     output += '\n'
                 output += indent+text+'\n'
@@ -505,6 +531,12 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
                                 'lemma', 'corollary', 'postulate'), error)
                 if kind == 'result':
                     key = block['key']
+                    placements = direct_result_handles(block)
+                    keys = {row[field]['key'] for display in equation_blocks([block])
+                            for row in display['rows'] for field in ('label', 'tag') if field in row}
+                    require(set(declarations) == {block['target']} | set(placements) | keys
+                            and all(declarations.get(name) == name for name in set(placements) | keys)
+                            and key not in set(placements) | keys, error)
                     require(key and headers[0]['key'] == key
                             and declarations.get(block['target']) == key
                             and load_unit(repository/headers[0]['unit_site']['file']) == owner, error)
@@ -521,7 +553,10 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
             else:
                 env = kind
                 key = block['label']
-                if key and paper:
+                if key and not paper:
+                    require(kind == 'statement' and key in EXPLAINER_STATEMENTS
+                            and declarations == {key: key}, error)
+                if key:
                     owned(key)
                 title = heading(block)
                 if kind == 'statement':
@@ -673,6 +708,36 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
     paragraphs = 0
     target_rows = [row for row in native_targets if row['unit'] == unit]
     mint_rows = [row for row in target_rows if row['site']['file'].startswith('units/corpus/')]
+    displays = [i for i, body in enumerate(parts)
+                if re.match(rb'\\begin\{(?:equation|align)\*?\}', body)]
+    owners = corpus_by_id.get(unit, []) if corpus_by_id is not None else []
+    has_layout = any(block['runs'][0].get('kind') == 'paragraph-layout'
+                     for owner in owners for block in owner.get('blocks', ()) if block.get('runs'))
+    if displays or has_layout or any(body.startswith((b'\\PaperParagraph', b'\\noindent')) for body in parts):
+        owners = (corpus_by_id.get(unit, []) if corpus_by_id is not None else
+                  [owner for path in corpus_units if (owner := load_unit(path))['id'] == unit])
+        require(len(owners) == 1 and len(owners[0]['blocks']) == len(parts),
+                'M055: Corpus paragraph layout owner differs: '+fragment)
+    else:
+        owners = []
+    if displays:
+        require(not headed and displays == [1] and len(parts) == 3 and len(owners) == 1
+                and [block['kind'] for block in owners[0]['blocks']] ==
+                ['paragraph', 'equation', 'paragraph'],
+                'M055: Corpus equation owner differs: '+fragment)
+        for index in (0, 2):
+            expected = []
+            runs = owners[0]['blocks'][index]['runs']
+            for run in runs[int(bool(paragraph_prefix(runs))):]:
+                if run['kind'] == 'text':
+                    expected.append(run['decoded'])
+                else:
+                    require(run['kind'] == 'paper-tag' and run['command'] == r'\ftag'
+                            and not run.get('star'), 'M055: Mixed paragraph tag differs: '+fragment)
+                    expected.append(r'\ftag{'+run['key']+'}')
+            require(parts[index] == paragraph_prefix(runs)
+                    + ''.join(expected).encode(),
+                    'M055: Mixed paragraph differs: '+fragment)
     owner_blocks = []
     if mint_rows:
         files = {row['site']['file'] for row in mint_rows}
@@ -686,6 +751,15 @@ def corpus_slot_bodies(data, unit, fragment, source, repository, auxiliary_keys,
         require(set(declared_mints) == {row['key'] for row in mint_rows},
                 'M055: Corpus handle inventory differs: '+fragment)
     for part_index, body in enumerate(parts[int(headed):]):
+        if owners and part_index not in displays:
+            section = owners[0]['blocks'][part_index+int(headed)]
+            prefix = paragraph_prefix(section.get('runs', ()))
+            require(body.startswith(prefix), 'M055: Corpus layout prefix differs: '+fragment)
+            body = body[len(prefix):]
+        if part_index in displays:
+            checked_equation_body(body, owners[0]['blocks'][part_index], fragment, auxiliary_keys)
+            bodies.append(equation_tokens(body))
+            continue
         match = re.fullmatch(rb'\\PaperNativeParagraph\{([A-Za-z][A-Za-z0-9_:-]*)\}\{(.+)\}',
                              body)
         if match is not None:

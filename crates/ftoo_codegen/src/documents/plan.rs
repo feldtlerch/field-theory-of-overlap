@@ -3037,7 +3037,8 @@ impl ContainerKind {
     }
 
     pub(super) fn strong(&self) -> bool {
-        !matches!(self, Self::Result(kind) if *kind != ftoo_manifest::corpus::ResultKind::Definition)
+        use ftoo_manifest::corpus::ResultKind;
+        !matches!(self, Self::Result(ResultKind::Insight | ResultKind::Remark))
     }
 }
 
@@ -3293,6 +3294,25 @@ mod result_recovery_tests {
         assert!(!latex_ok(&moved));
         assert!(!latex_ok(&latex.replace("\\titem", "\\witem")));
         assert!(!latex_ok(&latex.replace("T:b", "T:a")));
+    }
+
+    #[test]
+    fn result_header_weight_follows_the_declared_style() {
+        use ftoo_manifest::corpus::ResultKind;
+        for kind in [
+            ResultKind::Definition,
+            ResultKind::Theorem,
+            ResultKind::Proposition,
+            ResultKind::Lemma,
+            ResultKind::Corollary,
+            ResultKind::Postulate,
+        ] {
+            assert!(super::ContainerKind::Result(kind).strong());
+        }
+        for kind in [ResultKind::Insight, ResultKind::Remark] {
+            assert!(!super::ContainerKind::Result(kind).strong());
+        }
+        assert!(super::ContainerKind::Statement.strong());
     }
 
     #[test]
@@ -6463,6 +6483,7 @@ fn slot_paragraph_inline(
                     site: run_site,
                 });
             }
+            ftoo_manifest::corpus::SlotRun::ParagraphLayout(_) => {}
             ftoo_manifest::corpus::SlotRun::Quad | ftoo_manifest::corpus::SlotRun::QQuad => {
                 if context != SlotInlineContext::Paragraph {
                     return Err(super::failure(
@@ -6486,7 +6507,8 @@ fn slot_paragraph_inline(
                     output.push(Inline::Text(space.into()));
                 }
             }
-            ftoo_manifest::corpus::SlotRun::EnSpace => {
+            ftoo_manifest::corpus::SlotRun::ControlSpace
+            | ftoo_manifest::corpus::SlotRun::EnSpace => {
                 if let Some(Inline::Text(previous)) = output.last_mut() {
                     previous.push(' ');
                 } else {

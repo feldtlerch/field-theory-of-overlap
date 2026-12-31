@@ -461,8 +461,19 @@ impl CheckedPaperLookup {
                 {
                     return Err(protocol(key, "native target field site differs"));
                 }
-                if !matches!(self.entries.get(key), Some(PaperResolution::Available(value)) if value.target != *key && value.key == *key)
-                {
+                let canonical = match self.entries.get(key) {
+                    Some(PaperResolution::Available(value)) => {
+                        value.target != *key && value.key == *key
+                    }
+                    Some(PaperResolution::Documentary(value)) => {
+                        value.key == *key
+                            && value.target == *key
+                            && self.inputs.contains_key(&value.declaring_owner)
+                            && !value.confirmation.is_empty()
+                    }
+                    _ => false,
+                };
+                if !canonical {
                     return Err(protocol(key, "native target binding is not canonical"));
                 }
             }

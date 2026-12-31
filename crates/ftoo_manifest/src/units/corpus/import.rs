@@ -1408,6 +1408,7 @@ pub(super) const COMMANDS: &[(&str, Production)] = &[
     ("\\papercref", Production::Reference),
     ("\\papertitlecref", Production::Reference),
     ("\\psee", Production::Reference),
+    ("\\ ", Production::Spacing),
     ("\\enspace", Production::Spacing),
     ("\\quad", Production::Spacing),
     ("\\qquad", Production::Spacing),
@@ -1720,6 +1721,7 @@ fn inline_with_locations(
         }
         if kind == Production::Spacing {
             let intent = match command {
+                "\\ " => "control-space",
                 "\\quad" => "quad",
                 "\\qquad" => "qquad",
                 _ => "en-space",
@@ -1740,6 +1742,9 @@ fn inline_with_locations(
                 decoded: " ".into(),
                 spacing_intent: intent.into(),
             });
+            if command == "\\ " {
+                continue;
+            }
             while matches!(source.as_bytes().get(walker.cursor), Some(b' ' | b'\t')) {
                 walker.cursor += 1;
             }
@@ -2869,12 +2874,16 @@ pub(super) fn list_body(
         let mut layout = Vec::new();
         if let Some(next) = child_hook_end(text, begin, line_end) {
             let hook = &text[begin..next];
-            if let Some(option) = hook
+            if hook == "\\noindent" {
+                layout.push("noindent".into());
+            } else if let Some(option) = hook
                 .strip_prefix("\\PaperParagraph{")
                 .and_then(|value| value.strip_suffix('}'))
                 && admitted_layout(option)
             {
                 layout.push(option.to_owned());
+            }
+            if !layout.is_empty() {
                 begin = next;
                 while matches!(text.as_bytes().get(begin), Some(b' ' | b'\t')) {
                     begin += 1;
@@ -3319,7 +3328,14 @@ impl Importer<'_> {
         });
         if paragraph {
             let (left, right) = paragraph_edges(self.text, start, end, self.heading_units);
-            let semantic = located_inline(self.path, self.text, start, end).map_or_else(
+            // The interval owns the prefix, but only its prose supplies boundary tokens.
+            let prose = match &self.draft.blocks[index].fields {
+                BlockFields::Paragraph { layout, .. } if !layout.is_empty() => {
+                    child_hook_end(self.text, start, end).unwrap_or(start)
+                }
+                _ => start,
+            };
+            let semantic = located_inline(self.path, self.text, prose, end).map_or_else(
                 |_| String::new(),
                 |pieces| {
                     pieces
@@ -3646,6 +3662,44 @@ impl Importer<'_> {
         {
             self.event(body_start, end, "document-wrapper");
             return;
+        }
+        if let Some(after) = child_hook_end(self.text, body_start, end) {
+            let prefix = &self.text[body_start..after];
+            let intent = if prefix == "\\noindent" {
+                Some("noindent")
+            } else {
+                prefix
+                    .strip_prefix("\\PaperParagraph{")
+                    .and_then(|value| value.strip_suffix('}'))
+                    .filter(|value| {
+                        matches!(
+                            *value,
+                            "lastline" | "stretch=2em" | "stretch=2em,wholewords"
+                        )
+                    })
+            };
+            let prose = self.text[after..end].trim_start_matches([' ', '\t']);
+            if let Some(intent) = intent
+                && !prose.trim().is_empty()
+                && !prose.starts_with(['%', '{'])
+                && child_hook_end(prose, 0, prose.len()).is_none()
+                && let Ok((runs, targets)) = inline(self.path, self.text, prose, end - prose.len())
+            {
+                self.targets(targets);
+                let continuation = std::mem::take(&mut self.pending_display);
+                self.block(
+                    body_start,
+                    end,
+                    BlockKind::Paragraph,
+                    BlockFields::Paragraph {
+                        continuation,
+                        layout: vec![intent.to_owned()],
+                        runs,
+                    },
+                    false,
+                );
+                return;
+            }
         }
         if body.starts_with('\\') && command_at(body, 0).0 == "\\PaperParagraph" {
             let rest = &body["\\PaperParagraph".len()..];

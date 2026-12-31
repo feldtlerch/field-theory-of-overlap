@@ -791,12 +791,16 @@ fn native_text(node: &toml::Node, text: &str, buffer: &mut String) -> Result<(),
         .map_err(|error| error.to_string())?
         .value;
     match kind.as_str() {
+        "paragraph-layout" => {}
         "text" => buffer.push_str(&plain_field(field(node, "decoded")?, text)?.2),
         "space" => {
             let value = toml::string(field(node, "space")?)
                 .map_err(|error| error.to_string())?
                 .value;
-            if !matches!(value.as_str(), "en-space" | "quad" | "qquad") {
+            if !matches!(
+                value.as_str(),
+                "control-space" | "en-space" | "quad" | "qquad"
+            ) {
                 return Err("unsupported native spacing".into());
             }
             buffer.push(' ');
@@ -844,7 +848,9 @@ fn append_native_runs(runs: &[SlotRun], out: &mut String) {
     for run in runs {
         match run {
             SlotRun::Text(text) | SlotRun::Mention(text) => out.push_str(text),
-            SlotRun::EnSpace | SlotRun::Quad | SlotRun::QQuad => out.push(' '),
+            SlotRun::ControlSpace | SlotRun::EnSpace | SlotRun::Quad | SlotRun::QQuad => {
+                out.push(' ');
+            }
             SlotRun::PaperTag { key, .. } => out.push_str(key),
             SlotRun::Gloss { term, explanation } => {
                 append_native_runs(term, out);
@@ -856,7 +862,8 @@ fn append_native_runs(runs: &[SlotRun], out: &mut String) {
             SlotRun::GradeWord { word }
             | SlotRun::RegisterName { word }
             | SlotRun::Virtue { word, .. } => out.push_str(word),
-            SlotRun::VisibleHandle { .. }
+            SlotRun::ParagraphLayout(_)
+            | SlotRun::VisibleHandle { .. }
             | SlotRun::CompanionReference { .. }
             | SlotRun::BibliographyCitation { .. }
             | SlotRun::Math { .. }
