@@ -1931,8 +1931,15 @@ fn recover_series(
         for (position, child) in item.children.iter().enumerate() {
             let raw = if latex {
                 if position > 0
-                    && child.paragraph().is_some()
-                    && item.children[position - 1].paragraph().is_some()
+                    && match (&item.children[position - 1], child) {
+                        (super::equation::ResultChildPlan::Equation(eq), _) => {
+                            eq.layout.blank_after
+                        }
+                        (_, super::equation::ResultChildPlan::Equation(eq)) => {
+                            eq.layout.blank_before
+                        }
+                        _ => true,
+                    }
                 {
                     body = body.strip_prefix('\n')?;
                 }
@@ -2085,6 +2092,9 @@ pub(super) fn recover_result_latex(source: &str, result: &ResultPlan) -> Option<
     }
     if result.grade_gap {
         begin.push_str("\\PaperGradeGap{-2pt}");
+    }
+    for effect in &result.effects {
+        begin.push_str(effect);
     }
     begin.push('\n');
     let end = format!("\\end{{{}}}", result.kind.name());
@@ -3052,6 +3062,7 @@ pub(super) struct ResultPlan {
     pub number: String,
     pub grade: Option<ftoo_manifest::corpus::ResultGradeCode>,
     pub grade_gap: bool,
+    pub effects: Vec<String>,
     pub children: Vec<super::equation::ResultChildPlan>,
     pub fragment: String,
 }
@@ -3140,9 +3151,13 @@ impl ResultPlan {
     }
 
     pub(super) fn paragraph_break(&self, position: usize) -> bool {
+        use super::equation::ResultChildPlan::Equation;
         position > 0
-            && self.children[position - 1].paragraph().is_some()
-            && self.children[position].paragraph().is_some()
+            && match (&self.children[position - 1], &self.children[position]) {
+                (Equation(left), _) => left.layout.blank_after,
+                (_, Equation(right)) => right.layout.blank_before,
+                _ => true,
+            }
     }
     pub(super) fn opening(&self) -> String {
         match &self.kind {
@@ -3326,6 +3341,7 @@ mod result_recovery_tests {
             number: "2.13".into(),
             grade: Some(ResultGradeCode::ContAnch),
             grade_gap: false,
+            effects: Vec::new(),
             children: vec![super::super::equation::ResultChildPlan::Paragraph(vec![
                 Inline::Text("Coherence pools the value; independence supplies the weight.".into()),
             ])],
@@ -6640,7 +6656,7 @@ fn slot_paragraph_inline(
                 let mut run_site = site.child("runs").child(&index.to_string());
                 run_site.occurrence = Some(index);
                 let mut value = checked_handle_binding(key, &run_site, |key| {
-                    paper_lookup.and_then(|lookup| lookup.resolve(key))
+                    paper_lookup.and_then(|lookup| lookup.resolve_mint(key))
                 })?;
                 value.target.clone_from(key);
                 output.push(Inline::PaperTag {
@@ -7368,6 +7384,10 @@ fn slot_blocks(
                         number: number.clone(),
                         grade,
                         grade_gap,
+                        effects: match child {
+                            SlotBlock::Result { effects, .. } => effects.clone(),
+                            _ => Vec::new(),
+                        },
                         grants,
                         children: ordered
                             .into_iter()

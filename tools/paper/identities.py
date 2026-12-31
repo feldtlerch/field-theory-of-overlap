@@ -433,6 +433,12 @@ def assembly_json(repo):
     statements = statement_owners(corpus_files, captured.toml)
     require(not (set(statements) & set(mint_owners)),
             'M063: Companion statement duplicates an authored mint')
+    all_econ = native_target_requests(
+        statement_files + corpus_files, captured.read, load_toml=captured.toml)
+    for key, (file, _, _) in all_econ.items():
+        if file.startswith('units/corpus/'):
+            require(key not in mint_owners, 'M063: native handle duplicates an authored mint: '+key)
+            mint_owners[key] = file
     rows = bindings(repo, captured=captured, mint_rows=mint_owners)
     equations = equation_target_requests(
         corpus_files, captured.read, load_toml=captured.toml)
@@ -445,8 +451,6 @@ def assembly_json(repo):
                     require(rows[key]['source_status'] == 'paper' and
                             rows[key]['spelling'] == key,
                             'M063: equation tag paper binding differs: '+key)
-    all_econ = native_target_requests(
-        statement_files + corpus_files, captured.read, load_toml=captured.toml)
     requests = result_header_requests(
         corpus_files, captured.read, load_toml=captured.toml)
     paths = input_paths(repo, captured, (all_econ, requests, equations))
@@ -501,12 +505,13 @@ def assembly_json(repo):
             lookup = assignment_site(file, key)
             alias = None
             evidence = []
+        native_owner = mint_owners.get(key, '').startswith('units/corpus/') and status == 'admitted'
         wire.append({'key': key, 'spelling': spelling, 'status': status, 'target': target,
                      'target_kind': kind, 'lookup_site': lookup, 'alias_site': alias,
                      'declaration_sites': evidence,
                      'corpus_reference': row.get('corpus-reference', False),
-                     'documentary_owner': mint_owners.get(key) if row.get('corpus-reference') else None,
-                     'confirmation': row.get('confirmation') if row.get('corpus-reference') else None})
+                     'documentary_owner': mint_owners.get(key) if row.get('corpus-reference') or native_owner else None,
+                     'confirmation': row.get('confirmation') if row.get('corpus-reference') or native_owner else None})
         if row.get('corpus-reference'):
             require(key in mint_owners and target == key and kind == 'documentary',
                     'M042: corpus reference lacks documentary owner: '+key)
@@ -537,8 +542,8 @@ def assembly_json(repo):
         binding = rows.get(key, {})
         paper = binding.get('source_status') == 'paper' and binding.get('target') not in (None, key)
         confirmed = (file.startswith('units/corpus/') and binding.get('source_status') == 'admitted'
-                     and binding.get('corpus-reference') is True and binding.get('confirmation')
-                     and key in mint_owners and binding.get('target') == key)
+                     and binding.get('confirmation')
+                     and mint_owners.get(key) == file and binding.get('target') == key)
         require(paper or confirmed,
                 'M063: native target binding differs: '+key)
         source_lines = captured.read(repo/file).splitlines()

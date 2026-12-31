@@ -23,7 +23,7 @@ impl SlotRun {
         };
         match intent.as_str() {
             "noindent" => Some("\\noindent ".into()),
-            "lastline" | "stretch=2em" | "stretch=2em,wholewords" => {
+            option if super::import::admitted_layout(option) => {
                 Some(format!("\\PaperParagraph{{{intent}}}"))
             }
             _ => None,
@@ -258,6 +258,7 @@ pub enum SlotBlock {
         header: SlotResultHeader,
         grade: Option<ResultGradeCode>,
         grade_gap: bool,
+        effects: Vec<String>,
         children: Vec<ResultChild>,
     },
 }
@@ -545,21 +546,49 @@ fn paragraph_runs(runs: &[SlotRun]) -> &[SlotRun] {
     if let [prefix, prose @ ..] = runs
         && prefix.paragraph_prefix().is_some()
     {
+        if prose.iter().any(|item| {
+            matches!(
+                item,
+                SlotRun::InvisibleHandle { .. } | SlotRun::ParagraphLayout(_)
+            )
+        }) {
+            return &[];
+        }
         prose
     } else {
         runs
     }
 }
 
+fn after_handles(runs: &[SlotRun], index: usize) -> bool {
+    index > 0
+        && index + 1 < runs.len()
+        && runs[index].paragraph_prefix().is_some()
+        && runs[..index]
+            .iter()
+            .all(|item| matches!(item, SlotRun::InvisibleHandle { .. }))
+}
+
 fn valid_runs(runs: &[SlotRun], inside_style: bool) -> bool {
-    if runs.is_empty() {
+    if runs.is_empty()
+        || runs
+            .iter()
+            .filter(|run| matches!(run, SlotRun::ParagraphLayout(_)))
+            .count()
+            > 1
+    {
         return false;
     }
     let mut adjacent_text = String::new();
     let mut visible = false;
-    for run in runs {
+    for (index, run) in runs.iter().enumerate() {
         match run {
-            SlotRun::ParagraphLayout(_) => return false,
+            SlotRun::ParagraphLayout(_) => {
+                if inside_style || !after_handles(runs, index) {
+                    return false;
+                }
+                visible = true;
+            }
             SlotRun::InvisibleHandle { key } => {
                 if inside_style
                     || visible
@@ -739,8 +768,16 @@ fn ungranted_leaf(
     leaf: &str,
     parser: &mut EquationLeafParser<'_>,
 ) -> Result<crate::ExprDraft, String> {
+    checked_leaf(leaf, &BTreeSet::new(), parser)
+}
+
+fn checked_leaf(
+    leaf: &str,
+    spend_mask: &BTreeSet<String>,
+    parser: &mut EquationLeafParser<'_>,
+) -> Result<crate::ExprDraft, String> {
     let (scope, pure) = super::scoped_operand(leaf, true)?;
-    if scope == Some(super::MathScope::Grant) {
+    if scope == Some(super::MathScope::Grant) && !spend_mask.contains("c:nu") {
         return Err("ungranted relation".into());
     }
     parser(&pure)
@@ -887,10 +924,12 @@ fn admit_slot_inner(
         | SlotBlock::Epist { children, .. }),
     ] = draft.blocks.as_slice()
     {
+        let mut spend_mask = BTreeSet::new();
         if let SlotBlock::Result {
             header,
             grade,
             grade_gap,
+            effects,
             ..
         } = container
         {
@@ -927,6 +966,8 @@ fn admit_slot_inner(
                         ])
                 }
             };
+            spend_mask = super::containers::result_scope(effects)
+                .ok_or(SlotFault::ChildOrder { index: 0 })?;
             if !valid_title
                 || header.key().is_some_and(|key| {
                     key.is_empty()
@@ -1036,6 +1077,7 @@ fn admit_slot_inner(
                                             // ADR 082 bounds admission to one relation per grant.
                                             // Native TeX logs every use until the group closes.
                                             if scope == Some(super::MathScope::Grant)
+                                                && !spend_mask.contains("c:nu")
                                                 && !available.remove("c:nu")
                                             {
                                                 return Err(
@@ -1065,7 +1107,7 @@ fn admit_slot_inner(
                 }
                 ResultChild::Paragraph(runs)
                     if valid_runs(paragraph_runs(runs), false)
-                        && runs.iter().all(|run| match run {
+                        && paragraph_runs(runs).iter().all(|run| match run {
                             SlotRun::Virtue {
                                 companion: false, ..
                             } => {
@@ -1088,7 +1130,7 @@ fn admit_slot_inner(
                         .ok_or(SlotFault::UnsupportedRun { index })?;
                     let checked =
                         EquationContainer::admit_with_parser(equation.clone(), &mut |leaf| {
-                            ungranted_leaf(leaf, parser)
+                            checked_leaf(leaf, &spend_mask, parser)
                         })
                         .map_err(|fault| SlotFault::Equation { index, fault })?;
                     checked_equations.push((vec![0, index], checked));
@@ -1221,8 +1263,8 @@ fn admit_slot_inner(
             for (position, child) in item.children.iter().enumerate() {
                 match child {
                     ResultChild::Paragraph(runs)
-                        if valid_runs(runs, false)
-                            && !runs.iter().any(paragraph_semantic)
+                        if valid_runs(paragraph_runs(runs), false)
+                            && !paragraph_runs(runs).iter().any(paragraph_semantic)
                             && !has_invisible_handle(runs) => {}
                     ResultChild::Equation(equation) => {
                         let parser = parse_math
@@ -1503,7 +1545,17 @@ fn checked_paragraph(layout: &[String], runs: &[Run], math: &[MathDraft]) -> Opt
         [intent] => {
             let prefix = SlotRun::ParagraphLayout(intent.clone());
             prefix.paragraph_prefix()?;
-            decoded.insert(0, prefix);
+            let at = decoded
+                .iter()
+                .take_while(|run| matches!(run, SlotRun::InvisibleHandle { .. }))
+                .count();
+            if decoded
+                .iter()
+                .any(|run| matches!(run, SlotRun::ParagraphLayout(_)))
+            {
+                return None;
+            }
+            decoded.insert(at, prefix);
         }
         _ => return None,
     }
@@ -1529,16 +1581,11 @@ fn imported_child(block: &super::BlockDraft, label: &str, math: &[MathDraft]) ->
             title: imported_runs(title, false, math)?,
             label: label.into(),
         }),
-        (
-            BlockKind::Paragraph,
-            BlockFields::Paragraph {
-                continuation: false,
-                layout,
-                runs,
-            },
-        ) => Some(SlotBlock::Paragraph {
-            runs: checked_paragraph(layout, runs, math)?,
-        }),
+        (BlockKind::Paragraph, BlockFields::Paragraph { layout, runs, .. }) => {
+            Some(SlotBlock::Paragraph {
+                runs: checked_paragraph(layout, runs, math)?,
+            })
+        }
         (BlockKind::ExistingNativeInclusion, BlockFields::NativeInclusion { unit, role, .. })
             if role == "paragraph" =>
         {
@@ -2020,7 +2067,7 @@ pub fn check_transfer_with_headings(
                         || item.children.len() != paragraphs.len()
                         || !item.children.iter().zip(paragraphs).all(|(child, expected)| {
                             matches!(&child.fields, BlockFields::Paragraph { runs, layout, continuation: false }
-                                if layout.is_empty() && imported_runs(runs, true, &source.math).as_ref() == Some(expected))
+                                if checked_paragraph(layout, runs, &source.math).as_ref() == Some(expected))
                         })
                     {
                         return Err(SlotFault::SourceContent { index });
@@ -2094,6 +2141,7 @@ pub fn check_transfer_with_headings(
                     header,
                     grade,
                     grade_gap,
+                    effects,
                     children,
                 },
                 BlockKind::TheoremContainer,
@@ -2101,10 +2149,12 @@ pub fn check_transfer_with_headings(
                     result_kind,
                     header: actual_header,
                     grade: actual_grade,
+                    effects: observed,
                     parts,
                 },
             ) if kind == result_kind && header.corresponds(actual_header) => {
-                if grade != &actual_grade.as_ref().map(|value| value.code)
+                if effects != observed
+                    || grade != &actual_grade.as_ref().map(|value| value.code)
                     || *grade_gap
                         != parts
                             .iter()
@@ -2170,7 +2220,7 @@ pub fn check_transfer_with_headings(
                 SlotBlock::Paragraph { runs },
                 BlockKind::Paragraph,
                 BlockFields::Paragraph {
-                    continuation: false,
+                    continuation,
                     layout,
                     runs: actual,
                 },
@@ -2180,15 +2230,28 @@ pub fn check_transfer_with_headings(
                     .iter()
                     .find(|entry| entry.block_index == block.local_index)
                     .ok_or(SlotFault::SourceBlock { index })?;
-                if !matches!(
-                    boundary.left,
-                    ParagraphEdge::Blank
-                        | ParagraphEdge::HeadingTail
-                        | ParagraphEdge::NativeHeadingTail
-                ) || !matches!(
-                    boundary.right,
-                    ParagraphEdge::Blank | ParagraphEdge::Heading
-                ) || boundary.first_token.is_none()
+                let follows_display = index > 0
+                    && matches!(&slot.blocks()[index - 1], SlotBlock::Equation {draft} if !draft.layout.blank_after)
+                    && blocks[index - 1].site.end_line + 1 == block.site.start_line;
+                let precedes_display = matches!(
+                    slot.blocks().get(index + 1),
+                    Some(SlotBlock::Equation { draft }) if !draft.layout.blank_before
+                ) && block.site.end_line + 1
+                    == blocks[index + 1].site.start_line;
+                if *continuation != follows_display
+                    || (!follows_display
+                        && !matches!(
+                            boundary.left,
+                            ParagraphEdge::Blank
+                                | ParagraphEdge::HeadingTail
+                                | ParagraphEdge::NativeHeadingTail
+                        ))
+                    || (!precedes_display
+                        && !matches!(
+                            boundary.right,
+                            ParagraphEdge::Blank | ParagraphEdge::Heading
+                        ))
+                    || boundary.first_token.is_none()
                     || boundary.last_token.is_none()
                     || (boundary.left == ParagraphEdge::NativeHeadingTail
                         && !checked_native_heading_prefix(source, bytes, block, heading_units))
@@ -2228,7 +2291,7 @@ fn check_container_children(
                 && actual.status == BlockStatus::Decoded
                 && *continuation
                     == (position > 0
-                        && matches!(children[position - 1], ResultChild::Equation(_)))
+                        && matches!(&children[position - 1], ResultChild::Equation(eq) if !eq.layout.blank_after))
                 && checked_paragraph(layout, runs, &source.math).as_deref() == Some(expected) => {}
             (ResultChild::Block(inner), BlockFields::NativeInclusion { unit, role, marker })
                 if actual.kind == BlockKind::ExistingNativeInclusion
@@ -2261,10 +2324,7 @@ fn check_container_children(
                                 layout,
                                 continuation: false,
                             },
-                        ) => {
-                            layout.is_empty()
-                                && imported_runs(runs, true, &source.math).as_ref() == Some(value)
-                        }
+                        ) => checked_paragraph(layout, runs, &source.math).as_ref() == Some(value),
                         _ => false,
                     }
                 }) => {}
@@ -2352,6 +2412,10 @@ fn check_selected_accounting(
                     && matches!(slot.blocks().first(), Some(SlotBlock::Heading { label, .. }) if !label.is_empty() && event.source == format!("\\label{{{label}}}"))
                 {
                     labels += 1;
+                } else if event.kind == "layout-instruction" {
+                    if !blocks.iter().any(|block|block.site.start_byte==piece.end_byte && matches!(&block.fields,BlockFields::Equation{draft} if !draft.layout.prefix.is_empty() && event.source.trim_start()==draft.layout.prefix)){
+                        return Err(SlotFault::SourceEvent);
+                    }
                 } else if event.kind != "lexical-trivia"
                     || !event.source.chars().all(char::is_whitespace)
                 {
@@ -2706,6 +2770,56 @@ mod result_tests {
     use super::*;
     use crate::corpus::{EquationNodeDraft, ResultHeader, import_source};
 
+    #[test]
+    fn mixed_display_edges_belong_to_the_checked_transfer() {
+        let path = "documents/paper/parts/partD.tex";
+        for gap in ["\n", "\n\n"] {
+            let text = format!(
+                "\nBefore.{gap}\\PaperDisplayParagraph{{equation}}{{lastline}}\\begin{{equation}}x\\label{{eq:unit}}\\end{{equation}}{gap}After.\n\n"
+            );
+            let source = import_source(path, text.as_bytes(), "fixture".into(), &[]).unwrap();
+            let BlockFields::Equation { draft } = &source.blocks[1].fields else {
+                panic!("missing display")
+            };
+            assert_eq!(draft.layout.blank_after, gap == "\n\n");
+            assert_eq!(draft.layout.blank_before, gap == "\n\n");
+            let mut slot = SlotDraft {
+                schema: 1,
+                id: format!("sec:corpus:{}", "a".repeat(64)),
+                document: "paper-pilot".into(),
+                composition: "corpus-slot".into(),
+                language: "en".into(),
+                paper_mint: None,
+                handle_mints: vec![],
+                equation_mints: vec![],
+                blocks: vec![
+                    SlotBlock::Paragraph {
+                        runs: vec![SlotRun::Text("Before.".into())],
+                    },
+                    SlotBlock::Equation {
+                        draft: draft.clone(),
+                    },
+                    SlotBlock::Paragraph {
+                        runs: vec![SlotRun::Text("After.".into())],
+                    },
+                ],
+            };
+            let admit = |draft| {
+                admit_slot_with_equations(draft, path, |_, _, _| false, &mut |_| {
+                    Ok(crate::ExprDraft::Literal { value: "x".into() })
+                })
+                .unwrap()
+            };
+            let end = text.lines().count() - 1;
+            check_transfer(&admit(slot.clone()), &source, path, text.as_bytes(), 2, end).unwrap();
+            let SlotBlock::Equation { draft } = &mut slot.blocks[1] else {
+                unreachable!()
+            };
+            draft.layout.blank_after = !draft.layout.blank_after;
+            assert!(check_transfer(&admit(slot), &source, path, text.as_bytes(), 2, end).is_err());
+        }
+    }
+
     fn mint(path: &str, key: &str) -> SlotPaperMint {
         let site = crate::UnitSite {
             file: path.into(),
@@ -2726,7 +2840,7 @@ mod result_tests {
     fn appendix_transfer_preserves_text_tags_and_display_labels() {
         use crate::corpus::BlockStatus;
         let path = "documents/paper/parts/appendices.tex";
-        let text = "\\appblock{app:unit}{Heading.}A \\ftag{g:knock}.\n\\begin{equation}x\\label{eq:unit}\\end{equation}\n";
+        let text = "\\appblock{app:unit}{Heading.}A \\ftag{g:knock}.\n\\PaperDisplayParagraph{equation}{lastline}\\begin{equation}x\\label{eq:unit}\\end{equation}\n";
         let source = import_source(path, text.as_bytes(), "fixture".into(), &[]).unwrap();
         let block = &source.blocks[0];
         assert_eq!(block.status, BlockStatus::ResolutionNeeded);
@@ -2762,11 +2876,26 @@ mod result_tests {
                 ],
             }],
         };
-        let checked = admit_slot_with_equations(slot, path, |_, _, _| false, &mut |_| {
-            Ok(crate::ExprDraft::Literal { value: "x".into() })
-        })
-        .unwrap();
-        check_transfer(&checked, &source, path, text.as_bytes(), 1, 2).unwrap();
+        let admit = |draft| {
+            admit_slot_with_equations(draft, path, |_, _, _| false, &mut |_| {
+                Ok(crate::ExprDraft::Literal { value: "x".into() })
+            })
+            .unwrap()
+        };
+        assert_eq!(
+            draft.layout.prefix,
+            r"\PaperDisplayParagraph{equation}{lastline}"
+        );
+        check_transfer(&admit(slot.clone()), &source, path, text.as_bytes(), 1, 2).unwrap();
+        let mut changed = slot;
+        let SlotBlock::AppBlock { children, .. } = &mut changed.blocks[0] else {
+            unreachable!()
+        };
+        let ResultChild::Equation(display) = &mut children[1] else {
+            unreachable!()
+        };
+        display.layout.prefix.clear();
+        assert!(check_transfer(&admit(changed), &source, path, text.as_bytes(), 1, 2).is_err());
     }
 
     #[test]
@@ -2903,6 +3032,7 @@ mod result_tests {
                 },
                 grade: Some(ResultGradeCode::Nec),
                 grade_gap: false,
+                effects: Vec::new(),
                 children: vec![ResultChild::Equation(equation)],
             }],
         };
@@ -3095,6 +3225,7 @@ mod result_tests {
                 grade_gap: parts
                     .iter()
                     .any(|part| part.kind == ResultPartKind::GradeGap),
+                effects: Vec::new(),
                 children,
             }],
         };
@@ -3262,6 +3393,7 @@ mod result_tests {
                 },
                 grade: None,
                 grade_gap: false,
+                effects: Vec::new(),
                 children,
             }],
         };
@@ -3359,6 +3491,16 @@ pub(super) fn grant_mask(keys: &[String]) -> Result<BTreeSet<&str>, usize> {
 }
 
 #[test]
+fn checking_effects_extend_only_the_enclosing_result() {
+    let effects = [r"\defines{\alignstand,\alignevent}".to_owned()];
+    let mask = super::containers::result_scope(&effects).unwrap();
+    assert!(mask.contains("c:Gstar"));
+    assert!(super::containers::result_scope(&[]).unwrap().is_empty());
+    assert!(super::containers::result_scope(&[r"\defines{\missing}".into()]).is_none());
+    assert!(super::containers::result_scope(&[]).unwrap().is_empty());
+}
+
+#[test]
 fn granting_uses_the_compared_register_boundary() {
     let keys = "c:Gstar c:exch c:kappa0 c:q c:Wstar c:tau c:W0 c:Npool c:burn c:mu c:Da c:lam"
         .split_whitespace()
@@ -3370,5 +3512,24 @@ fn granting_uses_the_compared_register_boundary() {
     assert_eq!(grant_mask(&[]), Err(0));
     for unsupported in ["c:missing", "c:q", ""] {
         assert_eq!(grant_mask(&["c:q".into(), unsupported.into()]), Err(1));
+    }
+}
+
+#[test]
+fn one_layout_follows_all_invisible_handles() {
+    let layout = SlotRun::ParagraphLayout("lastline".into());
+    let handle = SlotRun::InvisibleHandle {
+        key: "B:belief".into(),
+    };
+    let word = SlotRun::Text("Belief.".into());
+    assert!(valid_runs(
+        paragraph_runs(&[handle.clone(), layout.clone(), word.clone()]),
+        false
+    ));
+    for runs in [
+        vec![layout.clone(), handle.clone(), word.clone()],
+        vec![layout.clone(), handle, layout, word],
+    ] {
+        assert!(!valid_runs(paragraph_runs(&runs), false));
     }
 }

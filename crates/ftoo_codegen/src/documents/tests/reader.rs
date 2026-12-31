@@ -1124,6 +1124,7 @@ fn support_required_adr068_forge_candidate_probe() {
                     number: "1.1".into(),
                     grade: None,
                     grade_gap: false,
+                    effects: Vec::new(),
                     children: vec![
                         ResultChildPlan::Paragraph(vec![Inline::Text("Before.".into())]),
                         ResultChildPlan::Equation(alignment),
@@ -1762,6 +1763,7 @@ fn result_child_and_list_item_emissions_keep_their_source_sites() {
         number: "2.1".into(),
         grade: None,
         grade_gap: false,
+        effects: Vec::new(),
         children: vec![super::super::equation::ResultChildPlan::Paragraph(vec![
             Inline::Text("See ".into()),
             tag,

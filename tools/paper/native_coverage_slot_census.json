@@ -3,7 +3,7 @@
   "source": "documents/paper/explainer/explainer.tex",
   "source_sha256": "de6077178f755a6b746de408812a350ada62287718b52f7e4661b27af3a36031",
   "source_list_digest": "e3fa37f59b91c9d640737b309e7dcbd72e532fd29d998f6841b0ef117ea111fd",
-  "import_context_digest": "ef8285afb58f85be2ae808ca4934c5a28d77731d4482339b46e580531461e47e",
+  "import_context_digest": "b6738ac37f8ca29b0dd5be659a665f6967fdd4ae70ee11473439123c3223529d",
   "source_digests": {
     "documents/paper/explainer/explainer.tex": "de6077178f755a6b746de408812a350ada62287718b52f7e4661b27af3a36031",
     "documents/paper/parts/front.tex": "cd1ab44b4253c67b57f095c36837711444251fc895cade0492b8dca63d8cdf76",
@@ -87,7 +87,7 @@
         },
         "paragraph": {
           "decoded": 14,
-          "refused": 2
+          "refused": 1
         },
         "refusal": {
           "decoded": 0,
@@ -98,18 +98,15 @@
           "refused": 1
         },
         "theorem-container": {
-          "decoded": 2,
-          "refused": 5
+          "decoded": 3,
+          "refused": 4
         }
       },
       "refusal_kinds": {
-        "unaccounted result byte": 1,
         "unsupported command \\addcontentsline": 1,
-        "unsupported command \\hypersetup": 1,
         "unsupported environment abstract": 1,
         "unsupported environment center": 2,
         "unsupported environment econ": 1,
-        "unsupported environment equation": 1,
         "unsupported environment table": 1
       }
     },
@@ -127,9 +124,13 @@
           "decoded": 28,
           "refused": 0
         },
+        "heading": {
+          "decoded": 1,
+          "refused": 0
+        },
         "paragraph": {
-          "decoded": 25,
-          "refused": 2
+          "decoded": 26,
+          "refused": 0
         },
         "refrain": {
           "decoded": 1,
@@ -148,19 +149,15 @@
           "refused": 3
         },
         "theorem-container": {
-          "decoded": 1,
-          "refused": 20
+          "decoded": 2,
+          "refused": 19
         }
       },
       "refusal_kinds": {
-        "comment in content": 1,
-        "unaccounted result byte": 1,
-        "unsupported command \\PaperNeedLines": 1,
         "unsupported environment center": 1,
         "unsupported environment econ": 9,
         "unsupported environment table": 3,
-        "unsupported eqtag prose command": 3,
-        "unsupported result child": 5
+        "unsupported eqtag prose command": 5
       }
     },
     "documents/paper/parts/partB.tex": {
@@ -202,7 +199,8 @@
         "styled mathematics": 1,
         "unsupported environment econ": 7,
         "unsupported environment table": 1,
-        "unsupported result child": 23
+        "unsupported eqtag prose command": 1,
+        "unsupported result child": 1
       }
     },
     "documents/paper/parts/gateways.tex": {
@@ -306,10 +304,8 @@
         }
       },
       "refusal_kinds": {
-        "unaccounted result byte": 2,
         "unsupported command \\{": 1,
-        "unsupported environment econ": 4,
-        "unsupported result child": 1
+        "unsupported environment econ": 4
       }
     },
     "documents/paper/parts/partE.tex": {
@@ -323,8 +319,8 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 8,
-          "refused": 2
+          "decoded": 9,
+          "refused": 0
         },
         "refrain": {
           "decoded": 1,
@@ -344,8 +340,6 @@
         }
       },
       "refusal_kinds": {
-        "comment in content": 1,
-        "unsupported command \\setcounter": 1,
         "unsupported environment econ": 1,
         "unsupported environment table": 2,
         "unsupported result child": 1
@@ -370,8 +364,8 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 16,
-          "refused": 3
+          "decoded": 18,
+          "refused": 1
         },
         "statement-box": {
           "decoded": 1,
@@ -382,15 +376,12 @@
           "refused": 1
         },
         "theorem-container": {
-          "decoded": 1,
-          "refused": 7
+          "decoded": 2,
+          "refused": 6
         }
       },
       "refusal_kinds": {
-        "comment in content": 1,
         "styled mathematics": 1,
-        "unaccounted result byte": 2,
-        "unsupported command \\PaperParagraph": 1,
         "unsupported environment econ": 2,
         "unsupported environment table": 1
       }

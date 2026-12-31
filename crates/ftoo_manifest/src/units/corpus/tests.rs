@@ -835,6 +835,7 @@ fn registered_results_decode_real_plain_children() {
             header,
             grade: actual_grade,
             parts,
+            ..
         } = &result.fields
         else {
             panic!("result fields")
@@ -866,6 +867,131 @@ fn registered_results_decode_real_plain_children() {
                 .iter()
                 .any(|fault| fault.outer_block_index == result.local_index)
         );
+    }
+}
+
+#[test]
+fn closing_layout_requires_the_economics_boundary() {
+    for name in ["widow", "broken-line"] {
+        let body = format!("Body.\n\\PaperBoxEnding{{{name}}}");
+        let at = super::import::box_ending(&body, "econ", 0, body.len());
+        assert_eq!(at, Some(6));
+        assert_eq!(
+            super::import::box_ending(&body, "epist", 0, body.len()),
+            None
+        );
+        let displaced = format!("{body} ");
+        assert_eq!(
+            super::import::box_ending(&displaced, "econ", 0, displaced.len()),
+            None
+        );
+    }
+    let invalid = "Body.\n\\PaperBoxEnding{bad}";
+    assert!(super::import::box_ending(invalid, "econ", 0, invalid.len()).is_none());
+}
+
+#[test]
+fn print_controls_preserve_positions_and_handle_line_joins() {
+    let source =
+        "\\handle*{gate:G1}%\n\\handle*{gate:G2}\\handle*{gate:G3}%\n\\handle*{gate:G4}%\n";
+    let imported = draft(source);
+    assert!(matches!(
+        &imported.blocks[0].fields,
+        BlockFields::Paragraph { runs, .. } if runs.len() == 4
+    ));
+    let invalid = draft(&source.replace("%\n", "% words\n"));
+    assert!(matches!(invalid.refusals.as_slice(), [_, ..]));
+    let prefix = "\\PaperNeedLines{5}";
+    let heading = draft(&format!("{prefix}\\subsection{{The two rewards}}\n"));
+    assert!(heading.events.iter().any(|entry| entry.source == prefix));
+    let changed = draft("\\PaperNeedLines{6}\\subsection{The two rewards}\n");
+    assert!(matches!(changed.refusals.as_slice(), [_, ..]));
+}
+
+#[test]
+fn print_instructions_refuse_changed_arguments() {
+    for instruction in [
+        "\\PaperAlignSep{2pt}",
+        "\\PaperAlignSep{3pt}",
+        "\\PaperAlignSep{9pt}",
+        "\\PaperDisplayParagraph{align}{stretch=2em,wholewords}",
+        "\\PaperDisplayParagraph{equation}{lastline}",
+        "\\PaperDisplayParagraph{equation}{stretch=2em}",
+    ] {
+        assert!(super::import::admitted_display_layout(instruction));
+        let changed = instruction.replace('}', ",bad}");
+        assert!(!super::import::admitted_display_layout(&changed));
+        let displaced = format!("{instruction}x");
+        assert!(!super::import::admitted_display_layout(&displaced));
+    }
+}
+
+#[test]
+fn container_prefix_is_owned_by_its_first_child() {
+    let source =
+        "\\begin{remark}[\\hdr{f:pool}]\\PaperParagraph{stretch=2em}\n  Body.\n\\end{remark}\n";
+    let imported = draft(source);
+    assert!(imported.refusals.is_empty(), "{:?}", imported.refusals);
+    let child = &imported.blocks[0].children[0];
+    assert!(matches!(
+        &child.fields,
+        BlockFields::Paragraph { layout, .. } if layout == &["stretch=2em"]
+    ));
+    let invalid = draft(&source.replace("2em", "9em"));
+    assert!(matches!(invalid.refusals.as_slice(), [_, ..]));
+}
+
+#[test]
+fn scope_evidence_survives_independent_display_refusals() {
+    let mut definitions = 0;
+    let mut quantities = 0;
+    for name in ["partA.tex", "partB.tex"] {
+        let path = format!("documents/paper/parts/{name}");
+        let bytes = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../..")
+                .join(&path),
+        )
+        .unwrap();
+        let body = import_source(&path, &bytes, "fixture".into(), &[]).unwrap();
+        for block in body.blocks {
+            if let BlockFields::Result { effects, .. } = block.fields {
+                for effect in effects {
+                    if effect.starts_with("\\defines{") {
+                        definitions += 1;
+                        quantities += effect.split(',').count();
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!((definitions, quantities), (11, 19));
+}
+
+#[test]
+fn result_scope_keeps_source_order_and_rejects_malformed_effects() {
+    let source = concat!(
+        "\\begin{theorem}[\\hdrunbacked{Two constants, not one}{dyn:response}]",
+        "\\grade{cont-anch}\\DisplayClass{dynamics}%\n",
+        "\\defines{\\respderived}%\n",
+        "  Body.\n",
+        "\\end{theorem}\n",
+    );
+    let original = draft(source);
+    let BlockFields::Result { effects, .. } = &original.blocks[0].fields else {
+        panic!("missing scoped result")
+    };
+    assert_eq!(
+        effects.iter().map(String::as_str).collect::<Vec<_>>(),
+        ["\\DisplayClass{dynamics}", "\\defines{\\respderived}"]
+    );
+    for changed in [
+        source.replace("dynamics", "other"),
+        source.replace("respderived", "missing"),
+        source.replace("\\respderived", "\\respderived,\\respderived"),
+        source.replace("%\n", "%unread\n"),
+    ] {
+        assert!(!draft(&changed).refusals.is_empty(), "{changed}");
     }
 }
 
@@ -1150,7 +1276,12 @@ fn paragraph_keeps_escaped_punctuation_and_inline_structure() {
 
 #[test]
 fn paragraph_intent_is_distinct_from_prose_and_rejects_reordering() {
-    for intent in ["lastline", "stretch=2em", "stretch=2em,wholewords"] {
+    for intent in [
+        "lastline",
+        "stretch=2em",
+        "stretch=2em,wholewords",
+        "stretch=4em,rightskip=0pt plus 1em",
+    ] {
         let source = draft(&format!("\\PaperParagraph{{{intent}}}Words.\n"));
         assert!(matches!(
             &source.blocks[0].fields,
@@ -1766,6 +1897,7 @@ fn nested_use_requires_one_physical_owner_and_an_exact_marker() {
             },
             grade: None,
             grade_gap: false,
+            effects: Vec::new(),
             children: vec![inclusion.clone()],
         }],
     };
@@ -2251,6 +2383,7 @@ fn granting_seals_a_supported_two_row_alignment_at_its_child_site() {
             },
             grade: None,
             grade_gap: false,
+            effects: Vec::new(),
             children: vec![ResultChild::Block(Box::new(SlotBlock::Granting {
                 constants: vec!["c:Gstar".into()],
                 explanation: Vec::new(),
@@ -2312,4 +2445,62 @@ fn granting_seals_a_supported_two_row_alignment_at_its_child_site() {
         admit_slot(slot, path, |_, _, _| false),
         Err(SlotFault::GrantKey { .. })
     ));
+}
+
+#[test]
+fn live_display_owners_retain_instructions_and_the_following_break() {
+    fn visit(block: &BlockDraft, seen: &mut Vec<usize>) {
+        if let BlockFields::Equation { draft } = &block.fields
+            && !draft.layout.prefix.is_empty()
+        {
+            assert!(draft.layout.matches(draft.kind, draft.starred));
+            seen.push(block.site.start_line);
+        }
+        for child in &block.children {
+            visit(child, seen);
+        }
+    }
+    for (name, expected) in [
+        ("A", vec![658]),
+        ("B", vec![30, 558, 665]),
+        ("D", vec![20, 140, 174]),
+        ("F", vec![287]),
+    ] {
+        let file = format!("documents/paper/parts/part{name}.tex");
+        let text = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../..")
+                .join(&file),
+        )
+        .unwrap();
+        let source = import_source(&file, &text, "fixture".into(), &[]).unwrap();
+        let mut seen = vec![];
+        for block in &source.blocks {
+            visit(block, &mut seen);
+        }
+        let body = std::str::from_utf8(&text).unwrap();
+        for line in expected {
+            let at = body
+                .split_inclusive('\n')
+                .take(line - 1)
+                .map(str::len)
+                .sum::<usize>();
+            let begin = at + body[at..].find("\\begin{").unwrap();
+            let closed = super::import::environment_end(body, begin).unwrap().0;
+            let layout = super::import::display_layout(body, begin, closed);
+            assert_eq!(layout.prefix, body[at..begin].trim_start(), "{name}:{line}");
+            assert!(layout.prefix.starts_with('\\'));
+            // These two alignments independently refuse a reference in tag prose.
+            if !matches!((name, line), ("A", 658) | ("B", 30)) {
+                assert!(seen.contains(&line), "{name}:{line} {seen:?}");
+            }
+        }
+        if name == "D" {
+            let start = body.find("\\label{eq:pr:span-proof}").unwrap();
+            let begin = body[..start].rfind("\\begin{equation}").unwrap();
+            let closed = super::import::environment_end(body, begin).unwrap().0;
+            let layout = super::import::display_layout(body, begin, closed);
+            assert!(!layout.blank_before && layout.blank_after);
+        }
+    }
 }

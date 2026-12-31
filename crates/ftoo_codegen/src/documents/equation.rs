@@ -195,6 +195,7 @@ pub(super) fn markdown_admitted(eq: &EquationPlan, parent: DisplayParent) -> boo
 
 #[derive(Clone)]
 pub(super) struct EquationPlan {
+    pub layout: ftoo_manifest::corpus::DisplayLayout,
     pub kind: EquationKind,
     pub starred: bool,
     pub rows: Vec<EquationRowPlan>,
@@ -691,6 +692,7 @@ pub(super) fn plan_equation(
         })
         .collect::<Result<_, _>>()?;
     let mut plan = EquationPlan {
+        layout: equation.layout().clone(),
         kind: equation.kind(),
         starred: equation.starred(),
         rows,
@@ -1299,7 +1301,7 @@ pub(super) fn render_latex(plan: &EquationPlan) -> String {
         EquationKind::Align => "align",
     };
     let star = if plan.starred { "*" } else { "" };
-    let mut output = format!("\\begin{{{kind}{star}}}");
+    let mut output = format!("{}\\begin{{{kind}{star}}}", plan.layout.prefix);
     for checking in &plan.checking {
         if checking.scope == CheckingScope::Container {
             output.push_str(r"\DisplayClass{dynamics}");
@@ -1447,7 +1449,9 @@ pub(super) fn recover_latex(source: &str, plan: &EquationPlan) -> Option<String>
         EquationKind::Align => "align",
     };
     let star = if plan.starred { "*" } else { "" };
-    let mut cursor = LatexCursor { rest: source };
+    let mut cursor = LatexCursor {
+        rest: source.strip_prefix(&plan.layout.prefix)?,
+    };
     cursor.eat(&format!("\\begin{{{kind}{star}}}"))?;
     for checking in &plan.checking {
         if checking.scope == CheckingScope::Container {
@@ -1564,8 +1568,19 @@ mod tests {
         }
     }
 
+    #[test]
+    fn display_instruction_is_part_of_print_recovery() {
+        let mut plan = outer(math("x"));
+        plan.layout.prefix = r"\PaperDisplayParagraph{equation}{lastline}".into();
+        let tex = render_latex(&plan);
+        assert!(tex.starts_with(&plan.layout.prefix));
+        assert!(recover_latex(&tex, &plan).is_some());
+        assert!(recover_latex(&tex.replace("lastline", "stretch=2em"), &plan).is_none());
+    }
+
     fn outer(node: EquationNodePlan) -> EquationPlan {
         EquationPlan {
+            layout: ftoo_manifest::corpus::DisplayLayout::default(),
             kind: EquationKind::Equation,
             starred: false,
             rows: vec![row(vec![node])],
@@ -1595,6 +1610,7 @@ mod tests {
             tag: None,
         };
         let draft = EquationDraft {
+            layout: ftoo_manifest::corpus::DisplayLayout::default(),
             kind: EquationKind::Equation,
             starred: false,
             rows: vec![row],
@@ -1775,6 +1791,7 @@ mod tests {
             );
         }
         let mut plan = EquationPlan {
+            layout: ftoo_manifest::corpus::DisplayLayout::default(),
             kind: EquationKind::Align,
             starred: false,
             rows: vec![

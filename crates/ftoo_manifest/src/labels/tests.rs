@@ -138,6 +138,55 @@ fn native_paper_mint_is_unique_before_strict_projection() {
 }
 
 #[test]
+fn transferred_handle_has_one_documentary_owner() {
+    let path = "units/corpus/handle.toml";
+    let site = UnitSite {
+        file: path.into(),
+        path: vec![],
+        anchor: SourceAnchor::Unavailable,
+        decoded: None,
+        occurrence: None,
+    };
+    let mint = crate::corpus::SlotPaperMint {
+        selector: "B:belief".into(),
+        key: "B:belief".into(),
+        declaration: site.clone(),
+        placement: site,
+    };
+    let draft = crate::corpus::SlotDraft {
+        schema: 1,
+        id: format!("sec:corpus:{}", "a".repeat(64)),
+        document: "paper-pilot".into(),
+        composition: "corpus-slot".into(),
+        language: "en".into(),
+        paper_mint: None,
+        handle_mints: vec![mint],
+        equation_mints: Vec::new(),
+        blocks: vec![crate::corpus::SlotBlock::Paragraph {
+            runs: vec![
+                crate::corpus::SlotRun::InvisibleHandle {
+                    key: "B:belief".into(),
+                },
+                crate::corpus::SlotRun::Text("A belief.".into()),
+            ],
+        }],
+    };
+    let id = draft.id.clone();
+    let checked = crate::corpus::admit_slot(draft, path, |_, _, _| false).unwrap();
+    let corpus = paper_corpus_with_target("bd:rep");
+    let markdown = check_markdown_sources(vec![source("fixture.md", RECORDS)]).unwrap();
+    let joint = collect_joint_mints(&corpus, &markdown).unwrap();
+    let slots = std::collections::BTreeMap::from([(id, checked)]);
+    let joined = joint.clone().with_corpus_mints(&slots).unwrap();
+    assert_eq!(joined.mints()["B:belief"].kind, MintKind::UnitPaperMint);
+    let duplicate = joined.with_paper_mints(vec![(
+        "B:belief".into(),
+        "documents/paper/parts/partG.tex".into(),
+    )]);
+    assert!(format!("{duplicate:?}").contains("DuplicateMint"));
+}
+
+#[test]
 fn corpus_equation_mint_joins_before_strict_projection() {
     let path = "documents/paper/parts/front.tex";
     let text = std::fs::read_to_string(

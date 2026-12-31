@@ -334,6 +334,7 @@ fn heading_marker_owners_exclude_other_slot_kinds_and_documents() {
             },
             grade: None,
             grade_gap: false,
+            effects: Vec::new(),
             children: vec![],
         },
     ] {
@@ -567,19 +568,9 @@ fn live_result_child_faults_enter_the_all_faults_table() {
             .iter()
             .any(|fault| fault.code == "unresolved mathematics")
     );
-    for (part, key, code) in [
-        (
-            "partB.tex",
-            "dyn:polar",
-            "unsupported command \\DisplayClass",
-        ),
-        ("partB.tex", "dyn:jac", "unsupported command \\DisplayClass"),
-    ] {
-        let draft = drafts
-            .iter()
-            .find(|draft| draft.path.ends_with(part))
-            .unwrap();
-        let text = std::str::from_utf8(&bytes[&draft.path]).unwrap();
+    let draft = &drafts[1];
+    let text = std::str::from_utf8(&bytes[&draft.path]).unwrap();
+    for key in ["dyn:polar", "dyn:jac"] {
         let opener = format!("\\hdr{{{key}}}");
         let line = 1 + text[..text.find(&opener).unwrap()].matches('\n').count();
         let block = draft
@@ -588,27 +579,26 @@ fn live_result_child_faults_enter_the_all_faults_table() {
             .find(|block| block.site.start_line == line)
             .unwrap();
         assert!(
-            draft
+            !draft
                 .refusals
                 .iter()
-                .any(|fault| fault.outer_block_index == block.local_index
-                    && fault.code == code
-                    && !fault.is_primary)
+                .any(|fault| fault.outer_block_index == block.local_index)
         );
-        let mut one = draft.clone();
-        one.refusals
-            .retain(|fault| fault.outer_block_index == block.local_index);
-        let single = all_fault_rows(&[one], &bytes);
-        assert_eq!(single[code]["blocks"], 1);
     }
+    let code = "unresolved mathematics";
+    let child = draft
+        .refusals
+        .iter()
+        .find(|fault| fault.code == code && !fault.is_primary)
+        .unwrap();
+    let mut one = draft.clone();
+    one.refusals
+        .retain(|fault| fault.outer_block_index == child.outer_block_index);
+    let single = all_fault_rows(&[one], &bytes);
+    assert_eq!(single[code]["blocks"], 1);
     let rows = all_fault_rows(&drafts, &bytes);
-    assert!(rows["unresolved mathematics"]["blocks"].as_u64().unwrap() > 0);
-    assert!(
-        rows["unsupported command \\DisplayClass"]["blocks"]
-            .as_u64()
-            .unwrap()
-            >= 2
-    );
+    assert!(rows[code]["blocks"].as_u64().unwrap() > 0);
+    assert!(rows.get("unsupported command \\DisplayClass").is_none());
     for name in ["insight", "remark", "definition"] {
         let code = format!("unsupported environment {name}");
         assert!(rows.get(code.as_str()).is_none());

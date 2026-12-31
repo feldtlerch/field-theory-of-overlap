@@ -506,6 +506,45 @@ class Identities(unittest.TestCase):
         path=self.root/file; text=read(path)
         self.assertIn(old,text); write(path,text.replace(old,new,1))
 
+    def test_confirmed_handle_transfers_once(self):
+        file = 'units/corpus/transfer.toml'
+        inventory = self.root/'documents/paper-build/label-mints.tsv'
+        keys = [line.split('\t')[0] for line in read(inventory).splitlines()
+                if line.startswith(('B:belief\t', 'J:anchor\t', 'P:leak\t', 'gate:G', 'g:'))]
+        self.assertEqual(len(keys), 13)
+        header = ('[unit]\nid = "sec:corpus:'+'a'*64+'"\ndocument = "paper-pilot"\nlanguage = "en"\ncomposition = "corpus-slot"\n'
+              '[unit.documentary-targets]\n'
+              + ''.join(f'"{key}" = "{key}"\n' for key in keys)
+              )
+        write(self.root/file, header+'[[unit.blocks]]\nkind = "paragraph"\nruns = ['
+              + ','.join(f'{{kind = "invisible-handle", key = "{key}"}}' for key in keys)
+              + ']\n')
+        with self.assertRaisesRegex(ValueError, 'native handle duplicates'):
+            assembly_json(self.root)
+        write(inventory, ''.join(line for line in read(inventory).splitlines(True)
+                                 if line.split('\t')[0] not in keys))
+        value = json.loads(assembly_json(self.root))
+        owners = {row['key']: row['documentary_owner'] for row in value['bindings']}
+        self.assertEqual([owners[key] for key in keys], [file] * len(keys))
+
+        write(self.root/file, header+'[[unit.blocks]]\nkind = "series-list"\nitems = ['
+              + ','.join(f'{{key = "{key}"}}' for key in keys)+']\n')
+        native = json.loads(assembly_json(self.root))
+        self.assertTrue(set(keys) <= {row['key'] for row in native['native_targets']})
+        result_path = next(path for path in (self.root/'units/corpus').glob('*.toml')
+                           if 'kind = "result"' in read(path))
+        prior = read(result_path)
+        index = prior.index('[unit.documentary-targets]')+len('[unit.documentary-targets]')
+        declarations = ''.join(f'\n"{key}" = "{key}"' for key in keys)
+        prior = prior[:prior.index('children = [')]
+        write(result_path, prior[:index]+declarations+prior[index:]
+              + 'children = [{kind = "paragraph", runs = ['
+              + ','.join(f'{{kind = "visible-handle", key = "{key}"}}' for key in keys)
+              + ']}]\n')
+        (self.root/file).unlink()
+        native = json.loads(assembly_json(self.root))
+        self.assertTrue(set(keys) <= {row['key'] for row in native['native_targets']})
+
     def test_assembly_json_evidence_and_refusals(self):
         value=json.loads(assembly_json(self.root))
         self.assertEqual(list(value), ['schema','inputs','bindings','virtues','departures','native_targets','result_headers','bibliography'])

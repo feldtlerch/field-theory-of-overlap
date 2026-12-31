@@ -315,6 +315,14 @@ fn paper_runs_inner(
     Ok(())
 }
 
+fn slot_break(left: &SlotBlock, right: &SlotBlock) -> bool {
+    match (left, right) {
+        (SlotBlock::Equation { draft }, _) => draft.layout.blank_after,
+        (_, SlotBlock::Equation { draft }) => draft.layout.blank_before,
+        _ => true,
+    }
+}
+
 #[allow(clippy::too_many_lines)] // Each admitted child keeps its checked plan fields at the emission site.
 pub(super) fn fragment(
     slot: &CheckedSlot,
@@ -334,7 +342,7 @@ pub(super) fn fragment(
     }
     let mut output = String::new();
     for (index, (child, block)) in slot.blocks().iter().zip(blocks).enumerate() {
-        if index > 0 {
+        if index > 0 && slot_break(&slot.blocks()[index - 1], child) {
             output.push('\n');
         }
         match child {
@@ -416,8 +424,11 @@ pub(super) fn fragment(
                         children.iter().zip(&term.children).enumerate()
                     {
                         if index > 0
-                            && matches!(child, ResultChild::Paragraph(_))
-                            && matches!(children[index - 1], ResultChild::Paragraph(_))
+                            && match (&children[index - 1], child) {
+                                (ResultChild::Equation(eq), _) => eq.layout.blank_after,
+                                (_, ResultChild::Equation(eq)) => eq.layout.blank_before,
+                                _ => true,
+                            }
                         {
                             output.push('\n');
                         }
@@ -532,6 +543,9 @@ pub(super) fn fragment(
                 }
                 if result.grade_gap {
                     output.push_str("\\PaperGradeGap{-2pt}");
+                }
+                for effect in &result.effects {
+                    output.push_str(effect);
                 }
                 output.push('\n');
                 for (offset, ((position, child), planned)) in children
@@ -658,6 +672,29 @@ pub(super) fn fragment(
 mod plain_block_tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn print_edges_use_their_own_side_of_the_display() {
+        let paragraph = SlotBlock::Paragraph {
+            runs: vec![ftoo_manifest::corpus::SlotRun::Text("Words.".into())],
+        };
+        for before in ["\n", "\n\n"] {
+            for after in ["\n", "\n\n"] {
+                let body =
+                    format!("Words.{before}\\begin{{equation}}x\\end{{equation}}{after}Words.");
+                let draft = ftoo_manifest::corpus::decode_equation(
+                    "fixture.tex",
+                    &body,
+                    body.find("\\begin").unwrap(),
+                    &mut |_| Ok(ftoo_manifest::ExprDraft::Literal { value: "x".into() }),
+                )
+                .unwrap();
+                let display = SlotBlock::Equation { draft };
+                assert_eq!(slot_break(&paragraph, &display), before == "\n\n");
+                assert_eq!(slot_break(&display, &paragraph), after == "\n\n");
+            }
+        }
+    }
 
     #[test]
     fn quotation_waits_for_a_checked_owner_link() {

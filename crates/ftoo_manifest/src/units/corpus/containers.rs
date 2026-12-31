@@ -99,24 +99,102 @@ fn decode_header(path: &str, text: &str, at: usize) -> Option<(ResultHeader, usi
     None
 }
 
-/// Decode the header and its effects before assigning body sites.
-#[allow(clippy::too_many_lines)] // Header, grade, child, and byte boundaries have separate refusals.
-pub(super) fn decode_result(
+/// Validate ordered opening effects against the same quantity register as TeX.
+/// Each result gets its own set, so a failed lookup cannot affect its siblings.
+pub(super) fn result_scope(effects: &[String]) -> Option<std::collections::BTreeSet<String>> {
+    let mut mask = std::collections::BTreeSet::new();
+    let mut defined = false;
+    let mut dynamics = false;
+    let mut heading = false;
+    for effect in effects {
+        match effect.as_str() {
+            "\\DisplayClass{dynamics}" if !dynamics && !heading => dynamics = true,
+            "\\PaperHeadingBreak" if dynamics && !heading => heading = true,
+            _ if !defined && !heading => {
+                let names = effect.strip_prefix("\\defines{")?.strip_suffix('}')?;
+                let register = crate::INHERITED_SOURCE_FILES
+                    .iter()
+                    .find(|(path, _)| *path == "ftoo_registers.tex")?
+                    .1;
+                let (_, declarations) = crate::native_register_sections(register)?;
+                let mut seen = std::collections::BTreeSet::new();
+                for name in names.split(',') {
+                    if !seen.insert(name)
+                        || !name.starts_with('\\')
+                        || name.len() < 2
+                        || !name[1..].bytes().all(|byte| byte.is_ascii_alphabetic())
+                    {
+                        return None;
+                    }
+                    let prefix = format!("\\DeclareQuantity{{{name}}}{{");
+                    let mut rows = declarations
+                        .lines()
+                        .filter_map(|line| line.strip_prefix(prefix.as_str()));
+                    let row = rows.next()?;
+                    if rows.next().is_some() {
+                        return None;
+                    }
+                    let spends = row.split_once("spends={")?.1.split_once('}')?.0;
+                    mask.extend(
+                        spends
+                            .split(',')
+                            .map(str::trim)
+                            .filter(|key| !key.is_empty())
+                            .map(str::to_owned),
+                    );
+                }
+                defined = true;
+            }
+            _ => return None,
+        }
+    }
+    Some(mask)
+}
+
+fn opening_effects(source: &str) -> Option<Vec<String>> {
+    let mut rest = source;
+    let mut effects = Vec::new();
+    if let Some(after) = rest.strip_prefix("%\n") {
+        rest = after;
+    }
+    while !ascii_space(rest) {
+        rest = rest.trim_start_matches([' ', '\t', '\n', '\r']);
+        let end = if rest.starts_with("\\PaperHeadingBreak") {
+            "\\PaperHeadingBreak".len()
+        } else {
+            if !rest.starts_with('\\') {
+                return None;
+            }
+            let (command, at) = command_at(rest, 0);
+            if !matches!(command, "\\defines" | "\\DisplayClass") {
+                return None;
+            }
+            braced(rest, at)?.1
+        };
+        effects.push(rest[..end].to_owned());
+        rest = &rest[end..];
+        if let Some(after) = rest.strip_prefix("%\n") {
+            rest = after;
+        }
+    }
+    result_scope(&effects)?;
+    Some(effects)
+}
+
+type ResultOpening = (ResultHeader, Option<ResultGrade>, Vec<ResultPart>, usize);
+
+fn result_opening(
     path: &str,
     text: &str,
     start: usize,
     closed: usize,
-    end: usize,
     kind: ResultKind,
-    markers: &[(String, String)],
-) -> Result<(BlockFields, Vec<BlockDraft>, Vec<TargetDraft>), DecodeFault> {
+) -> Result<ResultOpening, DecodeFault> {
     let name = kind.name();
     let opening = format!("\\begin{{{name}}}");
     let closing = format!("\\end{{{name}}}");
     let header_at = start + opening.len();
-    if !text[start..closed].starts_with(&opening)
-        || !text[closed - closing.len()..closed].starts_with(&closing)
-    {
+    if !text[start..closed].starts_with(&opening) || !text[start..closed].ends_with(&closing) {
         return Err(fault(start, closed, "unsupported result boundary"));
     }
     if text.as_bytes().get(header_at) != Some(&b'[') {
@@ -169,12 +247,57 @@ pub(super) fn decode_result(
         cursor = gap_end;
         parts.push(part(path, text, gap_at, cursor, ResultPartKind::GradeGap));
     }
+    Ok((header, grade, parts, cursor))
+}
 
+/// Keep the checked opening when an independent body diagnostic refuses transfer.
+pub(super) fn refused_opening(
+    path: &str,
+    text: &str,
+    start: usize,
+    end: usize,
+    children: &[BlockDraft],
+) -> Option<BlockFields> {
+    let (_, after) = command_at(text, start);
+    let (name, _) = braced(text, after)?;
+    let result_kind = ResultKind::from_name(name)?;
+    let closed = text[start..end].trim_end().len() + start;
+    let (header, grade, mut parts, at) =
+        result_opening(path, text, start, closed, result_kind).ok()?;
+    let first = children.first()?.site.start_byte;
+    let effects = opening_effects(text.get(at..first)?)?;
+    if effects.is_empty() {
+        return None;
+    }
+    parts.push(part(path, text, at, first, ResultPartKind::Trivia));
+    Some(BlockFields::Result {
+        result_kind,
+        header,
+        grade,
+        effects,
+        parts,
+    })
+}
+
+/// Decode the header and its effects before assigning body sites.
+#[allow(clippy::too_many_lines)] // Header, grade, child, and byte boundaries have separate refusals.
+pub(super) fn decode_result(
+    path: &str,
+    text: &str,
+    start: usize,
+    closed: usize,
+    end: usize,
+    kind: ResultKind,
+    markers: &[(String, String)],
+) -> Result<(BlockFields, Vec<BlockDraft>, Vec<TargetDraft>), DecodeFault> {
+    let (header, grade, mut parts, mut cursor) = result_opening(path, text, start, closed, kind)?;
+    let closing = format!("\\end{{{}}}", kind.name());
     let (mut children, targets) = container_children(path, text, start, end, markers);
     if children.is_empty() {
         return Err(fault(cursor, closed, "unsupported result child"));
     }
-    for child in &mut children {
+    let mut effects = Vec::new();
+    for (position, child) in children.iter_mut().enumerate() {
         if child.kind == BlockKind::Granting {
             for inner in &mut child.children {
                 if inner.kind == BlockKind::Display {
@@ -191,7 +314,13 @@ pub(super) fn decode_result(
             return Err(fault(at, cursor, "overlapping result child"));
         }
         if at > cursor {
-            if !ascii_space(&text[cursor..at]) {
+            if position == 0 && !super::import::admitted_display_layout(&text[cursor..at]) {
+                effects = opening_effects(&text[cursor..at])
+                    .ok_or_else(|| fault(cursor, at, "unaccounted result byte"))?;
+            } else if !(ascii_space(&text[cursor..at])
+                || child.kind == BlockKind::Display
+                    && super::import::admitted_display_layout(&text[cursor..at]))
+            {
                 return Err(fault(cursor, at, "unaccounted result byte"));
             }
             parts.push(part(path, text, cursor, at, ResultPartKind::Trivia));
@@ -223,6 +352,7 @@ pub(super) fn decode_result(
         result_kind: kind,
         header,
         grade,
+        effects,
         parts,
     };
     validate_result_parts(&fields, &children, &site(path, text, start, end), text)
@@ -302,10 +432,8 @@ fn checked_result_child(child: &BlockDraft, text: &str) -> bool {
     match (&child.kind, &child.status, &child.fields) {
         (BlockKind::Paragraph, BlockStatus::Decoded, BlockFields::Paragraph { layout, .. }) => {
             layout.is_empty()
-                || matches!(layout.as_slice(), [option] if matches!(
-                    option.as_str(),
-                    "lastline" | "stretch=2em" | "stretch=2em,wholewords" | "noindent"
-                ))
+                || matches!(layout.as_slice(), [option] if option == "noindent"
+                    || super::import::admitted_layout(option))
         }
         (BlockKind::Display, BlockStatus::ResolutionNeeded, BlockFields::Equation { .. }) => true,
         (
@@ -343,6 +471,7 @@ pub(super) fn validate_result_parts(
         result_kind,
         header,
         grade,
+        effects,
         parts,
     } = fields
     else {
@@ -382,6 +511,7 @@ pub(super) fn validate_result_parts(
     let mut cursor = outer.start_byte;
     let mut child_index = 0;
     let mut grade_parts = 0;
+    let mut recovered = Vec::new();
     for (index, entry) in parts.iter().enumerate() {
         if entry.site.path != outer.path
             || entry.site.start_byte != cursor
@@ -405,7 +535,18 @@ pub(super) fn validate_result_parts(
             {
                 return Err("result boundary order");
             }
-            ResultPartKind::Trivia if !ascii_space(source) => {
+            ResultPartKind::Trivia
+                if child_index == 0 && !super::import::admitted_display_layout(source) =>
+            {
+                recovered = opening_effects(source).ok_or("unaccounted result byte")?;
+            }
+            ResultPartKind::Trivia
+                if !(ascii_space(source)
+                    || children
+                        .get(child_index)
+                        .is_some_and(|item| item.kind == BlockKind::Display)
+                        && super::import::admitted_display_layout(source)) =>
+            {
                 return Err("unaccounted result byte");
             }
             ResultPartKind::Grade => {
@@ -442,6 +583,9 @@ pub(super) fn validate_result_parts(
     }
     if child_index != children.len() {
         return Err("missing result child");
+    }
+    if &recovered != effects {
+        return Err("result effects differ");
     }
     if grade_parts != usize::from(grade.is_some()) {
         return Err("result grade mismatch");

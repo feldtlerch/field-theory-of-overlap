@@ -222,6 +222,7 @@ fn support_required_observed_parent_blocks_emit_exact_sources() {
                     number: "2.1".into(),
                     grade: None,
                     grade_gap: false,
+                    effects: Vec::new(),
                     children: vec![super::super::equation::ResultChildPlan::Paragraph(vec![
                         plan::Inline::Text("Value ".into()),
                         math(),
@@ -393,6 +394,7 @@ fn support_required_checked_equation_screens_render_and_refuse_mutations()
                 number: "2.1".into(),
                 grade: None,
                 grade_gap: false,
+                effects: Vec::new(),
                 children: vec![super::super::equation::ResultChildPlan::Equation(
                     eq.clone(),
                 )],
@@ -1946,6 +1948,7 @@ fn top_level_display_keeps_the_appendix_scope_gap() {
     };
     *latex = r"\lean{i}{j}=\quoted{\frac{\ipGcov{\caringcovector{i}{j}}{\feelingcovector{j}}} {\normGcov{\caringcovector{i}{j}}\,\normGcov{\feelingcovector{j}}}} =\cos\angle(\caringcovector{i}{j},\,\feelingcovector{j}),\qquad\dimratio,\quad".into();
     let equation = EquationPlan {
+        layout: ftoo_manifest::corpus::DisplayLayout::default(),
         kind: EquationKind::Equation,
         starred: false,
         rows: vec![EquationRowPlan {

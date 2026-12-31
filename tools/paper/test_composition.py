@@ -151,6 +151,34 @@ class Composition(unittest.TestCase):
                       self.assertRaisesRegex(ValueError, 'M055: Authored equation duplicates')):
                     prepare.prepare(root, root/'support', root/'work')
 
+    def test_paragraph_layout_order(self):
+        from prepare import paragraph_prefix
+        layout = dict(kind='paragraph-layout', intent='lastline')
+        handle = dict(kind='invisible-handle', key='P:density')
+        word = dict(kind='text', decoded='Density.')
+        self.assertTrue(paragraph_prefix([handle, layout, word]))
+        for runs in ([layout, handle, word], [layout, handle, layout, word]):
+            with self.assertRaises(ValueError):
+                paragraph_prefix(runs)
+
+    def test_display_edges_and_prefix(self):
+        from prepare import checked_display_edges, checked_equation_body
+        prefix = r'\PaperDisplayParagraph{equation}{lastline}'
+        block = {'equation-kind': 'equation', 'star': False,
+                 'layout': {'prefix': prefix, 'blank-before': False, 'blank-after': False}}
+        body = rb'\begin{equation}x\end{equation}'
+        parts = [b'Before.', prefix.encode()+body, b'After.']
+        for before in (False, True):
+            for after in (False, True):
+                block['layout'].update({'blank-before': before, 'blank-after': after})
+                self.assertEqual(checked_display_edges(parts, block),
+                                 parts[0]+b'\n'*(1+before)+parts[1]+b'\n'*(1+after)+parts[2])
+        with self.assertRaisesRegex(ValueError, 'prefix'):
+            checked_equation_body(body, block, 'fixture', set())
+        block['equation-kind'] = 'align'
+        with self.assertRaisesRegex(ValueError, 'layout'):
+            checked_display_edges(parts, block)
+
     def test_unlabelled_corpus_equation_duplicate_refuses(self):
         from prepare import equation_tokens, refuse_duplicate_equations
         body = rb'\begin{equation}x = y\end{equation}'
@@ -440,6 +468,14 @@ class ContainerPreparation(unittest.TestCase):
                                       get_bindings=lambda: entries)
 
         self.assertEqual(len(check(data)[0]), 1)
+        original = entries["P:anti"]
+        entries["P:anti"] = dict(source_status='admitted', spelling="P:anti",
+                                     target="P:anti", confirmation='dec:reader:confirmed-tags')
+        self.assertEqual(len(check(data)[0]), 1)
+        del entries["P:anti"]['confirmation']
+        with self.assertRaises(ValueError):
+            check(data)
+        entries["P:anti"] = original
         for altered in (data.replace(b'handle', b'handle*'), data.replace(b'P:anti', b'g:rec')):
             with self.assertRaises(ValueError):
                 check(altered)
@@ -458,6 +494,18 @@ class ContainerPreparation(unittest.TestCase):
         keys = set()
         verify([row], keys)
         self.assertEqual(keys, {'nrm:modest'})
+        command = r'\defines{\respderived}'
+        block['effects'] = [r'\DisplayClass{dynamics}', command]
+        altered = data.replace(b'\n', ''.join(block['effects']).encode()+b'\n', 1)
+        corpus_slot_bodies(altered, owner['id'], 'fixture.tex', 'source.tex', self.repository,
+                           set(), [row], corpus_by_id={owner['id']: [owner]}, load_unit=lambda _: owner)
+        for change in (data, altered.replace(b'dynamics', b'other'),
+                       altered.replace(command.encode(), rb'\defines{\unknown}'),
+                       altered.replace(command.encode(), b'').replace(b'  ', b'  '+command.encode())):
+            with self.assertRaises(ValueError):
+                corpus_slot_bodies(change, owner['id'], 'fixture.tex', 'source.tex', self.repository,
+                                   set(), [row], corpus_by_id={owner['id']: [owner]}, load_unit=lambda _: owner)
+        del block['effects']
         for rows, used in (([], set()), ([row], keys), ([row, row], set()),
                            ([row | dict(key='nrm:unknown')], set())):
             with self.assertRaisesRegex(ValueError, '(?:Container fields|Duplicate auxiliary handle)'):
@@ -859,14 +907,18 @@ class CorpusSlotPreparation(unittest.TestCase):
                    'rows': [{'label': {'key': 'eq:one'}}]},
                   {'kind': 'paragraph', 'runs': [{'kind': 'text', 'decoded': 'after.'}]}]
         display = rb'\begin{equation}x\label{eq:one}\end{equation}'
-        body = b'Before,\n\n'+display+b'\n\nafter.\n\\par\n'
+        body = b'Before,\n'+display+b'\nafter.\n\\par\n'
 
         def check(data):
             return corpus_slot_bodies(data, unit, 'sample.tex', 'part.tex', pathlib.Path('.'),
                                       set(), [], corpus_by_id={unit: [dict(blocks=blocks)]})
 
         self.assertEqual(check(body)[0], [b'Before,', display, b'after.'])
-        for changed in (body.replace(b'Before,', b'after.'), body.replace(b'eq:one', b'eq:two'),
+        blocks[2]['runs'][0]['decoded'] = 'after “this” — yes.'
+        quoted = body.replace(b'after.', b"after "+bytes([96, 96])+b"this'' --- yes.")
+        self.assertEqual(check(quoted)[0][-1], quoted.split(b'\n')[2])
+        blocks[2]['runs'][0]['decoded'] = 'after.'
+        for changed in (body.replace(b'\n', b'\n\n', 1), body.replace(b'Before,', b'after.'), body.replace(b'eq:one', b'eq:two'),
                         body.replace(b'after.', b'after.\n\nextra'), body.replace(b',', b'')):
             with self.assertRaises(ValueError):
                 check(changed)

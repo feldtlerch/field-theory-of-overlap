@@ -561,6 +561,7 @@ pub(crate) fn prepare_context(
             )
         })
         .map_err(|e| DocumentError::Labels(crate::LabelFileError::Labels(e)))?;
+    // Authored and transferred owners must meet before strict projection.
     let mut registry_joint = joint.clone();
     if root.join(registry::PAPER_MINTS).try_exists().map_err(|e| {
         input::io_error(

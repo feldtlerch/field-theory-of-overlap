@@ -624,7 +624,8 @@ impl JointMints<'_, '_> {
         });
         self
     }
-    /// Extend the documentary target context with the paper's label-mint inventory.
+    /// Join authored paper evidence after checked corpus declarations. A
+    /// confirmed handle can move only when its authored row has retired.
     /// These origins cannot serve as confirmation records, which remain Markdown mints.
     /// # Errors
     /// Refuses a paper key of a reserved kind, then a paper key that already has

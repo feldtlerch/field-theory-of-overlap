@@ -323,8 +323,8 @@
     "tools/assembly/native-lock.toml": "4d483a627b55c1d8eabefbcdbd8c5422bffa4344787ed9e772f9c4c46190f284",
     "tools/paper/bibroute.py": "d79c3596628dec7b6e4bb41308aace8c8bcc65f32cf03e7441a7e8063631506b",
     "tools/paper/common.py": "4d6530b6d264b599a97261fc698c1a57b23c4d120a5e875690a172cc02a7eac7",
-    "tools/paper/identities.py": "967bba4fd19953e87cd98b98096841b844446b893c051bb6eb43ffa7b936cb6a",
+    "tools/paper/identities.py": "d6328935c6a3ae3d05e2e3265a5614d901baa5bc02c781b050aa356525d8033c",
     "tools/paper/inputs.py": "b84aae480a97de804f7e31e65289ba2e7e42a9e6fa132099b4e1bf0d5a614fd0",
-    "tools/paper/prepare.py": "0b31b23eba467aa756c35b5ed028add012bfc20068a445b9745b774e597707d3"
+    "tools/paper/prepare.py": "554cc1f732617ae75d99cf685c30f88d9ebdf7ff36448c94def1d69da2854ccf"
   }
 }

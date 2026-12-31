@@ -396,6 +396,7 @@ pub fn decode_authored_equation_numbering(
                     });
                 }
                 output.push(EquationDraft {
+                    layout: super::DisplayLayout::default(),
                     kind,
                     starred,
                     rows,
@@ -478,7 +479,9 @@ fn decode_equation_inner(
             site: row_draft.site.clone(),
         })
         .collect();
+    let layout = display_layout(text, start, closed);
     let draft = EquationDraft {
+        layout,
         kind,
         starred,
         rows,
@@ -1360,6 +1363,9 @@ pub(super) const COMMANDS: &[(&str, Production)] = &[
     ("\\documentclass", Production::Wrapper),
     ("\\PaperParagraph", Production::Layout),
     ("\\PaperDisplayParagraph", Production::Layout),
+    ("\\PaperAlignSep", Production::Layout),
+    ("\\PaperBoxEnding", Production::Layout),
+    ("\\PaperNeedLines", Production::Layout),
     ("\\secgrade", Production::Checking),
     ("\\grade", Production::Checking),
     ("\\hdr", Production::Header),
@@ -1442,10 +1448,15 @@ struct Walker<'a> {
 }
 
 fn empty_line_join(source: &str, start: usize, end: usize, limit: usize) -> bool {
+    if start == 0 || source.as_bytes()[start - 1].is_ascii_whitespace() {
+        return false;
+    }
+    if end == limit && matches!(source.get(start..end), Some("%" | "%\n" | "%\r\n")) {
+        let line = source[..start].rsplit('\n').next().unwrap_or_default();
+        return !line.is_empty() && after_handles(line, 0, line.len()) == line.len();
+    }
     matches!(source.get(start..end), Some("%\n" | "%\r\n"))
-        && start > 0
         && end < limit
-        && !source.as_bytes()[start - 1].is_ascii_whitespace()
         && !source.as_bytes()[end].is_ascii_whitespace()
 }
 
@@ -2397,6 +2408,19 @@ fn checked_geometry(columns: &str, rows: &[Vec<TableCell>]) -> bool {
     crate::StructuredTable::new(columns_checked, grid).is_ok()
 }
 
+fn result_effect_end(text: &str, at: usize, limit: usize) -> Option<usize> {
+    if !text[at..limit].starts_with('\\') {
+        return None;
+    }
+    let (name, end) = command_at(text, at);
+    let next = match name {
+        "\\defines" | "\\DisplayClass" => braced(text, end)?.1,
+        "\\PaperHeadingBreak" => end,
+        _ => return None,
+    };
+    (next <= limit).then_some(next)
+}
+
 fn child_hook_end(text: &str, start: usize, line_end: usize) -> Option<usize> {
     if !text[start..line_end].starts_with('\\') {
         return None;
@@ -2608,13 +2632,6 @@ fn decode_list(
             if child.kind != BlockKind::Paragraph && !(series && child.kind == BlockKind::Display) {
                 return Err(fault());
             }
-            if series
-                && matches!(&child.fields, BlockFields::Paragraph { layout, .. } if !layout.is_empty())
-                && child.status == BlockStatus::Decoded
-            {
-                // Preserve the option for diagnosis. Transfer rejects nonempty layout.
-                continue;
-            }
             super::containers::decode_child(path, text, child)?;
         }
         items.push(BlockDraft {
@@ -2642,8 +2659,12 @@ fn appendix_end(text: &str, body: usize) -> usize {
             .next()
             .expect("nonempty appendix tail");
         let trimmed = line.trim_start();
-        if trimmed.starts_with("\\begin{equation") || trimmed.starts_with("\\begin{align") {
-            let start = at + line.len() - trimmed.len();
+        if let Some(offset) = trimmed.find("\\begin{")
+            && (trimmed[offset..].starts_with("\\begin{equation")
+                || trimmed[offset..].starts_with("\\begin{align"))
+            && (offset == 0 || matching_display_layout(&trimmed[..offset], &trimmed[offset..]))
+        {
+            let start = at + line.len() - trimmed.len() + offset;
             let Some((closed, _)) = environment_end(text, start) else {
                 break;
             };
@@ -2759,6 +2780,24 @@ fn environment_fields(path: &str, text: &str, at: usize) -> Option<BlockFields> 
     }
 }
 
+pub(super) fn box_ending(
+    text: &str,
+    environment: &str,
+    start: usize,
+    close: usize,
+) -> Option<usize> {
+    if environment != "econ" {
+        return None;
+    }
+    let body = text.get(start..close)?;
+    let line = body.rsplit_once('\n')?.1;
+    matches!(
+        line,
+        "\\PaperBoxEnding{widow}" | "\\PaperBoxEnding{broken-line}"
+    )
+    .then_some(close - line.len())
+}
+
 fn record_child_layout(
     path: &str,
     text: &str,
@@ -2833,7 +2872,8 @@ pub(super) fn container_children(
     else {
         return (Vec::new(), Vec::new());
     };
-    list_body(path, text, environment, body_start, close_line, markers)
+    let last = box_ending(text, environment, body_start, close_line).unwrap_or(close_line);
+    list_body(path, text, environment, body_start, last, markers)
 }
 
 #[allow(clippy::collapsible_if, clippy::too_many_lines)] // Each nested boundary has a distinct failure condition.
@@ -2863,16 +2903,32 @@ pub(super) fn list_body(
         // A result has an independent byte partition. Its decoder validates
         // opening effects and rejects every nontrivia byte between child sites.
         if ResultKind::from_name(environment).is_some() {
-            while let Some(next) = child_hook_end(text, begin, line_end) {
+            while let Some(next) = result_effect_end(text, begin, line_end)
+                .or_else(|| child_hook_end(text, begin, line_end))
+            {
+                if admitted_display_layout(&text[begin..next])
+                    || text[begin..next].starts_with("\\PaperParagraph")
+                    || &text[begin..next] == "\\noindent"
+                {
+                    break;
+                }
                 begin = next;
                 while matches!(text.as_bytes().get(begin), Some(b' ' | b'\t')) {
                     begin += 1;
                 }
             }
         }
+        if ResultKind::from_name(environment).is_some()
+            && matches!(text[begin..line_end].trim(), "" | "%")
+        {
+            cursor = line_end;
+            continue;
+        }
         let hook_start = begin;
         let mut layout = Vec::new();
-        if let Some(next) = child_hook_end(text, begin, line_end) {
+        if let Some(next) = child_hook_end(text, begin, line_end)
+            && !admitted_display_layout(&text[begin..next])
+        {
             let hook = &text[begin..next];
             if hook == "\\noindent" {
                 layout.push("noindent".into());
@@ -2884,13 +2940,13 @@ pub(super) fn list_body(
                 layout.push(option.to_owned());
             }
             if !layout.is_empty() {
-                begin = next;
-                while matches!(text.as_bytes().get(begin), Some(b' ' | b'\t')) {
-                    begin += 1;
+                begin = prose_start(text, hook_start, line_end);
+                if text[begin..line_end].starts_with("\\handle*{") {
+                    layout.clear();
                 }
             }
             if layout.is_empty()
-                || text[begin..line_end].trim().is_empty()
+                || (text[begin..line_end].trim().is_empty() && line_end == close_line)
                 || text[begin..line_end].starts_with('%')
                 || text[begin..line_end].starts_with("\\begin{")
                 || child_hook_end(text, begin, line_end).is_some()
@@ -2926,9 +2982,18 @@ pub(super) fn list_body(
         if text[begin..line_end].starts_with("% generated:") {
             return (Vec::new(), Vec::new());
         }
-        if text[begin..line_end].trim().is_empty() || text[begin..line_end].starts_with('%') {
+        if layout.is_empty()
+            && (text[begin..line_end].trim().is_empty() || text[begin..line_end].starts_with('%'))
+        {
+            after_display = false;
             cursor = line_end;
             continue;
+        }
+        if let Some(offset) = text[begin..line_end].find("\\begin{")
+            && offset > 0
+            && matching_display_layout(&text[begin..begin + offset], &text[begin + offset..])
+        {
+            begin += offset;
         }
         if text[begin..line_end].starts_with("\\begin{") {
             if let Some((closed, name)) = environment_end(text, begin) {
@@ -2964,12 +3029,20 @@ pub(super) fn list_body(
             }
         }
         let mut paragraph_end = line_end;
-        if !boundary_line(&text[cursor..line_end]) || opening_hook(&text[cursor..line_end]) {
+        if !layout.is_empty()
+            || !boundary_line(&text[cursor..line_end])
+            || opening_hook(&text[cursor..line_end])
+        {
             while paragraph_end < close_line {
                 let next_end = text[paragraph_end..close_line]
                     .find('\n')
                     .map_or(close_line, |offset| paragraph_end + offset + 1);
                 let next = text[paragraph_end..next_end].trim_start();
+                if next.starts_with("\\PaperAlignSep")
+                    || next.starts_with("\\PaperDisplayParagraph")
+                {
+                    break;
+                }
                 if next.starts_with('%') && !next.starts_with("% generated:") {
                     paragraph_end = next_end;
                     continue;
@@ -2983,6 +3056,9 @@ pub(super) fn list_body(
                 }
                 paragraph_end = next_end;
             }
+        }
+        if !layout.is_empty() {
+            begin = prose_start(text, hook_start, paragraph_end);
         }
         let fragment = text[begin..paragraph_end].trim_end();
         let fields = match inline(path, text, fragment, begin) {
@@ -3219,20 +3295,90 @@ fn checked_heading_marker_and_grade_can_precede_a_tail() {
 }
 
 pub(super) fn admitted_layout(value: &str) -> bool {
-    value.split(',').all(|part| {
-        matches!(
-            part,
-            "lastline" | "wholewords" | "stretch=2em" | "stretch=4em" | "rightskip=0pt plus 1em"
-        )
+    matches!(
+        value,
+        "lastline"
+            | "stretch=2em"
+            | "stretch=2em,wholewords"
+            | "stretch=4em,rightskip=0pt plus 1em"
+    )
+}
+
+fn after_handles(text: &str, start: usize, end: usize) -> usize {
+    if text.get(start..end).is_none() {
+        return start;
+    }
+    let mut at = start;
+    while text[at..end].starts_with("\\handle*{")
+        && let Some((_, next)) = braced(text, at + "\\handle*".len())
+        && next <= end
+    {
+        at = next;
+    }
+    at
+}
+
+/// Return the start of checked prose following a paragraph instruction.
+#[must_use]
+pub fn prose_start(text: &str, start: usize, end: usize) -> usize {
+    if text.get(start..end).is_none() {
+        return start;
+    }
+    let at = after_handles(text, start, end);
+    child_hook_end(text, at, end).map_or(start, |after| {
+        let body = &text[after..end];
+        end - body.strip_prefix("%\n").unwrap_or(body).trim_start().len()
     })
 }
 
-fn admitted_display_layout(value: &str) -> bool {
+pub(super) fn display_layout(text: &str, start: usize, closed: usize) -> super::DisplayLayout {
+    let line = &text[..start];
+    let (previous, prefix) = line.rsplit_once('\n').unwrap_or(("", line));
+    let tail = text[closed..]
+        .split_once('\n')
+        .map_or("", |(_, suffix)| suffix);
+    super::DisplayLayout {
+        prefix: if matching_display_layout(prefix, &text[start..]) {
+            prefix.trim_start().to_owned()
+        } else {
+            String::new()
+        },
+        blank_before: !previous.is_empty()
+            && previous
+                .rsplit('\n')
+                .next()
+                .is_some_and(|s| s.trim().is_empty()),
+        blank_after: !tail.is_empty() && tail.lines().next().is_some_and(|s| s.trim().is_empty()),
+    }
+}
+
+pub(super) fn matching_display_layout(prefix: &str, display: &str) -> bool {
+    if !admitted_display_layout(prefix) {
+        return false;
+    }
+    let kind = if prefix.trim().starts_with("\\PaperAlignSep") {
+        "align"
+    } else {
+        let Some((kind, _)) = braced(prefix.trim(), "\\PaperDisplayParagraph".len()) else {
+            return false;
+        };
+        kind
+    };
+    display.starts_with(&format!("\\begin{{{kind}}}"))
+}
+
+pub(super) fn admitted_display_layout(value: &str) -> bool {
     let trimmed = value.trim();
     if !trimmed.starts_with('\\') {
         return false;
     }
     let (command, command_end) = command_at(trimmed, 0);
+    if command == "\\PaperAlignSep" {
+        return matches!(
+            trimmed,
+            "\\PaperAlignSep{2pt}" | "\\PaperAlignSep{3pt}" | "\\PaperAlignSep{9pt}"
+        );
+    }
     if command != "\\PaperDisplayParagraph" {
         return false;
     }
@@ -3243,9 +3389,10 @@ fn admitted_display_layout(value: &str) -> bool {
     let Some((options, after_options)) = braced(rest, after_kind) else {
         return false;
     };
-    matches!(kind, "equation" | "align")
-        && admitted_layout(options)
-        && rest[after_options..].trim().is_empty()
+    matches!(
+        (kind, options),
+        ("equation", "lastline" | "stretch=2em") | ("align", "stretch=2em,wholewords")
+    ) && rest[after_options..].trim().is_empty()
 }
 
 struct Importer<'a> {
@@ -3331,7 +3478,7 @@ impl Importer<'_> {
             // The interval owns the prefix, but only its prose supplies boundary tokens.
             let prose = match &self.draft.blocks[index].fields {
                 BlockFields::Paragraph { layout, .. } if !layout.is_empty() => {
-                    child_hook_end(self.text, start, end).unwrap_or(start)
+                    prose_start(self.text, start, end)
                 }
                 _ => start,
             };
@@ -3420,6 +3567,8 @@ impl Importer<'_> {
             braced(self.text, after)
                 .and_then(|(name, open)| box_header(self.path, self.text, name, open))
                 .map(|(fields, _, _)| fields)
+        } else if *kind == BlockKind::TheoremContainer {
+            super::containers::refused_opening(self.path, self.text, start, end, &children)
         } else {
             None
         };
@@ -3445,7 +3594,13 @@ impl Importer<'_> {
     #[allow(clippy::too_many_lines, clippy::collapsible_if)] // One pass preserves source order across lexical fault kinds.
     fn scan_faults(&mut self, start: usize, end: usize, block_index: usize, kind: &BlockKind) {
         let text = self.text;
-        let mut walker = Walker::new(&text[..end], start);
+        let content = match &self.draft.blocks[block_index].fields {
+            BlockFields::Result { parts, .. } => {
+                parts.last().map_or(start, |part| part.site.end_byte)
+            }
+            _ => start,
+        };
+        let mut walker = Walker::new(&text[..end], content);
         while let Some((at, next, token)) = walker.next() {
             let fault = match token {
                 Lexeme::Comment
@@ -3663,28 +3818,37 @@ impl Importer<'_> {
             self.event(body_start, end, "document-wrapper");
             return;
         }
-        if let Some(after) = child_hook_end(self.text, body_start, end) {
-            let prefix = &self.text[body_start..after];
+        let instruction = after_handles(self.text, body_start, end);
+        if let Some(after) = child_hook_end(self.text, instruction, end) {
+            let prefix = &self.text[instruction..after];
             let intent = if prefix == "\\noindent" {
                 Some("noindent")
             } else {
                 prefix
                     .strip_prefix("\\PaperParagraph{")
                     .and_then(|value| value.strip_suffix('}'))
-                    .filter(|value| {
-                        matches!(
-                            *value,
-                            "lastline" | "stretch=2em" | "stretch=2em,wholewords"
-                        )
-                    })
+                    .filter(|value| admitted_layout(value))
             };
-            let prose = self.text[after..end].trim_start_matches([' ', '\t']);
+            let prose = self.text[after..end]
+                .strip_prefix("%\n")
+                .unwrap_or(&self.text[after..end])
+                .trim_start_matches([' ', '\t']);
             if let Some(intent) = intent
                 && !prose.trim().is_empty()
+                && !(instruction == body_start && prose.starts_with("\\handle*"))
                 && !prose.starts_with(['%', '{'])
                 && child_hook_end(prose, 0, prose.len()).is_none()
-                && let Ok((runs, targets)) = inline(self.path, self.text, prose, end - prose.len())
+                && let Ok((mut runs, mut targets)) = inline(
+                    self.path,
+                    self.text,
+                    &self.text[body_start..instruction],
+                    body_start,
+                )
+                && let Ok((tail, references)) =
+                    inline(self.path, self.text, prose, end - prose.len())
             {
+                runs.extend(tail);
+                targets.extend(references);
                 self.targets(targets);
                 let continuation = std::mem::take(&mut self.pending_display);
                 self.block(
@@ -3700,6 +3864,21 @@ impl Importer<'_> {
                 );
                 return;
             }
+        }
+        if instruction == body_start
+            && (body.starts_with("\\PaperParagraph{") || body.starts_with("\\noindent"))
+            && self.text[prose_start(self.text, body_start, end)..end].starts_with("\\handle*{")
+        {
+            self.refuse(
+                body_start,
+                end,
+                body_start,
+                end,
+                &BlockKind::Paragraph,
+                body,
+                "invalid paragraph layout order",
+            );
+            return;
         }
         if body.starts_with('\\') && command_at(body, 0).0 == "\\PaperParagraph" {
             let rest = &body["\\PaperParagraph".len()..];
@@ -4044,6 +4223,14 @@ pub fn import_source_with_headings(
             importer.pending_display = false;
         }
         if matches!(
+            trimmed.trim_end(),
+            "\\setcounter{subsection}{-1}%" | "\\begingroup\\hypersetup{hidelinks}%"
+        ) {
+            importer.event(cursor, line_end, "document-wrapper");
+            cursor = line_end;
+            continue;
+        }
+        if matches!(
             trimmed.split_once('{').map(|pair| pair.0),
             Some("\\formalfoot" | "\\refrain" | "\\paperrefrain" | "\\appblock" | "\\gateway")
         ) {
@@ -4138,27 +4325,36 @@ pub fn import_source_with_headings(
                 "unsupported container arguments",
             );
             cursor = end;
+        } else if trimmed.starts_with("\\PaperNeedLines{5}\\subsection{") {
+            let at = cursor + line.find("\\subsection{").expect("checked heading");
+            importer.event(cursor, at, "layout-instruction");
+            cursor = at;
         } else if trimmed.starts_with("\\begin{document}") {
             importer.event(cursor, line_end, "document-wrapper");
             cursor = line_end;
         } else if trimmed.starts_with('\\')
-            && command_at(trimmed, 0).0 == "\\PaperDisplayParagraph"
+            && matches!(
+                command_at(trimmed, 0).0,
+                "\\PaperDisplayParagraph" | "\\PaperAlignSep"
+            )
             && trimmed.contains("\\begin{")
         {
             let begin = cursor + line.find("\\begin{").expect("checked line contains begin");
-            if admitted_display_layout(&text[cursor..begin]) {
+            let prefix = text[cursor..begin].trim();
+            if matching_display_layout(prefix, &text[begin..]) {
                 importer.event(cursor, begin, "layout-instruction");
-            } else {
-                importer.refuse(
-                    cursor,
-                    begin,
-                    cursor,
-                    begin,
-                    &BlockKind::Display,
-                    "\\PaperDisplayParagraph",
-                    "unsupported layout option",
-                );
+                cursor = begin;
+                continue;
             }
+            importer.refuse(
+                cursor,
+                begin,
+                cursor,
+                begin,
+                &BlockKind::Display,
+                "\\PaperDisplayParagraph",
+                "unsupported layout option",
+            );
             if let Some((closed, name)) = environment_end(text, begin) {
                 let end = text[closed..]
                     .find('\n')

@@ -38,6 +38,7 @@ fn checked_result_header_is_one_documentary_mint_and_absent_from_strict_scope() 
                 },
                 grade: Some(corpus::ResultGradeCode::ContAnch),
                 grade_gap: false,
+                effects: Vec::new(),
                 children: vec![corpus::ResultChild::Paragraph(vec![corpus::SlotRun::Text(
                     "A plain child.".into(),
                 )])],

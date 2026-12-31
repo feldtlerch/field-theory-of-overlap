@@ -10,7 +10,7 @@ mod tests;
 use serde::Serialize;
 
 pub use equation::{
-    AnnotationRun, ArrayColumn, ArrayColumns, CheckingScope, DisplayChecking,
+    AnnotationRun, ArrayColumn, ArrayColumns, CheckingScope, DisplayChecking, DisplayLayout,
     EquationAdmissionFault, EquationContainer, EquationDraft, EquationFault, EquationKind,
     EquationLabel, EquationNode, EquationNodeDraft, EquationRow, EquationRowDraft,
     EquationTagCells, GridKind, MathScope, NumberingEvent, NumberingKind, RowGap, Suppression,
@@ -18,7 +18,7 @@ pub use equation::{
 };
 pub use import::{
     DiagnosticDisplayRow, EquationDecodeFault, LocatedPiece, decode_authored_equation_numbering,
-    decode_equation, diagnostic_display_rows, located_inline,
+    decode_equation, diagnostic_display_rows, located_inline, prose_start,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -181,6 +181,8 @@ pub enum BlockFields {
         result_kind: ResultKind,
         header: ResultHeader,
         grade: Option<ResultGrade>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        effects: Vec<String>,
         parts: Vec<ResultPart>,
     },
     Equation {

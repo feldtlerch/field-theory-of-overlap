@@ -377,19 +377,43 @@ fn equation_node(node: &Node, text: &str) -> Result<EquationNodeDraft, Box<UnitD
     }
 }
 
+fn display_layout(
+    entry: Option<&&Node>,
+    text: &str,
+    kind: EquationKind,
+    starred: bool,
+) -> Result<ftoo_manifest::corpus::DisplayLayout, Box<UnitDiagnostic>> {
+    let mut layout = ftoo_manifest::corpus::DisplayLayout::default();
+    if let Some(entry) = entry {
+        let values = toml::fixed(entry, &["prefix", "blank-before", "blank-after"])?;
+        layout.prefix = string(values[0])?;
+        layout.blank_before = boolean(values[1], text)?;
+        layout.blank_after = boolean(values[2], text)?;
+        if !layout.matches(kind, starred) {
+            return Err(token(
+                entry.site.clone(),
+                layout.prefix,
+                &["matching display layout"],
+            ));
+        }
+    }
+    Ok(layout)
+}
+
 fn equation(node: &Node, text: &str) -> Result<EquationDraft, Box<UnitDiagnostic>> {
-    let fields = toml::fixed(
-        node,
-        &[
-            "kind",
-            "equation-kind",
-            "star",
-            "rows",
-            "numbering",
-            "checking",
-            "site",
-        ],
-    )?;
+    let mut keys = vec![
+        "kind",
+        "equation-kind",
+        "star",
+        "rows",
+        "numbering",
+        "checking",
+        "site",
+    ];
+    if optional(node, "layout").is_some() {
+        keys.push("layout");
+    }
+    let fields = toml::fixed(node, &keys)?;
     let kind_name = string(fields[1])?;
     let kind = match kind_name.as_str() {
         "equation" => EquationKind::Equation,
@@ -458,9 +482,12 @@ fn equation(node: &Node, text: &str) -> Result<EquationDraft, Box<UnitDiagnostic
             &["at most 64"],
         ));
     }
+    let starred = boolean(fields[2], text)?;
+    let layout = display_layout(fields.get(7), text, kind, starred)?;
     Ok(EquationDraft {
+        layout,
         kind,
-        starred: boolean(fields[2], text)?,
+        starred,
         rows: rows_array
             .elements
             .iter()
@@ -922,6 +949,15 @@ fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
             if node.fields.iter().any(|(name, _, _)| name == "grade-gap") {
                 keys.push("grade-gap");
             }
+            let mut effects = Vec::new();
+            if node.fields.iter().any(|(name, _, _)| name == "effects") {
+                keys.push("effects");
+                effects = toml::typed(field(node, "effects")?, ShapeKind::Array)?
+                    .elements
+                    .iter()
+                    .map(string)
+                    .collect::<Result<Vec<_>, _>>()?;
+            }
             toml::fixed(node, &keys)?;
             let kind_node = field(node, "result-kind")?;
             let kind_name = string(kind_node)?;
@@ -958,6 +994,7 @@ fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
                 },
                 grade,
                 grade_gap,
+                effects,
                 children,
             })
         }

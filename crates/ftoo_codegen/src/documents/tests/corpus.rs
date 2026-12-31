@@ -1738,6 +1738,7 @@ fn support_required_checked_equation_fragments_keep_one_outer_inclusion_and_reco
                     },
                     grade: Some(ResultGradeCode::Nec),
                     grade_gap: false,
+                    effects: Vec::new(),
                     children: vec![ResultChild::Equation(draft)],
                 }],
             }
@@ -1798,6 +1799,7 @@ fn support_required_checked_equation_fragments_keep_one_outer_inclusion_and_reco
                 number: number.into(),
                 grade: Some(ResultGradeCode::Nec),
                 grade_gap: false,
+                effects: Vec::new(),
                 children: vec![super::super::equation::ResultChildPlan::Equation(equation)],
                 fragment: "result-gen-trich".into(),
             });
@@ -1899,6 +1901,7 @@ fn support_required_mixed_result_equation_children_recover_only_in_source_order(
             },
             grade: None,
             grade_gap: false,
+            effects: Vec::new(),
             children: vec![
                 ResultChild::Paragraph(vec![SlotRun::Text("Before.".into())]),
                 ResultChild::Equation(draft.clone()),
@@ -1941,6 +1944,7 @@ fn support_required_mixed_result_equation_children_recover_only_in_source_order(
         number: "1.1".into(),
         grade: None,
         grade_gap: false,
+        effects: Vec::new(),
         children: vec![
             super::super::equation::ResultChildPlan::Paragraph(vec![Inline::Text(
                 "Before.".into(),
@@ -2386,6 +2390,7 @@ fn support_required_blank_statement_has_no_footer() {
         number: "6.2".into(),
         grade: None,
         grade_gap: false,
+        effects: Vec::new(),
         children: vec![super::super::equation::ResultChildPlan::Paragraph(vec![
             super::super::plan::Inline::Text("Body.".into()),
         ])],

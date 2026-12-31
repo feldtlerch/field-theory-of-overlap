@@ -746,7 +746,12 @@ fn before_blocks(
                 "tokens":[],"controls":equation_controls(equation,&request.source)}));
             continue;
         }
-        let start = draft.site.start_byte;
+        let start = match &draft.fields {
+            ftoo_manifest::corpus::BlockFields::Paragraph { layout, .. } if !layout.is_empty() => {
+                ftoo_manifest::corpus::prose_start(text, draft.site.start_byte, draft.site.end_byte)
+            }
+            _ => draft.site.start_byte,
+        };
         let heading = index == 0 && selected.kind == "heading";
         let end = if heading {
             line_start(
@@ -1176,6 +1181,7 @@ fn result_blocks(
         result_kind,
         header,
         grade,
+        effects,
         parts,
     } = &draft.fields
     else {
@@ -1225,7 +1231,8 @@ fn result_blocks(
     if before {
         let metadata = json!({"kind":result_kind.name(),"key":key,
             "grade":grade.as_ref().map(|value| value.code.name()),"grade_gap":gap});
-        let start = child.site.start_byte;
+        let start =
+            ftoo_manifest::corpus::prose_start(text, child.site.start_byte, child.site.end_byte);
         let stop = child.site.end_byte;
         let pieces = located_inline(&request.source, text, start, stop)?;
         let (tokens, controls) = tokenize(&pieces, text)?;
@@ -1265,6 +1272,7 @@ fn result_blocks(
                 },
             grade: native_grade,
             grade_gap,
+            effects: native_effects,
             children,
             ..
         },
@@ -1275,6 +1283,7 @@ fn result_blocks(
     if kind != result_kind
         || Some(native_key) != key
         || *native_grade != grade.as_ref().map(|value| value.code)
+        || native_effects != effects
         || *grade_gap != gap
         || children.len() != 1
     {
@@ -1391,7 +1400,11 @@ fn result_equation_blocks(
                     let pieces = located_inline(
                         &request.source,
                         text,
-                        child.site.start_byte,
+                        ftoo_manifest::corpus::prose_start(
+                            text,
+                            child.site.start_byte,
+                            child.site.end_byte,
+                        ),
                         child.site.end_byte,
                     )?;
                     tokenize(&pieces, text)?
@@ -1786,6 +1799,20 @@ mod tests {
         path::PathBuf,
         time::{SystemTime, UNIX_EPOCH},
     };
+
+    #[test]
+    fn child_prose_excludes_the_paragraph_instruction() {
+        for prefix in [
+            r"\noindent ",
+            r"\PaperParagraph{lastline}",
+            r"\handle*{P:density}\PaperParagraph{stretch=2em}",
+        ] {
+            let text = format!("{prefix}Child prose.");
+            let start = ftoo_manifest::corpus::prose_start(&text, 0, text.len());
+            assert_eq!(start, prefix.len());
+            assert!(located_inline("fixture.tex", &text, start, text.len()).is_ok());
+        }
+    }
 
     #[test]
     fn paragraph_id_binds_source_blob_and_interval() {

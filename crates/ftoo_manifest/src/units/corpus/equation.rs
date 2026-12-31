@@ -287,8 +287,32 @@ pub struct EquationRowDraft {
     pub tag: Option<EquationTagCells>,
 }
 
+/// Print instructions belong to the display and never to its mathematical cells.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct DisplayLayout {
+    pub prefix: String,
+    pub blank_before: bool,
+    pub blank_after: bool,
+}
+
+impl DisplayLayout {
+    #[must_use]
+    pub fn matches(&self, kind: EquationKind, starred: bool) -> bool {
+        self.prefix.is_empty()
+            || (!starred
+                && super::import::matching_display_layout(
+                    &self.prefix,
+                    match kind {
+                        EquationKind::Align => "\\begin{align}",
+                        EquationKind::Equation => "\\begin{equation}",
+                    },
+                ))
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EquationDraft {
+    pub layout: DisplayLayout,
     pub kind: EquationKind,
     pub starred: bool,
     pub rows: Vec<EquationRowDraft>,
@@ -307,6 +331,7 @@ pub struct EquationRow {
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EquationContainer {
+    layout: DisplayLayout,
     kind: EquationKind,
     starred: bool,
     rows: Vec<EquationRow>,
@@ -564,6 +589,9 @@ impl EquationContainer {
     /// # Errors
     /// Refuses malformed ownership, an unsupported shape, or a resource ceiling.
     pub fn admit(draft: EquationDraft) -> Result<Self, EquationFault> {
+        if !draft.layout.matches(draft.kind, draft.starred) {
+            return Err(EquationFault::Shape);
+        }
         if draft.rows.is_empty()
             || matches!(draft.kind, EquationKind::Equation) && draft.rows.len() != 1
         {
@@ -625,6 +653,7 @@ impl EquationContainer {
         Ok(Self {
             kind: draft.kind,
             starred: draft.starred,
+            layout: draft.layout,
             rows: draft
                 .rows
                 .into_iter()
@@ -635,6 +664,11 @@ impl EquationContainer {
             checking: draft.checking,
         })
     }
+    #[must_use]
+    pub fn layout(&self) -> &DisplayLayout {
+        &self.layout
+    }
+
     #[must_use]
     pub fn kind(&self) -> EquationKind {
         self.kind
@@ -766,6 +800,7 @@ mod tests {
             })
             .collect();
         EquationDraft {
+            layout: DisplayLayout::default(),
             kind,
             starred: false,
             rows,

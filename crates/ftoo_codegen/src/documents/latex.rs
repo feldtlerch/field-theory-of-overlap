@@ -114,6 +114,9 @@ pub(super) fn render(plan: &DocumentPlan) -> String {
             if result.grade_gap {
                 output.push_str("\\PaperGradeGap{-2pt}");
             }
+            for effect in &result.effects {
+                output.push_str(effect);
+            }
             output.push('\n');
             for (position, child) in result.children.iter().enumerate() {
                 if result.paragraph_break(position) {
@@ -174,8 +177,15 @@ pub(super) fn render(plan: &DocumentPlan) -> String {
                         output.push_str(&item.opening());
                         for (position, child) in item.children.iter().enumerate() {
                             if position > 0
-                                && child.paragraph().is_some()
-                                && item.children[position - 1].paragraph().is_some()
+                                && match (&item.children[position - 1], child) {
+                                    (super::equation::ResultChildPlan::Equation(eq), _) => {
+                                        eq.layout.blank_after
+                                    }
+                                    (_, super::equation::ResultChildPlan::Equation(eq)) => {
+                                        eq.layout.blank_before
+                                    }
+                                    _ => true,
+                                }
                             {
                                 output.push('\n');
                             }

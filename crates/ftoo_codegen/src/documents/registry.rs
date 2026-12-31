@@ -211,6 +211,7 @@ pub(crate) struct CheckedPaperLookup {
     pub(super) prints: PrintEvidence,
     pub(super) paired: BTreeMap<String, CompanionTarget>,
     entries: BTreeMap<String, PaperResolution>,
+    confirmed_mints: BTreeMap<String, PaperTagValue>,
     virtues: BTreeMap<String, VirtueBinding>,
     inputs: BTreeMap<String, Vec<u8>>,
     departures: BTreeMap<String, String>,
@@ -324,11 +325,39 @@ fn companion_targets(root: &Path) -> Result<BTreeMap<String, CompanionTarget>, P
     Ok(targets)
 }
 
+fn check_mint_owner(
+    key: &str,
+    owner: &str,
+    resolution: Option<&PaperResolution>,
+    confirmed: Option<&str>,
+) -> Result<(), PaperLookupError> {
+    if let Some(PaperResolution::Unavailable { status }) = resolution
+        && status == "admitted"
+        && confirmed.is_none()
+    {
+        return Err(protocol(key, "native handle lacks confirmation"));
+    }
+    if confirmed.is_some_and(|file| file != owner) {
+        return Err(protocol(key, "documentary declaration differs"));
+    }
+    Ok(())
+}
+
 impl CheckedPaperLookup {
     #[must_use]
     pub(crate) fn resolve(&self, key: &str) -> Option<PaperResolution> {
         self.entries.get(key).cloned()
     }
+    // Confirmed placement and reader references have independent admission.
+    #[must_use]
+    pub(crate) fn resolve_mint(&self, key: &str) -> Option<PaperResolution> {
+        self.confirmed_mints
+            .get(key)
+            .cloned()
+            .map(PaperResolution::Available)
+            .or_else(|| self.resolve(key))
+    }
+
     #[must_use]
     pub(crate) fn inputs(&self) -> &BTreeMap<String, Vec<u8>> {
         &self.inputs
@@ -468,9 +497,10 @@ impl CheckedPaperLookup {
                     Some(PaperResolution::Documentary(value)) => {
                         value.key == *key
                             && value.target == *key
-                            && self.inputs.contains_key(&value.declaring_owner)
+                            && value.declaring_owner == site.file
                             && !value.confirmation.is_empty()
                     }
+                    Some(PaperResolution::Unavailable { status }) => status == "admitted",
                     _ => false,
                 };
                 if !canonical {
@@ -580,6 +610,8 @@ impl CheckedPaperLookup {
             }
             inputs.insert(name.into(), data);
         }
+        let mut confirmed_owners = BTreeMap::new();
+        let mut confirmed_mints = BTreeMap::new();
         let mut entries = BTreeMap::new();
         for row in array(top[2], "bindings", 4096)? {
             let value = fields(
@@ -658,23 +690,45 @@ impl CheckedPaperLookup {
                     {
                         return Err(protocol(key, "admitted binding differs"));
                     }
-                    if corpus_reference {
+                    if corpus_reference || !matches!(value[9], JsonValue::Null) {
                         let owner = string(value[9], "bindings.documentary_owner")?;
                         let confirmation = string(value[10], "bindings.confirmation")?;
-                        if !owner.starts_with("documents/paper/")
+                        let native = owner.starts_with("units/corpus/");
+                        if !(native || corpus_reference && owner.starts_with("documents/paper/"))
                             || !inputs.contains_key(owner)
                             || confirmation.is_empty()
                         {
                             return Err(protocol(key, "documentary owner or confirmation differs"));
                         }
-                        PaperResolution::Documentary(DocumentaryPaperTagValue {
-                            key: key.into(),
-                            spelling: spelling.into(),
-                            target: target.into(),
-                            lookup_site,
-                            declaring_owner: owner.into(),
-                            confirmation: confirmation.into(),
-                        })
+                        if native {
+                            confirmed_owners.insert(key.to_owned(), owner.to_owned());
+                            confirmed_mints.insert(
+                                key.to_owned(),
+                                PaperTagValue {
+                                    key: key.into(),
+                                    spelling: spelling.into(),
+                                    target: key.into(),
+                                    target_kind: "documentary".into(),
+                                    lookup_site: lookup_site.clone(),
+                                    alias_site: None,
+                                    declaration_sites: Vec::new(),
+                                },
+                            );
+                        }
+                        if corpus_reference {
+                            PaperResolution::Documentary(DocumentaryPaperTagValue {
+                                key: key.into(),
+                                spelling: spelling.into(),
+                                target: target.into(),
+                                lookup_site,
+                                declaring_owner: owner.into(),
+                                confirmation: confirmation.into(),
+                            })
+                        } else {
+                            PaperResolution::Unavailable {
+                                status: status.into(),
+                            }
+                        }
                     } else {
                         if value[9] != &JsonValue::Null || value[10] != &JsonValue::Null {
                             return Err(protocol(key, "unflagged documentary evidence differs"));
@@ -776,6 +830,12 @@ impl CheckedPaperLookup {
             let key = string(values[0], "native_targets.key")?;
             let unit = string(values[1], "native_targets.unit")?;
             let site = evidence(values[2], "native_targets.site")?;
+            check_mint_owner(
+                key,
+                &site.file,
+                entries.get(key),
+                confirmed_owners.remove(key).as_deref(),
+            )?;
             if key.is_empty()
                 || unit.is_empty()
                 || native_targets
@@ -784,6 +844,9 @@ impl CheckedPaperLookup {
             {
                 return Err(protocol(key, "native target evidence differs"));
             }
+        }
+        if let Some(key) = confirmed_owners.keys().next() {
+            return Err(protocol(key, "documentary declaration lacks native target"));
         }
         let mut result_headers = BTreeMap::new();
         for row in array(top[6], "result_headers", 4096)? {
@@ -863,6 +926,7 @@ impl CheckedPaperLookup {
             prints: print_evidence(root)?,
             paired: companion_targets(root)?,
             entries,
+            confirmed_mints,
             virtues,
             inputs,
             departures,
@@ -1072,4 +1136,46 @@ pub(crate) fn load(source: &UnitSource) -> Result<Vec<DocumentaryEventDraft>, Do
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod mint_tests {
+    use super::*;
+
+    #[test]
+    fn confirmed_mint_is_not_reference_authority() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut lookup = CheckedPaperLookup::check(&root).unwrap();
+        let key = "B:belief";
+        let denied = PaperResolution::Unavailable {
+            status: "admitted".into(),
+        };
+        assert!(check_mint_owner(key, "a", Some(&denied), None).is_err());
+        assert!(check_mint_owner(key, "a", Some(&denied), Some("b")).is_err());
+        check_mint_owner(key, "a", Some(&denied), Some("a")).unwrap();
+        lookup.entries.insert(key.into(), denied);
+        lookup.confirmed_mints.insert(
+            key.into(),
+            PaperTagValue {
+                key: key.into(),
+                spelling: key.into(),
+                target: key.into(),
+                target_kind: "documentary".into(),
+                lookup_site: PaperEvidenceSite {
+                    file: "fixture.tex".into(),
+                    line: 1,
+                },
+                alias_site: None,
+                declaration_sites: vec![],
+            },
+        );
+        assert!(matches!(
+            lookup.resolve_mint(key),
+            Some(PaperResolution::Available(_))
+        ));
+        assert!(matches!(
+            lookup.resolve(key),
+            Some(PaperResolution::Unavailable { .. })
+        ));
+    }
 }
