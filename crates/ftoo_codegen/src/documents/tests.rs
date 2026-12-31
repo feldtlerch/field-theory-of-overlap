@@ -832,6 +832,8 @@ fn complete_native_inventory_distinguishes_definition_and_primitive_owners()
         (P::Approximate, 2),
         (P::Equivalent, 2),
         (P::GreaterEqual, 2),
+        (P::Less, 2),
+        (P::Greater, 2),
         (P::MuchGreater, 2),
         (P::Iff, 2),
         (P::Member, 2),
@@ -890,7 +892,7 @@ fn complete_native_inventory_distinguishes_definition_and_primitive_owners()
             }
         }
     }
-    assert_eq!(rows.len(), 18_387);
+    assert_eq!(rows.len(), 19_339);
     assert_eq!(native::sweep_inventory(&catalogue, &rows), Ok(()));
     let missing = NativeCase::Sweep {
         owner: RenderOwner::Definition(D::Dimension),

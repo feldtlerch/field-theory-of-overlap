@@ -215,7 +215,7 @@ impl ParsedAssemblyMath {
         source: &str,
         expl3: bool,
     ) -> std::result::Result<DiagnosticTokens, (Range<usize>, Fault)> {
-        lex_in_regime(source, expl3)
+        lex_in_regime(source, expl3, false)
             .map(|tokens| {
                 tokens
                     .into_iter()
@@ -420,12 +420,12 @@ fn limit(bytes: Range<usize>, resource: Resource, maximum: usize) -> Failure {
     ))
 }
 #[allow(clippy::too_many_lines)] // Keep token and text-body ranges in one bounded scan.
-fn lex(source: &str) -> Result<Vec<Token>> {
-    lex_in_regime(source, false)
+fn lex(source: &str, corpus: bool) -> Result<Vec<Token>> {
+    lex_in_regime(source, false, corpus)
 }
 
 #[allow(clippy::too_many_lines)] // The captured regime changes only control-name token boundaries.
-fn lex_in_regime(source: &str, expl3: bool) -> Result<Vec<Token>> {
+fn lex_in_regime(source: &str, expl3: bool, corpus: bool) -> Result<Vec<Token>> {
     if source.len() > 262_144 {
         return Err(limit(262_144..262_145, Resource::MathBytes, 262_144));
     }
@@ -466,34 +466,47 @@ fn lex_in_regime(source: &str, expl3: bool) -> Result<Vec<Token>> {
             let mut body_end = body_start;
             let mut closed = false;
             let mut previous = None;
-            for (at, value) in chars.by_ref() {
+            while let Some((at, value)) = chars.next() {
                 if value == '}' {
                     end = at + 1;
                     closed = true;
                     break;
                 }
-                if !value.is_ascii_alphabetic() && !matches!(value, ' ' | ',' | '-') {
+                if corpus
+                    && value == '\n'
+                    && previous != Some(' ')
+                    && !source[body_start..at].contains('\n')
+                    && source[body_start..at]
+                        .ends_with(|c: char| c.is_ascii_alphabetic() || c == ';')
+                    && source[at + 1..]
+                        .trim_start_matches(' ')
+                        .starts_with(|c: char| c.is_ascii_alphabetic())
+                {
+                    while chars.next_if(|(_, c)| *c == ' ').is_some() {}
+                    previous = Some(' ');
+                    continue;
+                }
+                let body = &source[body_start..];
+                let Some(width) = TextRun::plain_width(body, at - body_start, corpus) else {
+                    let expected = if corpus {
+                        "ASCII letter, single space, comma, hyphen, + ; . ( ), word dash or one wrap"
+                    } else {
+                        "ASCII letter, single space, comma or single hyphen"
+                    };
                     return Err(Box::new((
                         at..at + value.len_utf8(),
                         Fault::MathSyntax {
                             reason: Reason::InvalidTextCharacter,
                             token: value.to_string(),
-                            expected: vec!["ASCII letter, space, comma or hyphen".into()],
+                            expected: vec![expected.into()],
                         },
                     )));
-                }
-                if previous == Some(value) && matches!(value, ' ' | ',' | '-') {
-                    return Err(Box::new((
-                        at..at + 1,
-                        Fault::MathSyntax {
-                            reason: Reason::InvalidTextCharacter,
-                            token: value.to_string(),
-                            expected: vec!["no adjacent spaces, commas or hyphens".into()],
-                        },
-                    )));
+                };
+                for _ in 1..width {
+                    chars.next();
                 }
                 previous = Some(value);
-                body_end = at + value.len_utf8();
+                body_end = at + width;
                 if body_end - body_start > 256 {
                     return Err(limit(at..at + 1, Resource::MathTextBytes, 256));
                 }
@@ -709,6 +722,8 @@ impl Parser<'_, '_, '_> {
                         | PrimitiveId::Approximate
                         | PrimitiveId::Equivalent
                         | PrimitiveId::GreaterEqual
+                        | PrimitiveId::Less
+                        | PrimitiveId::Greater
                         | PrimitiveId::MuchGreater
                         | PrimitiveId::Iff
                         | PrimitiveId::Member
@@ -913,7 +928,15 @@ impl Parser<'_, '_, '_> {
         Ok(node)
     }
     fn scripted(&mut self) -> Result<Node> {
-        let mut node = self.atom()?;
+        let mut node = if self.corpus_display && self.is("\\lim") {
+            let token = self.take();
+            if !self.is("_") {
+                return Err(self.syntax(Reason::UnexpectedToken, &["_"]));
+            }
+            self.primitive(PrimitiveId::Limit, Vec::new(), token.bytes)?
+        } else {
+            self.atom()?
+        };
         let mut sub = None;
         let mut sup = None;
         while self.is("_") || self.is("^") {
@@ -1102,6 +1125,9 @@ impl Parser<'_, '_, '_> {
     #[allow(clippy::too_many_lines)] // Every display-only atom checks its original token site.
     fn atom(&mut self) -> Result<Node> {
         let token = self.token();
+        if self.corpus && token.text == "\\lim" {
+            return Err(self.syntax(Reason::UnexpectedToken, &["scripted display limit"]));
+        }
         if token.text == "\\transpose" {
             return Err(self.syntax(Reason::ExpectedAtom, &["transpose receiver"]));
         }
@@ -1133,7 +1159,7 @@ impl Parser<'_, '_, '_> {
             });
         }
         if let Some((value, source)) = token.decoded_text.clone() {
-            if !(self.display || self.corpus_display) {
+            if !(self.display || self.corpus) {
                 return Err(self.syntax(Reason::UnexpectedToken, &["inline atom"]));
             }
             self.take();
@@ -1145,11 +1171,28 @@ impl Parser<'_, '_, '_> {
             self.arena.push((token.bytes.clone(), Vec::new()));
             return Ok(Node {
                 draft: ExprDraft::Text {
-                    runs: vec![TextRun {
-                        decoded: 0..value.len(),
-                        text: value,
-                        source,
-                    }],
+                    runs: if let Some((head, tail)) = value.split_once('\n') {
+                        let tail = tail.trim_start_matches(' ');
+                        let split = head.len() + 1;
+                        vec![
+                            TextRun {
+                                decoded: 0..split,
+                                text: format!("{head} "),
+                                source: source.start..source.start + split,
+                            },
+                            TextRun {
+                                decoded: split..split + tail.len(),
+                                text: tail.into(),
+                                source: source.end - tail.len()..source.end,
+                            },
+                        ]
+                    } else {
+                        vec![TextRun {
+                            decoded: 0..value.len(),
+                            text: value,
+                            source,
+                        }]
+                    },
                 },
                 bytes: token.bytes,
                 index,
@@ -1241,9 +1284,7 @@ impl Parser<'_, '_, '_> {
             }
             let annotation = self.group("}", false)?;
             if let ExprDraft::Text { runs } = &annotation.draft
-                && runs
-                    .iter()
-                    .any(|run| run.text.trim_matches(' ') == "pending")
+                && TextRun::pending_annotation(runs)
             {
                 return Err(Box::new((
                     runs[0].source.clone(),
@@ -1541,8 +1582,27 @@ fn parse_inner(
     template_arity: Option<u8>,
     diagnostic_aliases: bool,
 ) -> Result<ParsedAssemblyMath> {
-    let mut tokens = lex(source)?;
-    if diagnostic_aliases {
+    let mut tokens = lex(source, corpus)?;
+    if corpus {
+        for index in 0..tokens.len() {
+            let marker = match tokens[index].text.as_str() {
+                "\\sb" => "_",
+                "\\sp" => "^",
+                _ => continue,
+            };
+            if tokens.get(index + 1).is_none_or(|next| next.text != "{") {
+                return Err(Box::new((
+                    tokens[index].bytes.clone(),
+                    Fault::MathSyntax {
+                        reason: Reason::UnexpectedToken,
+                        token: tokens[index].text.clone(),
+                        expected: vec!["braced script".into()],
+                    },
+                )));
+            }
+            tokens[index].text = marker.into();
+        }
+    } else if diagnostic_aliases {
         for token in &mut tokens {
             token.text = match token.text.as_str() {
                 "\\sb" => "_".into(),
@@ -1770,6 +1830,85 @@ fn parse_inner(
 mod inherited_tests {
     use super::*;
     use crate::{addressing, check_expression, notation, seed};
+
+    #[test]
+    fn corpus_display_limits_own_their_scripts() {
+        let graph = seed().unwrap();
+        let book = addressing(&graph).unwrap();
+        let catalogue = notation(&book).unwrap();
+        for (source, bytes, reason) in [
+            (r"\lim{}", 4..5, Reason::UnexpectedToken),
+            (r"\lim^{x}", 4..5, Reason::UnexpectedToken),
+            (r"{\lim}_{x}", 5..6, Reason::UnexpectedToken),
+            (r"\sb{}", 0..3, Reason::ExpectedAtom),
+            (r"x\sb{}", 5..6, Reason::EmptyGroup),
+            ("x<<y", 2..3, Reason::ExpectedAtom),
+            ("x>>y", 2..3, Reason::ExpectedAtom),
+            (r"\sqrt\lim_{x}", 5..9, Reason::UnexpectedToken),
+            (r"\bar\lim_{x}", 4..8, Reason::UnexpectedToken),
+            (r"\hat\lim_{x}", 4..8, Reason::UnexpectedToken),
+            (r"\overline\lim_{x}", 9..13, Reason::UnexpectedToken),
+        ] {
+            let (range, fault) =
+                ParsedAssemblyMath::parse_corpus_display(&catalogue, source).unwrap_err();
+            assert_eq!(range, bytes, "{source}");
+            assert!(
+                matches!(fault, Fault::MathSyntax { reason: actual, .. } if actual == reason),
+                "{source}: {fault:?}"
+            );
+        }
+        let limit = ParsedAssemblyMath::parse_corpus_display(&catalogue, r"\lim_{x}").unwrap();
+        let ExprDraft::Call {
+            callee: Callee::Primitive(PrimitiveId::Subscript),
+            arguments,
+        } = limit.draft()
+        else {
+            panic!("expected a subscript");
+        };
+        assert!(matches!(
+            arguments.as_slice(),
+            [
+                ExprDraft::Call {
+                    callee: Callee::Primitive(PrimitiveId::Limit),
+                    arguments: empty,
+                },
+                ExprDraft::Literal { value },
+            ] if empty.is_empty() && value == "x"
+        ));
+    }
+
+    #[test]
+    fn corpus_text_checks_the_complete_decoded_annotation() {
+        let graph = seed().unwrap();
+        let book = addressing(&graph).unwrap();
+        let catalogue = notation(&book).unwrap();
+        let inline =
+            ParsedAssemblyMath::parse_corpus(&catalogue, r"\text{ is identified}").unwrap();
+        inline.check_corpus().unwrap();
+        let source = "\\underbrace{x}_{\\text{pending\n    review}}";
+        let parsed = ParsedAssemblyMath::parse_corpus_display(&catalogue, source).unwrap();
+        let ExprDraft::Call { arguments, .. } = parsed.draft() else {
+            panic!("expected underbrace");
+        };
+        let ExprDraft::Text { runs } = &arguments[1] else {
+            panic!("expected text");
+        };
+        assert_eq!(runs[0].text, "pending ");
+        assert_eq!(runs[1].text, "review");
+        assert_eq!(&source[runs[1].source.clone()], "review");
+        parsed.check_corpus().unwrap();
+        let pending = r"\underbrace{x}_{\text{pending}}";
+        let (range, fault) =
+            ParsedAssemblyMath::parse_corpus_display(&catalogue, pending).unwrap_err();
+        assert_eq!(&pending[range], "pending");
+        assert!(matches!(
+            fault,
+            Fault::MathSyntax {
+                reason: Reason::PendingAnnotation,
+                ..
+            }
+        ));
+    }
 
     #[test]
     fn corpus_equation_keeps_operations_dependencies_and_surface() {

@@ -122,6 +122,8 @@ pub enum PrimitiveOperation {
     Approximate,
     Equivalent,
     GreaterEqual,
+    Less,
+    Greater,
     MuchGreater,
     Iff,
     Member,
@@ -366,6 +368,8 @@ impl PrimitiveOperation {
             Self::Approximate => &["\\approx"],
             Self::Equivalent => &["\\equiv"],
             Self::GreaterEqual => &["\\ge"],
+            Self::Less => &["<"],
+            Self::Greater => &[">"],
             Self::MuchGreater => &["\\gg"],
             Self::Iff => &["\\iff"],
             Self::Member => &["\\in"],
@@ -545,6 +549,8 @@ impl PrimitiveOperation {
             Self::Approximate => Some("≈"),
             Self::Equivalent => Some("≡"),
             Self::GreaterEqual => Some("≥"),
+            Self::Less => Some("<"),
+            Self::Greater => Some(">"),
             Self::MuchGreater => Some("≫"),
             Self::Member => Some("∈"),
             Self::LeftArrow => Some("←"),
@@ -811,6 +817,8 @@ impl PrimitiveOperation {
             | Self::Approximate
             | Self::Equivalent
             | Self::GreaterEqual
+            | Self::Less
+            | Self::Greater
             | Self::MuchGreater
             | Self::Iff
             | Self::Member
@@ -1064,6 +1072,8 @@ pub enum PrimitiveId {
     Approximate,
     Equivalent,
     GreaterEqual,
+    Less,
+    Greater,
     MuchGreater,
     Iff,
     Member,
@@ -1149,7 +1159,7 @@ pub enum PrimitiveId {
     Exists,
 }
 impl PrimitiveId {
-    pub const ALL: [Self; 187] = [
+    pub const ALL: [Self; 189] = [
         Self::Alpha,
         Self::Beta,
         Self::Fraction,
@@ -1234,6 +1244,8 @@ impl PrimitiveId {
         Self::Approximate,
         Self::Equivalent,
         Self::GreaterEqual,
+        Self::Less,
+        Self::Greater,
         Self::MuchGreater,
         Self::Iff,
         Self::Member,
@@ -1447,6 +1459,8 @@ impl PrimitiveId {
             Self::Approximate => "approximate",
             Self::Equivalent => "equivalent",
             Self::GreaterEqual => "greater-equal",
+            Self::Less => "less",
+            Self::Greater => "greater",
             Self::MuchGreater => "much-greater",
             Self::Iff => "iff",
             Self::Member => "member",
@@ -1641,6 +1655,8 @@ impl PrimitiveId {
             Self::Approximate => PrimitiveOperation::Approximate,
             Self::Equivalent => PrimitiveOperation::Equivalent,
             Self::GreaterEqual => PrimitiveOperation::GreaterEqual,
+            Self::Less => PrimitiveOperation::Less,
+            Self::Greater => PrimitiveOperation::Greater,
             Self::MuchGreater => PrimitiveOperation::MuchGreater,
             Self::Iff => PrimitiveOperation::Iff,
             Self::Member => PrimitiveOperation::Member,

@@ -2949,7 +2949,7 @@ fn incomplete_and_output_boundaries_have_exact_sites() {
 
 // This oracle has no descriptor, declaration or writer reads. Its closed input
 // inventory and exact strings deliberately duplicate the reviewed specification.
-const PRIMITIVES: [(PrimitiveId, &str, usize); 187] = [
+const PRIMITIVES: [(PrimitiveId, &str, usize); 189] = [
     (PrimitiveId::UprightActual, "upright-actual", 0),
     (PrimitiveId::UprightAnch, "upright-anch", 0),
     (PrimitiveId::UprightAuth, "upright-auth", 0),
@@ -3104,6 +3104,8 @@ const PRIMITIVES: [(PrimitiveId, &str, usize); 187] = [
     (PrimitiveId::Approximate, "approximate", 2),
     (PrimitiveId::Equivalent, "equivalent", 2),
     (PrimitiveId::GreaterEqual, "greater-equal", 2),
+    (PrimitiveId::Less, "less", 2),
+    (PrimitiveId::Greater, "greater", 2),
     (PrimitiveId::MuchGreater, "much-greater", 2),
     (PrimitiveId::Iff, "iff", 2),
     (PrimitiveId::Member, "member", 2),
@@ -3265,6 +3267,8 @@ fn test_binding(id: PrimitiveId) -> u8 {
         | PrimitiveId::Approximate
         | PrimitiveId::Equivalent
         | PrimitiveId::GreaterEqual
+        | PrimitiveId::Less
+        | PrimitiveId::Greater
         | PrimitiveId::MuchGreater
         | PrimitiveId::Iff
         | PrimitiveId::Member
@@ -3388,6 +3392,8 @@ fn oracle_in(expr: &ExprDraft, unicode: bool, parent: Option<(PrimitiveId, usize
             PrimitiveId::GreaterEqual => {
                 format!("{}{}{}", a[0], if unicode { "≥" } else { r"\ge{}" }, a[1])
             }
+            PrimitiveId::Less => format!("{}<{}", a[0], a[1]),
+            PrimitiveId::Greater => format!("{}>{}", a[0], a[1]),
             PrimitiveId::MuchGreater => {
                 format!("{}{}{}", a[0], if unicode { "≫" } else { r"\gg{}" }, a[1])
             }
@@ -3875,7 +3881,7 @@ fn complete_row_key_invocation_and_both_form_inventory() {
         })
         .collect();
     assert_eq!(actual, expected);
-    assert_eq!(actual.len(), 18_388);
+    assert_eq!(actual.len(), 19_340);
     for (owner, case, expr) in sweep::cases(&n) {
         let checked = ftoo_manifest::check_expression(&n, expr).unwrap();
         for target in [RenderTarget::Macro, RenderTarget::Unicode] {
@@ -4250,6 +4256,19 @@ fn support_required_corpus_display_real_leaves() {
     let catalogue = ftoo_manifest::notation(&book).unwrap();
     let prepared = prepare_notation(&catalogue).unwrap();
     for source in [
+        r"\operatorname{col}(x)",
+        r"\operatorname{Var}(x)",
+        r"\operatorname{Re}(x)",
+        r"\operatorname{Im}(x)",
+        r"\operatorname{sign}(x)",
+        r"\operatorname{supp}(x)",
+        r"x\sp{2}>y\sb{j}",
+        r"x<y",
+        r"\lim_{R_{\mathrm{cap}}\to\infty}\operatorname{integrity}(R_{\mathrm{cap}})=q.",
+        r"\text{ is identified}",
+        r"\text{defined where }",
+        r"\text{unbias + independence; (net).}",
+        "\\text{one --- two\n    three}",
         r"\text{plurality}",
         r"\text{converter}",
         r"\text{structure}",
@@ -4275,12 +4294,50 @@ fn support_required_corpus_display_real_leaves() {
             .unwrap_or_else(|fault| panic!("{source}: {fault:?}"));
         let carrier = prepared.bind_corpus(checked).unwrap();
         for target in [RenderTarget::Macro, RenderTarget::Unicode] {
-            carrier
+            let rendered = carrier
                 .render_display_source(target)
                 .unwrap_or_else(|fault| panic!("{source}: {target:?}: {fault:?}"));
+            if source.starts_with(r"\lim") || matches!(source, "x<y" | r"x\sp{2}>y\sb{j}") {
+                let mathml = katex::invoke_mathml_display(&prepared.support, rendered.source())
+                    .unwrap()
+                    .unwrap();
+                let expected = if source.starts_with(r"\lim") {
+                    "<munder>"
+                } else if source == "x<y" {
+                    "&lt;"
+                } else {
+                    "&gt;"
+                };
+                assert!(mathml.contains(expected), "{mathml}");
+            }
         }
     }
-    for source in [r"\text{plurality}", r"\underbrace{x}_{\text{change}}"] {
+    for source in [
+        r"x^2\sp{3}",
+        r"x_i\sb{j}",
+        r"x\sp2",
+        r"x\sb j",
+        r"\sb{i}",
+        r"\sp{2}",
+        "x>>y",
+        "x<<y",
+        "x>",
+        "<y",
+        r"\lim",
+        r"\lim_{}",
+        r"\operatorname{unknown}",
+        r"\text{a--b}",
+        r"\text{a----b}",
+        r"\text{a  b}",
+        r"\text{ }",
+        r"\text{a\ftag*{x}}",
+    ] {
+        assert!(
+            ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, source).is_err(),
+            "{source}"
+        );
+    }
+    for source in [r"\lim_{x}", r"\underbrace{x}_{\text{change}}"] {
         assert!(ftoo_manifest::ParsedAssemblyMath::parse_corpus(&catalogue, source).is_err());
     }
     let inline =

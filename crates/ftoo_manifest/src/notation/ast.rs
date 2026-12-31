@@ -15,6 +15,71 @@ pub const MAX_TEXT_BYTES: usize = 256;
 pub const MAX_TEXT_RUNS: usize = 64;
 pub const MAX_EXPRESSION_TEXT_BYTES: usize = 4_096;
 
+impl TextRun {
+    // At a decoded character boundary, return the width of one plain token.
+    // The source scanner separately handles the single physical line wrap.
+    pub(crate) fn plain_width(text: &str, at: usize, corpus: bool) -> Option<usize> {
+        let bytes = text.as_bytes();
+        let byte = *bytes.get(at)?;
+        if byte.is_ascii_alphabetic() {
+            return Some(1);
+        }
+        if corpus && bytes[at..].starts_with(b"---") {
+            let left = text[..at].trim_end_matches(' ');
+            let right = text[at + 3..].trim_start_matches(' ');
+            return (left.ends_with(|c: char| c.is_ascii_alphabetic())
+                && right.starts_with(|c: char| c.is_ascii_alphabetic()))
+            .then_some(3);
+        }
+        let admitted = b" ,-".contains(&byte) || (corpus && b"+;.()".contains(&byte));
+        (admitted && (at == 0 || bytes[at - 1] != byte)).then_some(1)
+    }
+
+    pub(crate) fn pending_annotation(runs: &[Self]) -> bool {
+        let mut bytes = runs
+            .iter()
+            .flat_map(|run| run.text.bytes())
+            .skip_while(|b| *b == b' ');
+        b"pending".iter().all(|b| bytes.next() == Some(*b)) && bytes.all(|b| b == b' ')
+    }
+}
+
+fn valid_text(text: &str, corpus: bool) -> bool {
+    if text.trim_matches(' ').is_empty() {
+        return false;
+    }
+    let mut at = 0;
+    while at < text.len() {
+        let Some(width) = TextRun::plain_width(text, at, corpus) else {
+            return false;
+        };
+        at += width;
+    }
+    true
+}
+
+#[test]
+fn plain_text_profiles_share_bounds_and_distinguish_corpus_punctuation() {
+    for corpus in [false, true] {
+        assert!(valid_text(" a-b, c ", corpus));
+        for body in [
+            "",
+            " ",
+            "a  b",
+            "a,,b",
+            "a--b",
+            "a----b",
+            r"a\tag{x}",
+            "a\nb",
+        ] {
+            assert!(!valid_text(body, corpus), "{body}");
+        }
+        for body in ["a---b", "a --- b", "(a + b); c."] {
+            assert_eq!(valid_text(body, corpus), corpus, "{body}");
+        }
+    }
+}
+
 fn font_atom(expr: &ExprDraft) -> bool {
     matches!(expr, ExprDraft::Literal { value } if value.len() == 1 && value.as_bytes()[0].is_ascii_alphanumeric())
 }
@@ -369,16 +434,7 @@ pub(super) fn validate(
                     }
                     if run.decoded.end.checked_sub(run.decoded.start) != Some(run.text.len())
                         || run.source.end.checked_sub(run.source.start) != Some(run.text.len())
-                        || run.text.trim_matches(' ').is_empty()
-                        || run
-                            .text
-                            .bytes()
-                            .any(|b| !b.is_ascii_alphabetic() && !matches!(b, b' ' | b',' | b'-'))
-                        || run
-                            .text
-                            .as_bytes()
-                            .windows(2)
-                            .any(|pair| pair[0] == pair[1] && matches!(pair[0], b' ' | b',' | b'-'))
+                        || !valid_text(&run.text, true)
                     {
                         push(
                             run_site,
@@ -445,10 +501,7 @@ pub(super) fn validate(
                 }
                 if matches!(callee, Callee::Primitive(super::PrimitiveId::Underbrace))
                     && arguments.get(1).is_some_and(|annotation| {
-                        matches!(annotation, ExprDraft::Text { runs } if {
-                            let mut bytes = runs.iter().flat_map(|run| run.text.bytes()).skip_while(|byte| *byte == b' ');
-                            b"pending".iter().all(|byte| bytes.next() == Some(*byte)) && bytes.all(|byte| byte == b' ')
-                        })
+                        matches!(annotation, ExprDraft::Text { runs } if TextRun::pending_annotation(runs))
                     })
                 {
                     push(site.field("arguments").child(NotationPathPart::Argument(1)), NotationFault::PendingAnnotation);

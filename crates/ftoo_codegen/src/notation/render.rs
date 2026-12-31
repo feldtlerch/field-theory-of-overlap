@@ -366,6 +366,9 @@ fn parts(operation: PrimitiveOperation, target: RenderTarget, spelling: Spelling
                 vec![F(operation.unicode_scalar().expect("closed scalar"))]
             }
         }
+        PrimitiveOperation::Less | PrimitiveOperation::Greater => {
+            vec![A(0), F(operation.host_tokens()[0]), A(1)]
+        }
         PrimitiveOperation::LongDoubleArrow
         | PrimitiveOperation::LongImplies
         | PrimitiveOperation::Implies
@@ -443,6 +446,8 @@ fn binding(operation: PrimitiveOperation) -> u8 {
         | PrimitiveOperation::Approximate
         | PrimitiveOperation::Equivalent
         | PrimitiveOperation::GreaterEqual
+        | PrimitiveOperation::Less
+        | PrimitiveOperation::Greater
         | PrimitiveOperation::MuchGreater
         | PrimitiveOperation::Iff
         | PrimitiveOperation::Member
@@ -1032,6 +1037,22 @@ fn emit<'a, Use>(
                             output.printer_subtract.push(position.clone());
                         }
                         let mut pieces = parts(operation, target, spelling);
+                        // Keep the display operator as the script nucleus. Grouping
+                        // it as an ordinary base changes where TeX puts the limit.
+                        if print.is_some() && operation == PrimitiveOperation::Limit {
+                            pieces = vec![Part::Fixed("\\lim")];
+                        }
+                        if print.is_some()
+                            && operation == PrimitiveOperation::Subscript
+                            && operation_of(n, &arguments[0]) == Some(PrimitiveOperation::Limit)
+                        {
+                            pieces = vec![
+                                Part::Argument(0),
+                                Part::Fixed("_{"),
+                                Part::Argument(1),
+                                Part::Fixed("}"),
+                            ];
+                        }
                         if let Some(styled) =
                             styled_delimiter(operation, delimiter_style(print, &frame))
                         {
