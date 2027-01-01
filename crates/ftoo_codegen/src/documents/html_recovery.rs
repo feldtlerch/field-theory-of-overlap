@@ -786,24 +786,25 @@ pub(super) fn candidate_inline_math(
     (candidate_glyphs(&lowered) && &lowered == inline_observation(source)?).then_some(lowered)
 }
 
+fn exact_element<'a>(value: &'a Node, name: &str, attrs: &[(&str, &str)]) -> Option<&'a [Node]> {
+    let Node::Element {
+        name: actual,
+        attributes,
+        children,
+    } = value
+    else {
+        return None;
+    };
+    (actual == name
+        && attributes
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .eq(attrs.iter().copied()))
+    .then_some(children)
+}
+
 // Exact mathematical source profiles are recorded at reg:documents:html-mathematics-observations.
 pub(super) fn math_profile(fragment: &Node, expanded: &str) -> Option<Node> {
-    fn node<'a>(value: &'a Node, name: &str, attrs: &[(&str, &str)]) -> Option<&'a [Node]> {
-        let Node::Element {
-            name: actual,
-            attributes,
-            children,
-        } = value
-        else {
-            return None;
-        };
-        (actual == name
-            && attributes
-                .iter()
-                .map(|(k, v)| (k.as_str(), v.as_str()))
-                .eq(attrs.iter().copied()))
-        .then_some(children)
-    }
     fn e(name: &str, attrs: &[(&str, &str)], children: Vec<Node>) -> Node {
         Node::Element {
             name: name.into(),
@@ -858,22 +859,22 @@ pub(super) fn math_profile(fragment: &Node, expanded: &str) -> Option<Node> {
         "S" => e("mrow", &[], vec![leaf("mi", &[], "S")]),
         _ => return candidate_inline_math(fragment, expanded, CandidateMathParent::Paragraph),
     };
-    let span = node(fragment, "span", &[("class", "katex")])?;
+    let span = exact_element(fragment, "span", &[("class", "katex")])?;
     let [math] = span else { return None };
-    let semantics = node(
+    let semantics = exact_element(
         math,
         "math",
         &[("xmlns", "http://www.w3.org/1998/Math/MathML")],
     )?;
     let [semantics] = semantics else { return None };
-    let children = node(semantics, "semantics", &[])?;
+    let children = exact_element(semantics, "semantics", &[])?;
     let [visible, annotation] = children else {
         return None;
     };
     if visible != &expected {
         return None;
     }
-    let text = node(
+    let text = exact_element(
         annotation,
         "annotation",
         &[("encoding", "application/x-tex")],
@@ -1859,6 +1860,9 @@ fn stylesheet(plan: &DocumentPlan, fonts: &Fonts, nodes: &[Node]) -> Result<(), 
     {
         return Err(mismatch(plan, "HTML equation layout and focus"));
     }
+    if super::html::has_visible_table(plan) && lines.next() != Some(super::html::TABLE_LAYOUT_CSS) {
+        return Err(mismatch(plan, "HTML table layout"));
+    }
     if lines.next().is_some() {
         return Err(mismatch(plan, "HTML stylesheet inventory"));
     }
@@ -2030,8 +2034,10 @@ fn check_main(
         }
         if let Some(plain) = &block.plain {
             match plain {
-                super::plan::PlainBlock::Table(_) => {
-                    return Err(mismatch(plan, "missing withheld table gap"));
+                super::plan::PlainBlock::Table(table) => {
+                    if !recover_grid(body, table) {
+                        return Err(mismatch(plan, "HTML table structure"));
+                    }
                 }
                 super::plan::PlainBlock::Equation(eq) => {
                     let mut leaves = prepared.iter().filter(|item| {
@@ -3542,8 +3548,11 @@ fn recover_slot_at(
             .get(block_index)
             .ok_or_else(|| at_block("HTML corpus plan child absent"))?;
         parts.push(
-            if let Some(super::plan::PlainBlock::Table(_)) = &planned.plain {
-                return Err(at_block("withheld table in corpus slot"));
+            if let Some(super::plan::PlainBlock::Table(grid)) = &planned.plain {
+                if !recover_grid(node, grid) {
+                    return Err(at_block("HTML corpus table structure"));
+                }
+                super::latex::grid(grid)
             } else if let Some(super::plan::PlainBlock::Equation(eq)) = &planned.plain {
                 let mut leaves = prepared.iter().filter(|item| {
                     item.block == block_index && item.run >= super::html::EQUATION_RUN_BASE
@@ -3597,6 +3606,7 @@ fn slot_html_start(
                     | ftoo_manifest::corpus::SlotBlock::SeriesList { .. }
                     | ftoo_manifest::corpus::SlotBlock::AppBlock { .. }
                     | ftoo_manifest::corpus::SlotBlock::Gateway { .. }
+                    | ftoo_manifest::corpus::SlotBlock::Table { .. }
                     | ftoo_manifest::corpus::SlotBlock::Equation { .. }
             )
         );
@@ -3639,6 +3649,7 @@ fn slot_html_start(
                 ftoo_manifest::corpus::SlotBlock::SeriesList { .. }
                 | ftoo_manifest::corpus::SlotBlock::AppBlock { .. },
             ) => "dl",
+            Some(ftoo_manifest::corpus::SlotBlock::Table { .. }) => "section",
             Some(ftoo_manifest::corpus::SlotBlock::Gateway { .. }) => "h1",
             Some(ftoo_manifest::corpus::SlotBlock::Itemize { .. }) => "ul",
             _ if equation => "div",
@@ -3747,7 +3758,6 @@ mod slot_text_tests {
     }
 }
 
-#[cfg(test)]
 pub(super) fn recover_grid(node: &Node, table: &super::display::Grid) -> bool {
     let clean = |text: &str| ftoo_manifest::reader_label_literals(text).is_empty();
     if !table.screen_admitted()
@@ -3756,49 +3766,80 @@ pub(super) fn recover_grid(node: &Node, table: &super::display::Grid) -> bool {
             .ordered()
             .flatten()
             .all(|cell| clean(cell.content.value()))
-        || node != &super::html::grid(table)
     {
         return false;
     }
-    let Node::Element { children, .. } = node else {
-        return false;
-    };
-    let [
-        Node::Element {
-            children: groups, ..
-        },
-    ] = children.as_slice()
-    else {
-        return false;
-    };
-    let mut actual = groups
-        .iter()
-        .filter(|n| matches!(n, Node::Element {name, ..} if name=="tbody" || name=="thead"))
-        .flat_map(|node| match node {
-            Node::Element { children, .. } => children.as_slice(),
-            Node::Text(_) => &[],
-        });
-    for row in table.ordered() {
-        let Some(Node::Element { children, .. }) = actual.next() else {
-            return false;
-        };
-        if children.len() != row.len()
-            || !children.iter().zip(row).all(|(child, cell)| {
-                let Node::Element { children, .. } = child else {
-                    return false;
-                };
-                match (&cell.content, children.as_slice()) {
-                    (_, []) => cell.content.value().is_empty(),
-                    (_, [Node::Text(text)]) => text == cell.content.value(),
-                    (_, [Node::Element { children, .. }]) => {
-                        children == &[Node::Text(cell.content.value().into())]
-                    }
-                    _ => false,
-                }
-            })
-        {
-            return false;
+    recover_grid_groups(node, table).is_some()
+}
+
+fn recover_grid_groups(node: &Node, table: &super::display::Grid) -> Option<()> {
+    use super::display::Content;
+
+    fn label(nodes: &[Node], value: &str) -> bool {
+        match nodes {
+            [] => value.is_empty(),
+            [Node::Text(text)] => !value.is_empty() && text == value,
+            _ => false,
         }
     }
-    actual.next().is_none()
+
+    let [inner] = exact_element(node, "section", &[("class", "table-scroll")])? else {
+        return None;
+    };
+    let mut groups = exact_element(inner, "table", &[])?.iter();
+    if !table.key.is_empty()
+        && !label(
+            exact_element(groups.next()?, "caption", &[("id", &table.key)])?,
+            &table.caption,
+        )
+    {
+        return None;
+    }
+    let grid = table.cells.rows();
+    for (name, records) in [("thead", &grid.header), ("tbody", &grid.body)] {
+        if records.is_empty() {
+            if name == "tbody" && !exact_element(groups.next()?, name, &[])?.is_empty() {
+                return None;
+            }
+            continue;
+        }
+        let mut rows = [].iter();
+        for (i, record) in records.iter().enumerate() {
+            if i == 0 || matches!(record[0].content, Content::Group(_)) {
+                if rows.next().is_some() {
+                    return None;
+                }
+                rows = exact_element(groups.next()?, name, &[])?.iter();
+            }
+            let cells = exact_element(rows.next()?, "tr", &[])?;
+            if cells.len() != record.len() {
+                return None;
+            }
+            for (node, cell) in cells.iter().zip(record) {
+                let body = if cell.column_span > 1 {
+                    let width = cell.column_span.to_string();
+                    exact_element(node, "th", &[("colspan", &width), ("scope", "rowgroup")])?
+                } else if name == "thead" {
+                    exact_element(node, "th", &[("scope", "col")])?
+                } else {
+                    exact_element(node, "td", &[])?
+                };
+                let leaf = match (&cell.content, body) {
+                    (Content::Strong(_), [child]) => exact_element(child, "strong", &[])?,
+                    (Content::Link(_, href), [child]) => {
+                        exact_element(child, "a", &[("href", href)])?
+                    }
+                    (Content::Group(_) | Content::Text(_), _) => body,
+                    _ => return None,
+                };
+                if !label(leaf, cell.content.value()) {
+                    return None;
+                }
+            }
+        }
+        if rows.next().is_some() {
+            return None;
+        }
+    }
+    groups.next().is_none().then_some(())
 }

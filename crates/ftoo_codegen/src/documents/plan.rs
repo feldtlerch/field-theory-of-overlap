@@ -419,7 +419,7 @@ enum Recovered {
     },
 }
 
-fn entity(text: &str, code: bool) -> Option<(char, usize)> {
+pub(super) fn entity(text: &str, code: bool) -> Option<(char, usize)> {
     let end = text.find(';')?;
     let name = &text[1..end];
     let c = match name {
@@ -2006,6 +2006,10 @@ fn recover_series(
 
 fn excerpt_plain(source: &str, block: &Block) -> Option<(String, String)> {
     match block.plain.as_ref()? {
+        PlainBlock::Table(table) if table.forge_admitted() => {
+            let recovered = super::markdown::recover_grid(table, source)?;
+            Some((recovered.clone(), recovered))
+        }
         PlainBlock::Table(_) => {
             (source == WITHHELD_PASSAGE).then(|| (source.to_owned(), source.to_owned()))
         }
@@ -4487,7 +4491,7 @@ pub(super) fn check_excerpt_shape(
                         })
                 };
                 return match plain {
-                    PlainBlock::Table(_) => true,
+                    PlainBlock::Table(_) => true, // A withheld passage is also a checked emission.
                     PlainBlock::Equation(eq) => super::equation::markdown_admitted(
                         eq,
                         super::equation::DisplayParent::TopLevel,
@@ -4753,7 +4757,7 @@ pub(super) fn html_gaps(plan: &DocumentPlan) -> BTreeMap<usize, ScreenGap> {
         .filter(|(_, block)| {
             !if let Some(plain) = &block.plain {
                 match plain {
-                    PlainBlock::Table(_) => false,
+                    PlainBlock::Table(grid) => grid.screen_admitted(),
                     PlainBlock::Equation(eq) => {
                         !super::equation::scoped_display(eq)
                             && super::equation::html_admitted(
@@ -5913,7 +5917,7 @@ impl DocumentPlan {
                     if let Some(result) = &block.result {
                         result.record_value(target)
                     } else if let Some(PlainBlock::Table(grid)) = &block.plain {
-                        if target == DocumentTarget::Markdown {
+                        if target == DocumentTarget::Markdown && !grid.forge_admitted() {
                             WITHHELD_PASSAGE.into()
                         } else {
                             super::latex::grid(grid)
@@ -6989,8 +6993,12 @@ fn slot_blocks(
             ftoo_manifest::corpus::SlotBlock::Granting { .. } => {
                 unreachable!("checked result child")
             }
-            ftoo_manifest::corpus::SlotBlock::Table { columns, rows } => {
-                let grid = super::display::Grid::body(columns, rows);
+            ftoo_manifest::corpus::SlotBlock::Table {
+                columns,
+                header,
+                rows,
+            } => {
+                let grid = super::display::Grid::from_slot(columns, header, rows);
                 blocks.push(Block {
                     pending_names: BTreeMap::new(),
                     displays: BTreeMap::new(),

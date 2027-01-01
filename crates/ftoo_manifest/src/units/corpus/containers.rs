@@ -597,9 +597,13 @@ pub(super) fn validate_result_parts(
 /// Inline commands, math and formatting operators need independent admission.
 pub(crate) fn table_grid(
     columns: &str,
+    header: &[String],
     rows: &[Vec<String>],
 ) -> Option<crate::StructuredTable<String>> {
-    if rows.len() < 2 || !columns.bytes().all(|c| matches!(c, b'l' | b'r' | b'c')) {
+    if (header.is_empty() && rows.len() < 2)
+        || (!header.is_empty() && header.len() != columns.len())
+        || !columns.bytes().all(|c| matches!(c, b'l' | b'r' | b'c'))
+    {
         return None;
     }
     let columns = columns
@@ -608,10 +612,14 @@ pub(crate) fn table_grid(
         .collect::<Result<Vec<_>, _>>()
         .ok()?;
     let mut body = Vec::new();
-    for row in rows {
+    for row in std::iter::once(header)
+        .filter(|row| !row.is_empty())
+        .chain(rows.iter().map(Vec::as_slice))
+    {
         let mut cells = Vec::new();
         for (column, text) in row.iter().enumerate() {
-            if text.contains("--")
+            if !crate::reader_label_literals(text).is_empty()
+                || text.contains("--")
                 || text.trim() != text
                 || text.is_empty()
                 || text.contains("  ")
@@ -624,7 +632,11 @@ pub(crate) fn table_grid(
             cells.push(crate::TableCell {
                 alignment: None,
                 column,
-                column_span: 1,
+                column_span: if row.len() == 1 && columns.len() == 2 && !header.is_empty() {
+                    2
+                } else {
+                    1
+                },
                 row_span: 1,
                 content: text.clone(),
             });
@@ -634,7 +646,11 @@ pub(crate) fn table_grid(
     crate::StructuredTable::new(
         columns,
         crate::TableRows {
-            header: Vec::new(),
+            header: if header.is_empty() {
+                vec![]
+            } else {
+                vec![body.remove(0)]
+            },
             body,
             footer: Vec::new(),
         },
@@ -645,8 +661,8 @@ pub(crate) fn table_grid(
 #[test]
 fn grid_targets_import_refuses_unsafe_or_unbalanced_rows() {
     let source = vec![vec!["left".to_string(), "right".to_string()]; 2];
-    assert!(table_grid("lr", &source).is_some());
-    assert!(table_grid("l", &source).is_none());
+    assert!(table_grid("lr", &[], &source).is_some());
+    assert!(table_grid("l", &[], &source).is_none());
     for cell in [
         "a--b",
         "a---b",
@@ -659,6 +675,6 @@ fn grid_targets_import_refuses_unsafe_or_unbalanced_rows() {
     ] {
         let mut rows = source.clone();
         rows[1][1] = cell.to_string();
-        assert!(table_grid("lr", &rows).is_none());
+        assert!(table_grid("lr", &[], &rows).is_none());
     }
 }

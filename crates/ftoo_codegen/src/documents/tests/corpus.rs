@@ -197,6 +197,21 @@ fn support_required_078_slot_forms_reach_all_writers_and_recovery()
 }
 
 #[test]
+#[ignore = "write the reviewed table fixture directory explicitly"]
+fn support_required_086_write_tables() -> Result<(), Box<dyn std::error::Error>> {
+    support_required_081_table_probes()?;
+    super::super::fixed_views::probes::project_tables(true);
+    Ok(())
+}
+
+#[test]
+fn support_required_086_retained_tables() -> Result<(), Box<dyn std::error::Error>> {
+    support_required_081_table_probes()?;
+    super::super::fixed_views::probes::project_tables(false);
+    Ok(())
+}
+
+#[test]
 fn support_required_081_table_probes() -> Result<(), Box<dyn std::error::Error>> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let support = NativeSupport::from_environment(&root).map_err(|error| format!("{error:?}"))?;
@@ -502,11 +517,28 @@ runs = [
         assert!(text.contains("This conclusion uses the stated premise."));
         assert!(text.contains("What does the premise buy?"));
         if !probes {
-            assert!(text.contains(super::super::plan::WITHHELD_PASSAGE));
-            assert!(!text.contains("Fourth"));
+            assert!(text.contains("Scarlet"));
+            if suffix == "en.html" {
+                assert!(text.contains("<tbody><tr><td>First</td>"));
+                assert!(text.contains("<td>Fourth</td>"));
+            } else {
+                assert!(text.contains(super::super::plan::WITHHELD_PASSAGE));
+                assert!(!text.contains("Fourth"));
+            }
         }
     }
     if !probes {
+        let path = "documents/paper/explainer/explainer.tex";
+        for (medium, name, available) in [
+            ("html", "table", true),
+            ("markdown", "table", false),
+            ("html", "headed", true),
+            ("markdown", "headed", true),
+        ] {
+            let unit = format!("block:probe:{name}");
+            let export = prepared.corpus_slot_recovery_export(medium, path, 1, 1, &unit);
+            assert_eq!(export.is_some(), available, "{medium} {name}");
+        }
         check_table_gap(prepared.html_gap_rows());
         let table = prepared
             .artifacts()
@@ -1191,33 +1223,109 @@ language = "en"
     Ok(())
 }
 
+#[test]
+fn table_targets_recover_checked_rows() {
+    use super::super::{display::Grid, html, html_recovery, markdown};
+    let rows = vec![
+        vec!["One".into(), "Two".into()],
+        vec!["Red".into(), "Blue".into()],
+    ];
+    let header = vec!["Name".into(), "Color".into()];
+    for (head, body, forge) in [
+        (header.clone(), rows.clone(), true),
+        (vec![], rows, false),
+        (header, vec![vec!["Both".into()]], false),
+    ] {
+        let grid = Grid::from_slot("ll", &head, &body);
+        let node = html::grid(&grid);
+        assert!(html_recovery::recover_grid(&node, &grid));
+        let mut markup = String::new();
+        html::serialize(&node, &mut markup);
+        assert!(html_recovery::recover_grid(
+            &html_recovery::library_fragment(&markup).unwrap(),
+            &grid
+        ));
+        let tex = super::super::latex::grid(&grid);
+        assert!(super::super::latex::recover_grid(&grid, &tex).is_some());
+        if !head.is_empty() {
+            for rule in [r"\toprule", r"\midrule", r"\bottomrule"] {
+                for changed in [tex.replace(rule, ""), tex.replace(rule, &rule.repeat(2))] {
+                    assert!(super::super::latex::recover_grid(&grid, &changed).is_none());
+                }
+            }
+        }
+        assert_eq!(markdown::grid(&grid).is_some(), forge);
+        if let Some(md) = markdown::grid(&grid) {
+            assert!(markdown::recover_grid(&grid, &md).is_some());
+            assert!(markdown::recover_grid(&grid, &md.replace("Two", "One")).is_none());
+        }
+    }
+}
+
 fn check_table_gap(rows: &[super::super::HtmlGapRow]) {
     use crate::paper::{PaperFault, html_gaps};
-    let mut matches = rows.iter().filter(|row| row.unit == "block:probe:table");
-    let row = matches.next().expect("withheld table");
-    assert!(matches.next().is_none());
-    assert_eq!(row.document, "explainer-pilot");
-    assert_eq!(row.inline_kind, "table");
-    let isolated = std::slice::from_ref(row);
-    let bytes = html_gaps::canonical(isolated).unwrap();
-    let register: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(
-        register,
-        serde_json::json!({
-            "schema": 1,
-            "gaps": [{
-                "document": "explainer-pilot",
-                "unit": "block:probe:table",
-                "block": row.block,
-                "inline-kind": "table",
-            }]
-        })
-    );
-    assert!(matches!(
-        html_gaps::refusal(isolated),
-        Err(PaperFault::Release { part: "HTML block gaps", reason })
-            if reason.contains(&format!("block:probe:table block {} table", row.block))
-    ));
+    assert!(!rows.iter().any(|row| row.unit == "block:probe:headed"));
+    for key in ["block:probe:table", "block:probe:grouped"] {
+        let mut found = rows.iter().filter(|row| row.unit == key);
+        let row = found.next().unwrap();
+        assert!(found.next().is_none());
+        assert_eq!(row.inline_kind, "markdown-table");
+        assert!(matches!(
+            html_gaps::refusal(std::slice::from_ref(row)),
+            Err(PaperFault::Release {
+                part: "HTML block gaps",
+                ..
+            })
+        ));
+    }
+}
+
+fn table_slots()
+-> Result<(NativeFixture, super::super::PreparedDocuments), Box<dyn std::error::Error>> {
+    let fixture = prefix_fixture()?;
+    let root = &fixture.directory.0;
+    let support = NativeSupport::from_environment(root).map_err(|error| format!("{error:?}"))?;
+    direct_notes(root, false, false)?;
+    let prepared = generate_documents(root, &support).map_err(|error| format!("{error:?}"))?;
+    Ok((fixture, prepared))
+}
+
+#[test]
+fn support_required_086b_production_html_tables() -> Result<(), Box<dyn std::error::Error>> {
+    let (_fixture, prepared) = table_slots()?;
+    check_table_gap(prepared.html_gap_rows());
+    let artifact = prepared
+        .artifacts()
+        .iter()
+        .find(|a| a.path().ends_with("/explainer-pilot/en.html"))
+        .unwrap();
+    let source = std::str::from_utf8(artifact.bytes())?;
+    assert_eq!(source.matches("<table>").count(), 3);
+    assert_eq!(source.matches(r#"scope="rowgroup""#).count(), 2);
+    let css = super::super::html::TABLE_LAYOUT_CSS;
+    assert_eq!(source.matches(css).count(), 1);
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../registry/markdown-inline-styles/candidates/086b/table-slots.html");
+    assert_eq!(fs::read(path)?.as_slice(), artifact.bytes());
+    Ok(())
+}
+
+#[test]
+fn documents_recovery_html_only_table() -> Result<(), Box<dyn std::error::Error>> {
+    let (fixture, prepared) = table_slots()?;
+    let output = fixture.directory.0.join("recovery");
+    crate::paper::write_slot_recovery(&output, |medium| {
+        prepared.corpus_slot_recovery_export(
+            medium,
+            "documents/paper/explainer/explainer.tex",
+            1,
+            1,
+            "block:probe:table",
+        )
+    })?;
+    assert!(output.join("html-recovery.json").is_file());
+    assert!(!output.join("markdown-recovery.json").exists());
+    Ok(())
 }
 
 fn check_table_transfer(root: &Path, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
@@ -1243,7 +1351,49 @@ fn check_table_transfer(root: &Path, bytes: &[u8]) -> Result<(), Box<dyn std::er
     )
     .unwrap();
     assert!(check_transfer(&slot, &changed, path, swapped.as_bytes(), 1, lines).is_err());
+    check_grouped_transfer(root, path);
     Ok(())
+}
+
+fn check_grouped_transfer(root: &Path, path: &str) {
+    use ftoo_manifest::corpus::{admit_slot, check_transfer, import_source};
+    let grouped = "units/corpus/probe-grouped.toml";
+    let raw = fs::read_to_string(root.join(grouped)).unwrap();
+    let parse = |text: &str| {
+        crate::units::corpus::parse_slot(&crate::UnitSource {
+            file: grouped.into(),
+            bytes: text.as_bytes().to_vec(),
+        })
+    };
+    assert!(parse(&raw.replace(r#"["Warm","Cool"]"#, "[]")).is_err());
+    let checked = admit_slot(parse(&raw).unwrap(), grouped, |_, _, _| false).unwrap();
+    let tex = r"\begin{tabular}{lr}
+\toprule
+Warm & Cool \\
+\midrule
+\multicolumn{2}{l}{Morning} \\
+Orange & Green \\
+\multicolumn{2}{l}{Evening} \\
+Gold & Indigo \\
+\bottomrule
+\end{tabular}
+";
+    let accepts = |body: &str| {
+        let bytes = body.as_bytes();
+        let digest = crate::hex(&sha2::Sha256::digest(bytes));
+        let imported = import_source(path, bytes, digest, &[]).unwrap();
+        check_transfer(&checked, &imported, path, bytes, 1, body.lines().count()).is_ok()
+    };
+    assert!(accepts(tex));
+    for changed in [
+        tex.replace(r"\midrule", ""),
+        tex.replace(r"\multicolumn{2}", r"\multicolumn{1}"),
+        tex.replace("Morning", "Later")
+            .replace("Evening", "Morning")
+            .replace("Later", "Evening"),
+    ] {
+        assert!(!accepts(&changed));
+    }
 }
 
 fn direct_notes(root: &Path, probes: bool, rich: bool) -> Result<(), Box<dyn std::error::Error>> {
@@ -1277,6 +1427,20 @@ columns = "lr"
 rows = [["First","Second"],["Third","Fourth"]]"#,
         ),
         (
+            "grouped",
+            r#"kind = "structured-table"
+columns = "lr"
+rows = [["Morning"],["Orange","Green"],["Evening"],["Gold","Indigo"]]
+header = ["Warm","Cool"]"#,
+        ),
+        (
+            "headed",
+            r#"kind = "structured-table"
+columns = "lr"
+rows = [["Scarlet","Violet"],["Olive","Black"]]
+header = ["Warm","Cool"]"#,
+        ),
+        (
             "note",
             r#"kind = "formal-note"
 layout = ["stretch=2em","wholewords"]
@@ -1290,7 +1454,9 @@ label = ""
 runs = [{kind="text",decoded="What does the premise buy?"}]"#,
         ),
     ] {
-        if (matches!(name, "list" | "links") && !probes) || (name == "table" && probes) {
+        if (matches!(name, "list" | "links") && !probes)
+            || (matches!(name, "table" | "headed" | "grouped") && probes)
+        {
             continue;
         }
         let body = if name == "links" && rich {

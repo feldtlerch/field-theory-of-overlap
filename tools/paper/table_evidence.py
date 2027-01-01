@@ -305,9 +305,12 @@ def corpus_rows(page, cuts, starts, bottom, spans=(), *, expected_empty=(),
     need(expected_band_count is None or expected_band_count == len(rows),
          'RowCountMismatch', str(len(rows)))
     need(body_end is None or body_end >= bottom, 'GeometryAmbiguous', 'invalid bottom')
+    need(len(set(spans)) == len(spans), "SpanMismatch", "duplicate band")
     for index in spans:
         need(0 <= index < len(rows) and cuts, 'SpanMismatch', str(index))
         rows[index] = [[]]
+    need(all(0 <= i < len(rows) and 0 <= j < len(rows[i]) for i, j in expected_empty),
+         'UnexpectedCell', 'declared blank outside physical cells')
     edges = (*starts, bottom)
     for char, rect in zip(text, rectangles):
         x, y, right, base = rect
@@ -372,9 +375,11 @@ def read_cell(cell, empty=False):
 
 
 def corpus_table(pdf, pages, destination, caption, cuts, bands, header, *,
-                 expected_row_count=None, profiles=None):
+                 expected_row_count=None, profiles=None, repeat_header=True,
+                 repeat_caption=True):
     """Bind a unique caption or section heading to its one-based destination."""
     first = pdf.destination(destination)
+    need(1 <= first <= len(pages), 'MissingPage', caption)
     pattern = re.compile('^' + re.escape(caption) + '$', re.M)
     matches = [index for index, page in enumerate(pages, 1)
                for _ in pattern.finditer(page['text'])]
@@ -391,7 +396,11 @@ def corpus_table(pdf, pages, destination, caption, cuts, bands, header, *,
     for offset, (starts, bottom, *spans) in enumerate(bands):
         page = pages[first + offset - 1]
         title = caption + (' (continued)' if offset else '')
-        if not offset or destination.startswith('table.'):
+        need(starts, 'GeometryAmbiguous', 'missing band starts')
+        needs_title = not offset or (repeat_caption and destination.startswith('table.'))
+        if not needs_title:
+            need(not continued.search(page['text']), 'UnexpectedContinuation', caption)
+        if needs_title:
             # Destination coordinates would refine page-only lookup. Require a clear
             # caption gap for numbered tables. Section headings can introduce prose.
             hits = list(re.finditer('^' + re.escape(title) + '$', page['text'], re.M))
@@ -406,12 +415,47 @@ def corpus_table(pdf, pages, destination, caption, cuts, bands, header, *,
                      'CaptionAmbiguous', title)
         profile = profiles[offset] if profiles else {}
         rows = corpus_rows(page, cuts, starts, bottom, *spans, **profile)
-        actual = tuple(''.join(cell['text'].split()) for cell in rows[0])
-        need(actual == header, 'HeaderMismatch', str(actual))
-        result.append(dict(page=first + offset, header=rows[0], rows=rows[1:]))
+        has_head = header is not None and (not offset or repeat_header)
+        if has_head:
+            actual = tuple(''.join(cell['text'].split()) for cell in rows[0])
+            need(actual == header, 'HeaderMismatch', str(actual))
+        result.append(dict(page=first + offset, header=rows[0] if has_head else [],
+                           rows=rows[int(has_head):]))
     count = sum(len(page['rows']) for page in result)
     need(expected_row_count is None or count == expected_row_count, 'RowCountMismatch', str(count))
     return result
+
+
+def index_locations(pages, keys):
+    """Read the printed anchor test independently of the companion inventory."""
+    locations = {}
+    keys_by_case = {k.lower(): k for k in keys}
+    need(len(keys_by_case) == len(keys), 'DuplicateRow', 'case collision')
+    for page in pages:
+        text = page['text']
+        if not all(word in text for word in ('referent', 'kind', 'where')):
+            continue
+        boxes = page['rectangles']
+        need(len(text) == len(boxes), 'GeometryAmbiguous', 'index')
+        for offset, (x, y, _, bottom) in enumerate(boxes):
+            if not 64 < x < 82 or not text[offset].isalpha():
+                continue
+            line = [(c, left) for c, (left, top, _, base) in zip(text, boxes)
+                    if y < (top + base) / 2 < bottom and not c.isspace()]
+            label = ''.join(c for c, left in line if left < 151).lower().replace('‐', '-')
+            matches = [k for k in keys_by_case if label == k or
+                       (len(label) >= 13 and k.startswith(label))]
+            if not matches:
+                continue
+            need(len(matches) == 1, 'AmbiguousRow', label)
+            key = keys_by_case[matches[0]]
+            need(key not in locations, 'DuplicateRow', key)
+            where = ''.join(c for c, left in line if left >= 440)
+            need(where, 'MissingCell', key)
+            locations[key] = where
+    missing = keys.difference(locations)
+    need(not missing, 'MissingRow', str(sorted(missing)[:10]))
+    return locations
 
 
 if __name__ == '__main__':

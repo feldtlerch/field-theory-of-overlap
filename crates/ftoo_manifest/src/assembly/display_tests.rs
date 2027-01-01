@@ -823,15 +823,15 @@ fn display_and_documentary_register_statements_are_exact() {
         vec![
             (
                 RuleId::M058,
-                "Every display has one existing unit owner, exactly one admitted body per target and required language, every body occurrence resolves under that unit's checked context, and a display unit occurs only as a skeleton leaf. For an uncaptioned plain corpus table check rectangular geometry at its owning block index.",
-                "All display companion records and every cell or figure-label occurrence. Includes the plain uncaptioned corpus table subset on the TeX route.",
+                "Every display has one existing unit owner, exactly one admitted body per target and required language, every body occurrence resolves under that unit's checked context, and a display unit occurs only as a skeleton leaf. For an uncaptioned corpus table check ordered head and body geometry, including the width of each group at the owning block index (ADR 086).",
+                "All display companion records and every cell or figure-label occurrence. Includes checked uncaptioned corpus grids in TeX and their admitted screens under ADR 086.",
                 RuleState::Enforced,
                 None
             ),
             (
                 RuleId::M059,
-                "Within each display, addressed tag sets and cited label sets are separately equal across all target and language bodies, retaining every occurrence independently of order and multiplicity. For a plain corpus table compare the ordered physical rows and escaped cell text recovered from TeX with the admitted rectangle.",
-                "All display bodies after complete body reference resolution. Includes the plain uncaptioned corpus table subset on the TeX route.",
+                "Within each display, addressed tag sets and cited label sets are separately equal across all target and language bodies, retaining every occurrence independently of order and multiplicity. For an uncaptioned corpus table compare ordered physical rows, header roles, spans and text against source and draft and recover each admitted target independently under ADR 086.",
+                "All display bodies after complete body reference resolution. Includes checked uncaptioned corpus grids in TeX and their admitted screens under ADR 086.",
                 RuleState::Enforced,
                 None
             ),

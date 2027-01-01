@@ -701,7 +701,23 @@ fn css(plan: &DocumentPlan, fonts: &Fonts) -> String {
         result.push_str(&equation_css(plan));
         result.push('\n');
     }
+    if has_visible_table(plan) {
+        result.push_str(TABLE_LAYOUT_CSS);
+        result.push('\n');
+    }
     result
+}
+
+pub(super) const TABLE_LAYOUT_CSS: &str = ".table-scroll{max-width:100%;overflow-x:auto;margin:1rem 0}.table-scroll table{border-collapse:collapse;width:100%}.table-scroll th,.table-scroll td{padding:.5em;vertical-align:top;text-align:left;min-width:6em}.table-scroll tr{border-bottom:1px solid #bbb}.table-scroll th[colspan]{text-align:center}.table-scroll caption{font-weight:700;text-align:left}";
+
+pub(super) fn has_visible_table(plan: &DocumentPlan) -> bool {
+    plan.blocks.iter().enumerate().any(|(index, block)| {
+        matches!(&block.plain, Some(super::plan::PlainBlock::Table(grid)) if grid.screen_admitted())
+            && !plan
+                .screen
+                .as_ref()
+                .is_some_and(|screen| screen.html_gaps.contains_key(&index))
+    })
 }
 
 fn licence_nodes(fonts: &Fonts) -> Vec<Node> {
@@ -1151,8 +1167,8 @@ pub(super) fn prose_only(plan: &DocumentPlan) -> Result<(), DocumentError> {
                         .screen
                         .as_ref()
                         .is_some_and(|screen| screen.html_gaps.contains_key(&index))
-                        == if matches!(block.plain, Some(super::plan::PlainBlock::Table(_))) {
-                            false
+                        == if let Some(super::plan::PlainBlock::Table(table)) = &block.plain {
+                            table.screen_admitted()
                         } else if let Some(super::plan::PlainBlock::Equation(eq)) = &block.plain {
                             !super::equation::scoped_display(eq)
                                 && super::equation::html_admitted(
@@ -1423,8 +1439,9 @@ pub(super) fn model(
         if let Some(plain) = &block.plain {
             debug_assert_eq!(expected_nodes, 1);
             match plain {
-                super::plan::PlainBlock::Table(_) => {
-                    return Err(math_failure(&block.site, "table", "withheld passage"));
+                super::plan::PlainBlock::Table(table) => {
+                    main.push(grid(table));
+                    continue;
                 }
                 super::plan::PlainBlock::Equation(eq) => {
                     let mut leaves = prepared
@@ -1782,10 +1799,26 @@ pub(super) fn render_with_prepared(
         return Err(font_failure(plan, "HTML document byte limit"));
     }
     super::html_recovery::check(plan, &fonts, &prepared, known_labels, &output)?;
+    #[cfg(test)]
+    if plan
+        .blocks
+        .iter()
+        .any(|block| block.unit == "block:probe:grouped")
+    {
+        for changed in [
+            output.replace(TABLE_LAYOUT_CSS, ""),
+            output.replace("min-width:6em", "min-width:8em"),
+        ] {
+            assert_ne!(changed, output);
+            assert!(
+                super::html_recovery::check(plan, &fonts, &prepared, known_labels, &changed)
+                    .is_err()
+            );
+        }
+    }
     Ok((output, prepared))
 }
 
-#[cfg(test)]
 pub(super) fn grid(table: &super::display::Grid) -> Node {
     use super::display::Content;
     assert!(table.screen_admitted(), "unobserved table profile");

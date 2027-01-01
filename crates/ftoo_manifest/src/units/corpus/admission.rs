@@ -189,6 +189,7 @@ pub struct SeriesItem {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SlotBlock {
     Table {
+        header: Vec<String>,
         columns: String,
         rows: Vec<Vec<String>>,
     },
@@ -1384,8 +1385,12 @@ fn admit_slot_inner(
             {
                 return Err(SlotFault::UnsupportedRun { index });
             }
-            SlotBlock::Table { columns, rows } => {
-                if super::containers::table_grid(columns, rows).is_none() {
+            SlotBlock::Table {
+                columns,
+                header,
+                rows,
+            } => {
+                if super::containers::table_grid(columns, header, rows).is_none() {
                     return Err(SlotFault::UnsupportedRun { index });
                 }
             }
@@ -2166,7 +2171,11 @@ pub fn check_transfer_with_headings(
                 check_container_children(children, &block.children, source, index)?;
             }
             (
-                SlotBlock::Table { columns, rows },
+                SlotBlock::Table {
+                    columns,
+                    header,
+                    rows,
+                },
                 BlockKind::Table,
                 BlockFields::Table {
                     columns: actual,
@@ -2174,16 +2183,22 @@ pub fn check_transfer_with_headings(
                     caption: None,
                 },
             ) if columns == actual
-                && rows.len() == source_rows.len()
-                && rows.iter().zip(source_rows).all(|(row, source)| {
-                    row.len() == source.len()
-                        && row.iter().zip(source).all(|(value, cell)| {
-                            *value == cell.text
-                                && cell.row_span == 1
-                                && cell.column_span == 1
-                                && !cell.header
-                        })
-                }) => {}
+                && rows.len() + usize::from(!header.is_empty()) == source_rows.len()
+                && std::iter::once(header)
+                    .filter(|cells| !cells.is_empty())
+                    .chain(rows)
+                    .zip(source_rows)
+                    .enumerate()
+                    .all(|(index, (row, source))| {
+                        row.len() == source.len()
+                            && row.iter().zip(source).all(|(value, cell)| {
+                                *value == cell.text
+                                    && cell.row_span == 1
+                                    && cell.column_span
+                                        == if row.len() == 1 { columns.len() } else { 1 }
+                                    && cell.header == (index == 0 && !header.is_empty())
+                            })
+                    }) => {}
             (
                 SlotBlock::Equation { draft: expected },
                 BlockKind::Display,

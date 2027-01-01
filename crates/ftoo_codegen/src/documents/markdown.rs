@@ -772,8 +772,12 @@ fn render_with_paper_spans(plan: &DocumentPlan) -> (String, Vec<(Range<usize>, S
             }
             if let Some(plain) = &block.plain {
                 match plain {
-                    super::plan::PlainBlock::Table(_) => {
-                        output.push_str(super::plan::WITHHELD_PASSAGE);
+                    super::plan::PlainBlock::Table(table) => {
+                        if let Some(fragment) = grid(table) {
+                            output.push_str(&fragment);
+                        } else {
+                            output.push_str(super::plan::WITHHELD_PASSAGE);
+                        }
                         output.push_str("\n\n");
                         continue;
                     }
@@ -1915,7 +1919,6 @@ pub(super) fn inline(output: &mut String, runs: &[Inline]) {
     }
 }
 
-#[cfg(test)]
 fn grid_cell(value: &super::display::Content) -> String {
     use super::display::Content;
     let content = text(value.value());
@@ -1926,9 +1929,10 @@ fn grid_cell(value: &super::display::Content) -> String {
     }
 }
 
-#[cfg(test)]
-pub(super) fn grid(table: &super::display::Grid) -> String {
-    assert!(table.screen_admitted(), "unobserved table profile");
+pub(super) fn grid(table: &super::display::Grid) -> Option<String> {
+    if !table.forge_admitted() {
+        return None;
+    }
     let mut output = String::new();
     if !table.key.is_empty() {
         writeln!(
@@ -1946,7 +1950,6 @@ pub(super) fn grid(table: &super::display::Grid) -> String {
         output.push('|');
         for cell in row {
             write!(output, " {} |", grid_cell(&cell.content)).unwrap();
-            output.push_str(&"  |".repeat(cell.column_span - 1));
         }
         if i == 0 {
             output.push('\n');
@@ -1954,22 +1957,44 @@ pub(super) fn grid(table: &super::display::Grid) -> String {
             output.push('|');
         }
     }
-    output
+    Some(output)
 }
 
-#[cfg(test)]
 pub(super) fn recover_grid(table: &super::display::Grid, source: &str) -> Option<String> {
-    if !table.screen_admitted() {
+    use super::display::Content;
+
+    fn plain(field: &str, expected: &str) -> Option<()> {
+        let mut rest = field;
+        for c in expected.chars() {
+            if rest.starts_with("&#") {
+                let (decoded, size) = super::plan::entity(rest, false)?;
+                if rest.starts_with("&#0") || rest.starts_with("&#+") || decoded != c {
+                    return None;
+                }
+                rest = &rest[size..];
+            } else {
+                if c.is_ascii_punctuation() && !matches!(c, ',' | '.' | ':' | ';' | '?' | '!') {
+                    return None;
+                }
+                rest = rest.strip_prefix(c)?;
+            }
+        }
+        rest.is_empty().then_some(())
+    }
+
+    if !table.forge_admitted() || source.contains('\r') || source.ends_with('\n') {
         return None;
     }
     let mut lines = source.lines();
-    if !table.key.is_empty()
-        && (lines.next()? != format!("<a id=\"{}\"></a>", table.key)
-            || !lines.next()?.is_empty()
-            || lines.next()? != format!("**{}**", text(&table.caption))
-            || !lines.next()?.is_empty())
-    {
-        return None;
+    if !table.key.is_empty() {
+        if lines.next()? != format!("<a id=\"{}\"></a>", table.key) || !lines.next()?.is_empty() {
+            return None;
+        }
+        let title = lines.next()?.strip_prefix("**")?.strip_suffix("**")?;
+        plain(title, &table.caption)?;
+        if !lines.next()?.is_empty() {
+            return None;
+        }
     }
     for (i, row) in table.ordered().enumerate() {
         let mut cells = lines
@@ -1978,14 +2003,21 @@ pub(super) fn recover_grid(table: &super::display::Grid, source: &str) -> Option
             .strip_suffix('|')?
             .split('|');
         for cell in row {
-            if cells.next()? != format!(" {} ", grid_cell(&cell.content)) {
-                return None;
-            }
-            for _ in 1..cell.column_span {
-                if cells.next()? != "  " {
-                    return None;
+            let field = cells.next()?.strip_prefix(' ')?.strip_suffix(' ')?;
+            let visible = match &cell.content {
+                Content::Text(_) => field,
+                Content::Strong(_) | Content::Group(_) => {
+                    field.strip_prefix("**")?.strip_suffix("**")?
                 }
-            }
+                Content::Link(_, href) => {
+                    let (label, destination) = field.strip_prefix('[')?.split_once("](")?;
+                    if destination.strip_suffix(')')? != href {
+                        return None;
+                    }
+                    label
+                }
+            };
+            plain(visible, cell.content.value())?;
         }
         if cells.next().is_some() {
             return None;

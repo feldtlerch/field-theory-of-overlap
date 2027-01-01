@@ -8,3 +8,5 @@ licenses/fonts/README-TeX-Gyre-Pagella-Math.txt whitespace=-blank-at-eol
 registry/markdown-inline-styles/candidates/080/paper-pilot/en.html whitespace=-blank-at-eol
 registry/markdown-inline-styles/candidates/080/explainer-pilot/en.html whitespace=-blank-at-eol
 registry/markdown-inline-styles/candidates/088a/paper-pilot/en.html whitespace=-blank-at-eol
+registry/markdown-inline-styles/candidates/086a/*/en.html whitespace=-blank-at-eol
+registry/markdown-inline-styles/candidates/086b/table-slots.html whitespace=-blank-at-eol

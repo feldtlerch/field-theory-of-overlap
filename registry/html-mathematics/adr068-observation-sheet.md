@@ -89,6 +89,29 @@ Status: Pass with stated limits for the exact reviewed sources and contexts at t
 | forge-transport-r4-forge-375-100 | HTTP 200, 31 math-renderer elements, zero raw $$ delimiters, red math errors or literal hline | NotObserved | NotObserved | NotObserved | Clean { a b } braces and two rows in align, cases, pmatrix and array | NotObserved | Zero horizontal overflow | NotObserved | Service-controlled Chromium native MathML omits the menclose border on eq:forge:boxed and mtable rules on eq:forge:array under ADR 022 M46 | NotObserved | NotObserved | All five #user-content-equation-eq-forge-* targets occur once. #equation-eq-forge-array scrolls to its target. | NotObserved | NotObserved | Browser inspection and retained crop | Pass with stated limits |
 | forge-transport-r4-forge-375-200 | NotObserved: native 200% zoom unavailable | NotObserved: native 200% zoom unavailable | NotObserved: native 200% zoom unavailable | NotObserved: native 200% zoom unavailable | NotObserved: native 200% zoom unavailable | NotObserved: native 200% zoom unavailable | NotObserved: native 200% zoom unavailable | NotObserved: native 200% zoom unavailable | NotObserved: native 200% zoom unavailable | NotObserved: native 200% zoom unavailable | NotObserved: native 200% zoom unavailable | NotObserved: native 200% zoom unavailable | NotObserved: native 200% zoom unavailable | NotObserved: native 200% zoom unavailable | NotObserved: native 200% zoom unavailable | NotObserved: native 200% zoom unavailable |
 
+## Structured table observations (086a)
+
+The 28 retained files in `registry/markdown-inline-styles/candidates/086a/` were regenerated from source commit `d2e40c8aa90ff581a072bbca9ef1cb66cbe206d7`. The SHA-256 of their path-sorted `sha256sum` lines from the repository root is `88e22eca0a7127403179a265a2e1d1a6ad24eb6e336b4c6d24de4a8d09c09857`. The following measurements come from the supplied browser observations at 1024 × 768 and 375 × 812. The second pass changed only protected inline number signs in four paper pages and their annotated counterparts. Round two’s browser observations predate ADR 088’s change to keep the closing thin space inside square brackets. The regenerated paper HTML and both versions of Markdown page 12 have not been observed in a browser since that change.
+
+| Target and witness | Result at both viewport sizes |
+| --- | --- |
+| Local HTML, explainer and paper | Three and 43 tables respectively, 262 paper MathML expressions, no page overflow or exposed source. The ledger and evidence fragments reached the tables. |
+| Signed-out Forge, explainer page 01, plain and annotated | Three tables, no exposed comments. |
+| Signed-out Forge, paper page 05 | All 28 math expressions rendered. |
+| Signed-out Forge, paper pages 04, 07, 08 and 12, including annotated page 12 | Round one exposed doubled escapes on 08 and 12. Round two rendered 19, 23, 27 and 23 expressions respectively, with no error or exposed delimiters. Reviewers observed the Table 18 link on page 08 reach `en-09.md#table-tbl-scales` at 375 × 812 only. |
+
+HTML used a physical two-column span for the explainer headings and kept both data rows in the headerless grid. A Forge pipe row with a padded second field gives no evidence of a span. An empty synthetic header gives no evidence of headerless reading. Withhold both shapes on Forge. The counts above measure rendering in the candidates. They do not establish screen-reader associations, every destination, or checked document recovery. No observation here widens the admitted mathematical grammar.
+
+Browser measurements covered ten of the 28 `086a` files directly. Reviewers observed the Table 18 link on page 08 reach an eleventh file, `paper-pilot/en-09.md#table-tbl-scales`, at 375 × 812 only. Paper Markdown pages 01 (headerless), 02, 03, 06, 10 and 11 were not observed in a browser. The retained-file test compares their bytes. Round one exposed doubled `\\#` escapes in the browser on pages 08 and 12. Static inspection found two more occurrences on pages 04 and 07, not visited in round one.
+
+## Production table slots (086b)
+
+| File | SHA-256 | Desktop 1024 × 768 | Mobile 375 × 812 |
+| --- | --- | --- | --- |
+| `086b/table-slots.html` | `845804ed83f5cf1d948e9e59d37a30963f85af56795f1cecebf5baa8fbdce324` | Pass (box 735.99 px at x=136.60 px, 3 tables / 2 thead / 4 tbody / 2 colspan=2 rowgroups, 0 errors, 0 leaks) | Pass (box 328.01 px at x=15.99 px, crisp rules & centered rowgroups, 0 errors, 0 leaks; screenshot inspected) |
+
+Reviewers checked CSS rules and element counts in the served HTML bytes alongside bounding boxes and visual inspection because the embedded browser does not expose `getComputedStyle` or `scrollWidth` directly. Native 200% zoom, Selection API copy and screen-reader speech remain NotObserved. The `086b/table-slots.html` witness exercises two-column literal tables with short cells, so horizontal scrolling, wider tables, header-only tables and scroll-container keyboard focus were not observed in production output.
+
 ## Decision
 
 | Fixture ID | Construct class | Parent context | Consumer | Required observation IDs | Structural/strict checks | Visual verdict | Copy/link verdict | Accessibility verdict | Speech verdict | Limits | Reviewer | Accepted artifact SHA-256 | Admission decision | Consumer test/profile |

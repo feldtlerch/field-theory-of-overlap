@@ -2440,6 +2440,18 @@ fn environment_kind(name: &str) -> BlockKind {
     }
 }
 
+fn table_entry(value: &str, can_span: bool) -> (&str, usize) {
+    if can_span
+        && let Some(label) = value
+            .strip_prefix(r"\multicolumn{2}{l}{")
+            .and_then(|v| v.strip_suffix('}'))
+        && !label.contains(['{', '}', '&'])
+    {
+        return (label, 2);
+    }
+    (value, 1)
+}
+
 fn table_fields(text: &str, start: usize, closed: usize) -> Option<BlockFields> {
     let header = "\\begin{tabular}";
     let begin = start + header.len();
@@ -2450,27 +2462,85 @@ fn table_fields(text: &str, start: usize, closed: usize) -> Option<BlockFields> 
         return None;
     }
     let body = &text[body_start..body_end];
+    table_rows(columns, body)
+}
+
+fn table_rules(body: &str) -> Option<(bool, &str)> {
+    let ruled = body.trim_start().starts_with("\\toprule");
+    let body = if ruled {
+        let inner = body
+            .trim()
+            .strip_prefix("\\toprule")?
+            .strip_suffix("\\bottomrule")?;
+        if inner.starts_with(|c: char| c.is_ascii_alphabetic() || c == '@') {
+            return None;
+        }
+        inner
+    } else {
+        body
+    };
+    Some((ruled, body))
+}
+
+fn table_rows(columns: &str, body: &str) -> Option<BlockFields> {
+    let (ruled, body) = table_rules(body)?;
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut cell = String::new();
     let mut depth = 0usize;
+    let mut has_head = false;
     let mut walker = Walker::new(body, 0);
     while let Some((_, _, token)) = walker.next() {
         match token {
-            Lexeme::Open => depth += 1,
-            Lexeme::Close => depth = depth.checked_sub(1)?,
+            Lexeme::Open => {
+                depth += 1;
+                if cell.trim_start().starts_with("\\multicolumn") {
+                    cell.push('{');
+                }
+            }
+            Lexeme::Close => {
+                depth = depth.checked_sub(1)?;
+                if cell.trim_start().starts_with("\\multicolumn") {
+                    cell.push('}');
+                }
+            }
             Lexeme::Command("\\\\") if depth == 0 => {
+                let can_span = has_head && columns.len() == 2 && row.is_empty();
+                let (entry, width) = table_entry(cell.trim(), can_span);
+                if width == 1 && entry.starts_with("\\multicolumn") {
+                    return None;
+                }
                 row.push(TableCell {
-                    text: cell.trim().into(),
+                    text: entry.into(),
                     row_span: 1,
-                    column_span: 1,
+                    column_span: width,
                     header: false,
                 });
                 rows.push(std::mem::take(&mut row));
                 cell.clear();
             }
+            Lexeme::Command("\\midrule")
+                if ruled
+                    && !has_head
+                    && rows.len() == 1
+                    && row.is_empty()
+                    && cell.trim().is_empty() =>
+            {
+                for field in &mut rows[0] {
+                    field.header = true;
+                }
+                has_head = true;
+            }
+            Lexeme::Command("\\multicolumn")
+                if has_head && row.is_empty() && cell.trim().is_empty() =>
+            {
+                cell.push_str("\\multicolumn");
+            }
             Lexeme::Command(_) | Lexeme::Comment | Lexeme::Dollar => return None,
             Lexeme::Ampersand if depth == 0 => {
+                if cell.trim_start().starts_with("\\multicolumn") {
+                    return None;
+                }
                 row.push(TableCell {
                     text: cell.trim().into(),
                     row_span: 1,
@@ -2483,7 +2553,7 @@ fn table_fields(text: &str, start: usize, closed: usize) -> Option<BlockFields> 
             Lexeme::Other(ch) => cell.push(ch),
         }
     }
-    if depth != 0 {
+    if depth != 0 || (ruled && (!cell.trim().is_empty() || !row.is_empty())) {
         return None;
     }
     if !cell.trim().is_empty() || !row.is_empty() {
@@ -2495,7 +2565,7 @@ fn table_fields(text: &str, start: usize, closed: usize) -> Option<BlockFields> 
         });
         rows.push(row);
     }
-    if rows.is_empty() {
+    if rows.is_empty() || ruled != has_head {
         return None;
     }
     if !checked_geometry(columns, &rows) {

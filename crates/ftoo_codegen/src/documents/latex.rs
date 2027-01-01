@@ -475,7 +475,11 @@ pub(super) fn grid(table: &super::display::Grid) -> String {
         .unwrap();
     }
     writeln!(output, "\\begin{{tabular}}{{{}}}", table.columns).unwrap();
-    for cells in table.ordered() {
+    let ruled = !table.cells.rows().header.is_empty();
+    if ruled {
+        output.push_str("\\toprule\n");
+    }
+    for (index, cells) in table.ordered().enumerate() {
         let parts = cells
             .iter()
             .map(|cell| {
@@ -493,6 +497,12 @@ pub(super) fn grid(table: &super::display::Grid) -> String {
             .collect::<Vec<_>>();
         output.push_str(&parts.join(" & "));
         output.push_str(" \\\\\n");
+        if ruled && index == 0 {
+            output.push_str("\\midrule\n");
+        }
+    }
+    if ruled {
+        output.push_str("\\bottomrule\n");
     }
     output.push_str("\\end{tabular}");
     if !table.key.is_empty() {
@@ -516,8 +526,15 @@ pub(super) fn recover_grid(table: &super::display::Grid, source: &str) -> Option
     let body = body
         .strip_prefix(&format!("\\begin{{tabular}}{{{}}}\n", table.columns))?
         .strip_suffix("\\end{tabular}")?;
+    let ruled = !table.cells.rows().header.is_empty();
     let mut lines = body.lines();
-    for row in table.ordered() {
+    if ruled && lines.next()? != r"\toprule" {
+        return None;
+    }
+    for (index, row) in table.ordered().enumerate() {
+        if ruled && index == 1 && lines.next()? != r"\midrule" {
+            return None;
+        }
         let mut cells = lines.next()?.strip_suffix(r" \\")?.split(" & ");
         for cell in row {
             let actual = cells.next()?;
@@ -541,6 +558,12 @@ pub(super) fn recover_grid(table: &super::display::Grid, source: &str) -> Option
         if cells.next().is_some() {
             return None;
         }
+    }
+    if ruled
+        && ((table.cells.rows().body.is_empty() && lines.next()? != r"\midrule")
+            || lines.next()? != r"\bottomrule")
+    {
+        return None;
     }
     lines.next().is_none().then(|| source.to_owned())
 }

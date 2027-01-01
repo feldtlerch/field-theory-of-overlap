@@ -876,8 +876,25 @@ fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
                 runs: runs(fields[1], text)?,
             })
         }
-        "table" => {
-            let fields = toml::fixed(node, &["kind", "columns", "rows"])?;
+        "table" | "structured-table" => {
+            let (fields, header) = if kind == "structured-table" {
+                let fields = toml::fixed(node, &["kind", "columns", "rows", "header"])?;
+                let header = toml::typed(fields[3], ShapeKind::Array)?
+                    .elements
+                    .iter()
+                    .map(string)
+                    .collect::<Result<Vec<_>, Box<UnitDiagnostic>>>()?;
+                if header.is_empty() {
+                    return Err(token(
+                        fields[3].site.clone(),
+                        "[]".into(),
+                        &["nonempty header"],
+                    ));
+                }
+                (fields, header)
+            } else {
+                (toml::fixed(node, &["kind", "columns", "rows"])?, Vec::new())
+            };
             let rows = toml::typed(fields[2], ShapeKind::Array)?
                 .elements
                 .iter()
@@ -890,6 +907,7 @@ fn block(node: &Node, text: &str) -> Result<SlotBlock, Box<UnitDiagnostic>> {
                 })
                 .collect::<Result<Vec<_>, Box<UnitDiagnostic>>>()?;
             Ok(SlotBlock::Table {
+                header,
                 columns: string(fields[1])?,
                 rows,
             })

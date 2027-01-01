@@ -310,13 +310,28 @@ fn html_gap_rows(
 ) -> Vec<HtmlGapRow> {
     let mut rows = Vec::new();
     for plan in plans {
-        if !selected
-            .get(&plan.document)
-            .is_some_and(|targets| targets.contains(&DocumentOutput::Html))
-        {
+        let Some(targets) = selected.get(&plan.document) else {
             continue;
+        };
+        if targets.contains(&DocumentOutput::Markdown) {
+            for (block, passage) in plan.blocks.iter().enumerate() {
+                if let Some(plan::PlainBlock::Table(table)) = &passage.plain
+                    && table.screen_admitted()
+                    && !table.forge_admitted()
+                {
+                    rows.push(HtmlGapRow {
+                        document: plan.document.clone(),
+                        unit: passage.unit.clone(),
+                        block,
+                        inline_kind: "markdown-table".into(),
+                        site: passage.site.clone(),
+                    });
+                }
+            }
         }
-        if let Some(screen) = &plan.screen {
+        if targets.contains(&DocumentOutput::Html)
+            && let Some(screen) = &plan.screen
+        {
             for &block in screen.html_gaps.keys() {
                 let passage = &plan.blocks[block];
                 let mut kinds = html::unrealizable_kinds(&passage.runs, passage.paragraph);
@@ -339,6 +354,7 @@ fn html_gap_rows(
             }
         }
     }
+    rows.sort_by(|a, b| (&a.document, a.block).cmp(&(&b.document, b.block)));
     rows
 }
 
@@ -763,14 +779,6 @@ pub(crate) fn prepare_context(
             let mut parsed_html = BTreeMap::new();
             let mut slot_recovered = BTreeMap::new();
             for slot in corpus_slots.values() {
-                // A withheld passage cannot supply complete screen evidence for a slot.
-                if slot
-                    .blocks()
-                    .iter()
-                    .any(|block| matches!(block, ftoo_manifest::corpus::SlotBlock::Table { .. }))
-                {
-                    continue;
-                }
                 let inclusion = inclusions
                     .iter()
                     .find(|row| row.unit == slot.id() && row.role == "corpus-slot")
@@ -780,6 +788,24 @@ pub(crate) fn prepare_context(
                     .find(|plan| plan.document == slot.document())
                     .expect("admitted corpus slot document");
                 for (medium, extension) in [("markdown", "labels.md"), ("html", "html")] {
+                    if slot.blocks().iter().any(|block| {
+                        if let ftoo_manifest::corpus::SlotBlock::Table {
+                            columns,
+                            header,
+                            rows,
+                        } = block
+                        {
+                            let grid = display::Grid::from_slot(columns, header, rows);
+                            return if medium == "markdown" {
+                                !grid.forge_admitted()
+                            } else {
+                                !grid.screen_admitted()
+                            };
+                        }
+                        false
+                    }) {
+                        continue;
+                    }
                     let path = format!(
                         "generated/documents/{}/{}.{}",
                         slot.document(),
@@ -1170,19 +1196,27 @@ fn render_artifacts_with_slots(
                         ])
                         .map_err(|e| DocumentError::Labels(crate::LabelFileError::Source(e)))?;
                         neutral(&checked, false, AssemblyStage::Emission)?;
+                        let withheld: Vec<_> = plan
+                            .blocks
+                            .iter()
+                            .filter(|block| {
+                                matches!(&block.plain, Some(plan::PlainBlock::Table(grid)) if !grid.forge_admitted())
+                            })
+                            .map(|block| block.site.clone())
+                            .collect();
                         artifacts.push(DocumentArtifact {
                             path,
                             bytes: annotated.into_bytes(),
                             origins: plan.origins(DocumentTarget::Markdown),
                             emissions: plan.records(DocumentTarget::Markdown),
-                            html_gap_sites: Vec::new(),
+                            html_gap_sites: withheld.clone(),
                         });
                         artifacts.push(DocumentArtifact {
                             path: reader_path,
                             bytes: reader.into_bytes(),
                             origins: plan.origins(DocumentTarget::Markdown),
                             emissions: plan.records(DocumentTarget::Markdown),
-                            html_gap_sites: Vec::new(),
+                            html_gap_sites: withheld,
                         });
                     }
                     DocumentOutput::Latex => {

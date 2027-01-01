@@ -1502,6 +1502,42 @@ fn balanced_container_is_located_residue() {
 }
 
 #[test]
+fn structured_table_rules_bind_the_first_row_once() {
+    let source = r"\begin{tabular}{lr}
+\toprule
+Name & Status \\
+\midrule
+\multicolumn{2}{l}{First} \\
+A & B \\
+\bottomrule
+\end{tabular}
+";
+    let result = draft(source);
+    let BlockFields::Table { rows, .. } = &result.blocks[0].fields else {
+        panic!("missing table")
+    };
+    assert_eq!(rows.len(), 3);
+    assert!(rows[0].iter().all(|cell| cell.header));
+    assert_eq!(rows[1][0].column_span, 2);
+    assert_eq!(rows[1][0].text, "First");
+    for broken in [
+        source.replace(r"\midrule", ""),
+        source.replace(r"\midrule", r"\midrule\midrule"),
+        source.replace(r"\bottomrule", ""),
+        source.replace("First", "First} & Extra{"),
+        source.replace(r"\toprule", r"\topruleName"),
+        source.replace(r"\midrule", r"\midruleName"),
+        source.replace(r"\bottomrule", r"\bottomruleName"),
+        source.replace(r"A & B \\", "A & B"),
+    ] {
+        assert!(!matches!(
+            draft(&broken).blocks[0].fields,
+            BlockFields::Table { .. }
+        ));
+    }
+}
+
+#[test]
 fn braced_table_cell_keeps_its_column() {
     let source = "\\begin{tabular}{cc}\na & {b & c} \\\\\n\\end{tabular}\n";
     let result = draft(source);

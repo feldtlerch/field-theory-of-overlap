@@ -917,23 +917,38 @@ fn run_documents(req: &Request) -> Result<()> {
         }
         let prepared = crate::check_documents(&req.root, &assembly)
             .map_err(|error| PaperFault::Input(error.to_string()))?;
-        fs::create_dir_all(&output).map_err(|e| e.to_string())?;
-        for medium in ["markdown", "html"] {
-            let export = prepared
-                .corpus_slot_recovery_export(medium, &source, first, last, &unit)
-                .ok_or("Checked corpus-slot recovery unavailable")?;
-            let bytes =
-                serde_json::to_vec_pretty(&export).map_err(|e| PaperFault::Input(e.to_string()))?;
-            fs::write(output.join(format!("{medium}-recovery.json")), bytes)
-                .map_err(|e| e.to_string())?;
-        }
-        Ok(())
+        write_slot_recovery(&output, |medium| {
+            prepared.corpus_slot_recovery_export(medium, &source, first, last, &unit)
+        })
     } else {
         crate::check_documents(&req.root, &assembly)
             .map(|_| ())
             .map_err(|error| PaperFault::Input(error.to_string()))
     }
 }
+
+pub(crate) fn write_slot_recovery(
+    output: &Path,
+    export_for: impl Fn(&str) -> Option<serde_json::Value>,
+) -> Result<()> {
+    fs::create_dir_all(output).map_err(|e| e.to_string())?;
+    let mut wrote = false;
+    for medium in ["markdown", "html"] {
+        let Some(export) = export_for(medium) else {
+            continue;
+        };
+        let bytes =
+            serde_json::to_vec_pretty(&export).map_err(|e| PaperFault::Input(e.to_string()))?;
+        fs::write(output.join(format!("{medium}-recovery.json")), bytes)
+            .map_err(|e| e.to_string())?;
+        wrote = true;
+    }
+    if !wrote {
+        return Err("Checked corpus-slot recovery unavailable".into());
+    }
+    Ok(())
+}
+
 fn check_release_documents(req: &Request) -> Result<PathBuf> {
     let assembly = assembly_support(req)?;
     require_notation_support(std::env::var_os("FTOO_NOTATION_SUPPORT").as_deref())?;

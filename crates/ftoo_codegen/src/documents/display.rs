@@ -178,12 +178,21 @@ impl Content {
 }
 
 impl Grid {
-    pub(super) fn body(columns: &str, rows: &[Vec<String>]) -> Self {
+    pub(super) fn from_slot(columns: &str, header: &[String], rows: &[Vec<String>]) -> Self {
         let body = rows
             .iter()
-            .map(|cells| cells.iter().cloned().map(Content::Text).collect())
+            .map(|row| match row.as_slice() {
+                [label] if columns.len() == 2 => vec![Content::Group(label.clone())],
+                _ => row.iter().cloned().map(Content::Text).collect(),
+            })
             .collect();
-        Self::new("", "", columns, vec![], body).expect("checked slot table")
+        let head = header.iter().cloned().map(Content::Text).collect();
+        Self::new("", "", columns, head, body).expect("checked slot geometry")
+    }
+
+    #[cfg(test)]
+    pub(super) fn body(columns: &str, rows: &[Vec<String>]) -> Self {
+        Self::from_slot(columns, &[], rows)
     }
 
     pub(super) fn new(
@@ -251,18 +260,21 @@ impl Grid {
         })
     }
 
-    /// Test-only geometry for in-memory writer and recovery probes.
-    #[cfg(test)]
+    /// HTML preserves both row groups and headerless bodies.
     pub(super) fn screen_admitted(&self) -> bool {
         let groups = self.cells.rows();
-        !self.key.is_empty()
-            && !self.caption.is_empty()
-            && !self.caption.contains(['|', '\\', '$', '<', '>', '&'])
-            && matches!(groups.header.as_slice(), [cells] if cells.iter().all(|cell| {
-                cell.column_span == 1 && cell.row_span == 1
-                    && matches!(&cell.content, Content::Text(value) if !value.is_empty())
-                    && cell.content.observed()
-            }))
+        !self.caption.contains(['|', '\\', '$', '<', '>', '&'])
+            && ftoo_manifest::reader_label_literals(&self.caption).is_empty()
+            && self
+                .ordered()
+                .flatten()
+                .all(|cell| ftoo_manifest::reader_label_literals(cell.content.value()).is_empty())
+            && (groups.header.is_empty()
+                || matches!(groups.header.as_slice(), [cells] if cells.iter().all(|cell| {
+                    cell.column_span == 1 && cell.row_span == 1
+                        && matches!(&cell.content, Content::Text(value) if cell.column == 0 || !value.is_empty())
+                        && cell.content.observed()
+                })))
             && groups.footer.is_empty()
             && groups.body.iter().all(|row| {
                 row.iter().all(|cell| {
@@ -278,6 +290,13 @@ impl Grid {
                         }
                 })
             })
+    }
+
+    // A padded pipe row loses the group association even when it looks aligned.
+    pub(super) fn forge_admitted(&self) -> bool {
+        self.screen_admitted()
+            && !self.cells.rows().header.is_empty()
+            && self.ordered().flatten().all(|cell| cell.column_span == 1)
     }
 
     pub(super) fn ordered(&self) -> impl Iterator<Item = &Vec<ftoo_manifest::TableCell<Content>>> {

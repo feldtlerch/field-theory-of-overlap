@@ -242,9 +242,39 @@ fn between<'a>(input: &'a str, start: &str, end: &str) -> Checked<&'a str> {
     nonempty(value.trim())
 }
 
+fn repeated_headers(input: &str, syntax: Syntax, width: usize) -> Checked<Vec<Cell>> {
+    let (prefix, rest) = input.split_once("\\toprule").ok_or(Parse("first rule"))?;
+    if prefix.contains("\\midrule") {
+        return Err(Parse("early header rule"));
+    }
+    let (first, rest) = rest.split_once("\\midrule").ok_or(Parse("header rule"))?;
+    let Some(rest) = rest
+        .trim_start()
+        .strip_prefix("\\endfirsthead")
+        .and_then(|s| s.trim_start().strip_prefix("\\toprule"))
+    else {
+        return Err(Parse("repeated head opening"));
+    };
+    let (repeat, rest) = rest.split_once("\\midrule").ok_or(Parse("repeat rule"))?;
+    if repeat.trim() != first.trim() {
+        return Err(Parse("changed repeated head"));
+    }
+    if !rest
+        .trim_start()
+        .strip_prefix("\\endhead")
+        .and_then(|s| s.trim_start().strip_prefix("\\bottomrule"))
+        .is_some_and(|s| s.trim_start().starts_with("\\endfoot"))
+    {
+        return Err(Parse("table footer"));
+    }
+    headers(input, syntax, width)
+}
+
 fn headers(input: &str, syntax: Syntax, width: usize) -> Checked<Vec<Cell>> {
     let cells: Vec<_> = between(input, "\\toprule", "\\midrule")?
-        .trim_end_matches('\\')
+        .trim()
+        .strip_suffix("\\\\")
+        .ok_or(Parse("header terminator"))?
         .split('&')
         .map(|s| Cell {
             raw: s.trim().to_owned(),
@@ -263,7 +293,11 @@ fn table<T>(definition: &str, key: Context, rows: Vec<T>, width: usize) -> Check
     } else {
         Syntax::Expl3
     };
-    let mut body = definition.split_once("\\caption").ok_or(MissingRow(key))?.1;
+    let body = definition.split_once("\\caption").ok_or(MissingRow(key))?.1;
+    let (mut body, _) = body.split_once("\\end{xltabular}").ok_or(Parse(key))?;
+    if body.contains("\\caption") {
+        return Err(DuplicateKey(key.into()));
+    }
     let raw = group(&mut body)?
         .split_once("\\ftootagsep")
         .ok_or(Parse(key))?
@@ -273,7 +307,7 @@ fn table<T>(definition: &str, key: Context, rows: Vec<T>, width: usize) -> Check
     Ok(Table {
         key,
         caption: Cell { raw, syntax },
-        header: headers(definition, syntax, width)?,
+        header: repeated_headers(body, syntax, width)?,
         rows,
     })
 }
@@ -528,7 +562,7 @@ fn index(input: &str) -> Checked<NamespaceIndexView> {
     inventory(keys.len(), 329, "index rows")?;
     Ok(NamespaceIndexView {
         groups,
-        header: headers(input, Syntax::Ordinary, 4)?,
+        header: repeated_headers(input, Syntax::Ordinary, 4)?,
         introduction: ordinary(between(input, "\\noindent", "\\begingroup")?),
         absent: expl(absent),
     })
@@ -844,6 +878,14 @@ mod tests {
     fn slices(files: &[String]) -> Vec<&str> {
         files.iter().map(String::as_str).collect()
     }
+
+    #[test]
+    fn stage_a_projection() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let views = load(&slices(&sources()), &native()).unwrap();
+        super::probes::stage_a::project(&root, &views, false);
+    }
+
     fn native() -> [NativeEconRow<'static>; 2] {
         [
             NativeEconRow {
@@ -865,6 +907,59 @@ mod tests {
         ]
     }
     #[test]
+    fn grid_targets_equal_labels_keep_their_destinations() {
+        use crate::documents::{
+            display::{
+                Content::{Link, Text},
+                Grid,
+            },
+            html, html_recovery, markdown,
+        };
+        let grid = Grid::new(
+            "table-5",
+            "A ledger",
+            "ll",
+            vec![Text(String::new()), Text("Site".into())],
+            vec![
+                vec![Link("same".into(), "#first".into()), Text("a".into())],
+                vec![Link("same".into(), "#later".into()), Text("b".into())],
+            ],
+        )
+        .unwrap();
+        let mut html_source = String::new();
+        html::serialize(&html::grid(&grid), &mut html_source);
+        let md = markdown::grid(&grid).unwrap();
+        for (i, source) in [html_source, md].iter().enumerate() {
+            let accepts = |input: &str| {
+                if i == 0 {
+                    html_recovery::library_fragment(input)
+                        .is_some_and(|node| html_recovery::recover_grid(&node, &grid))
+                } else {
+                    markdown::recover_grid(&grid, input).is_some()
+                }
+            };
+            assert!(accepts(source));
+            if i == 1 {
+                for changed in [
+                    source.replace("[same]", "[s&#097;me]"),
+                    source.replace("[same]", "[sa|me]"),
+                    source.replace("[same]", "[**same**]"),
+                    source.replace("|  |", "| <!-- id --> |"),
+                ] {
+                    assert_ne!(&changed, source);
+                    assert!(!accepts(&changed));
+                }
+            }
+            let swapped = source
+                .replace("#first", "#tmp")
+                .replace("#later", "#first")
+                .replace("#tmp", "#later");
+            assert!(!accepts(&swapped));
+            assert!(!accepts(&source.replace("#first", "#later")));
+        }
+    }
+
+    #[test]
     fn grid_targets_mutations() {
         use crate::documents::{
             display::{
@@ -876,25 +971,29 @@ mod tests {
         let heads = || vec![Text("A".into()), Text("B".into())];
         let make = |rows| Grid::new("table-3", "Checked readings", "ll", heads(), rows);
         let grid = make(vec![vec![Group("Kind".into())], heads(), heads()]).unwrap();
-        let md = markdown::grid(&grid);
+        assert!(markdown::grid(&grid).is_none());
+        let padded = "<a id=\"table-3\"></a>\n\n**Checked readings**\n\n| A | B |\n| --- | --- |\n| **Kind** |  |\n| A | B |\n| A | B |";
+        assert!(markdown::recover_grid(&grid, padded).is_none());
+        let rectangle = make(vec![heads(), heads()]).unwrap();
+        let md = markdown::grid(&rectangle).unwrap();
         let tex = latex::grid(&grid);
         let mut html_source = String::new();
         html::serialize(&html::grid(&grid), &mut html_source);
-        assert!(markdown::recover_grid(&grid, &md).is_some());
+        assert!(markdown::recover_grid(&rectangle, &md).is_some());
         assert!(latex::recover_grid(&grid, &tex).is_some());
         for mutation in [
             md.replace("Checked readings", "Table 4"),
             md.replace("table-3", "table-4"),
             md.replace("| A | B |", "| B | A |"),
             md.replace(" --- ", " :--- "),
-            md.replace("| **Kind** |  |", "| Kind | Kind |"),
+            md.replace("| A | B |", "| A | B | extra |"),
             format!("{md}\n| A | B |"),
             md.lines()
                 .take(md.lines().count() - 1)
                 .collect::<Vec<_>>()
                 .join("\n"),
         ] {
-            assert!(markdown::recover_grid(&grid, &mutation).is_none());
+            assert!(markdown::recover_grid(&rectangle, &mutation).is_none());
         }
         for mutation in [
             tex.replace("A & B", "B & A"),
@@ -954,7 +1053,8 @@ mod tests {
         let tex = latex::grid(&grid);
         assert!(latex::recover_grid(&grid, &tex).is_some());
         assert!(latex::recover_grid(&grid, &tex.replace(r"\%", "%")).is_none());
-        assert!(!grid.screen_admitted());
+        assert!(grid.screen_admitted());
+        assert!(!grid.forge_admitted());
     }
 
     #[test]
@@ -985,10 +1085,24 @@ mod tests {
         let grid = make("Readings");
         let mut source = String::new();
         html::serialize(&html::grid(&grid), &mut source);
+        let accepts = |input: &str| {
+            html_recovery::library_fragment(input)
+                .is_some_and(|node| html_recovery::recover_grid(&node, &grid))
+        };
+        assert!(accepts(&source));
+        for mutation in [
+            source.replace("</tbody><tbody>", ""),
+            source.replace("scope=\"rowgroup\"", "scope=\"col\""),
+            source.replace("First", "Second"),
+            source.replace("<tbody>", "<tbody><tr></tr>"),
+        ] {
+            assert_ne!(source, mutation);
+            assert!(!accepts(&mutation));
+        }
         assert_eq!(source.matches("<tbody>").count(), 2);
         assert!(source.contains("</tbody><tbody><tr><th colspan="));
         let leaked = make("sem:claim:occupancy");
-        assert!(!html_recovery::recover_grid(&html::grid(&leaked), &leaked));
+        assert!(!leaked.screen_admitted());
     }
 
     #[test]
@@ -1183,6 +1297,31 @@ mod tests {
             parse_views(&slices(&files), &native()).unwrap_err(),
             Located(path, Box::new(expected))
         );
+    }
+
+    #[test]
+    fn generator_head_and_rule_mutations() {
+        for (from, to, fault) in [
+            (r"\bottomrule", "", Parse("table footer")),
+            (r"\endhead", r"\endhead \midrule", Parse("table footer")),
+            (
+                r"\endfirsthead",
+                r"\endfirsthead \toprule",
+                Parse("changed repeated head"),
+            ),
+            (
+                r"\textbf{key}",
+                r"\textbf{other}",
+                Parse("changed repeated head"),
+            ),
+            (
+                r"\caption{",
+                r"\caption{Again}\caption{",
+                DuplicateKey("tbl:ledger".into()),
+            ),
+        ] {
+            refuses(3, |s| s.replacen(from, to, 1), fault);
+        }
     }
 
     #[test]

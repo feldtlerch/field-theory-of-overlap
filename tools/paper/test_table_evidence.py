@@ -3,7 +3,11 @@
 from collections import Counter
 import copy
 from pathlib import Path
+import sys
 import unittest
+
+if __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from pdf_text import Pdf
 import table_evidence as table
@@ -150,9 +154,45 @@ class TableEvidence(unittest.TestCase):
 
 
 class SyntheticTables(unittest.TestCase):
+    def test_headerless_and_empty_register(self):
+        page = dict(text="Title\na", rectangles=[(1, 1, 2, 2)] * 6 + [(1, 5, 2, 6)])
+        args = (self, [page], 'section.1', 'Title', (), [((4,), 8)])
+        result = table.corpus_table(*args, None, expected_row_count=1)
+        self.assertEqual(result[0]['rows'][0][0]['text'], 'a')
+        self.assertEqual(result[0]['header'], [])
+        self.assertEqual(table.corpus_table(*args, ('a',), expected_row_count=0)[0]['rows'], [])
+        with self.assertRaisesRegex(table.EvidenceFault, 'RowCountMismatch'):
+            table.corpus_table(*args, None, expected_row_count=0)
+
     @staticmethod
     def destination(_):
         return 1
+
+    def test_blank_sites_and_spans_are_physical(self):
+        page = dict(text="xy", rectangles=[(1, 2, 2, 3), (4, 2, 5, 3)])
+        for spans, empty, fault in [
+            ((), {(1, 0)}, 'UnexpectedCell'),
+            ((0,), {(0, 1)}, 'UnexpectedCell'),
+            ((0, 0), (), 'SpanMismatch'),
+        ]:
+            with self.subTest(spans=spans, empty=empty), self.assertRaises(table.EvidenceFault) as raised:
+                table.corpus_rows(page, (3,), (1,), 6, spans, expected_empty=empty)
+            self.assertEqual(raised.exception.code, fault)
+
+    def test_head_only_continuation_rejects_repeated_title(self):
+        title = 'Table 1: sample'
+        first = dict(text=title + '\na', rectangles=[(1, 1, 2, 2)] * (len(title) + 1)
+                     + [(1, 5, 2, 6)])
+        tail = dict(text='a', rectangles=[(1, 5, 2, 6)])
+        bands = [((4,), 8)] * 2
+        pages = [first, tail]
+        rows = table.corpus_table(self, pages, 'table.1', title, (), bands, ('a',),
+                                  repeat_caption=False, expected_row_count=0)
+        self.assertEqual([p['rows'] for p in rows], [[], []])
+        pages[1] = dict(text=title + ' (continued)\na')
+        with self.assertRaisesRegex(table.EvidenceFault, 'UnexpectedContinuation'):
+            table.corpus_table(self, pages, 'table.1', title, (), bands, ('a',),
+                               repeat_caption=False)
 
     def test_body_end_precedes_last_band(self):
         page = dict(text="x", rectangles=[(1, 2, 2, 4)])
@@ -255,6 +295,14 @@ class SyntheticTables(unittest.TestCase):
 
 
 class PaperTables(unittest.TestCase):
+    def test_namespace_where(self):
+        import re
+        source = (ROOT / 'documents/paper/data/ftoo_index.tex').read_text()
+        keys = set(re.findall(r'\\ftooindexrow\{([^}]+)\}', source))
+        self.assertEqual(len(keys), 329)
+        locations = table.index_locations(self.pages, keys)
+        self.assertEqual(locations.keys(), keys)
+
     @classmethod
     def setUpClass(cls):
         cls.pdf = Pdf(ROOT / 'generated/paper/paper.pdf')
