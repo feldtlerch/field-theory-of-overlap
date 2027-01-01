@@ -91,7 +91,7 @@ Status: Pass with stated limits for the exact reviewed sources and contexts at t
 
 ## Structured table observations (086a)
 
-The 28 retained files in `registry/markdown-inline-styles/candidates/086a/` were regenerated from source commit `d2e40c8aa90ff581a072bbca9ef1cb66cbe206d7`. The SHA-256 of their path-sorted `sha256sum` lines from the repository root is `88e22eca0a7127403179a265a2e1d1a6ad24eb6e336b4c6d24de4a8d09c09857`. The following measurements come from the supplied browser observations at 1024 × 768 and 375 × 812. The second pass changed only protected inline number signs in four paper pages and their annotated counterparts. Round two’s browser observations predate ADR 088’s change to keep the closing thin space inside square brackets. The regenerated paper HTML and both versions of Markdown page 12 have not been observed in a browser since that change.
+The 28 retained files in `registry/markdown-inline-styles/candidates/086a/` were regenerated from source commit `1c1946f1ebfeb74d046fcfbf5bc9197e6f6c6887`. The SHA-256 of their path-sorted `sha256sum` lines from the repository root is `88e22eca0a7127403179a265a2e1d1a6ad24eb6e336b4c6d24de4a8d09c09857`. The following measurements come from the supplied browser observations at 1024 × 768 and 375 × 812. The second pass changed only protected inline number signs in four paper pages and their annotated counterparts. Round two’s browser observations predate ADR 088’s change to keep the closing thin space inside square brackets. The regenerated paper HTML and both versions of Markdown page 12 have not been observed in a browser since that change.
 
 | Target and witness | Result at both viewport sizes |
 | --- | --- |
@@ -205,3 +205,13 @@ The 087b paper and explainer observations retain 682 and six inline expressions 
 |`registry/markdown-inline-styles/candidates/087b/paper-pilot/en-25.annotated.md`|18|2f410fb1b482b1092d90ff04eaca655ddbb0b2d117a8c20b670e20f8f774cb55|
 |`registry/markdown-inline-styles/candidates/087b/paper-pilot/en-25.md`|18|3a66b0c3ca8d236b949d24b0d6df20767b55fad2be3dd9fb91dd0fdbb9eef4d2|
 |`registry/markdown-inline-styles/candidates/087b/paper-pilot/en.html`|682|ceedb3a09ab7fabaca0d8a6251fa42de1a8acd03ce219ba96c5ab585ad87cc04|
+
+## Rich table readings (089a and 089b)
+
+The SHA-256 digest of the 29 path-sorted `sha256sum` lines is `58ae3581017d626d1f740e0d7c5ccc1c2a133deba24851c62996da9da96c87e8`. Paths are relative to `registry/markdown-inline-styles/candidates/`. The generator `support_required_089_retained_tables` compares the regenerated readings with the retained bytes. The paper HTML at `089a/paper-pilot/en.html` has SHA-256 `917bfca406954d4bb74eb107164071280d72104ac45d3bd5d79572e25b23b93c`. The signed-out Forge screenshot of paper page 08 has SHA-256 `a5f0ad4490b1f904ac8affcc7712e8fca2ff3e9d4abc4df8d355cb7fa45f66be`.
+
+All 11 surfaces passed at 1024×768 and 375×812. Local HTML covered the explainer’s three grids, the paper’s 43 grids and the five literal tables in 089b. Signed-out Forge covered 8/26 Markdown files directly. The explainer’s `en-01.md` had zero expressions. The paper’s `en-01.md`, `en-05.md`, `en-05.annotated.md`, `en-06.md`, `en-08.md`, `en-09.md` and `en-12.md` had 27, 28, 28, 6, 27, 23 and 23 math renderers in that order. The observer reported zero blocked origins, console errors, math errors, anomalies and page-level horizontal overflow.
+
+The HTML readings in both `089a` and `089b` omit the production accessible name “Scrollable table”. The `089b` copy retains the original focus rule at the end of the stylesheet. Production emits the rule with the other table styles. The scroll containers accept keyboard focus and show the outline while keeping overflow local.
+
+The visual reading of `089a` HTML predates the restoration of `\operatorname` in four paper formulas. The pairs `Im` and `Re` in `partB-1` and `sign` and `supp` in `tbl:gw:ladder` retain single operator identifiers, function application and TeX annotations. All 26 Markdown files remain byte-identical to the set used for signed-out Forge observation.

@@ -10312,6 +10312,33 @@ pub(super) fn fixture_citation_plan(welded: &WeldedUnits<'_, '_, '_, '_, '_, '_>
     }
 }
 
+/// Rich table readings keep source cells separate from checked literal slots.
+pub(super) struct TableWitness {
+    pub title: String,
+    pub key: String,
+    pub grid: ftoo_manifest::StructuredTable<String>,
+}
+
+pub(super) fn check_table_witnesses(tables: &[TableWitness]) {
+    let count = |key: &str| {
+        let mut matching = tables.iter().filter(|table| table.key == key);
+        let table = matching.next().unwrap_or_else(|| panic!("missing {key}"));
+        assert!(matching.next().is_none(), "duplicate {key}");
+        table.grid.rows().body.len()
+    };
+    for (key, rows) in [
+        ("tbl:log:concordance", 34),
+        ("tbl:ledger", 13),
+        ("tbl:rulings", 0),
+        ("tbl:branches", 5),
+        ("tbl:equivalences", 0),
+        ("tbl:ev", 6),
+        ("visible-index", 329 + 29),
+    ] {
+        assert_eq!(count(key), rows, "{key}");
+    }
+}
+
 #[cfg(test)]
 mod spacing_tests {
     use super::*;

@@ -90,3 +90,4 @@ Documents in this repository mint labels of the form `kind:area:slug` — a kind
 |086|Structured tables, fixed views and index screens|accepted; qualifies 081 for checked slot geometry and target recovery. Amends M055, M058, M059 and M079|
 |087|Corpus inline mathematics, lists and containers|accepted; extends 068 and 079 for checked inline presentations and item emphasis; amends M055|
 |088|Corpus display equations and screen profiles|accepted; extends 022, 042, 068, 074, 079 and 084 and qualifies 082 and 085 for container comments, the full granting alignment and appendix condition; amends M051, M053 and M055|
+|089|[Rich table readings](089-rich-table-observations.md)|accepted; extends 086 for checked HTML and paginated Markdown table readings and keyboard focus|

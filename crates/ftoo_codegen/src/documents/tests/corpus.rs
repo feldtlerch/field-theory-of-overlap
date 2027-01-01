@@ -200,14 +200,113 @@ fn support_required_078_slot_forms_reach_all_writers_and_recovery()
 #[ignore = "write the reviewed table fixture directory explicitly"]
 fn support_required_086_write_tables() -> Result<(), Box<dyn std::error::Error>> {
     support_required_081_table_probes()?;
-    super::super::fixed_views::probes::project_tables(true);
+    super::super::fixed_views::tables::project_tables(true);
+    Ok(())
+}
+
+#[test]
+#[ignore = "write the reviewed rich-table fixture directory explicitly"]
+fn support_required_089_write_tables() -> Result<(), Box<dyn std::error::Error>> {
+    rich_tables(true)
+}
+
+#[test]
+fn support_required_089_retained_tables() -> Result<(), Box<dyn std::error::Error>> {
+    rich_tables(false)
+}
+
+#[test]
+fn rich_table_html_preserves_operator_identity() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../registry/markdown-inline-styles/candidates/089a/paper-pilot/en.html");
+    let source = fs::read_to_string(path).unwrap();
+    for name in ["Im", "Re", "sign", "supp"] {
+        let operator = format!("<mi mathvariant=\"normal\">{name}</mi><mo>\u{2061}</mo>");
+        let annotation = format!(r"\operatorname{{{name}}}");
+        let intact = |page: &str| {
+            page.split("<math").skip(1).any(|part| {
+                let (formula, _) = part.split_once("</math>").unwrap();
+                formula.contains(&operator) && formula.contains(&annotation)
+            })
+        };
+        assert!(intact(&source), "{name}");
+        assert!(!intact(
+            &source.replace(&annotation, &format!(r"\mathrm{{{name}}}"))
+        ));
+        let split = name
+            .chars()
+            .map(String::from)
+            .collect::<Vec<_>>()
+            .join("</mi><mi>");
+        let letters = format!("<mi>{split}</mi><mo>\u{2061}</mo>");
+        assert!(!intact(&source.replace(&operator, &letters)));
+    }
+}
+
+fn rich_tables(write: bool) -> Result<(), Box<dyn std::error::Error>> {
+    use super::super::{display::Grid, fixed_views::tables, html, html_recovery};
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let support = NativeSupport::from_environment(&root).map_err(|error| format!("{error:?}"))?;
+    let pages = crate::prepare_table_pages(&root, &support).map_err(|e| format!("{e:?}"))?;
+    for (name, files) in pages {
+        let folder = root
+            .join("registry/markdown-inline-styles/candidates/089a")
+            .join(&name);
+        let observed: Vec<_> = files
+            .into_iter()
+            .map(|(file, bytes)| {
+                let original = bytes.replace(" aria-label=\"Scrollable table\"", "");
+                (file, original)
+            })
+            .collect();
+        tables::screens::freeze(&folder, observed, write);
+    }
+    let (_fixture, prepared) = table_slots()?;
+    let artifact = prepared
+        .artifacts()
+        .iter()
+        .find(|a| a.path().ends_with("/explainer-pilot/en.html"))
+        .unwrap();
+    let mut page = std::str::from_utf8(artifact.bytes())?.to_owned();
+    let columns = ["Scale", "Result", "Gate", "Outcome", "Status"];
+    let header = columns.map(String::from);
+    let body = ["First", "Second", "Third", "Fourth", "Fifth"].map(String::from);
+    let mut extra = String::new();
+    for rows in [vec![body.to_vec()], vec![]] {
+        let grid = Grid::from_slot("lllll", &header, &rows);
+        let node = html::grid(&grid);
+        assert!(html_recovery::recover_grid(&node, &grid));
+        html::serialize(&node, &mut extra);
+    }
+    assert_eq!(page.matches("</main>").count(), 1);
+    page = page.replace("</main>", &format!("{extra}</main>"));
+    assert!(page.contains(".table-scroll:focus-visible"));
+    assert_eq!(page.matches("<table>").count(), 5);
+    assert_eq!(page.matches("table-scroll\" tabindex=\"0\"").count(), 5);
+    assert_eq!(page.matches("aria-label=\"Scrollable table\"").count(), 5);
+    let observed = page
+        .replace(" aria-label=\"Scrollable table\"", "")
+        .replace(".table-scroll:focus-visible{outline:3px solid #a34500}", "")
+        .replace(
+            "</style>",
+            ".table-scroll:focus-visible{outline:3px solid #a34500}</style>",
+        );
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../registry/markdown-inline-styles/candidates/089b");
+    let path = folder.join("table-slots.html");
+    if write {
+        fs::create_dir_all(folder)?;
+        fs::write(path, observed)?;
+    } else {
+        assert_eq!(fs::read_to_string(path)?, observed);
+    }
     Ok(())
 }
 
 #[test]
 fn support_required_086_retained_tables() -> Result<(), Box<dyn std::error::Error>> {
     support_required_081_table_probes()?;
-    super::super::fixed_views::probes::project_tables(false);
+    super::super::fixed_views::tables::project_tables(false);
     Ok(())
 }
 
@@ -215,9 +314,9 @@ fn support_required_086_retained_tables() -> Result<(), Box<dyn std::error::Erro
 fn support_required_081_table_probes() -> Result<(), Box<dyn std::error::Error>> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let support = NativeSupport::from_environment(&root).map_err(|error| format!("{error:?}"))?;
-    super::super::fixed_views::probes::ACTIVE.set(true);
+    super::super::fixed_views::tables::ACTIVE.set(true);
     let result = super::super::prepare_documents(&root, &support);
-    super::super::fixed_views::probes::ACTIVE.set(false);
+    super::super::fixed_views::tables::ACTIVE.set(false);
     result.map_err(|error| format!("{error:?}"))?;
     Ok(())
 }
@@ -1273,7 +1372,7 @@ fn check_table_gap(rows: &[super::super::HtmlGapRow]) {
         assert!(matches!(
             html_gaps::refusal(std::slice::from_ref(row)),
             Err(PaperFault::Release {
-                part: "HTML block gaps",
+                part: "Markdown table gaps",
                 ..
             })
         ));
@@ -1306,14 +1405,44 @@ fn support_required_086b_production_html_tables() -> Result<(), Box<dyn std::err
     assert_eq!(source.matches(css).count(), 1);
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../registry/markdown-inline-styles/candidates/086b/table-slots.html");
-    assert_eq!(fs::read(path)?.as_slice(), artifact.bytes());
+    let original = source
+        .replace(" tabindex=\"0\" aria-label=\"Scrollable table\"", "")
+        .replace(".table-scroll:focus-visible{outline:3px solid #a34500}", "");
+    assert_eq!(fs::read_to_string(path)?, original);
     Ok(())
+}
+
+#[test]
+fn table_style_recovery_rejects_missing_or_changed_width() {
+    use super::super::{html::TABLE_LAYOUT_CSS, html_recovery::table_style};
+    assert!(table_style(Some(TABLE_LAYOUT_CSS)));
+    assert!(!table_style(None));
+    let changed = TABLE_LAYOUT_CSS.replace("min-width:6em", "min-width:8em");
+    assert!(!table_style(Some(&changed)));
+}
+
+#[test]
+fn support_required_089_table_focus_recovery() {
+    use super::super::{display::Grid, html, html_recovery};
+    let header = ["Name".into(), "Meaning".into()];
+    let grid = Grid::from_slot("ll", &header, &[]);
+    let mut source = String::new();
+    html::serialize(&html::grid(&grid), &mut source);
+    for changed in [
+        source.replace(" tabindex=\"0\"", ""),
+        source.replace("Scrollable table", "Other"),
+    ] {
+        let node = html_recovery::library_fragment(&changed).unwrap();
+        assert!(!html_recovery::recover_grid(&node, &grid));
+    }
 }
 
 #[test]
 fn support_required_documents_recovery_html_only_table() -> Result<(), Box<dyn std::error::Error>> {
     let (fixture, prepared) = table_slots()?;
     let output = fixture.directory.0.join("recovery");
+    fs::create_dir_all(&output)?;
+    fs::write(output.join("markdown-recovery.json"), "stale")?;
     crate::paper::write_slot_recovery(&output, |medium| {
         prepared.corpus_slot_recovery_export(
             medium,
@@ -1353,6 +1482,55 @@ fn check_table_transfer(root: &Path, bytes: &[u8]) -> Result<(), Box<dyn std::er
     assert!(check_transfer(&slot, &changed, path, swapped.as_bytes(), 1, lines).is_err());
     check_grouped_transfer(root, path);
     Ok(())
+}
+
+#[test]
+fn same_cells_different_header() {
+    use ftoo_manifest::corpus::{admit_slot, check_transfer, import_source};
+    let file = "units/corpus/probe-table.toml";
+    let path = "documents/paper/explainer/explainer.tex";
+    let parse = |text: &str| {
+        let draft = crate::units::corpus::parse_slot(&crate::UnitSource {
+            file: file.into(),
+            bytes: text.as_bytes().to_vec(),
+        })
+        .unwrap();
+        admit_slot(draft, file, |_, _, _| false).unwrap()
+    };
+    let base = r#"schema = 1
+
+[unit]
+id = "block:probe:table"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "table"
+columns = "lr"
+rows = [["First","Second"],["Third","Fourth"]]"#;
+    let slot = parse(base);
+    let headed = parse(
+        &base
+            .replace("kind = \"table\"", "kind = \"structured-table\"")
+            .replace(
+                r#"rows = [["First","Second"],"#,
+                "header = [\"First\",\"Second\"]\nrows = [",
+            ),
+    );
+    let ruled = r"\begin{tabular}{lr}
+\toprule
+First & Second \\
+\midrule
+Third & Fourth \\
+\bottomrule
+\end{tabular}
+";
+    let bytes = ruled.as_bytes();
+    let digest = crate::hex(&sha2::Sha256::digest(bytes));
+    let imported = import_source(path, bytes, digest, &[]).unwrap();
+    assert!(check_transfer(&slot, &imported, path, bytes, 1, ruled.lines().count()).is_err());
+    check_transfer(&headed, &imported, path, bytes, 1, ruled.lines().count()).unwrap();
 }
 
 fn check_grouped_transfer(root: &Path, path: &str) {

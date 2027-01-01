@@ -1939,6 +1939,42 @@ fn grid_cell(value: &super::display::Content) -> String {
     }
 }
 
+fn write_grid_cell(output: &mut String, cell: &str) {
+    debug_assert!(!cell.contains(['|', '\r', '\n']));
+    write!(output, " {cell} |").unwrap();
+}
+
+pub(super) fn candidate_grid(
+    table: &super::plan::TableWitness,
+    id: &str,
+    runs: impl Fn(&str) -> String,
+) -> String {
+    let rows = table.grid.rows();
+    let mut output = format!("<a id=\"{id}\"></a>{}\n\n", runs(&table.title));
+    if rows.header.is_empty() {
+        writeln!(output, "|{}", "  |".repeat(rows.body[0].len())).unwrap();
+    }
+    for row in &rows.header {
+        output.push('|');
+        for cell in row {
+            write_grid_cell(&mut output, &runs(&cell.content));
+        }
+        output.push('\n');
+    }
+    writeln!(output, "|{}", " --- |".repeat(table.grid.columns().len())).unwrap();
+    for row in &rows.body {
+        output.push('|');
+        for cell in row {
+            write_grid_cell(&mut output, &runs(&cell.content));
+            if cell.column_span == 2 {
+                write_grid_cell(&mut output, "");
+            }
+        }
+        output.push('\n');
+    }
+    output
+}
+
 pub(super) fn grid(table: &super::display::Grid) -> Option<String> {
     if !table.forge_admitted() {
         return None;
@@ -1959,7 +1995,7 @@ pub(super) fn grid(table: &super::display::Grid) -> Option<String> {
         }
         output.push('|');
         for cell in row {
-            write!(output, " {} |", grid_cell(&cell.content)).unwrap();
+            write_grid_cell(&mut output, &grid_cell(&cell.content));
         }
         if i == 0 {
             output.push('\n');

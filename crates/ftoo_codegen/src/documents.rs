@@ -363,13 +363,20 @@ pub(crate) fn refuse_release_html_gaps(
 ) -> Result<(), DocumentError> {
     for artifact in artifacts {
         if let Some(site) = artifact.html_gap_sites.first() {
+            let markdown = Path::new(&artifact.path)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("md"));
             return Err(failure(
                 RuleId::M055,
                 AssemblyStage::Emission,
                 AssemblySite::Source(site.clone()),
                 AssemblyFault::UnknownToken {
                     value: artifact.path.clone(),
-                    expected: vec!["complete HTML passage".into()],
+                    expected: vec![if markdown {
+                        "complete Markdown passage".into()
+                    } else {
+                        "complete HTML passage".into()
+                    }],
                 },
             ));
         }
@@ -484,6 +491,34 @@ pub(crate) fn prepare_context(
     root: &Path,
     support: &NativeSupport,
     accepted: Option<&ftoo_audit::retention::AcceptedRetention>,
+) -> Result<PreparedDocuments, DocumentError> {
+    prepare_with_views(root, support, accepted, None)
+}
+
+/// Emit the paper and explainer table readings using the checked corpus plan.
+/// Each reading has an HTML page and paired reader and annotated Markdown pages.
+///
+/// # Errors
+/// Returns the document preparation failure if the source plan cannot be admitted.
+///
+/// # Panics
+/// Panics if source geometry, checked locators or rendered runs disagree with the observed profile.
+pub fn prepare_table_pages(
+    root: &Path,
+    support: &NativeSupport,
+) -> Result<BTreeMap<String, Vec<(String, String)>>, DocumentError> {
+    let mut views = None;
+    let _prepared = prepare_with_views(root, support, None, Some(&mut views))?;
+    let checked = views.expect("checked paper views");
+    Ok(fixed_views::tables::screens::emit(root, &checked, "089a"))
+}
+
+#[allow(clippy::too_many_lines)] // Admission and final source checks share one boundary.
+fn prepare_with_views(
+    root: &Path,
+    support: &NativeSupport,
+    accepted: Option<&ftoo_audit::retention::AcceptedRetention>,
+    tables: Option<&mut Option<fixed_views::FixedViews>>,
 ) -> Result<PreparedDocuments, DocumentError> {
     let _preparation = crate::telemetry::Phase::new("documents.preparation");
     let admission = crate::telemetry::Phase::new("documents.source_admission");
@@ -758,9 +793,17 @@ pub(crate) fn prepare_context(
                 registry_joint.mints(),
                 paper_lookup.as_ref(),
             )?;
+            if let Some(output) = tables {
+                *output = Some(fixed_views::tables::checked_views(
+                    root,
+                    &plans,
+                    &corpus_slots,
+                ));
+            }
             #[cfg(test)]
-            if fixed_views::probes::ACTIVE.get() {
-                fixed_views::probes::observe(root, &plans, &corpus_slots);
+            if fixed_views::tables::ACTIVE.get() {
+                let views = fixed_views::tables::checked_views(root, &plans, &corpus_slots);
+                fixed_views::tables::legacy::STAGE_A.set(Some(views));
             }
             let gap_rows = html_gap_rows(&plans, &selected);
             let known_labels: Vec<_> = registry_joint.mints().keys().map(String::as_str).collect();

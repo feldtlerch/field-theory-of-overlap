@@ -1,4 +1,4 @@
-//! Exercise target geometry without admitting new inline syntax.
+//! Table pages for the checked document targets and retained observation profiles.
 use super::{Cell, FixedViews, NativeEconRow, load, paths};
 use crate::documents::plan::DocumentPlan;
 use ftoo_manifest::corpus::{CheckedSlot, SlotBlock};
@@ -6,15 +6,16 @@ use ftoo_manifest::{StructuredTable, TableCell, TableColumn, TableRows};
 use std::collections::BTreeMap;
 use std::path::Path;
 
+#[cfg(test)]
 std::thread_local! {
     pub(in crate::documents) static ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-pub(in crate::documents) fn observe(
+pub(in crate::documents) fn checked_views(
     root: &Path,
     plans: &[DocumentPlan],
     slots: &BTreeMap<String, CheckedSlot>,
-) {
+) -> FixedViews {
     let paper = plans
         .iter()
         .find(|plan| plan.document == "paper-pilot" && plan.language == "en")
@@ -56,31 +57,12 @@ pub(in crate::documents) fn observe(
         .collect::<Vec<_>>();
     let files = inputs.iter().map(String::as_str).collect::<Vec<_>>();
     let views = load(&files, &native).unwrap();
-    check_layouts(&views);
-    let _ = candidates(&views);
-    STAGE_A.set(Some(views));
-}
-
-fn plain(cell: &Cell) -> String {
-    let normalized = cell.raw.replace(r"\textperiodcentered\ ", "· ");
-    let source = normalized.trim();
-    let text = source
-        .strip_prefix(r"\textbf{")
-        .and_then(|body| body.strip_suffix('}'))
-        .unwrap_or(source);
-    if !ftoo_manifest::reader_label_literals(text).is_empty() {
-        return "Example".into();
+    #[cfg(test)]
+    if ACTIVE.get() {
+        legacy::check_layouts(&views);
+        let _ = candidates(&views);
     }
-    assert!(
-        !text.contains(['\\', '{', '}', '|', '$', '<', '>', '&']),
-        "{text}"
-    );
-    text.replace("---", "—")
-        .replace("--", "–")
-        .replace('~', " ")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+    views
 }
 
 fn row<T>(cells: Vec<T>) -> Vec<TableCell<T>> {
@@ -97,328 +79,352 @@ fn row<T>(cells: Vec<T>) -> Vec<TableCell<T>> {
         .collect()
 }
 
-// Preserve runs that must be resolved together in one physical cell.
-// Geometry is checked before any target tries to admit the inline content.
-fn check_layouts(views: &FixedViews) {
-    let check = |header: &[Cell], rows: Vec<Vec<Vec<&Cell>>>| {
-        let grid = StructuredTable::new(
-            vec![TableColumn::Left; header.len()],
-            TableRows {
-                header: vec![row(header.iter().map(|cell| vec![cell]).collect())],
-                body: rows.into_iter().map(row).collect(),
-                footer: Vec::new(),
-            },
-        )
-        .unwrap();
-        grid.rows().body.len()
-    };
-    let ledger = views
-        .ledger
-        .rows
-        .iter()
-        .map(|r| {
-            vec![
-                vec![&r.key],
-                vec![&r.status],
-                vec![&r.dimension],
-                vec![&r.trades],
-                vec![&r.site],
-            ]
-        })
-        .collect();
-    assert_eq!(check(&views.ledger.header, ledger), 13);
-    let evidence = views
-        .evidence
-        .rows
-        .iter()
-        .map(|r| {
-            vec![
-                vec![&r.key],
-                vec![&r.back_edge.0, &r.back_edge.1],
-                vec![&r.warrants],
-                vec![&r.reading],
-            ]
-        })
-        .collect();
-    assert_eq!(check(&views.evidence.header, evidence), 6);
-    let branches = views
-        .branches
-        .rows
-        .iter()
-        .map(|record| record.iter().map(|cell| vec![cell]).collect())
-        .collect();
-    assert_eq!(check(&views.branches.header, branches), 5);
-    for table in [&views.rulings, &views.equivalences] {
-        assert_eq!(table.rows.len(), 0);
-        assert_eq!(check(&table.header, vec![]), 0);
-    }
-    let concordance = views
-        .concordance
-        .rows
-        .iter()
-        .map(|r| {
-            let mut last = r.cites.iter().collect::<Vec<_>>();
-            last.push(&r.stopsat);
-            vec![vec![&r.departure], vec![&r.tag], last]
-        })
-        .collect();
-    assert_eq!(check(&views.concordance.header, concordance), 34);
-    let index = views
-        .index
-        .groups
-        .iter()
-        .flat_map(|group| &group.rows)
-        .map(|[tag, referent, kind]| {
-            // One synthetic destination exercises both links independently of pagination.
-            vec![vec![tag], vec![referent], vec![kind], vec![tag]]
-        })
-        .collect();
-    assert_eq!(check(&views.index.header, index), 329);
-}
-
-use crate::documents::display::Content::{Group, Link, Strong, Text};
-use crate::documents::display::{Content, Grid};
-
-fn fixed(key: &str, caption: &str, header: &[Cell], rows: Vec<Vec<Content>>) -> Grid {
-    let labels = header.iter().map(|cell| Text(plain(cell))).collect();
-    Grid::new(key, caption, &"l".repeat(header.len()), labels, rows).expect("checked geometry")
-}
-
-fn index_grid(views: &FixedViews) -> Grid {
-    let mut rows = Vec::new();
-    // Exactly one synthetic locator exercises both link positions without a page inventory.
-    let sample_key = plain(&views.index.groups[0].rows[0][0]);
-    for group in &views.index.groups {
-        rows.push(vec![
-            Strong(format!("{}:", plain(&group.name))),
-            Strong(format!("{} bound tags", group.rows.len())),
-            Text(String::new()),
-            Text(String::new()),
-        ]);
-        for [tag, referent, kind] in &group.rows {
-            let key = plain(tag);
-            let (label, location) = (key == sample_key).then_some(("Example", 1)).map_or_else(
-                || (Text(key.clone()), Text("No sample destination".into())),
-                |target| {
-                    let href = format!("../../../generated/paper/paper.pdf#page={}", target.1);
-                    (
-                        Link(key.clone(), href.clone()),
-                        Link(target.0.to_owned(), href),
-                    )
-                },
-            );
-            rows.push(vec![
-                label,
-                Text(plain(referent)),
-                Text(plain(kind)),
-                location,
-            ]);
+/// The retained literal observations use the original 086 projection.
+#[cfg(test)]
+pub(in crate::documents) mod legacy {
+    use super::*;
+    fn plain(cell: &Cell) -> String {
+        let normalized = cell.raw.replace(r"\textperiodcentered\ ", "· ");
+        let source = normalized.trim();
+        let text = source
+            .strip_prefix(r"\textbf{")
+            .and_then(|body| body.strip_suffix('}'))
+            .unwrap_or(source);
+        if !ftoo_manifest::reader_label_literals(text).is_empty() {
+            return "Example".into();
         }
-    }
-    assert_eq!(rows.len(), 358);
-    fixed(
-        "visible-index",
-        "Sample index geometry",
-        &views.index.header,
-        rows,
-    )
-}
-
-fn sample_grids(views: &FixedViews) -> Vec<Grid> {
-    let mut grids = Vec::new();
-    let sample = |cell: &Cell, specimen: &str| {
-        let value = cell.raw.trim();
-        if !ftoo_manifest::reader_label_literals(value).is_empty()
-            || value.contains(['\\', '$', '{', '}', '&', '<', '>', '|'])
-        {
-            Text(specimen.into())
-        } else {
-            Text(plain(cell))
-        }
-    };
-    let ledger = views
-        .ledger
-        .rows
-        .iter()
-        .map(|r| {
-            vec![
-                sample(&r.key, "c:lam"),
-                sample(&r.status, "held"),
-                sample(&r.dimension, "Length per time"),
-                sample(&r.trades, "the held weighting"),
-                sample(&r.site, "never posted"),
-            ]
-        })
-        .collect();
-    grids.push(fixed(
-        "ledger",
-        "Constants ledger (sample cells)",
-        &views.ledger.header,
-        ledger,
-    ));
-    let evidence = views
-        .evidence
-        .rows
-        .iter()
-        .map(|r| {
-            vec![
-                sample(&r.key, "c:lam"),
-                Text("Evidence source → checked claim".into()),
-                sample(&r.warrants, "Applicability under the stated condition"),
-                sample(&r.reading, "A change in the reading at the same site."),
-            ]
-        })
-        .collect();
-    grids.push(fixed(
-        "evidence",
-        "Evidence (sample cells)",
-        &views.evidence.header,
-        evidence,
-    ));
-    let branches = views
-        .branches
-        .rows
-        .iter()
-        .map(|record| {
-            record
-                .iter()
-                .zip(["Transition site", "Holds", "Breaks", "Requires a bound"])
-                .map(|(cell, value)| sample(cell, value))
-                .collect()
-        })
-        .collect();
-    grids.push(fixed(
-        "branches",
-        "Branch ledger (sample cells)",
-        &views.branches.header,
-        branches,
-    ));
-    let concordance = views
-        .concordance
-        .rows
-        .iter()
-        .map(|r| {
-            vec![
-                Text(format!("d:{}", plain(&r.departure))),
-                sample(&r.tag, "e:pow"),
-                Text(format!(
-                    "{} · {}",
-                    r.cites.iter().map(plain).collect::<Vec<_>>().join(", "),
-                    sample(&r.stopsat, "Only the checked comparison").value()
-                )),
-            ]
-        })
-        .collect();
-    grids.push(fixed(
-        "concordance",
-        "Concordance E (sample cells)",
-        &views.concordance.header,
-        concordance,
-    ));
-    grids
-}
-
-pub(super) fn candidates(views: &FixedViews) -> (String, String) {
-    let mut grids = Vec::new();
-    for table in [&views.rulings, &views.equivalences] {
-        assert_eq!(table.rows.len(), 0);
-        let id = table.key.replace(':', "-");
-        grids.push(fixed(&id, &plain(&table.caption), &table.header, vec![]));
-    }
-    grids.push(index_grid(views));
-    grids.extend(sample_grids(views));
-    let heads = ["Rule", "Reading", "Condition"]
-        .map(|v| Text(v.into()))
-        .to_vec();
-    grids.push(
-        crate::documents::display::Grid::new(
-            "table-1",
-            "Two readings",
-            "lll",
-            heads,
-            vec![
-                vec![Group("Bounds shared by both readings".into())],
-                vec![
-                    Strong("First".into()),
-                    Text(
-                        "The first reading keeps the long expression in the cell with its context."
-                            .into(),
-                    ),
-                    Text("Checked".into()),
-                ],
-                vec![
-                    Text("Second".into()),
-                    Link(
-                        "See the visible-label index".into(),
-                        "#visible-index".into(),
-                    ),
-                    Text("Only after the check".into()),
-                ],
-            ],
-        )
-        .unwrap(),
-    );
-    let mut html = String::from(
-        "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Tables</title><style>section{overflow:auto}th,td{text-align:left;vertical-align:top;padding:.5em}caption{text-align:left;font-weight:bold}</style><body>\n",
-    );
-    let mut forge = Vec::new();
-    let mut anchors = std::collections::BTreeSet::new();
-    for table in &grids {
-        assert!(anchors.insert(&table.key));
-        let tex = crate::documents::latex::grid(table);
-        if let Some(fragment) = crate::documents::markdown::grid(table) {
-            assert_eq!(
-                crate::documents::markdown::recover_grid(table, &fragment).as_ref(),
-                Some(&tex)
-            );
-            forge.push(fragment);
-        } else {
-            assert!(table.ordered().flatten().any(|cell| cell.column_span > 1));
-        }
-        assert_eq!(
-            crate::documents::latex::recover_grid(table, &tex),
-            Some(tex)
+        assert!(
+            !text.contains(['\\', '{', '}', '|', '$', '<', '>', '&']),
+            "{text}"
         );
-        let node = crate::documents::html::grid(table);
-        let mut source = String::new();
-        crate::documents::html::serialize(&node, &mut source);
-        let recovered =
-            crate::documents::html_recovery::library_fragment(&source).expect("parsed grid");
-        assert!(crate::documents::html_recovery::recover_grid(
-            &recovered, table
-        ));
-        html.push_str(&source);
-        html.push('\n');
+        text.replace("---", "—")
+            .replace("--", "–")
+            .replace('~', " ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
     }
-    html.push_str("</body></html>\n");
-    (html, format!("{}\n", forge.join("\n\n")))
-}
 
-std::thread_local! {
-    pub(in crate::documents) static STAGE_A: std::cell::Cell<Option<FixedViews>> = const { std::cell::Cell::new(None) };
-}
+    // Preserve runs that must be resolved together in one physical cell.
+    // Geometry is checked before any target tries to admit the inline content.
+    pub(super) fn check_layouts(views: &FixedViews) {
+        let check = |header: &[Cell], rows: Vec<Vec<Vec<&Cell>>>| {
+            let grid = StructuredTable::new(
+                vec![TableColumn::Left; header.len()],
+                TableRows {
+                    header: vec![row(header.iter().map(|cell| vec![cell]).collect())],
+                    body: rows.into_iter().map(row).collect(),
+                    footer: Vec::new(),
+                },
+            )
+            .unwrap();
+            grid.rows().body.len()
+        };
+        let ledger = views
+            .ledger
+            .rows
+            .iter()
+            .map(|r| {
+                vec![
+                    vec![&r.key],
+                    vec![&r.status],
+                    vec![&r.dimension],
+                    vec![&r.trades],
+                    vec![&r.site],
+                ]
+            })
+            .collect();
+        assert_eq!(check(&views.ledger.header, ledger), 13);
+        let evidence = views
+            .evidence
+            .rows
+            .iter()
+            .map(|r| {
+                vec![
+                    vec![&r.key],
+                    vec![&r.back_edge.0, &r.back_edge.1],
+                    vec![&r.warrants],
+                    vec![&r.reading],
+                ]
+            })
+            .collect();
+        assert_eq!(check(&views.evidence.header, evidence), 6);
+        let branches = views
+            .branches
+            .rows
+            .iter()
+            .map(|record| record.iter().map(|cell| vec![cell]).collect())
+            .collect();
+        assert_eq!(check(&views.branches.header, branches), 5);
+        for table in [&views.rulings, &views.equivalences] {
+            assert_eq!(table.rows.len(), 0);
+            assert_eq!(check(&table.header, vec![]), 0);
+        }
+        let concordance = views
+            .concordance
+            .rows
+            .iter()
+            .map(|r| {
+                let mut last = r.cites.iter().collect::<Vec<_>>();
+                last.push(&r.stopsat);
+                vec![vec![&r.departure], vec![&r.tag], last]
+            })
+            .collect();
+        assert_eq!(check(&views.concordance.header, concordance), 34);
+        let index = views
+            .index
+            .groups
+            .iter()
+            .flat_map(|group| &group.rows)
+            .map(|[tag, referent, kind]| {
+                // One synthetic destination exercises both links independently of pagination.
+                vec![vec![tag], vec![referent], vec![kind], vec![tag]]
+            })
+            .collect();
+        assert_eq!(check(&views.index.header, index), 329);
+    }
 
+    use crate::documents::display::Content::{Group, Link, Strong, Text};
+    use crate::documents::display::{Content, Grid};
+
+    fn fixed(key: &str, caption: &str, header: &[Cell], rows: Vec<Vec<Content>>) -> Grid {
+        let labels = header.iter().map(|cell| Text(plain(cell))).collect();
+        Grid::new(key, caption, &"l".repeat(header.len()), labels, rows).expect("checked geometry")
+    }
+
+    fn index_grid(views: &FixedViews) -> Grid {
+        let mut rows = Vec::new();
+        // Exactly one synthetic locator exercises both link positions without a page inventory.
+        let sample_key = plain(&views.index.groups[0].rows[0][0]);
+        for group in &views.index.groups {
+            rows.push(vec![
+                Strong(format!("{}:", plain(&group.name))),
+                Strong(format!("{} bound tags", group.rows.len())),
+                Text(String::new()),
+                Text(String::new()),
+            ]);
+            for [tag, referent, kind] in &group.rows {
+                let key = plain(tag);
+                let (label, location) = (key == sample_key).then_some(("Example", 1)).map_or_else(
+                    || (Text(key.clone()), Text("No sample destination".into())),
+                    |target| {
+                        let href = format!("../../../generated/paper/paper.pdf#page={}", target.1);
+                        (
+                            Link(key.clone(), href.clone()),
+                            Link(target.0.to_owned(), href),
+                        )
+                    },
+                );
+                rows.push(vec![
+                    label,
+                    Text(plain(referent)),
+                    Text(plain(kind)),
+                    location,
+                ]);
+            }
+        }
+        assert_eq!(rows.len(), 358);
+        fixed(
+            "visible-index",
+            "Sample index geometry",
+            &views.index.header,
+            rows,
+        )
+    }
+
+    fn sample_grids(views: &FixedViews) -> Vec<Grid> {
+        let mut grids = Vec::new();
+        let sample = |cell: &Cell, specimen: &str| {
+            let value = cell.raw.trim();
+            if !ftoo_manifest::reader_label_literals(value).is_empty()
+                || value.contains(['\\', '$', '{', '}', '&', '<', '>', '|'])
+            {
+                Text(specimen.into())
+            } else {
+                Text(plain(cell))
+            }
+        };
+        let ledger = views
+            .ledger
+            .rows
+            .iter()
+            .map(|r| {
+                vec![
+                    sample(&r.key, "c:lam"),
+                    sample(&r.status, "held"),
+                    sample(&r.dimension, "Length per time"),
+                    sample(&r.trades, "the held weighting"),
+                    sample(&r.site, "never posted"),
+                ]
+            })
+            .collect();
+        grids.push(fixed(
+            "ledger",
+            "Constants ledger (sample cells)",
+            &views.ledger.header,
+            ledger,
+        ));
+        let evidence = views
+            .evidence
+            .rows
+            .iter()
+            .map(|r| {
+                vec![
+                    sample(&r.key, "c:lam"),
+                    Text("Evidence source → checked claim".into()),
+                    sample(&r.warrants, "Applicability under the stated condition"),
+                    sample(&r.reading, "A change in the reading at the same site."),
+                ]
+            })
+            .collect();
+        grids.push(fixed(
+            "evidence",
+            "Evidence (sample cells)",
+            &views.evidence.header,
+            evidence,
+        ));
+        let branches = views
+            .branches
+            .rows
+            .iter()
+            .map(|record| {
+                record
+                    .iter()
+                    .zip(["Transition site", "Holds", "Breaks", "Requires a bound"])
+                    .map(|(cell, value)| sample(cell, value))
+                    .collect()
+            })
+            .collect();
+        grids.push(fixed(
+            "branches",
+            "Branch ledger (sample cells)",
+            &views.branches.header,
+            branches,
+        ));
+        let concordance = views
+            .concordance
+            .rows
+            .iter()
+            .map(|r| {
+                vec![
+                    Text(format!("d:{}", plain(&r.departure))),
+                    sample(&r.tag, "e:pow"),
+                    Text(format!(
+                        "{} · {}",
+                        r.cites.iter().map(plain).collect::<Vec<_>>().join(", "),
+                        sample(&r.stopsat, "Only the checked comparison").value()
+                    )),
+                ]
+            })
+            .collect();
+        grids.push(fixed(
+            "concordance",
+            "Concordance E (sample cells)",
+            &views.concordance.header,
+            concordance,
+        ));
+        grids
+    }
+
+    pub(in crate::documents::fixed_views) fn candidates(views: &FixedViews) -> (String, String) {
+        let mut grids = Vec::new();
+        for table in [&views.rulings, &views.equivalences] {
+            assert_eq!(table.rows.len(), 0);
+            let id = table.key.replace(':', "-");
+            grids.push(fixed(&id, &plain(&table.caption), &table.header, vec![]));
+        }
+        grids.push(index_grid(views));
+        grids.extend(sample_grids(views));
+        let heads = ["Rule", "Reading", "Condition"]
+            .map(|v| Text(v.into()))
+            .to_vec();
+        grids.push(
+            crate::documents::display::Grid::new(
+                "table-1",
+                "Two readings",
+                "lll",
+                heads,
+                vec![
+                    vec![Group("Bounds shared by both readings".into())],
+                    vec![
+                        Strong("First".into()),
+                        Text(
+                            "The first reading keeps the long expression in the cell with its context."
+                                .into(),
+                        ),
+                        Text("Checked".into()),
+                    ],
+                    vec![
+                        Text("Second".into()),
+                        Link(
+                            "See the visible-label index".into(),
+                            "#visible-index".into(),
+                        ),
+                        Text("Only after the check".into()),
+                    ],
+                ],
+            )
+            .unwrap(),
+        );
+        let mut html = String::from(
+            "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Tables</title><style>section{overflow:auto}th,td{text-align:left;vertical-align:top;padding:.5em}caption{text-align:left;font-weight:bold}</style><body>\n",
+        );
+        let mut forge = Vec::new();
+        let mut anchors = std::collections::BTreeSet::new();
+        for table in &grids {
+            assert!(anchors.insert(&table.key));
+            let tex = crate::documents::latex::grid(table);
+            if let Some(fragment) = crate::documents::markdown::grid(table) {
+                assert_eq!(
+                    crate::documents::markdown::recover_grid(table, &fragment).as_ref(),
+                    Some(&tex)
+                );
+                forge.push(fragment);
+            } else {
+                assert!(table.ordered().flatten().any(|cell| cell.column_span > 1));
+            }
+            assert_eq!(
+                crate::documents::latex::recover_grid(table, &tex),
+                Some(tex)
+            );
+            let node = crate::documents::html::grid(table);
+            let mut source = String::new();
+            crate::documents::html::serialize(&node, &mut source);
+            let recovered =
+                crate::documents::html_recovery::library_fragment(&source).expect("parsed grid");
+            assert!(crate::documents::html_recovery::recover_grid(
+                &recovered, table
+            ));
+            html.push_str(&source);
+            html.push('\n');
+        }
+        html.push_str("</body></html>\n");
+        (html, format!("{}\n", forge.join("\n\n")))
+    }
+
+    std::thread_local! {
+        pub(in crate::documents) static STAGE_A: std::cell::Cell<Option<FixedViews>> = const { std::cell::Cell::new(None) };
+    }
+}
+#[cfg(test)]
+pub(super) use legacy::candidates;
+#[cfg(test)]
 pub(in crate::documents) fn project_tables(write_files: bool) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let views = STAGE_A.take().expect("checked document views");
-    stage_a::project(&root, &views, write_files);
+    let views = legacy::STAGE_A.take().expect("checked document views");
+    screens::project(&root, &views, write_files, "086a");
 }
 
-// Stage A uses the checked fixed inputs and physical source in the same order.
-// None of these projections participates in normal document preparation.
-pub(super) mod stage_a {
+/// The fixed projections join authored tables in physical source order.
+pub(in crate::documents) mod screens {
     use super::{Cell, FixedViews, Path, StructuredTable, TableColumn, TableRows, row};
+    use crate::documents::destinations::table_fragment as fragment;
     use crate::documents::fixed_views::{Syntax, group, uncomment};
+    use crate::documents::plan::TableWitness as Witness;
     use std::collections::BTreeMap;
     use std::fmt::Write as _;
 
     type Rows = Vec<Vec<String>>;
-
-    struct Witness {
-        title: String,
-        key: String,
-        grid: StructuredTable<String>,
-    }
 
     fn witness(title: String, key: String, header: Vec<String>, body: Rows) -> Witness {
         let width = header.len().max(body.first().map_or(0, Vec::len));
@@ -815,6 +821,7 @@ for key, site in index_locations(pages, set(sys.argv[1].splitlines())).items():
         locations: &'a BTreeMap<String, String>,
         routes: BTreeMap<String, String>,
         html: bool,
+        rich: bool,
     }
 
     impl Projection<'_> {
@@ -901,16 +908,20 @@ for key, site in index_locations(pages, set(sys.argv[1].splitlines())).items():
                 .replace("\\|", "\\Vert ");
             assert!(!formula.contains(['|', '\n']), "{formula}");
             if self.html {
-                self.notation.mathml_inline(&formula).unwrap().unwrap()
-            } else {
-                let safe = formula
-                    .replace("\\operatorname*", "\\mathrm")
-                    .replace("\\operatorname", "\\mathrm");
-                format!("$`{safe}`$")
+                return self.notation.mathml_inline(&formula).unwrap().unwrap();
             }
+            let safe = crate::documents::plan::forge_inline_math(&formula);
+            format!("$`{safe}`$")
         }
 
         fn link(&self, key: &str, reference: bool) -> String {
+            if self.rich && reference && (key.starts_with("tbl:") || key.starts_with("xtbl:")) {
+                assert!(
+                    self.locations.contains_key(key),
+                    "missing table number {key}"
+                );
+                assert!(self.routes[key].starts_with('#'), "foreign table {key}");
+            }
             let label = if reference {
                 self.locations.get(key).map_or(key, String::as_str)
             } else {
@@ -1025,13 +1036,17 @@ for key, site in index_locations(pages, set(sys.argv[1].splitlines())).items():
         }
     }
 
-    fn fragment(key: &str) -> String {
-        format!("table-{}", key.replace(':', "-"))
-    }
-
     fn render(table: &Witness, target: &Projection<'_>) -> String {
         let grid = table.grid.rows();
         let id = fragment(&table.key);
+        if target.rich {
+            let runs = |text: &str| target.runs(text);
+            return if target.html {
+                crate::documents::html::candidate_grid(table, &id, runs)
+            } else {
+                crate::documents::markdown::candidate_grid(table, &id, runs)
+            };
+        }
         let caption = target.runs(&table.title);
         let mut out = String::new();
         if target.html {
@@ -1100,9 +1115,27 @@ for key, site in index_locations(pages, set(sys.argv[1].splitlines())).items():
         let grid = table.grid.rows();
         let data = grid.header.iter().chain(&grid.body);
         let id = fragment(&table.key);
-        let caption = target.runs(&table.title);
+        let expected_runs = |source: &str| {
+            let raw = target.runs(source);
+            if !target.rich || !target.html {
+                return raw;
+            }
+            // The DOM serializer expands empty MathML elements and normalizes entities.
+            let span = format!("<span>{raw}</span>");
+            let node = crate::documents::html_recovery::library_fragment(&span).unwrap();
+            let mut canonical = String::new();
+            crate::documents::html::serialize(&node, &mut canonical);
+            canonical[6..canonical.len() - 7].to_owned()
+        };
+        let caption = expected_runs(&table.title);
         if target.html {
-            let Some(mut tail) = output.strip_prefix(&format!("<section id=\"{id}\"><table>"))
+            let focus = if target.rich {
+                " class=\"table-scroll\" tabindex=\"0\" aria-label=\"Scrollable table\""
+            } else {
+                ""
+            };
+            let Some(mut tail) =
+                output.strip_prefix(&format!("<section id=\"{id}\"{focus}><table>"))
             else {
                 return false;
             };
@@ -1139,7 +1172,7 @@ for key, site in index_locations(pages, set(sys.argv[1].splitlines())).items():
                         };
                         let Some(after) = tail
                             .strip_prefix(open)
-                            .and_then(|s| s.strip_prefix(&target.runs(&cell.content)))
+                            .and_then(|s| s.strip_prefix(&expected_runs(&cell.content)))
                             .and_then(|s| s.strip_prefix(close))
                         else {
                             return false;
@@ -1201,8 +1234,81 @@ for key, site in index_locations(pages, set(sys.argv[1].splitlines())).items():
         lines.next().is_none()
     }
 
+    const PAGE_LIMIT: usize = 28;
+
     fn cost(text: &str) -> usize {
         text.matches("$`").count()
+    }
+
+    #[test]
+    fn markdown_table_page_boundary() {
+        let math = "$`x`$".repeat(PAGE_LIMIT);
+        let pages = markdown_files(&[math]);
+        assert_eq!(pages.len(), 2);
+        for (_, page) in pages {
+            assert_eq!(cost(&page), 28);
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "29 expressions")]
+    fn markdown_table_overflow_refuses() {
+        markdown_files(&["$`x`$".repeat(29)]);
+    }
+
+    #[test]
+    fn support_required_089_mutation_recovery() {
+        let graph = ftoo_manifest::seed().unwrap();
+        let book = ftoo_manifest::addressing(&graph).unwrap();
+        let catalogue = ftoo_manifest::notation(&book).unwrap();
+        let notation = crate::notation::prepare_notation(&catalogue).unwrap();
+        let sites = BTreeMap::from([("xtbl:L".into(), "Table 1".into())]);
+        let table = witness(
+            "Caption".into(),
+            "xtbl:L".into(),
+            vec!["Name".into(), "Owner".into()],
+            vec![vec!["Opening".into(), r"\zcref{xtbl:L}".into()]],
+        );
+        for html in [true, false] {
+            let target = Projection {
+                notation: &notation,
+                locations: &sites,
+                routes: BTreeMap::from([("xtbl:L".into(), "#table-xtbl-L".into())]),
+                html,
+                rich: true,
+            };
+            let block = render(&table, &target);
+            assert!(recover(&table, &block, &target));
+            assert!(block.contains("href=\""));
+            let broken = if target.html {
+                block.replacen("<tr>", "<tr><td></td>", 1)
+            } else {
+                block.replacen(" |", " | shifted |", 1)
+            };
+            assert!(!recover(&table, &broken, &target));
+            let forged = block.replacen("id=\"", "id=\"other-", 1);
+            assert!(!recover(&table, &forged, &target));
+            if block.contains("href=\"") {
+                let misdirected = block.replacen("href=\"", "href=\"elsewhere-", 1);
+                assert!(!recover(&table, &misdirected, &target));
+            }
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "row and repeated header exceed 28 expressions")]
+    fn markdown_table_oversized_row_refuses() {
+        let math = "$`x`$";
+        let header = format!("| {math} |\n| --- |\n");
+        let line = math.repeat(PAGE_LIMIT);
+        check_row_budget("overflow", &header, &line);
+    }
+
+    fn check_row_budget(key: &str, header: &str, line: &str) {
+        assert!(
+            cost(header) + cost(line) <= PAGE_LIMIT,
+            "{key}: row and repeated header exceed {PAGE_LIMIT} expressions"
+        );
     }
 
     fn pages(tables: &[Witness], target: &Projection<'_>, context: &str) -> Vec<String> {
@@ -1212,26 +1318,22 @@ for key, site in index_locations(pages, set(sys.argv[1].splitlines())).items():
         } else {
             String::new()
         };
+        if target.rich && target.html {
+            let style = crate::documents::html::TABLE_LAYOUT_CSS;
+            page = page.replace("</style>", &format!("{style}</style>"));
+        }
         for table in tables {
             let block = render(table, target);
-            assert!(recover(table, &block, target), "{}", table.key);
-            let broken = if target.html {
-                block.replacen("<tr>", "<tr><td></td>", 1)
-            } else {
-                block.replacen(" |", " | shifted |", 1)
-            };
-            assert!(!recover(table, &broken, target));
-            let forged = block.replacen("id=\"", "id=\"other-", 1);
-            assert!(!recover(table, &forged, target));
-            if block.contains("href=\"") {
-                let misdirected = block.replacen("href=\"", "href=\"elsewhere-", 1);
-                assert!(!recover(table, &misdirected, target));
+            if target.rich && target.html {
+                let parsed = crate::documents::html_recovery::library_fragment(&block);
+                assert!(parsed.is_some(), "{}", table.key);
             }
+            assert!(recover(table, &block, target), "{}", table.key);
             if target.html {
                 writeln!(page, "{block}").unwrap();
                 continue;
             }
-            if cost(&block) + cost(&page) > 28 && !page.is_empty() {
+            if cost(&block) + cost(&page) > PAGE_LIMIT && !page.is_empty() {
                 pages.push(std::mem::take(&mut page));
             }
             let (title, grid) = block.split_once("\n\n").unwrap();
@@ -1241,7 +1343,8 @@ for key, site in index_locations(pages, set(sys.argv[1].splitlines())).items():
             writeln!(page, "{title}\n").unwrap();
             page.push_str(&header);
             for line in rows {
-                if cost(&page) + cost(line) > 28 {
+                check_row_budget(&table.key, &header, line);
+                if cost(&page) + cost(line) > PAGE_LIMIT {
                     pages.push(std::mem::take(&mut page));
                     writeln!(page, "<!-- table {} continued -->", table.key).unwrap();
                     page.push_str(&header);
@@ -1254,7 +1357,11 @@ for key, site in index_locations(pages, set(sys.argv[1].splitlines())).items():
             .split("\n\n")
             .filter(|s| s.contains("\\zcref{xtbl:L}"))
         {
-            writeln!(page, "{}\n", target.runs(paragraph)).unwrap();
+            let context = target.runs(paragraph);
+            if !target.html && cost(&page) + cost(&context) > PAGE_LIMIT {
+                pages.push(std::mem::take(&mut page));
+            }
+            writeln!(page, "{context}\n").unwrap();
         }
         if target.html {
             page.push_str("</body></html>\n");
@@ -1289,7 +1396,12 @@ for key, site in index_locations(pages, set(sys.argv[1].splitlines())).items():
         paper
     }
 
-    fn freeze(folder: &Path, files: Vec<(String, String)>, write_files: bool) {
+    #[cfg(test)]
+    pub(in crate::documents) fn freeze(
+        folder: &Path,
+        files: Vec<(String, String)>,
+        write_files: bool,
+    ) {
         for (file, bytes) in files {
             let path = folder.join(file);
             if write_files {
@@ -1336,7 +1448,8 @@ for key, site in index_locations(pages, set(sys.argv[1].splitlines())).items():
                     writeln!(out, "{rest}").unwrap();
                 }
                 let body = format!("{}\n", out.trim_end());
-                assert!(cost(&body) <= 28);
+                let count = cost(&body);
+                assert!(count <= PAGE_LIMIT, "{count} expressions");
                 assert!(!body.contains("<table") && !body.contains("\\operatorname"));
                 assert!(!body.contains("\\\\#"));
                 assert!(!body.replace("$`", "").replace("`$", "").contains('$'));
@@ -1346,11 +1459,29 @@ for key, site in index_locations(pages, set(sys.argv[1].splitlines())).items():
         files
     }
 
+    #[cfg(test)]
     pub(in crate::documents::fixed_views) fn project(
         root: &Path,
         views: &FixedViews,
         write_files: bool,
+        revision: &str,
     ) {
+        for (name, files) in emit(root, views, revision) {
+            let folder = root
+                .join("registry/markdown-inline-styles/candidates")
+                .join(revision)
+                .join(name);
+            freeze(&folder, files, write_files);
+        }
+    }
+
+    #[allow(clippy::too_many_lines)] // Resolve all document-local routes before projection.
+    pub(in crate::documents) fn emit(
+        root: &Path,
+        views: &FixedViews,
+        revision: &str,
+    ) -> BTreeMap<String, Vec<(String, String)>> {
+        let mut output = BTreeMap::new();
         let dir = root.join("documents/paper");
         let explainer = dir.join("explainer/explainer.tex");
         let explanation = std::fs::read_to_string(&explainer).unwrap();
@@ -1358,6 +1489,9 @@ for key, site in index_locations(pages, set(sys.argv[1].splitlines())).items():
         let paper = paper_tables(root, views, &locations);
         let short = direct(&explainer);
         assert_eq!((short.len(), paper.len()), (3, 43));
+        if revision == "089a" {
+            crate::documents::plan::check_table_witnesses(&paper);
+        }
 
         let graph = ftoo_manifest::seed().unwrap();
         let book = ftoo_manifest::addressing(&graph).unwrap();
@@ -1384,18 +1518,27 @@ for key, site in index_locations(pages, set(sys.argv[1].splitlines())).items():
                             );
                         }
                     }
+                    if revision == "089a" {
+                        crate::documents::destinations::table_sites(
+                            tables
+                                .iter()
+                                .map(|table| (table.key.as_str(), table.title.as_str())),
+                            &lookup.paired,
+                            &mut sites,
+                            &mut routes,
+                            !context.is_empty(),
+                        );
+                    }
                     let mut counter = 0;
                     for table in tables {
-                        let local = format!("#{}", fragment(&table.key));
-                        let previous = routes.insert(table.key.clone(), local);
-                        assert!(
-                            !previous.is_some_and(|route| route.starts_with('#')),
-                            "{}",
-                            table.key
-                        );
-                        if !table.title.is_empty() {
-                            counter += 1;
-                            sites.insert(table.key.clone(), format!("Table {counter}"));
+                        if revision == "086a" {
+                            let local = format!("#{}", fragment(&table.key));
+                            let previous = routes.insert(table.key.clone(), local);
+                            assert!(!previous.is_some_and(|route| route.starts_with('#')));
+                            if !table.title.is_empty() {
+                                counter += 1;
+                                sites.insert(table.key.clone(), format!("Table {counter}"));
+                            }
                         }
                         for (i, record) in table.grid.rows().body.iter().enumerate() {
                             let first = &record[0].content;
@@ -1405,7 +1548,16 @@ for key, site in index_locations(pages, set(sys.argv[1].splitlines())).items():
                                 let mut args = &first[first.find('{').unwrap()..];
                                 let key = argument(&mut args);
                                 routes.insert(key.into(), format!("#{}", fragment(key)));
-                                sites.insert(key.into(), (i + 1).to_string());
+                                let number =
+                                    if revision == "089a" && first.starts_with("\\appblockrow") {
+                                        let table_number =
+                                            sites[&table.key].strip_prefix("Table ").unwrap();
+                                        let section = table_number.split_once('.').unwrap().0;
+                                        format!("{section}.{}", i + 1)
+                                    } else {
+                                        (i + 1).to_string()
+                                    };
+                                sites.insert(key.into(), number);
                             }
                         }
                     }
@@ -1414,6 +1566,7 @@ for key, site in index_locations(pages, set(sys.argv[1].splitlines())).items():
                         locations: &sites,
                         routes,
                         html: true,
+                        rich: revision == "089a",
                     };
                     let html = pages(tables, &target, context).pop().unwrap();
                     assert!(!html.contains("\\("));
@@ -1425,13 +1578,11 @@ for key, site in index_locations(pages, set(sys.argv[1].splitlines())).items():
                             .iter()
                             .all(|(_, file)| !file.contains("[math pending"))
                     );
-                    let folder = root
-                        .join("registry/markdown-inline-styles/candidates/086a")
-                        .join(name);
-                    freeze(&folder, files, write_files);
+                    assert!(output.insert(name.to_owned(), files).is_none());
                 }
                 Ok::<(), crate::notation::NotationAdapterFault>(())
             })
             .unwrap();
+        output
     }
 }

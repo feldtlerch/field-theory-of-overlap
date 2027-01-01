@@ -241,6 +241,7 @@ pub(crate) struct VirtueBinding {
 #[derive(Clone, Debug)]
 pub(super) struct CompanionTarget {
     pub page: usize,
+    pub locator: String,
 }
 
 const COMPANION: &str = "generated/paper/companion-targets.json";
@@ -317,7 +318,11 @@ fn companion_targets(root: &Path) -> Result<BTreeMap<String, CompanionTarget>, P
         {
             return Err(protocol(COMPANION, format!("invalid paired target {key}")));
         }
-        targets.insert(key.to_owned(), CompanionTarget { page });
+        let target = CompanionTarget {
+            page,
+            locator: locator.to_owned(),
+        };
+        targets.insert(key.to_owned(), target);
     }
     if targets.is_empty() {
         return Err(protocol(COMPANION, "empty companion inventory"));

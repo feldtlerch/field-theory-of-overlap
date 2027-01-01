@@ -31,7 +31,13 @@ pub(crate) fn refusal(gaps: &[HtmlGapRow]) -> Result<()> {
         return Ok(());
     }
     Err(PaperFault::Release {
-        part: "HTML block gaps",
+        part: if gaps.iter().all(|row| row.inline_kind == "markdown-table") {
+            "Markdown table gaps"
+        } else if gaps.iter().any(|row| row.inline_kind == "markdown-table") {
+            "HTML and Markdown block gaps"
+        } else {
+            "HTML block gaps"
+        },
         reason: gaps.iter().map(describe).collect::<Vec<_>>().join("; "),
     })
 }

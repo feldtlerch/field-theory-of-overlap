@@ -749,7 +749,12 @@ fn css(plan: &DocumentPlan, fonts: &Fonts) -> String {
     result
 }
 
-pub(super) const TABLE_LAYOUT_CSS: &str = ".table-scroll{max-width:100%;overflow-x:auto;margin:1rem 0}.table-scroll table{border-collapse:collapse;width:100%}.table-scroll th,.table-scroll td{padding:.5em;vertical-align:top;text-align:left;min-width:6em}.table-scroll tr{border-bottom:1px solid #bbb}.table-scroll th[colspan]{text-align:center}.table-scroll caption{font-weight:700;text-align:left}";
+pub(super) const TABLE_REGION: &[(&str, &str)] = &[
+    ("class", "table-scroll"),
+    ("tabindex", "0"),
+    ("aria-label", "Scrollable table"),
+];
+pub(super) const TABLE_LAYOUT_CSS: &str = ".table-scroll{max-width:100%;overflow-x:auto;margin:1rem 0}.table-scroll table{border-collapse:collapse;width:100%}.table-scroll th,.table-scroll td{padding:.5em;vertical-align:top;text-align:left;min-width:6em}.table-scroll tr{border-bottom:1px solid #bbb}.table-scroll th[colspan]{text-align:center}.table-scroll caption{font-weight:700;text-align:left}.table-scroll:focus-visible{outline:3px solid #a34500}";
 
 pub(super) fn has_visible_table(plan: &DocumentPlan) -> bool {
     plan.blocks.iter().enumerate().any(|(index, block)| {
@@ -1844,23 +1849,6 @@ pub(super) fn render_with_prepared(
         return Err(font_failure(plan, "HTML document byte limit"));
     }
     super::html_recovery::check(plan, &fonts, &prepared, known_labels, &output)?;
-    #[cfg(test)]
-    if plan
-        .blocks
-        .iter()
-        .any(|block| block.unit == "block:probe:grouped")
-    {
-        for changed in [
-            output.replace(TABLE_LAYOUT_CSS, ""),
-            output.replace("min-width:6em", "min-width:8em"),
-        ] {
-            assert_ne!(changed, output);
-            assert!(
-                super::html_recovery::check(plan, &fonts, &prepared, known_labels, &changed)
-                    .is_err()
-            );
-        }
-    }
     Ok((output, prepared))
 }
 
@@ -1926,7 +1914,66 @@ pub(super) fn grid(table: &super::display::Grid) -> Node {
     }
     element(
         "section",
-        &[("class", "table-scroll")],
+        TABLE_REGION,
         vec![element("table", &[], children)],
     )
+}
+
+/// Table pages share the production DOM serializer and styles. Rich cell fragments
+/// are parsed before insertion so a cell cannot open a sibling or close a row.
+pub(super) fn candidate_grid(
+    table: &super::plan::TableWitness,
+    id: &str,
+    runs: impl Fn(&str) -> String,
+) -> String {
+    let children = |source: &str| {
+        let span = format!("<span>{}</span>", runs(source));
+        let Some(Node::Element { children, .. }) = super::html_recovery::library_fragment(&span)
+        else {
+            panic!("invalid cell in {}: {span}", table.key)
+        };
+        children
+    };
+    let mut groups = Vec::new();
+    if !table.title.is_empty() {
+        groups.push(element("caption", &[], children(&table.title)));
+    }
+    let grid = table.grid.rows();
+    for (name, rows) in [("thead", &grid.header), ("tbody", &grid.body)] {
+        if rows.is_empty() {
+            continue;
+        }
+        let mut records = Vec::new();
+        for row in rows {
+            let mut cells = Vec::new();
+            for cell in row {
+                let body = children(&cell.content);
+                let node = if cell.column_span == 2 {
+                    element("th", &[("colspan", "2")], body)
+                } else if name == "thead" {
+                    element("th", &[("scope", "col")], body)
+                } else if cell.column == 0 && cell.content.starts_with("\\textbf") {
+                    element("th", &[("scope", "row")], body)
+                } else {
+                    element("td", &[], body)
+                };
+                cells.push(node);
+            }
+            records.push(element("tr", &[], cells));
+        }
+        groups.push(element(name, &[], records));
+    }
+    let node = element(
+        "section",
+        &[
+            ("id", id),
+            ("class", "table-scroll"),
+            ("tabindex", "0"),
+            ("aria-label", "Scrollable table"),
+        ],
+        vec![element("table", &[], groups)],
+    );
+    let mut output = String::new();
+    serialize(&node, &mut output);
+    output
 }

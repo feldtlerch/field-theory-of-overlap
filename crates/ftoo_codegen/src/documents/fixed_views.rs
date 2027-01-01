@@ -860,9 +860,8 @@ fn decode_views(sources: &[&str], native: &[NativeEconRow<'_>]) -> Checked<Fixed
     })
 }
 
-#[cfg(test)]
 #[path = "table_probes.rs"]
-pub(super) mod probes;
+pub(super) mod tables;
 
 #[cfg(test)]
 mod tests {
@@ -880,10 +879,10 @@ mod tests {
     }
 
     #[test]
-    fn support_required_stage_a_projection() {
+    fn support_required_089_legacy_projection() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let views = load(&slices(&sources()), &native()).unwrap();
-        super::probes::stage_a::project(&root, &views, false);
+        super::tables::screens::project(&root, &views, false, "086a");
     }
 
     fn native() -> [NativeEconRow<'static>; 2] {
@@ -1109,7 +1108,7 @@ mod tests {
     fn grid_targets_registers() {
         let views = load(&slices(&sources()), &native()).unwrap();
         assert!(!crate::documents::plan::observing_fixture());
-        let (html, md) = super::probes::candidates(&views);
+        let (html, md) = super::tables::candidates(&views);
         assert_eq!(html.matches("<table>").count(), 8);
         assert!(md.ends_with("|\n"));
         assert_eq!(html.matches("#page=").count(), 2);

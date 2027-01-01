@@ -934,13 +934,18 @@ pub(crate) fn write_slot_recovery(
     fs::create_dir_all(output).map_err(|e| e.to_string())?;
     let mut wrote = false;
     for medium in ["markdown", "html"] {
+        let path = output.join(format!("{medium}-recovery.json"));
         let Some(export) = export_for(medium) else {
+            match fs::remove_file(&path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(format!("{}: {error}", path.display()).into()),
+            }
             continue;
         };
         let bytes =
             serde_json::to_vec_pretty(&export).map_err(|e| PaperFault::Input(e.to_string()))?;
-        fs::write(output.join(format!("{medium}-recovery.json")), bytes)
-            .map_err(|e| e.to_string())?;
+        fs::write(path, bytes).map_err(|e| e.to_string())?;
         wrote = true;
     }
     if !wrote {

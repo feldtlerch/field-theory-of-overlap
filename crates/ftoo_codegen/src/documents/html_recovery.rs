@@ -1919,13 +1919,17 @@ fn stylesheet(plan: &DocumentPlan, fonts: &Fonts, nodes: &[Node]) -> Result<(), 
     {
         return Err(mismatch(plan, "HTML equation layout and focus"));
     }
-    if super::html::has_visible_table(plan) && lines.next() != Some(super::html::TABLE_LAYOUT_CSS) {
+    if super::html::has_visible_table(plan) && !table_style(lines.next()) {
         return Err(mismatch(plan, "HTML table layout"));
     }
     if lines.next().is_some() {
         return Err(mismatch(plan, "HTML stylesheet inventory"));
     }
     Ok(())
+}
+
+pub(super) fn table_style(line: Option<&str>) -> bool {
+    line == Some(super::html::TABLE_LAYOUT_CSS)
 }
 
 fn check_faces(plan: &DocumentPlan, fonts: &Fonts) -> Result<(), DocumentError> {
@@ -3842,7 +3846,7 @@ fn recover_grid_groups(node: &Node, table: &super::display::Grid) -> Option<()> 
         }
     }
 
-    let [inner] = exact_element(node, "section", &[("class", "table-scroll")])? else {
+    let [inner] = exact_element(node, "section", super::html::TABLE_REGION)? else {
         return None;
     };
     let mut groups = exact_element(inner, "table", &[])?.iter();

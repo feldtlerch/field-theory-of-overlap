@@ -2198,6 +2198,46 @@ pub(super) fn expand_heading_markers(
     }
 }
 
+pub(super) fn table_fragment(key: &str) -> String {
+    format!("table-{}", key.replace(':', "-"))
+}
+
+/// Use the checked auxiliary locator for the paper. The explainer's three
+/// caption events belong to a separate counter and a separate fragment set.
+pub(super) fn table_sites<'a>(
+    tables: impl Iterator<Item = (&'a str, &'a str)>,
+    paired: &BTreeMap<String, super::registry::CompanionTarget>,
+    sites: &mut BTreeMap<String, String>,
+    routes: &mut BTreeMap<String, String>,
+    explainer: bool,
+) {
+    let mut ids = BTreeSet::new();
+    let mut ordinal = 0;
+    for (key, title) in tables {
+        let id = table_fragment(key);
+        assert!(ids.insert(id.clone()), "duplicate table destination {id}");
+        let old = routes.insert(key.into(), format!("#{id}"));
+        assert!(!old.is_some_and(|route| route.starts_with('#')));
+        if title.is_empty() || key == "visible-index" {
+            continue;
+        }
+        let locator = if explainer {
+            assert!(key.starts_with("xtbl:"));
+            ordinal += 1;
+            format!("Table {ordinal}")
+        } else {
+            assert!(key.starts_with("tbl:"));
+            let locator = &paired[key].locator;
+            assert!(
+                locator.starts_with("Table ") || locator.starts_with("appendix "),
+                "{key}"
+            );
+            locator.clone()
+        };
+        sites.insert(key.into(), locator);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
