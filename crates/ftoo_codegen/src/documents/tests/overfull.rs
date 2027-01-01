@@ -475,10 +475,13 @@ pub(super) fn support_required_overfull_boxes_refuse_complete_frames_and_restore
     let evidence = &evidence.as_ref().unwrap()[start..];
     let frames: Vec<(String, String, String)> =
         serde_json::from_str(include_str!("../../../tests/fixtures/native/overfull.json"))?;
+    assert_eq!(evidence.len(), 4);
     assert_eq!(frames.len(), 2);
     for (index, ((source, actual, restored), (stdout, stderr, log))) in
         results.into_iter().zip(frames).enumerate()
     {
+        assert!(actual.is_err(), "refusal {index}: {actual:?}");
+        assert!(restored.is_ok(), "restoration {index}: {restored:?}");
         let raw = &evidence[index * 2];
         let stdout = stdout.replace("@SCRATCH@", raw.scratch.to_str().unwrap());
         let stdout = stdout.replace(
@@ -549,7 +552,6 @@ pub(super) fn support_required_overfull_boxes_refuse_complete_frames_and_restore
             Ok(()),
         ));
     }
-    assert_eq!(evidence.len(), 4);
     Ok(())
 }
 

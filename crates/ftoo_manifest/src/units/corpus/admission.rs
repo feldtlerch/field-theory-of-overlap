@@ -799,11 +799,28 @@ fn checked_leaf(
     spend_mask: &BTreeSet<String>,
     parser: &mut EquationLeafParser<'_>,
 ) -> Result<crate::ExprDraft, String> {
-    let (scope, pure) = super::scoped_operand(leaf, true)?;
+    // ADR 088 checks the trailing condition again with its appendix owner at projection.
+    let body = leaf
+        .strip_suffix(r"\text{defined where }\caringcovector{i}{j}\neq0")
+        .filter(|prefix| prefix.contains(r"\quoted"))
+        .unwrap_or(leaf);
+    let (scope, pure) = super::scoped_operand(body, true)?;
     if scope == Some(super::MathScope::Grant) && !spend_mask.contains("c:nu") {
         return Err("ungranted relation".into());
     }
     parser(&pure)
+}
+
+fn stored_display(
+    index: usize,
+    equation: &super::EquationDraft,
+    parse: &mut EquationLeafParser<'_>,
+) -> Result<EquationContainer, SlotFault> {
+    let prepared = EquationContainer::prepare_display(equation.clone(), None, parse);
+    prepared.map_err(|(site, reason)| SlotFault::Equation {
+        index,
+        fault: EquationAdmissionFault::Leaf { site, reason },
+    })
 }
 
 type EquationLeafParser<'a> = dyn FnMut(&str) -> Result<crate::ExprDraft, String> + 'a;
@@ -1093,24 +1110,21 @@ fn admit_slot_inner(
                                     let parser = parse_math
                                         .as_deref_mut()
                                         .ok_or(SlotFault::UnsupportedRun { index })?;
-                                    let checked = EquationContainer::admit_with_parser(
-                                        equation.clone(),
-                                        &mut |leaf| {
-                                            let (scope, pure) = super::scoped_operand(leaf, true)?;
-                                            // ADR 082 bounds admission to one relation per grant.
-                                            // Native TeX logs every use until the group closes.
-                                            if scope == Some(super::MathScope::Grant)
-                                                && !spend_mask.contains("c:nu")
-                                                && !available.remove("c:nu")
-                                            {
-                                                return Err(
-                                                    "missing or repeated converter grant".into()
-                                                );
-                                            }
-                                            parser(&pure)
-                                        },
-                                    )
-                                    .map_err(|fault| SlotFault::Equation { index, fault })?;
+                                    let mut inside = |leaf: &str| {
+                                        let (scope, pure) = super::scoped_operand(leaf, true)?;
+                                        // ADR 082 bounds admission to one relation per grant.
+                                        // Native TeX logs every use until the group closes.
+                                        if scope == Some(super::MathScope::Grant)
+                                            && !spend_mask.contains("c:nu")
+                                            && !available.remove("c:nu")
+                                        {
+                                            return Err(
+                                                "missing or repeated converter grant".into()
+                                            );
+                                        }
+                                        parser(&pure)
+                                    };
+                                    let checked = stored_display(index, equation, &mut inside)?;
                                     checked_equations.push((vec![0, index, position], checked));
                                 }
                                 _ => return Err(SlotFault::ChildOrder { index }),
@@ -1151,11 +1165,9 @@ fn admit_slot_inner(
                     let parser = parse_math
                         .as_deref_mut()
                         .ok_or(SlotFault::UnsupportedRun { index })?;
-                    let checked =
-                        EquationContainer::admit_with_parser(equation.clone(), &mut |leaf| {
-                            checked_leaf(leaf, &spend_mask, parser)
-                        })
-                        .map_err(|fault| SlotFault::Equation { index, fault })?;
+                    let checked = stored_display(index, equation, &mut |leaf| {
+                        checked_leaf(leaf, &spend_mask, parser)
+                    })?;
                     checked_equations.push((vec![0, index], checked));
                 }
                 ResultChild::Paragraph(_) => return Err(SlotFault::UnsupportedRun { index }),
@@ -1293,11 +1305,9 @@ fn admit_slot_inner(
                         let parser = parse_math
                             .as_deref_mut()
                             .ok_or(SlotFault::UnsupportedRun { index })?;
-                        let checked =
-                            EquationContainer::admit_with_parser(equation.clone(), &mut |leaf| {
-                                ungranted_leaf(leaf, parser)
-                            })
-                            .map_err(|fault| SlotFault::Equation { index, fault })?;
+                        let checked = stored_display(index, equation, &mut |leaf| {
+                            ungranted_leaf(leaf, parser)
+                        })?;
                         checked_equations.push((vec![0, index, position], checked));
                     }
                     _ => return Err(SlotFault::ChildOrder { index }),
@@ -1421,10 +1431,8 @@ fn admit_slot_inner(
                 let parser = parse_math
                     .as_deref_mut()
                     .ok_or(SlotFault::UnsupportedRun { index })?;
-                let checked = EquationContainer::admit_with_parser(equation.clone(), &mut |leaf| {
-                    ungranted_leaf(leaf, parser)
-                })
-                .map_err(|fault| SlotFault::Equation { index, fault })?;
+                let checked =
+                    stored_display(index, equation, &mut |leaf| ungranted_leaf(leaf, parser))?;
                 checked_equations.push((vec![index], checked));
             }
             _ => return Err(SlotFault::ChildOrder { index }),

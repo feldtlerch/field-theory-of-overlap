@@ -161,9 +161,18 @@ pub(super) fn requires_display_css(eq: &EquationPlan) -> bool {
     observed_parent(eq).is_some_and(|parent| observed_display(eq, parent))
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static STANDALONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 // Bind the ordered keys to the file. The projection also identifies the unlabelled box.
 #[allow(clippy::too_many_lines)] // Keep each reviewed file and ordered key tuple explicit.
 fn observed_parent(eq: &EquationPlan) -> Option<DisplayParent> {
+    #[cfg(test)]
+    if STANDALONE.get() {
+        return None;
+    }
     // The reduced ADR 082 operands have their own checked parents even
     // when the probe retains the full display’s file and key.
     if scoped_display(eq) {
@@ -174,26 +183,6 @@ fn observed_parent(eq: &EquationPlan) -> Option<DisplayParent> {
         .path
         .strip_prefix("documents/paper/parts/")?
         .strip_suffix(".tex")?;
-    // ADR 079 transfers this anchor to a separately reviewed boxed operand.
-    if eq
-        .rows
-        .first()
-        .and_then(|row| row.label.as_ref())
-        .is_some_and(|label| label.key == "eq:op:recess")
-        && render_markdown(eq).split("\n\n").next() == Some("$$\n\\boxed{x}\n$$")
-    {
-        return None;
-    }
-    // ADR 068 probes these two corpus displays standalone at number 2.4 in adr068-display-matrix.html.
-    if eq.rows.len() == 1
-        && eq.rows[0].number.as_deref() == Some("2.4")
-        && matches!(
-            eq.rows[0].label.as_ref().map(|label| label.key.as_str()),
-            Some("eq:gen:trich" | "eq:pr:span-proof")
-        )
-    {
-        return None;
-    }
     let keys = eq
         .rows
         .iter()
@@ -1183,7 +1172,7 @@ fn math_tex(run: &Inline) -> &str {
     }
 }
 
-fn spacing(intent: MathSpacingIntent) -> &'static str {
+pub(super) fn spacing(intent: MathSpacingIntent) -> &'static str {
     match intent {
         MathSpacingIntent::Ordinary => " ",
         MathSpacingIntent::Thin => r"\,",
@@ -1196,7 +1185,7 @@ fn spacing(intent: MathSpacingIntent) -> &'static str {
     }
 }
 
-fn environment(kind: GridKind) -> &'static str {
+pub(super) fn environment(kind: GridKind) -> &'static str {
     match kind {
         GridKind::Gathered => "gathered",
         GridKind::Split => "split",

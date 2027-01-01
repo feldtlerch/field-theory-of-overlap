@@ -1,4 +1,8 @@
 use super::*;
+use ftoo_manifest::corpus::{
+    AnnotationRun, ArrayColumn, CheckingScope, EquationDraft, EquationNodeDraft, EquationRowDraft,
+    RowGap, Site,
+};
 use ftoo_manifest::{
     DisplayKind, PathPart, ShapeKind, UnitDiagnostic, UnitErrors, UnitFault, UnitStage,
 };
@@ -1521,6 +1525,194 @@ fn support_required_display_candidates() {
         .unwrap();
 }
 
+// Exercise the stored grammar independently of the source importer. Expression trees
+// are deliberately omitted so every operand must earn its admission again.
+fn display_site(site: &Site) -> String {
+    format!(
+        "{{path={:?},start-byte={},end-byte={},start-line={},end-line={}}}",
+        site.path, site.start_byte, site.end_byte, site.start_line, site.end_line
+    )
+}
+
+fn node_text(node: &EquationNodeDraft) -> String {
+    use ftoo_manifest::corpus::EquationNodeDraft as Node;
+    let (fields, site) = match node {
+        Node::Math { source, site, .. } | Node::RawMath { source, site } => {
+            (format!("kind='math',source={source:?}"), site)
+        }
+        Node::EmptyAlignmentCell { site } => ("kind='empty'".into(), site),
+        Node::Punctuation { mark, site } => (format!("kind='punctuation',mark='{mark}'"), site),
+        Node::Spacing { intent, site } => {
+            let space = super::super::equation::spacing(*intent);
+            (format!("kind='spacing',space={space:?}"), site)
+        }
+        Node::Sequence { children, site } => {
+            let cells = children.iter().map(node_text).collect::<Vec<_>>().join(",");
+            (format!("kind='sequence',children=[{cells}]"), site)
+        }
+        Node::Boxed { child, site } => (format!("kind='boxed',child={}", node_text(child)), site),
+        Node::Grid {
+            kind,
+            rows,
+            columns,
+            separators,
+            rules_after,
+            site,
+        } => {
+            let mut spec = String::new();
+            for (index, column) in columns.iter().enumerate() {
+                if separators[index] {
+                    spec.push('|');
+                }
+                spec.push(match column {
+                    ArrayColumn::Left => 'l',
+                    ArrayColumn::Center => 'c',
+                    ArrayColumn::Right => 'r',
+                });
+            }
+            if separators.last() == Some(&true) {
+                spec.push('|');
+            }
+            let name = super::super::equation::environment(*kind);
+            let rows = rows_text(rows);
+            let fields = format!(
+                "kind='grid',grid-kind='{name}',rows=[{rows}],columns='{spec}',rules-after={rules_after:?}"
+            );
+            (fields, site)
+        }
+        Node::Outer { .. } => panic!("nested outer display"),
+    };
+    format!("{{{fields},site={}}}", display_site(site))
+}
+
+fn annotation_text(run: &AnnotationRun) -> String {
+    let (kind, value) = match run {
+        AnnotationRun::Prose(text) => ("prose", text.as_str()),
+        AnnotationRun::Command(text) => ("command", text.as_str()),
+        AnnotationRun::LineBreak => ("line-break", ""),
+        AnnotationRun::Math { source, .. } | AnnotationRun::RawMath(source) => {
+            ("math", source.as_str())
+        }
+    };
+    format!("{{kind='{kind}',source={value:?}}}")
+}
+
+fn row_text(row: &EquationRowDraft) -> String {
+    use std::fmt::Write as _;
+    let cells = row
+        .cells
+        .iter()
+        .map(node_text)
+        .collect::<Vec<_>>()
+        .join(",");
+    let site = display_site(&row.site);
+    let gap = match row.gap {
+        RowGap::None => "none",
+        RowGap::FourPt => "4pt",
+    };
+    let skip = match row.suppression {
+        ftoo_manifest::corpus::Suppression::None => "none",
+        ftoo_manifest::corpus::Suppression::Notag => "notag",
+        ftoo_manifest::corpus::Suppression::Nonumber => "nonumber",
+    };
+    let mut fields = format!("cells=[{cells}],site={site},gap='{gap}',suppression='{skip}'");
+    if let Some(label) = &row.label {
+        let path = display_site(&label.site);
+        let key = &label.key;
+        let owner = label.owner_row;
+        let label = format!("key='{key}',owner-row={owner},site={path}");
+        write!(fields, ",label={{{label}}}").unwrap();
+    }
+    if let Some(tag) = &row.tag {
+        let children = tag
+            .annotation
+            .iter()
+            .map(annotation_text)
+            .collect::<Vec<_>>();
+        let runs = children.join(",");
+        let key = &tag.key;
+        let star = tag.star;
+        let path = display_site(&tag.site);
+        let tag = format!("star={star},key='{key}',annotation=[{runs}],site={path}");
+        write!(fields, ",tag={{{tag}}}").unwrap();
+    }
+    format!("{{{fields}}}")
+}
+
+fn rows_text(rows: &[EquationRowDraft]) -> String {
+    rows.iter().map(row_text).collect::<Vec<_>>().join(",")
+}
+
+fn display_unit(draft: &EquationDraft, grant: bool) -> String {
+    use std::fmt::Write as _;
+    let mut events = Vec::new();
+    for event in &draft.numbering {
+        let kind = match event.kind {
+            ftoo_manifest::corpus::NumberingKind::Automatic => "automatic",
+            ftoo_manifest::corpus::NumberingKind::Starred => "starred",
+            ftoo_manifest::corpus::NumberingKind::Notag => "notag",
+            ftoo_manifest::corpus::NumberingKind::Nonumber => "nonumber",
+        };
+        let site = display_site(&event.site);
+        let row = event.row;
+        events.push(format!("{{row={row},kind='{kind}',site={site}}}"));
+    }
+    let mut checks = Vec::new();
+    for check in &draft.checking {
+        let (scope, row) = match &check.scope {
+            CheckingScope::Container => ("container", 0),
+            CheckingScope::Row(index) => ("row", *index),
+        };
+        let site = display_site(&check.site);
+        let class = &check.class;
+        checks.push(format!(
+            "{{class='{class}',scope='{scope}',row={row},site={site}}}"
+        ));
+    }
+    let kind = match draft.kind {
+        ftoo_manifest::corpus::EquationKind::Align => "align",
+        ftoo_manifest::corpus::EquationKind::Equation => "equation",
+    };
+    let layout = &draft.layout;
+    let block = format!(
+        "{{kind='equation',equation-kind='{kind}',star={},rows=[{}],numbering=[{}],checking=[{}],site={},layout={{prefix={:?},blank-before={},blank-after={}}}}}",
+        draft.starred,
+        rows_text(&draft.rows),
+        events.join(","),
+        checks.join(","),
+        display_site(&draft.site),
+        layout.prefix,
+        layout.blank_before,
+        layout.blank_after
+    );
+    let (id, blocks) = if grant {
+        let body = format!(
+            r#"{{kind="result-title-only",result-kind="remark",title="Fixture",children=[{{kind="granting",explanation=[],constants=["c:nu"],children=[{block}]}}]}}"#
+        );
+        (String::from("result:fixture:scope"), body)
+    } else {
+        (format!("sec:corpus:{}", "a".repeat(64)), block)
+    };
+    let mut unit = String::from("schema=1\n[unit]\n");
+    writeln!(unit, "id='{id}'").unwrap();
+    unit.push_str("document='paper-pilot'\ncomposition='corpus-slot'\nlanguage='en'\n");
+    writeln!(unit, "blocks=[{blocks}]").unwrap();
+    unit
+}
+
+fn reader_contains(node: &super::super::html::Node, expected: &str) -> bool {
+    use super::super::html::Node;
+    match node {
+        Node::Text(text) => text.contains(expected),
+        Node::Element { name, children, .. } => {
+            name != "annotation"
+                && children
+                    .iter()
+                    .any(|child| reader_contains(child, expected))
+        }
+    }
+}
+
 fn render_display_candidates(
     retain: bool,
     root: &std::path::Path,
@@ -1533,6 +1725,10 @@ fn render_display_candidates(
     use sha2::Digest as _;
     let mut result_count = 0;
     let mut tagged_count = 0;
+    let mut dash_sites = Vec::new();
+    let mut leading = 0;
+    let mut specials = 0;
+    let root_book = std::cell::OnceCell::new();
     let mut kinds = std::collections::BTreeSet::new();
     let mut count = 0;
     let mut tagged = 0;
@@ -1602,6 +1798,36 @@ fn render_display_candidates(
                 &mut |leaf| equation::parse_display_leaf(leaf, parent, notation, lookup),
             )
             .unwrap_or_else(|error| panic!("{unit}: {error:?}"));
+            let original = checked.display_draft();
+            // The retained observation uses expanded heading markers. Use the authored
+            // bytes for unit storage so every leaf owns its exact original offset.
+            let checked = if retain {
+                checked
+            } else {
+                let granting = parent == equation::DisplayParent::Granting;
+                let stored = display_unit(&original, granting);
+                let load = |value: &str| {
+                    let input = self::source("units/corpus/display.toml", value);
+                    super::super::corpus::load_slot(root, &input, |_, _, _| false, &root_book)
+                };
+                let slot = load(&stored).unwrap_or_else(|error| panic!("{unit}: {error:?}"));
+                let [(_, stored_display)] = slot.equations() else {
+                    panic!("{unit}: one checked display expected");
+                };
+                assert_eq!(stored_display.display_draft(), original, "{unit}");
+                let damaged = stored.replacen("equation-kind=", "equation-kind=0,invalid=", 1);
+                assert!(load(&damaged).is_err(), "{unit}");
+                if stored.contains("mark='='") {
+                    assert!(load(&stored.replacen("mark='='", "mark='?'", 1)).is_err());
+                }
+                if stored.contains("0.85") && stored.contains("parbox") {
+                    assert!(load(&stored.replace("0.85", "0.91")).is_err());
+                }
+                if granting {
+                    assert!(load(&display_unit(&original, false)).is_err());
+                }
+                stored_display.clone()
+            };
             let result = equation::plan_equation(
                 parent,
                 &checked,
@@ -1658,6 +1884,31 @@ fn render_display_candidates(
             let mut page = String::new();
             html::serialize(&tree, &mut page);
             let clean = equation::render_markdown(&planned);
+            let body = &text[at..original.site.end_byte];
+            leading += usize::from(body.split('&').skip(1).any(|cell| {
+                let start = cell.trim_start();
+                start.starts_with('=')
+                    || start.starts_with(":=")
+                    || start.starts_with(r"\Rightarrow")
+            }));
+            specials += usize::from(
+                [r"\parbox", r"\textbf", r"\ftag"]
+                    .iter()
+                    .any(|command| body.contains(command)),
+            );
+            if let Some((before, _)) = body.split_once("---") {
+                if !retain {
+                    let position = at + before.len();
+                    dash_sites.push((file, text[..position].lines().count()));
+                }
+                let (printed, spelling) = match file {
+                    "partA" => ("---", "&#45;&#45;&#45;"),
+                    "partG" | "gateways" => ("—", "---"),
+                    _ => panic!("{unit}: unreviewed display dash"),
+                };
+                assert!(reader_contains(&tree, printed), "{unit}");
+                assert!(clean.contains(spelling), "{unit}");
+            }
             let math = clean.split("$$").nth(1).unwrap();
             assert!(
                 !math.contains(r"\operatorname"),
@@ -1783,10 +2034,15 @@ fn render_display_candidates(
     }
     assert_eq!((available, tagged), (count, tagged_count));
     assert_eq!((count, tagged_count), (141, 17));
+    assert_eq!((leading, specials), (21, 11));
     assert_eq!((result_count, kinds.len()), (114, 8));
     html.pop();
     html.push_str("</body></html>\n");
     if !retain {
+        assert_eq!(
+            dash_sites,
+            [("partA", 665), ("partG", 103), ("gateways", 16)]
+        );
         return Ok(());
     }
     let directory = root.join("registry/markdown-inline-styles/candidates/088a/paper-pilot");

@@ -764,6 +764,35 @@ fn check_operand_source(
     Ok(())
 }
 
+fn prepare_sequence(
+    children: &mut [EquationNodeDraft],
+    text: Option<&str>,
+    align: bool,
+    parse: &mut dyn FnMut(&str) -> Result<crate::ExprDraft, String>,
+) -> Result<(), (Site, String)> {
+    for child in children {
+        // A stored sequence already places its marks between operands.
+        // Keep a checked decimal or sentence stop inside its own operand.
+        if text.is_none()
+            && let EquationNodeDraft::RawMath { source, site } = child
+        {
+            if site.end_byte.checked_sub(site.start_byte) != Some(source.len()) {
+                return Err((site.clone(), "stored operand length mismatch".into()));
+            }
+            if let Ok(expression) = parse(source) {
+                *child = EquationNodeDraft::Math {
+                    source: source.clone(),
+                    expression,
+                    site: site.clone(),
+                };
+                continue;
+            }
+        }
+        prepare_operand(child, text, align, parse)?;
+    }
+    Ok(())
+}
+
 fn prepare_operand(
     cell: &mut EquationNodeDraft,
     text: Option<&str>,
@@ -779,9 +808,7 @@ fn prepare_operand(
             }
         }
         EquationNodeDraft::Sequence { children, .. } => {
-            for child in children {
-                prepare_operand(child, text, align, parse)?;
-            }
+            prepare_sequence(children, text, align, parse)?;
         }
         EquationNodeDraft::Boxed { child, .. } => prepare_operand(child, text, true, parse)?,
         _ => {}
@@ -810,6 +837,8 @@ fn prepare_operand(
 
     if let Some(text) = text {
         check_operand_source(source, location, text)?;
+    } else if location.end_byte.checked_sub(location.start_byte) != Some(source.len()) {
+        return Err((location.clone(), "stored operand length mismatch".into()));
     }
     if let Some(inner) = source
         .strip_prefix(r"\mathrlap{")

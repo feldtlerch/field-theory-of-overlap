@@ -68,6 +68,10 @@ fn integer(node: &Node, text: &str) -> Result<usize, Box<UnitDiagnostic>> {
 }
 
 fn site(node: &Node, text: &str) -> Result<Site, Box<UnitDiagnostic>> {
+    display_range(node, text, false)
+}
+
+fn display_range(node: &Node, text: &str, allow_empty: bool) -> Result<Site, Box<UnitDiagnostic>> {
     let fields = toml::fixed(
         node,
         &["path", "start-byte", "end-byte", "start-line", "end-line"],
@@ -80,7 +84,8 @@ fn site(node: &Node, text: &str) -> Result<Site, Box<UnitDiagnostic>> {
         end_line: integer(fields[4], text)?,
     };
     if site.path.is_empty()
-        || site.start_byte >= site.end_byte
+        || site.start_byte > site.end_byte
+        || (site.start_byte == site.end_byte && !allow_empty)
         || site.start_line == 0
         || site.start_line > site.end_line
     {
@@ -233,17 +238,15 @@ fn equation_node(node: &Node, text: &str) -> Result<EquationNodeDraft, Box<UnitD
         "empty" => {
             let fields = toml::fixed(node, &["kind", "site"])?;
             Ok(EquationNodeDraft::EmptyAlignmentCell {
-                site: site(fields[1], text)?,
+                site: display_range(fields[1], text, true)?,
             })
         }
         "punctuation" => {
             let fields = toml::fixed(node, &["kind", "mark", "site"])?;
             let mark = string(fields[1])?;
-            let mark = match mark.as_str() {
-                "," => ',',
-                ";" => ';',
-                "." => '.',
-                _ => return Err(token(fields[1].site.clone(), mark, &[",", ";", "."])),
+            let mut marks = mark.chars();
+            let (Some(mark), None) = (marks.next(), marks.next()) else {
+                return Err(token(fields[1].site.clone(), mark, &["one display mark"]));
             };
             Ok(EquationNodeDraft::Punctuation {
                 mark,
@@ -254,6 +257,7 @@ fn equation_node(node: &Node, text: &str) -> Result<EquationNodeDraft, Box<UnitD
             let fields = toml::fixed(node, &["kind", "space", "site"])?;
             let value = string(fields[1])?;
             let intent = match value.as_str() {
+                " " => MathSpacingIntent::Ordinary,
                 "\\qquad" => MathSpacingIntent::DoubleQuad,
                 "\\quad" => MathSpacingIntent::Quad,
                 "\\," => MathSpacingIntent::Thin,
@@ -265,7 +269,7 @@ fn equation_node(node: &Node, text: &str) -> Result<EquationNodeDraft, Box<UnitD
                     return Err(token(
                         fields[1].site.clone(),
                         value,
-                        &["\\qquad", "\\quad", "\\,", "\\;", "\\!", "\\:", "\\ "],
+                        &[" ", "\\qquad", "\\quad", "\\,", "\\;", "\\!", "\\:", "\\ "],
                     ));
                 }
             };

@@ -423,13 +423,17 @@ fn semantic_fixture(
     scopes: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     use std::fmt::Write as _;
-    struct Reset(bool);
+    struct Reset(bool, bool);
     impl Drop for Reset {
         fn drop(&mut self) {
             super::super::plan::SCREEN_PROBE.set(self.0);
+            super::super::equation::STANDALONE.set(self.1);
         }
     }
-    let _reset = Reset(super::super::plan::SCREEN_PROBE.replace(probes));
+    let _reset = Reset(
+        super::super::plan::SCREEN_PROBE.replace(probes),
+        super::super::equation::STANDALONE.replace(probes),
+    );
     let fixture = prefix_fixture()?;
     let root = &fixture.directory.0;
     let support = NativeSupport::from_environment(root).map_err(|error| format!("{error:?}"))?;
@@ -929,7 +933,12 @@ fn install_cosine(root: &Path) -> std::io::Result<()> {
     let start = authored.find(r#"{kind="boxed",child="#).unwrap();
     let end = authored[start..].find("],site=").unwrap() + start;
     let mut display = authored;
-    display.replace_range(start..end, r#"{kind="math",source='\lean{i}{j}=\quoted{\frac{\ipGcov{\caringcovector{i}{j}}{\feelingcovector{j}}} {\normGcov{\caringcovector{i}{j}}\,\normGcov{\feelingcovector{j}}}} =\cos\angle(\caringcovector{i}{j},\,\feelingcovector{j}),\qquad\dimratio,\quad',site={path="fixture.tex",start-byte=0,end-byte=8,start-line=1,end-line=1}}"#);
+    let formula = r"\lean{i}{j}=\quoted{\frac{\ipGcov{\caringcovector{i}{j}}{\feelingcovector{j}}} {\normGcov{\caringcovector{i}{j}}\,\normGcov{\feelingcovector{j}}}} =\cos\angle(\caringcovector{i}{j},\,\feelingcovector{j}),\qquad\dimratio,\quad";
+    let length = formula.len();
+    let cell = format!(
+        r#"{{kind="math",source='{formula}',site={{path="fixture.tex",start-byte=0,end-byte={length},start-line=1,end-line=1}}}}"#
+    );
+    display.replace_range(start..end, &cell);
     fs::write(probe, display)?;
     Ok(())
 }
@@ -1000,13 +1009,28 @@ fn paper_probes(
     let site = format!(
         r#"{{path="{path}",start-byte={start},end-byte={end},start-line={line},end-line={line}}}"#
     );
-    let row = |a: &str, b: &str, gap: &str, suppression: &str| {
-        format!(
-            r#"{{cells=[{{kind="math",source="{a}",site={site}}},{{kind="math",source="{b}",site={site}}}],site={site},gap="{gap}",suppression="{suppression}"}}"#
-        )
+    let cell = |formula: &str| {
+        let finish = start + formula.len();
+        let range = site.replace(&format!("end-byte={end}"), &format!("end-byte={finish}"));
+        format!(r#"{{kind="math",source='{formula}',site={range}}}"#)
     };
-    let top = row("x", "y", "4pt", "notag");
-    let bottom = row("a", "b", "none", "none");
+    let row = |a: &str, b: &str, gap: &str, suppression: &str| {
+        let left = cell(a);
+        let right = cell(b);
+        format!(r#"{{cells=[{left},{right}],site={site},gap="{gap}",suppression="{suppression}"}}"#)
+    };
+    let [x, y, a, b] = if scopes {
+        [
+            r"\moralvel",
+            r"\alignrateactual-\alignrateself",
+            r"\framepull",
+            r"\proptoconst{c:nu} \nabla_{\leanbare}\left(\selfweight{i}\transpose\outcomechange{i}+\sum_j\foldchangeterm{i}{j}\right)",
+        ]
+    } else {
+        ["x", "y", "a", "b"]
+    };
+    let top = row(x, y, "4pt", "notag");
+    let bottom = row(a, b, "none", "none");
     fs::write(
         &result,
         format!(
@@ -1023,11 +1047,7 @@ fn paper_probes(
     if scopes {
         let grant = fs::read_to_string(&result)?
             .replace("c:Gstar", "c:nu")
-            .replace("explanation=[]", r#"explanation=[{kind="text",decoded="the baseline converter is the ledger's one open debt: the registry posts its dimension, and what stays open is its calibration"}]"#)
-            .replace("source=\"x\"", r"source='\moralvel'")
-            .replace("source=\"y\"", r"source='\alignrateactual-\alignrateself'")
-            .replace("source=\"a\"", r"source='\framepull'")
-            .replace("source=\"b\"", r"source='\proptoconst{c:nu} \nabla_{\leanbare}\left(\selfweight{i}\transpose\outcomechange{i}+\sum_j\foldchangeterm{i}{j}\right)'");
+            .replace("explanation=[]", r#"explanation=[{kind="text",decoded="the baseline converter is the ledger's one open debt: the registry posts its dimension, and what stays open is its calibration"}]"#);
         fs::write(&result, grant)?;
     }
     if scopes {

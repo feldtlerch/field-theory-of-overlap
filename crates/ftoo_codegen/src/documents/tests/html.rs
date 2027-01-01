@@ -486,6 +486,7 @@ fn support_required_checked_equation_screens_render_and_refuse_mutations()
                 assert!(html_recovery::check(&plan, &fonts, &prepared, &[key], &changed).is_err());
             }
         }
+        super::super::equation::STANDALONE.set(true);
         for (file, key) in [
             ("front.tex", "eq:gen:trich"),
             ("partD.tex", "eq:pr:span-proof"),
@@ -536,6 +537,7 @@ fn support_required_checked_equation_screens_render_and_refuse_mutations()
             )
             .unwrap();
         }
+        super::super::equation::STANDALONE.set(false);
         let part_b = std::fs::read_to_string(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../documents/paper/parts/partB.tex"),

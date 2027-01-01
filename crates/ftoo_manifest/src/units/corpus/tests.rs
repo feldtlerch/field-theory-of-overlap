@@ -34,6 +34,72 @@ fn authored_numbering_projection_keeps_strict_conversion_refusals() {
     }
 }
 
+fn stored_relation(end_byte: usize) -> Result<EquationContainer, (Site, String)> {
+    let path = "relation.tex";
+    let paper = r"\begin{equation}=x+y\end{equation}";
+    let mut draft = super::import::decode_equation_source(path, paper, 0).unwrap();
+    draft.rows[0].cells[0] = EquationNodeDraft::RawMath {
+        source: "=x+y".into(),
+        site: Site {
+            start_byte: 10,
+            end_byte,
+            ..draft.site.clone()
+        },
+    };
+    EquationContainer::prepare_display(draft, None, &mut |leaf| {
+        if leaf.starts_with('=') {
+            return Err("expected a mathematical operand".into());
+        }
+        assert_eq!(leaf, "x+y");
+        Ok(crate::ExprDraft::Literal { value: "x".into() })
+    })
+}
+
+#[test]
+fn stored_sequence_refuses_wrong_byte_count_before_parsing() {
+    let mut draft = stored_relation(14).unwrap().display_draft();
+    let EquationNodeDraft::Sequence { children, .. } = &mut draft.rows[0].cells[0] else {
+        panic!("expected separate relation and operand");
+    };
+    let EquationNodeDraft::Math { source, site, .. } = &children[1] else {
+        panic!("expected a checked operand");
+    };
+    let mut wrong = site.clone();
+    wrong.end_byte += 1;
+    children[1] = EquationNodeDraft::RawMath {
+        source: source.clone(),
+        site: wrong.clone(),
+    };
+    let fault = EquationContainer::prepare_display(draft, None, &mut |_| {
+        panic!("the range must be checked before parsing")
+    })
+    .unwrap_err();
+    assert_eq!(fault, (wrong, "stored operand length mismatch".into()));
+}
+
+#[test]
+fn stored_relation_refuses_wrong_byte_count_at_the_leaf() {
+    let (site, reason) = stored_relation(15).unwrap_err();
+    assert_eq!(site.path, "relation.tex");
+    assert_eq!(site.start_byte..site.end_byte, 10..15);
+    assert_eq!(reason, "stored operand length mismatch");
+}
+
+#[test]
+fn stored_relation_keeps_its_leading_mark() {
+    let draft = stored_relation(14).unwrap().display_draft();
+    let EquationNodeDraft::Sequence { children, .. } = &draft.rows[0].cells[0] else {
+        panic!("expected separate relation and operand");
+    };
+    assert!(matches!(
+        children.as_slice(),
+        [
+            EquationNodeDraft::Punctuation { mark: '=', .. },
+            EquationNodeDraft::Math { source, .. }
+        ] if source == "x+y"
+    ));
+}
+
 #[test]
 fn equation_draft_requires_callback_admission() {
     let path = "documents/paper/parts/front.tex";
@@ -2462,10 +2528,11 @@ fn granting_seals_a_supported_two_row_alignment_at_its_child_site() {
             unreachable!()
         };
         let leaf = &mut grid.rows[1].cells[1];
-        let EquationNodeDraft::RawMath { source, .. } = leaf else {
+        let EquationNodeDraft::RawMath { source, site } = leaf else {
             unreachable!()
         };
         *source = r"\proptoconst{c:nu} \nabla_{\leanbare}\left(\selfweight{i}\transpose\outcomechange{i}+\sum_j\foldchangeterm{i}{j}\right)".into();
+        site.end_byte = site.start_byte + source.len();
     };
     let checked_grant = |draft| {
         admit_slot_with_equations(draft, path, |_, _, _| false, &mut |_| {

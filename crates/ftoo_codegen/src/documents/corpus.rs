@@ -3,6 +3,7 @@
 use super::{
     diagnostics::{AssemblyFault, DocumentError, DocumentIoOperation},
     failure, input,
+    registry::{CheckedPaperLookup, PaperLookupError},
 };
 use crate::UnitSource;
 use ftoo_manifest::{
@@ -11,7 +12,87 @@ use ftoo_manifest::{
 };
 use std::{collections::BTreeMap, path::Path};
 
-#[allow(clippy::too_many_lines)] // Loading couples the slot's source and checked notation owner.
+type PaperBook = std::cell::OnceCell<Result<CheckedPaperLookup, PaperLookupError>>;
+
+pub(super) fn load_slot(
+    root: &Path,
+    source: &UnitSource,
+    has_child: impl Fn(&str, &str, &str) -> bool,
+    lookup: &PaperBook,
+) -> Result<CheckedSlot, DocumentError> {
+    let draft = crate::parse_slot(source)
+        .map_err(|errors| DocumentError::Units(crate::UnitLoadError::Admission(errors)))?;
+    let contains_equations = draft
+        .blocks
+        .iter()
+        .any(|block| !super::destinations::slot_displays(block).is_empty());
+    if contains_equations {
+        let graph = ftoo_manifest::seed().map_err(|error| {
+            failure(
+                RuleId::M055,
+                AssemblyStage::Ownership,
+                AssemblySite::Source(input::site(&source.file)),
+                AssemblyFault::UnknownToken {
+                    value: format!("{error:?}"),
+                    expected: vec!["checked notation seed".into()],
+                },
+            )
+        })?;
+        let book = ftoo_manifest::addressing(&graph).map_err(|error| {
+            failure(
+                RuleId::M055,
+                AssemblyStage::Ownership,
+                AssemblySite::Source(input::site(&source.file)),
+                AssemblyFault::UnknownToken {
+                    value: format!("{error:?}"),
+                    expected: vec!["checked notation address book".into()],
+                },
+            )
+        })?;
+        let catalogue = ftoo_manifest::notation(&book).map_err(|error| {
+            failure(
+                RuleId::M055,
+                AssemblyStage::Ownership,
+                AssemblySite::Source(input::site(&source.file)),
+                AssemblyFault::UnknownToken {
+                    value: format!("{error:?}"),
+                    expected: vec!["checked notation catalogue".into()],
+                },
+            )
+        })?;
+        admit_slot_with_equations(draft, &source.file, has_child, &mut |leaf| {
+            let book = if leaf.contains(r"\ftag") {
+                let result = lookup.get_or_init(|| CheckedPaperLookup::check(root));
+                Some(result.as_ref().map_err(ToString::to_string)?)
+            } else {
+                None
+            };
+            let checked = super::equation::screen_operand(leaf, book)?;
+            let (pure, _) = super::equation::qualified_operand(&checked);
+            let parsed = ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, pure)
+                .map_err(|(range, fault)| format!("{range:?}: {fault:?}"))?;
+            let expression = parsed.draft().clone();
+            parsed
+                .check_corpus()
+                .map_err(|fault| format!("{fault:?}"))?;
+            Ok(expression)
+        })
+    } else {
+        admit_slot(draft, &source.file, has_child)
+    }
+    .map_err(|fault| {
+        failure(
+            RuleId::M055,
+            AssemblyStage::Ownership,
+            AssemblySite::Source(input::site(&source.file)),
+            AssemblyFault::UnknownToken {
+                value: format!("{fault:?}"),
+                expected: vec!["checked corpus slot".into()],
+            },
+        )
+    })
+}
+
 pub(crate) fn load(
     root: &Path,
     units: &LanguageCheckedUnits,
@@ -25,9 +106,8 @@ pub(crate) fn load(
     let paths = input::discover(root, directory, false)?;
     let sources = input::sources(root, &paths)?;
     let mut slots = BTreeMap::new();
+    let lookup = std::cell::OnceCell::new();
     for source in &sources {
-        let draft = crate::parse_slot(source)
-            .map_err(|errors| DocumentError::Units(crate::UnitLoadError::Admission(errors)))?;
         let has_child = |unit: &str, document: &str, language: &str| {
             units.units().iter().any(|entry| {
                 entry.label().as_str() == unit
@@ -35,68 +115,7 @@ pub(crate) fn load(
                     && entry.texts().contains_key(language)
             })
         };
-        let contains_equations = draft
-            .blocks
-            .iter()
-            .any(|block| !super::destinations::slot_displays(block).is_empty());
-        let checked = if contains_equations {
-            let graph = ftoo_manifest::seed().map_err(|error| {
-                failure(
-                    RuleId::M055,
-                    AssemblyStage::Ownership,
-                    AssemblySite::Source(input::site(&source.file)),
-                    AssemblyFault::UnknownToken {
-                        value: format!("{error:?}"),
-                        expected: vec!["checked notation seed".into()],
-                    },
-                )
-            })?;
-            let book = ftoo_manifest::addressing(&graph).map_err(|error| {
-                failure(
-                    RuleId::M055,
-                    AssemblyStage::Ownership,
-                    AssemblySite::Source(input::site(&source.file)),
-                    AssemblyFault::UnknownToken {
-                        value: format!("{error:?}"),
-                        expected: vec!["checked notation address book".into()],
-                    },
-                )
-            })?;
-            let catalogue = ftoo_manifest::notation(&book).map_err(|error| {
-                failure(
-                    RuleId::M055,
-                    AssemblyStage::Ownership,
-                    AssemblySite::Source(input::site(&source.file)),
-                    AssemblyFault::UnknownToken {
-                        value: format!("{error:?}"),
-                        expected: vec!["checked notation catalogue".into()],
-                    },
-                )
-            })?;
-            admit_slot_with_equations(draft, &source.file, has_child, &mut |leaf| {
-                let parsed =
-                    ftoo_manifest::ParsedAssemblyMath::parse_corpus_display(&catalogue, leaf)
-                        .map_err(|(range, fault)| format!("{range:?}: {fault:?}"))?;
-                let expression = parsed.draft().clone();
-                parsed
-                    .check_corpus()
-                    .map_err(|fault| format!("{fault:?}"))?;
-                Ok(expression)
-            })
-        } else {
-            admit_slot(draft, &source.file, has_child)
-        }
-        .map_err(|fault| {
-            failure(
-                RuleId::M055,
-                AssemblyStage::Ownership,
-                AssemblySite::Source(input::site(&source.file)),
-                AssemblyFault::UnknownToken {
-                    value: format!("{fault:?}"),
-                    expected: vec!["checked corpus slot".into()],
-                },
-            )
-        })?;
+        let checked = load_slot(root, source, has_child, &lookup)?;
         let id = checked.id().to_owned();
         if slots.insert(id.clone(), checked).is_some() {
             return Err(failure(
