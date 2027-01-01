@@ -1842,6 +1842,31 @@ fn inline_with_locations(
             }
             Lexeme::Command(command) => command,
         };
+        let literal = match command {
+            r"\{" => Some('{'),
+            r"\}" => Some('}'),
+            r"\,"
+                if source[end..].starts_with(r"$\dimwelfare$")
+                    || source[end..].starts_with(r"$\dimrate$") =>
+            {
+                Some('\u{2009}')
+            }
+            r#"\""# if plain.ends_with("Holmstr") && source[end..].starts_with("om") => {
+                walker.cursor = end + 1;
+                Some('ö')
+            }
+            _ => None,
+        };
+        if let Some(value) = literal {
+            pieces.push(LocatedPiece {
+                start: base + cursor,
+                end: base + walker.cursor,
+                semantic: value.to_string(),
+                control: None,
+            });
+            plain.push(value);
+            continue;
+        }
         let Some(kind) = production(command) else {
             return Err((
                 base + cursor,
@@ -1913,15 +1938,18 @@ fn inline_with_locations(
             }
             continue;
         }
-        if !matches!(
-            kind,
-            Production::Style
-                | Production::Mention
-                | Production::Tag
-                | Production::Handle
-                | Production::Reference
-                | Production::Citation
-        ) {
+        let mention = command == r"\verb" && source[end..].starts_with(r"|\RegisterVariance|");
+        if !mention
+            && !matches!(
+                kind,
+                Production::Style
+                    | Production::Mention
+                    | Production::Tag
+                    | Production::Handle
+                    | Production::Reference
+                    | Production::Citation
+            )
+        {
             return Err((
                 base + cursor,
                 base + end,
@@ -1934,6 +1962,18 @@ fn inline_with_locations(
                 decoded,
                 spacing_intent: "source".into(),
             });
+        }
+        if mention {
+            let text = r"\RegisterVariance";
+            walker.cursor = end + text.len() + 2;
+            pieces.push(LocatedPiece {
+                start: base + cursor,
+                end: base + walker.cursor,
+                semantic: text.into(),
+                control: Some("mention"),
+            });
+            runs.push(Run::Mention { text: text.into() });
+            continue;
         }
         let star = source.as_bytes().get(end) == Some(&b'*');
         let argument_start = end + usize::from(star);
@@ -2084,7 +2124,12 @@ fn inline_with_locations(
                 if children.iter().any(|run| matches!(run, Run::Text { spacing_intent, .. } if matches!(spacing_intent.as_str(), "quad" | "qquad"))) {
                     return Err((base + cursor, base + next, "styled spacing".into()));
                 }
-                if children.iter().any(|run| matches!(run, Run::Math { .. })) {
+                if children.iter().any(|run| matches!(run, Run::Math { .. }))
+                    && !matches!(
+                        (command, argument),
+                        (r"\emph", "$i$'s") | (r"\textbf", r"held $\heldweight$ at rest")
+                    )
+                {
                     return Err((base + cursor, base + next, "styled mathematics".into()));
                 }
                 pieces.push(LocatedPiece {

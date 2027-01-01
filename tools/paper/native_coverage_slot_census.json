@@ -3,7 +3,7 @@
   "source": "documents/paper/explainer/explainer.tex",
   "source_sha256": "de6077178f755a6b746de408812a350ada62287718b52f7e4661b27af3a36031",
   "source_list_digest": "e3fa37f59b91c9d640737b309e7dcbd72e532fd29d998f6841b0ef117ea111fd",
-  "import_context_digest": "31213336d10356fd5cad8dad575cdf399a11252105bc65c1b0830ed869d30e8f",
+  "import_context_digest": "d4428502b015513ef047070656f05b3d125c49d7bd18293f8050c0926faa834d",
   "source_digests": {
     "documents/paper/explainer/explainer.tex": "de6077178f755a6b746de408812a350ada62287718b52f7e4661b27af3a36031",
     "documents/paper/parts/front.tex": "cd1ab44b4253c67b57f095c36837711444251fc895cade0492b8dca63d8cdf76",
@@ -174,8 +174,8 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 24,
-          "refused": 1
+          "decoded": 25,
+          "refused": 0
         },
         "refrain": {
           "decoded": 2,
@@ -195,7 +195,6 @@
         }
       },
       "refusal_kinds": {
-        "styled mathematics": 1,
         "unsupported environment econ": 7,
         "unsupported environment table": 1,
         "unsupported result child": 1
@@ -288,8 +287,8 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 13,
-          "refused": 1
+          "decoded": 14,
+          "refused": 0
         },
         "refrain": {
           "decoded": 1,
@@ -301,7 +300,6 @@
         }
       },
       "refusal_kinds": {
-        "unsupported command \\{": 1,
         "unsupported environment econ": 4
       }
     },
@@ -361,8 +359,8 @@
           "refused": 0
         },
         "paragraph": {
-          "decoded": 18,
-          "refused": 1
+          "decoded": 19,
+          "refused": 0
         },
         "statement-box": {
           "decoded": 1,
@@ -378,7 +376,6 @@
         }
       },
       "refusal_kinds": {
-        "styled mathematics": 1,
         "unsupported environment econ": 2,
         "unsupported environment table": 1
       }
@@ -445,8 +442,8 @@
     "documents/paper/parts/appendices.tex": {
       "kinds": {
         "appendix-event": {
-          "decoded": 6,
-          "refused": 3
+          "decoded": 7,
+          "refused": 2
         },
         "display": {
           "decoded": 0,
@@ -461,8 +458,8 @@
           "refused": 2
         },
         "paragraph": {
-          "decoded": 19,
-          "refused": 12
+          "decoded": 20,
+          "refused": 11
         },
         "refusal": {
           "decoded": 0,
@@ -493,11 +490,9 @@
         "unsupported command \\addcontentsline": 1,
         "unsupported command \\auditnote": 3,
         "unsupported command \\texorpdfstring": 2,
-        "unsupported command \\verb": 1,
         "unsupported environment center": 1,
         "unsupported environment table": 18,
-        "unsupported environment xltabular": 1,
-        "unsupported result child": 1
+        "unsupported environment xltabular": 1
       }
     }
   },

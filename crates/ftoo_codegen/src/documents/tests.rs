@@ -9,6 +9,7 @@ mod corpus;
 mod displays;
 mod historical;
 mod html;
+mod inline_candidates;
 pub(super) mod native_evidence;
 mod pending;
 mod spacing;

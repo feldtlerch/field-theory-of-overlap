@@ -753,6 +753,65 @@ pub(super) fn semantic_source(parent: &str, source: &str) -> bool {
     }
 }
 
+// Keep the checked expression's entire presentation and annotation together.
+// A repeated spelling with a second tree invalidates the entire inventory.
+fn pilot_leaf(source: &str) -> Option<&'static Node> {
+    static LEAVES: std::sync::OnceLock<Option<std::collections::BTreeMap<String, Node>>> =
+        std::sync::OnceLock::new();
+    LEAVES
+        .get_or_init(|| {
+            let mut leaves = std::collections::BTreeMap::new();
+            for (page, digest, count) in [
+                (
+                    include_str!(
+                        "../../../../registry/markdown-inline-styles/candidates/087b/explainer-pilot/en.html"
+                    ),
+                    "a199ecdd946289bb32b49d11e2b747f4a336a94b8582f6b605e9e85699a9133b",
+                    6,
+                ),
+                (
+                    include_str!(
+                        "../../../../registry/markdown-inline-styles/candidates/087b/paper-pilot/en.html"
+                    ),
+                    "ceedb3a09ab7fabaca0d8a6251fa42de1a8acd03ce219ba96c5ab585ad87cc04",
+                    682,
+                ),
+            ] {
+                if crate::hex(&Sha256::digest(page.as_bytes())) != digest {
+                    return None;
+                }
+                let mut seen = 0;
+                for (offset, _) in page.match_indices("<math ") {
+                    let tail = &page[offset..];
+                    let end = tail.find("</math>")? + "</math>".len();
+                    let tree = library_fragment(&tail[..end])?;
+                    let key = math_annotation(&tree)?.to_owned();
+                    if let Some(old) = leaves.insert(key, tree.clone())
+                        && old != tree
+                    {
+                        return None;
+                    }
+                    seen += 1;
+                }
+                if seen != count {
+                    return None;
+                }
+            }
+            Some(leaves)
+        })
+        .as_ref()?
+        .get(source)
+}
+
+pub(super) fn pilot_source(source: &str) -> bool {
+    pilot_leaf(source).is_some()
+}
+
+pub(super) fn pilot_math(fragment: &Node, source: &str) -> Option<Node> {
+    let checked = equation_math_fragment(fragment, source)?;
+    (&checked == pilot_leaf(source)?).then_some(checked)
+}
+
 pub(super) fn semantic_math(fragment: &Node, source: &str) -> Option<Node> {
     if source == "w" {
         let math = equation_math_fragment(fragment, source)?;

@@ -34,6 +34,9 @@ pub(super) enum StyleKind {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum SlotInlineContext {
     Paragraph,
+    Refrain,
+    Unobserved,
+    StyledOperand,
     ContainerBody,
     Note,
     ListItem,
@@ -525,6 +528,15 @@ fn inline_handles(run: &Inline) -> Vec<&str> {
         _ => inline_handle(run).into_iter().collect(),
     }
 }
+#[cfg(test)]
+pub(super) fn candidate_matches(body: &str, runs: &[Inline]) -> bool {
+    let expected: Vec<_> = runs
+        .iter()
+        .filter_map(|run| expected_run(run, DocumentTarget::Markdown, true))
+        .collect();
+    recover_markdown(body, std::iter::empty()).as_ref() == Some(&expected)
+}
+
 #[allow(clippy::too_many_lines)] // One pass preserves the order of all admitted inline forms.
 fn recover_markdown<'a>(
     body: &str,
@@ -3614,7 +3626,7 @@ const FORGE_NAMES: [&str; 16] = [
     "rank",
 ];
 
-fn forge_operators(source: &str) -> String {
+pub(super) fn forge_operators(source: &str) -> String {
     source
         .replace(r"\operatorname*{arg\,max}", r"\mathop{\mathrm{arg\,max}}")
         .replace(r"\operatorname*{arg\,min}", r"\mathop{\mathrm{arg\,min}}")
@@ -3697,6 +3709,24 @@ pub(super) fn economics_style(kind: StyleKind, children: &[Inline]) -> bool {
 
 pub(super) fn economics_math(site: &UnitSite, source: &str) -> bool {
     site.file == "units/statements/econ-pow.toml" && source == "w"
+}
+
+pub(super) fn corpus_math(site: &UnitSite, source: &str) -> bool {
+    use ftoo_manifest::PathPart::Key;
+    if !site.file.starts_with("units/corpus/") {
+        return false;
+    }
+    let [.., Key(parent), Key(runs), Key(_)] = site.path.as_slice() else {
+        return false;
+    };
+    if runs != "runs" {
+        return false;
+    }
+    match parent.as_str() {
+        "term" | "explanation" => false,
+        "children" => matches!(source, "i" | "λ"),
+        _ => super::html_recovery::pilot_source(source),
+    }
 }
 
 pub(super) fn semantic_math(site: &UnitSite, source: &str) -> bool {
@@ -6492,7 +6522,7 @@ pub(super) fn slot_inline_checked(
     })
 }
 
-fn semantic_span(kind: StyleKind, children: Vec<Inline>, site: UnitSite) -> Inline {
+pub(super) fn semantic_span(kind: StyleKind, children: Vec<Inline>, site: UnitSite) -> Inline {
     let child_sites = (0..children.len())
         .map(|index| site.child("runs").child(&index.to_string()))
         .collect();
@@ -6543,12 +6573,21 @@ fn slot_paragraph_inline(
                         notation,
                         owner,
                     )?;
-                    if (matches!(context, SlotInlineContext::ContainerBody)
+                    let observed = match &checked {
+                        Inline::Math { site, markdown, .. } => corpus_math(site, markdown),
+                        _ => false,
+                    };
+                    if (observed
                         && matches!(
-                            source.as_str(),
-                            r"\quoted{\normGcov{\caringcovector{i}{j}}}"
-                                | r"\quoted{\normGcov{\caringcovector{i}{j}}}>0"
+                            context,
+                            SlotInlineContext::Paragraph | SlotInlineContext::StyledOperand
                         ))
+                        || (matches!(context, SlotInlineContext::ContainerBody)
+                            && matches!(
+                                source.as_str(),
+                                r"\quoted{\normGcov{\caringcovector{i}{j}}}"
+                                    | r"\quoted{\normGcov{\caringcovector{i}{j}}}>0"
+                            ))
                         || matches!(
                             (context, source.as_str()),
                             (SlotInlineContext::GlossExplanation, "-1" | "1")
@@ -6625,6 +6664,7 @@ fn slot_paragraph_inline(
                 if children
                     .iter()
                     .any(|child| matches!(child, ftoo_manifest::corpus::SlotRun::Math { .. }))
+                    && !(context == SlotInlineContext::Paragraph && kind.admits_children(children))
                 {
                     return Err(super::failure(
                         RuleId::M055,
@@ -6637,12 +6677,17 @@ fn slot_paragraph_inline(
                     ));
                 }
                 let span_site = site.child("runs").child(&index.to_string());
+                let nested = if context == SlotInlineContext::Paragraph {
+                    SlotInlineContext::StyledOperand
+                } else {
+                    context
+                };
                 let children = slot_inline(
                     children,
                     &span_site.child("children"),
                     paper_lookup,
                     notation,
-                    context,
+                    nested,
                     owner,
                 )?;
                 output.push(Inline::Styled {
@@ -6864,7 +6909,7 @@ fn slot_paragraph_inline(
                     ) {
                     SlotInlineContext::Quotation
                 } else {
-                    context
+                    SlotInlineContext::Unobserved
                 };
                 let body = slot_inline(
                     children,
@@ -7076,7 +7121,7 @@ fn slot_blocks(
                     &site,
                     paper_lookup,
                     Some(notation),
-                    SlotInlineContext::Paragraph,
+                    SlotInlineContext::Refrain,
                     owner,
                     bibliography,
                 )?;
@@ -10711,6 +10756,60 @@ mod spacing_tests {
     }
 
     #[test]
+    fn support_required_observed_corpus_math_binds_source_and_file() {
+        use ftoo_manifest::corpus::SlotRun;
+        let graph = ftoo_manifest::seed().unwrap();
+        let book = ftoo_manifest::addressing(&graph).unwrap();
+        let catalogue = ftoo_manifest::notation(&book).unwrap();
+        let notation = crate::notation::prepare_notation(&catalogue).unwrap();
+        let file = super::super::input::site("units/corpus/fixture.toml");
+        let block = file.child("paragraph");
+        let observed = [SlotRun::Math { source: "i".into() }];
+        let runs = slot_inline(
+            &observed,
+            &block,
+            None,
+            Some(&notation),
+            SlotInlineContext::Paragraph,
+            OWNER,
+        )
+        .unwrap();
+        let [Inline::Math { site, markdown, .. }] = runs.as_slice() else {
+            panic!("checked inline observation")
+        };
+        assert!(corpus_math(site, markdown));
+        for context in [
+            SlotInlineContext::Refrain,
+            SlotInlineContext::Note,
+            SlotInlineContext::ListItem,
+            SlotInlineContext::ContainerBody,
+        ] {
+            assert!(slot_inline(&observed, &block, None, Some(&notation), context, OWNER).is_err());
+        }
+        assert!(!corpus_math(
+            &super::super::input::site("other.toml"),
+            markdown
+        ));
+        assert!(!corpus_math(site, "never-observed"));
+        for context in [
+            SlotInlineContext::Paragraph,
+            SlotInlineContext::ContainerBody,
+            SlotInlineContext::Note,
+            SlotInlineContext::ListItem,
+        ] {
+            for source in ["i", r"\heldweight"] {
+                let quoted = [SlotRun::Quoted {
+                    children: vec![SlotRun::Math {
+                        source: source.into(),
+                    }],
+                }];
+                let result = slot_inline(&quoted, &block, None, Some(&notation), context, OWNER);
+                assert!(result.is_err(), "{context:?} {source}");
+            }
+        }
+    }
+
+    #[test]
     fn support_required_checked_corpus_math_keeps_sites_while_all_unobserved_contexts_refuse() {
         use ftoo_manifest::corpus::{SlotRun, SlotStyle};
         let graph = ftoo_manifest::seed().unwrap();
@@ -10796,6 +10895,31 @@ mod spacing_tests {
             OWNER,
         ) else {
             panic!("styled math must refuse")
+        };
+        assert!(format!("{error:?}").contains("styled mathematics"));
+    }
+
+    #[test]
+    fn list_item_refuses_the_observed_paragraph_operand() {
+        use ftoo_manifest::corpus::{SlotRun, SlotStyle};
+        let block = super::super::input::site("units/corpus/fixture.toml");
+        let styled = [SlotRun::Style {
+            kind: SlotStyle::Emphasis,
+            children: vec![
+                SlotRun::Math { source: "i".into() },
+                SlotRun::Text("'s".into()),
+            ],
+        }];
+        let result = slot_inline(
+            &styled,
+            &block,
+            None,
+            None,
+            SlotInlineContext::ListItem,
+            OWNER,
+        );
+        let Err(error) = result else {
+            panic!("list item must refuse the paragraph operand")
         };
         assert!(format!("{error:?}").contains("styled mathematics"));
     }

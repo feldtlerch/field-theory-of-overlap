@@ -270,6 +270,34 @@ pub(super) fn candidate_realizable(
     })
 }
 
+#[test]
+fn corpus_math_in_unobserved_children_refuses_before_emission() {
+    let site = super::input::site("units/corpus/fixture.toml")
+        .child("paragraph")
+        .child("runs")
+        .child("0");
+    let runs = [Inline::Math {
+        markdown: "i".into(),
+        latex: "i".into(),
+        pending: Vec::new(),
+        definition_site: site.child("source"),
+        key: "operand".into(),
+        site,
+    }];
+    assert!(matches!(
+        &runs[0],
+        Inline::Math { site, markdown, .. } if super::plan::corpus_math(site, markdown)
+    ));
+    for parent in [
+        html_recovery::CandidateMathParent::ResultBody,
+        html_recovery::CandidateMathParent::ListItem,
+    ] {
+        let mut prepared = Vec::new();
+        assert!(prepare_candidate_inline_runs(&mut prepared, 1, &runs, parent, None).is_err());
+        assert!(prepared.is_empty());
+    }
+}
+
 fn prepare_candidate_inline_runs(
     prepared: &mut Vec<MathRun>,
     block: usize,
@@ -278,6 +306,17 @@ fn prepare_candidate_inline_runs(
     notation: Option<&RenderableNotation<'_, '_, '_>>,
 ) -> Result<(), DocumentError> {
     if !candidate_realizable(runs, parent) {
+        let mut ordered = Vec::new();
+        super::plan::flatten_runs(runs, &mut ordered);
+        for run in ordered {
+            if let Inline::Math { site, markdown, .. } = run {
+                return Err(math_failure(
+                    site,
+                    markdown,
+                    "observed child mathematics parent",
+                ));
+            }
+        }
         return Ok(());
     }
     for (run, item) in runs.iter().enumerate() {
@@ -470,7 +509,8 @@ pub(super) fn prepare_math(
                 continue;
             };
             let semantic = super::plan::semantic_math(site, source);
-            if !admitted_math(source, latex) && !semantic {
+            let observed = super::plan::corpus_math(site, source);
+            if !admitted_math(source, latex) && !semantic && !observed {
                 return Err(math_failure(site, source, "realizable mathematical source"));
             }
             let adapter =
@@ -483,12 +523,13 @@ pub(super) fn prepare_math(
                 .map_err(|error| math_failure(site, &error, "strict MathML expression"))?;
             let fragment = html_recovery::library_fragment(&returned)
                 .ok_or_else(|| math_failure(site, source, "bounded MathML fragment"))?;
-            let candidate = semantic
-                .then(|| html_recovery::semantic_math(&fragment, source))
-                .flatten();
-            let node = match candidate {
-                Some(node) => node,
-                None => checked_math_fragment(&fragment, source, site)?,
+            let node = if observed {
+                html_recovery::pilot_math(&fragment, source)
+                    .ok_or_else(|| math_failure(site, source, "observed inline presentation"))?
+            } else if semantic && let Some(node) = html_recovery::semantic_math(&fragment, source) {
+                node
+            } else {
+                checked_math_fragment(&fragment, source, site)?
             };
             prepared.push(MathRun {
                 block,
@@ -799,7 +840,7 @@ pub(super) fn destination(value: Destination<'_>) -> String {
     }
 }
 
-fn inline(runs: &[Inline], prepared: &[MathRun], block: usize) -> Vec<Node> {
+pub(super) fn inline(runs: &[Inline], prepared: &[MathRun], block: usize) -> Vec<Node> {
     inline_at(runs, prepared, block, &mut 0)
 }
 
@@ -869,12 +910,15 @@ fn inline_at(
                     element(name, &attrs, inline_at(children, prepared, block, position))
                 }
             }
-            Inline::Math { .. } => prepared
-                .iter()
-                .find(|item| item.block == block && item.run == run_index)
-                .expect("prepared mathematics run")
-                .node
-                .clone(),
+            Inline::Math { markdown, .. } => {
+                let Some(item) = prepared.iter().find(|item| {
+                    item.block == block && item.run == run_index && item.source == *markdown
+                }) else {
+                    // Independent recovery refuses the missing occurrence before export.
+                    return Vec::new();
+                };
+                item.node.clone()
+            }
             Inline::BibliographyCitation { kind, entries, .. } => {
                 let parenthetical = *kind == ftoo_manifest::BibliographyCitationKind::Parenthetical;
                 let mut children = Vec::new();
@@ -1000,7 +1044,8 @@ pub(super) fn unrealizable_kinds(runs: &[Inline], math_allowed: bool) -> BTreeSe
                 site,
                 ..
             } if (!math_allowed || !admitted_math(markdown, latex))
-                && !super::plan::semantic_math(site, markdown) =>
+                && !super::plan::semantic_math(site, markdown)
+                && !super::plan::corpus_math(site, markdown) =>
             {
                 kinds.insert("mathematics");
             }

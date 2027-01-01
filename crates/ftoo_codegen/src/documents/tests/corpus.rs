@@ -1311,7 +1311,7 @@ fn support_required_086b_production_html_tables() -> Result<(), Box<dyn std::err
 }
 
 #[test]
-fn documents_recovery_html_only_table() -> Result<(), Box<dyn std::error::Error>> {
+fn support_required_documents_recovery_html_only_table() -> Result<(), Box<dyn std::error::Error>> {
     let (fixture, prepared) = table_slots()?;
     let output = fixture.directory.0.join("recovery");
     crate::paper::write_slot_recovery(&output, |medium| {

@@ -880,7 +880,7 @@ mod tests {
     }
 
     #[test]
-    fn stage_a_projection() {
+    fn support_required_stage_a_projection() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let views = load(&slices(&sources()), &native()).unwrap();
         super::probes::stage_a::project(&root, &views, false);

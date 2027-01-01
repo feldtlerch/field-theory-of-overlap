@@ -103,6 +103,12 @@ fn check_math_body(
         adjacent
     } else {
         body.char_indices().find_map(|(offset, character)| {
+            if character == '<'
+                && site.file.starts_with("units/corpus/")
+                && body[offset..].starts_with("<0")
+            {
+                return None;
+            }
             matches!(
                 character,
                 '`' | '$' | '|' | '<' | '&' | '*' | ':' | '\n' | '\r'
@@ -240,7 +246,8 @@ fn check_runs(
                     ));
                 }
                 if context != "ordinary prose"
-                    && !(context == "list item" && *kind == StyleKind::Strong)
+                    && !(context == "list item"
+                        && (*kind == StyleKind::Strong || site.file.starts_with("units/corpus/")))
                 {
                     return Err(style_failure(
                         plan,
@@ -324,8 +331,9 @@ fn check_runs(
                     "table body cell" => Some(super::html_recovery::CandidateMathParent::TableCell),
                     _ => None,
                 };
-                let candidate_admitted = (context == "ordinary prose"
-                    && super::plan::economics_math(site, markdown))
+                let candidate_admitted = (matches!(context, "ordinary prose" | "styled span")
+                    && super::plan::corpus_math(site, markdown))
+                    || (context == "ordinary prose" && super::plan::economics_math(site, markdown))
                     || (context == "result paragraph"
                         && super::html_recovery::quoted_screen(markdown))
                     || (matches!(context, "gloss explanation" | "prose quotation")
@@ -362,8 +370,10 @@ fn check_runs(
                     definition_site,
                     key,
                     context,
-                    (admitted && !super::html_recovery::is_candidate_inline_source(markdown))
-                        || candidate_admitted,
+                    context != "refrain HTML block"
+                        && ((admitted
+                            && !super::html_recovery::is_candidate_inline_source(markdown))
+                            || candidate_admitted),
                     &super::plan::forge_inline_math(markdown),
                     adjacent
                         .clone()

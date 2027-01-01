@@ -570,24 +570,49 @@ fn after_handles(runs: &[SlotRun], index: usize) -> bool {
             .all(|item| matches!(item, SlotRun::InvisibleHandle { .. }))
 }
 
+impl SlotStyle {
+    /// Admit ordinary style children and the two observed complete styled operands.
+    #[must_use]
+    pub fn admits_children(self, children: &[SlotRun]) -> bool {
+        match (self, children) {
+            (Self::Emphasis, [SlotRun::Math { source }, SlotRun::Text(tail)]) => {
+                source == "i" && tail == "'s"
+            }
+            (
+                Self::Strong,
+                [
+                    SlotRun::Text(left),
+                    SlotRun::Math { source },
+                    SlotRun::Text(right),
+                ],
+            ) => left == "held " && source == r"\heldweight" && right == " at rest",
+            _ => valid_runs(children, true),
+        }
+    }
+}
+
+fn valid_mention(text: &str) -> bool {
+    text == r"\RegisterVariance"
+        || !text.is_empty()
+            && text
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
 fn valid_runs(runs: &[SlotRun], inside_style: bool) -> bool {
-    if runs.is_empty()
-        || runs
-            .iter()
-            .filter(|run| matches!(run, SlotRun::ParagraphLayout(_)))
-            .count()
-            > 1
-    {
+    if runs.is_empty() {
         return false;
     }
     let mut adjacent_text = String::new();
     let mut visible = false;
+    let mut prefixed = false;
     for (index, run) in runs.iter().enumerate() {
         match run {
             SlotRun::ParagraphLayout(_) => {
-                if inside_style || !after_handles(runs, index) {
+                if prefixed || inside_style || !after_handles(runs, index) {
                     return false;
                 }
+                prefixed = true;
                 visible = true;
             }
             SlotRun::InvisibleHandle { key } => {
@@ -609,13 +634,7 @@ fn valid_runs(runs: &[SlotRun], inside_style: bool) -> bool {
                 visible = true;
             }
             SlotRun::Mention(text) => {
-                if merges_tex_text(&adjacent_text)
-                    || inside_style
-                    || text.is_empty()
-                    || !text
-                        .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-                {
+                if merges_tex_text(&adjacent_text) || inside_style || !valid_mention(text) {
                     return false;
                 }
                 adjacent_text.clear();
@@ -628,8 +647,11 @@ fn valid_runs(runs: &[SlotRun], inside_style: bool) -> bool {
                 adjacent_text.clear();
                 visible = true;
             }
-            SlotRun::Style { children, .. } => {
-                if merges_tex_text(&adjacent_text) || inside_style || !valid_runs(children, true) {
+            SlotRun::Style { kind, children } => {
+                if merges_tex_text(&adjacent_text)
+                    || inside_style
+                    || !kind.admits_children(children)
+                {
                     return false;
                 }
                 adjacent_text.clear();
