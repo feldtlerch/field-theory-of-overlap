@@ -1,0 +1,14 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:ae2e18e557c31d8aad66e3b3eda66c8593593861c25a50c99cabba3326cba9ea"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "paragraph-layout", intent = "lastline" },
+  { kind = "text", decoded = "That image is central. The theory says much of moral life is like the hand holding the glass still." },
+]

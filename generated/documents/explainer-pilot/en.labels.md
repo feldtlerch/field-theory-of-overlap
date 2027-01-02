@@ -67,7 +67,8 @@ Not yet converted: intervening material is omitted from this excerpt.
 <!-- unit sec:corpus:808c89283b28f05402f6e2c5070021c9c2a2069a6a7cb0b519c3fc483d1eeeb3::paragraph:0 document explainer-pilot language en -->
 One edge, and the paper reads it four ways, each with its own unit.
 
-Not yet converted: intervening material is omitted from this excerpt.
+<!-- unit sec:corpus:730830c7efae1b23e2bae1565c88c7d511e46880fda5dae9e5354b20b9b2c919::paragraph:0 document explainer-pilot language en -->
+First, **alignment** — and it comes in two tenses. The *standing* lean asks: do our fates lean together, on the whole? The *event* lean asks: did this particular act lean with me or against me? Both are <!-- semantic gloss -->cosines <!-- semantic explanation -->(*pure direction&#45;numbers between* $`−1`$ *and* $`1`$*, with all size divided out*)<!-- /semantic explanation --><!-- /semantic gloss -->, and they need not agree: a well&#45;leaning friend can land an ill&#45;leaning act.
 
 <!-- unit sec:corpus:d432b639ab2edd8cd9435b6b19c2479d2fac478050775af0b971625600f4f6cc::paragraph:0 document explainer-pilot language en -->
 Second, **capacity**: how much *could* move through this edge — the width of the channel, act or no act. Only the genuine stranger has zero capacity; capacity is what makes you answerable at all.
@@ -110,6 +111,11 @@ A *state* is how things stand — a balance, a temperature, a photograph. A *rat
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:corpus:ae2e18e557c31d8aad66e3b3eda66c8593593861c25a50c99cabba3326cba9ea::paragraph:0 document explainer-pilot language en -->
+That image is central. The theory says much of moral life is like the hand holding the glass still.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:explainer:will document explainer-pilot language en -->
 ## Will as Rate
 
@@ -132,15 +138,26 @@ Two features of this equation are the theory being honest with itself, and both 
 <!-- unit sec:corpus:334625febf447c86feca7b23b14daac28b1cedd057b284ff61d277d8ee6cf8b9::paragraph:0 document explainer-pilot language en -->
 Second, the decay constant is not a posted number. On the chosen branch, fading is *derived from wobbling*: the same restlessness that makes a held tie tremble makes a neglected tie fade, and one constant governs both. Measure how held ties tremble and you have predicted how abandoned ties die — one fewer exchange rate for a value theory to hide in, and one new way to catch the theory lying.
 
-Not yet converted: intervening material is omitted from this excerpt.
+<!-- unit sec:corpus:7498e19df78352cbd27c6f6b2b6c4891e23e6a67fa371e5ff20c177f969ac487::paragraph:0 document explainer-pilot language en -->
+Where a tie loosens when left alone — and most do — some become self&#45;reinforcing once enough surplus and witness density are present; below that <!-- semantic gloss -->threshold <!-- semantic explanation -->(*a tipping point past which a process feeds itself instead of dying out*)<!-- /semantic explanation --><!-- /semantic gloss --> nothing starts by itself. Note what the threshold does *not* contain: the will. The will seeds a crossing; it does not set the bar.
 
 <!-- unit sec:corpus:935ed2d8bb5634323c6b4d49cdaa5a987e9030903d4bd24fe76bf593822f9b8f::paragraph:0 document explainer-pilot language en -->
 This gives the theory one of its deepest claims:
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:corpus:177bc3d775451856a999c98deec372e7908234d0c5d428be345af6c1a0c4d2d4::paragraph:0 document explainer-pilot language en -->
+So there is a hidden region: the <!-- semantic gloss -->kernel <!-- semantic explanation -->(*the part of reality an instrument maps to zero — its built&#45;in blind spot*)<!-- /semantic explanation --><!-- /semantic gloss -->, the still center. The paper counts **seven tenants**. Five are occupied — a standing rate held on a slope, work, dark: restraint &#40;the declined harm that would have paid&#41;, fidelity &#40;the held edge&#41;, severance&#45;resolve &#40;the will to leave, held against an attachment that pulls toward staying&#41;, self&#45;fidelity &#40;the holder’s own weighting, kept against its own drift — the inward tenant, dark even to its holder&#41;, and toll&#45;keeping &#40;the anti&#45;will’s tenancy: the same silence that keeps the faithful keeps the rent&#45;guard&#41;. One room is genuinely empty: lapse, the good left undone with no push either way — rest, not restraint; the paper’s word is *insufficiency*, neither vice nor virtue, but not nothing to regret. And one tenant straddles the doorway: duty kept from bind rather than pull, whose acting phase is public and judged, and whose source is dark in a deeper way than all the others — not a rate too still to read, but a thing with no units at all.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit sec:explainer:good-wise document explainer-pilot language en -->
 ## Good and Wise
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:corpus:430bc8ae0d896d83d6ca482c15a7fa0f5f52aa036d816f906718a18850c651d4::paragraph:0 document explainer-pilot language en -->
+And the two are not symmetrically yours. The column is chosen now; the row settles later, partly by the network, <!-- semantic gloss -->in arrears <!-- semantic explanation -->(*settled after the fact, like a debt paid late*)<!-- /semantic explanation --><!-- /semantic gloss -->. Helping settles into enlargement or martyrdom; harming settles into exploitation&#45;that&#45;paid or spite&#45;that&#45;backfired. The act is half&#45;chosen and half&#45;fated, and the row cannot be read at the instant it is authored.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -160,8 +177,17 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:corpus:9fc81fcd889685c2f0f888adc648f8fa249fa1e11b2716f915e71e008f2630ff::paragraph:0 document explainer-pilot language en -->
+Every person carries a <!-- semantic gloss -->readout <!-- semantic explanation -->(*the map from what actually happened to what gets recorded — by a ledger, or by your own memory and self&#45;story*)<!-- /semantic explanation --><!-- /semantic gloss -->. Self&#45;deception is not random noise on that map. It is a specific corruption: the warm feeling that genuine virtue earns is *installed* over an L&#45;act, so that exploitation reads, from inside, as enlargement — and self&#45;erasure reads as love. The counterfeit does not invent a new feeling; it spends the true one.
+
 <!-- unit sec:corpus:bc42830ca6e38ec193586acac66421295cde68ce781b4ab850125fe250e3b1bc::paragraph:0 document explainer-pilot language en -->
 The consoling half is a hard bound: the corrupted readout and the honest one agree everywhere *except* the L. In the bright square there is nothing to hide, so nothing gets falsified. The bleak thought — *you can never know whether you are good* — over&#45;reaches. What is true is that you cannot *score* how good you are, because there was never a number; it does not follow that something is being hidden from you. Honest love is uncertain of its fine grain, not deceived about its cell.
+
+<!-- unit sec:corpus:39d2f7a2028b6c1c895c35675f255cce23aabe18985956b32696854621cd75cd::paragraph:0 document explainer-pilot language en -->
+The uncomfortable half: virtue and its counterfeit run on the same three coins — trust, the record, and warm feeling. Every instrument sharp enough to detect the fake is also a resource the fake can spend. And beneath the whole layer sits the philosophers’ old point, which the paper meets rather than fights — the one citation in its whole genealogy it does not depart from: a web of belief can always be adjusted to protect any single claim — <!-- semantic gloss -->underdetermination <!-- semantic explanation -->(*the evidence alone does not force one reading; something else must choose*)<!-- /semantic explanation --><!-- /semantic gloss -->. The funded fake is exactly that adjustment, with a budget — and the funded fake returns two sections below, wearing its most dangerous costume.
+
+<!-- unit sec:corpus:2258fe243fa8137687b189cc461f112356631ef0da359f3f2150bf573e8d036a::paragraph:0 document explainer-pilot language en -->
+The paper ranks its darknesses, and the ranking is worth carrying. Shallowest: the moving flux anyone recovers by watching long enough. Beneath it: the held weighting at rest, recovered only by a biography. Beneath that: the gradient&#45;opposing will, which moves in plain sight yet fits no fixed&#45;payoff story — readable but unrepresentable. And beneath all three: whether a duty was kept from pull or from bind, which is <!-- semantic gloss -->non&#45;dimensional <!-- semantic explanation -->(*there is nothing there with units to measure, even in principle*)<!-- /semantic explanation --><!-- /semantic gloss -->. The first three are blindnesses of instruments; the fourth is the alphabet itself having no letter. One softer prediction rides on this machinery: self&#45;deception travels with self&#45;narration, so a language&#45;reared ape should acquire the shadow along with the story.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -174,10 +200,29 @@ Accountability is about the channel and the charge, never the lean. If your acti
 <!-- unit sec:explainer:accountability::paragraph:2 document explainer-pilot language en -->
 This gives three different zeros, sorted by their quantifiers:
 
+<!-- unit block:itemize:4f907a20149504dae21d document explainer-pilot language en -->
+- **Ambivalence**: real stake, but the components cancel — a friend in health, a rival in standing; the lean reads zero while much rides. The frenemy is the walking version, and his zero is a *standing* zero made of wildly nonzero *event* leans that net out act by act — a sequence of felt events, each real, summing to a neutrality that was never any single act’s truth.
+- **Felt&#45;zero**: you do not feel the tie, but it exists — the apparent stranger. No event can be felt; every event still lands.
+- **The seal**: no co&#45;movement. This is the only true wall.
+
+<!-- unit sec:corpus:4e5af3fce0e1b8125fbfa2739255cc18bb538a5ff0c94f77dd8c34fc6a88bbac::paragraph:0 document explainer-pilot language en -->
+Only the third removes accountability. That distinction is crucial for institutions: a system should not price a person’s declared care; it should price the <!-- semantic gloss -->externality <!-- semantic explanation -->(*the part of an act’s effect that lands on someone else’s ledger*)<!-- /semantic explanation --><!-- /semantic gloss --> — the actual movement of another’s welfare. Price what moves, not how someone says it leans. And a wall built on leans would not even stand: a lean is a direction either party can dissolve by re&#45;weighing; only the anchored magnitude resists both parties’ drift.
+
 Not yet converted: intervening material is omitted from this excerpt.
 
 <!-- unit sec:explainer:witnesses document explainer-pilot language en -->
 ## Witnesses
+
+<!-- unit sec:corpus:9eac4ae5e2fb3b3ed84c57732f482e31e7f7d5d2d1043d1ca14a5c28c49aa805::paragraph:0 document explainer-pilot language en -->
+A report is not just a fact. It is a fact plus <!-- semantic gloss -->colour <!-- semantic explanation -->(*the slant a witness’s own stakes put on their report — who they lean toward, times how much they stand to lose*)<!-- /semantic explanation --><!-- /semantic gloss -->: a witness leans toward the actor, the victim, both, or neither, and their testimony carries content and slant together. A reader can subtract slant only if they can read the witness’s position — so credibility is reader&#45;relative. And the most motivated witness is, by construction, the actor’s enemy — which makes them the least de&#45;colourable to exactly the actor’s own side. The victim’s true report is discounted precisely where it most needs hearing — by geometry, not malice; the silencing of victims is derived here, not assumed.
+
+<!-- unit sec:corpus:9a51aa4a92a695d7c65e22878ad968908146b4baae5acafa312e7ce01da2b2cd::paragraph:0 document explainer-pilot language en -->
+The cure is not “more witnesses.” A crowd can be one copied voice, or one shared slant — and those are different diseases with different cures. Independence — not authored by one hand; the <!-- semantic gloss -->Sybil problem <!-- semantic explanation -->(*one author minting many fake witnesses that look like a crowd*)<!-- /semantic explanation --><!-- /semantic gloss --> is why independence can never be computed from inside the system — kills the copies. **Colour&#45;span** — witnesses of different slants whose reports bracket the fact — kills the cliques. If the actor’s friend and the victim’s friend independently converge, that is powerful; a hundred accounts of one colour cannot separate the fact from the slant, and the paper proves the point as arithmetic: the information a crowd carries about the bare fact is its count *times its span*. A single&#45;slant crowd, however vast, multiplies by zero.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:corpus:e2d749f6fac301834e8448c2ee6b5cfb38ffdc6e35aca1aef671c1b63d6ce4ab::paragraph:0 document explainer-pilot language en -->
+This machinery has a bright side, and the paper dwells on it: some things *can* be settled globally. When a claim is cheap to check — anyone can re&#45;run the test, whatever they lean toward — it recruits witnesses across the whole spectrum of slants, and when opposed slants converge on one answer, the slant has been subtracted and what remains is the fact. That is the scientific method, read in this vocabulary: <!-- semantic gloss -->reproducibility <!-- semantic explanation -->(*independent parties re&#45;querying the world and getting the same answer*)<!-- /semantic explanation --><!-- /semantic gloss --> is colour&#45;span with the world itself as the anchor. Proof&#45;of&#45;work is the same corner engineered: costly to produce, cheap to verify, so every colour can adjudicate it — the burned cost measures no virtue and certifies no verdict; it buys the chance that witnesses of more than one colour will look. So the theory is not skepticism, and the wall it builds later is not a wall against knowledge: facts travel.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
@@ -202,6 +247,9 @@ The theory stakes its empirical standing on a ladder — three instruments, orde
 <!-- unit sec:explainer:falsifier::paragraph:2 document explainer-pilot language en -->
 The cheapest rung needs no experiment at all, only a patient record of a *held* tie: if the dynamics have a turning part, the tremor of maintenance does not just jitter — it circulates, and two logged coordinates suffice to catch the circulation in the correlations. &#40;One logged coordinate can never catch it; rotation needs a plane. The instruction “log two things, not one” is itself a falsifiable design principle.&#41; The second rung is release: let a tie go, and if there is a turning part, it does not fade monotonically — it spirals, souring and rekindling at shrinking amplitude, with a fixed pitch. And the two rungs must *agree*: the circulation of the held tremor and the pitch of the released spiral read the same underlying turn, so their disagreement kills the model outright, not a parameter.
 
+<!-- unit sec:corpus:142abc091b17589ddce1bf5756018d40b8a3be4a094bed9ea2fe111208917cd4::paragraph:0 document explainer-pilot language en -->
+The third rung is the network claim. In the paper’s simplest witnessing model — reports are instantaneous, and nothing in a tie stores momentum — symmetric witnessing can *stand* in any pattern: everyone rising and falling together, or neighbours frozen in alternation. What it can never do is *circulate*. A wave of opening&#45;and&#45;closing travelling around a loop of communities, with no change in fundamentals, would prove part of the model false — and the paper names the exits in advance: either the witnessing is directed &#40;flowing one way around the loop, like rumour along a one&#45;way street&#41;, or the reports carry a delay, or the ties themselves store momentum. Hold the last two shut, and a travelling wave certifies directed witnessing. That is a <!-- semantic gloss -->falsifiable <!-- semantic explanation -->(*the theory names, in advance, an observation that would prove it wrong*)<!-- /semantic explanation --><!-- /semantic gloss --> statement about real networks. And the rungs are not redundant: the first two read the turn *inside* one tie, the third the turn *between* ties — so a mismatch across scales is not noise but a location: it tells you where the turning lives. A theory that only refused things would be safe; this one predicts, in triplicate, with a cross&#45;check.
+
 Not yet converted: intervening material is omitted from this excerpt.
 
 <!-- unit sec:explainer:verdicts-lives document explainer-pilot language en -->
@@ -211,6 +259,9 @@ Not yet converted: intervening material is omitted from this excerpt.
 Now the hard claim, stated with its own care:
 
 Not yet converted: intervening material is omitted from this excerpt.
+
+<!-- unit sec:corpus:8a76651938f5e4238e315e45076d968d93ef2e8c8831707323394d1621af148f::paragraph:0 document explainer-pilot language en -->
+There can be local verdicts: given my stake, my access, my de&#45;colouring of the reports, this act matters this way *to me*. Within a community that shares an anchor and a <!-- semantic gloss -->commensuration <!-- semantic explanation -->(*a shared rule for comparing unlike goods — an agreed answer to “how much health per unit of dignity?”*)<!-- /semantic explanation --><!-- /semantic gloss -->, those verdicts can genuinely agree. But the portable scalar — “safe,” “dangerous,” “high score” — is the component the paper proves carries zero information across anchors: the aggregate is the projection onto the *kernel* of the signal — the direction along which the data carry nothing at all.
 
 <!-- unit sec:corpus:2a264d0e81e568c1107a0c7d1ebbd8327927a308d24fa8f004e1449eda8d2334::paragraph:0 document explainer-pilot language en -->
 Hold this against the previous section, because the asymmetry is the whole point, and the paper proves it twice, from two sides. The epistemic side: a reader&#45;independent de&#45;colouring would need exactly the external anchor no internal computation supplies, so the global scalar is unidentifiable. The ontic side: a fact has a world behind it — strip away every witness’s slant and a remainder is left standing, which is why opposed labs can converge, and why cross&#45;colour agreement can make the whole world agree on *what happened*. A verdict has no world behind it; it is proportional to the reader’s own stake, so stripping the slant strips the verdict — the perfectly detached reader’s verdict is not unknown but exactly zero. The same machinery that settles facts globally proves the person&#45;score empty: what the colour sweep leaves of an event is the event; what it leaves of a judgment is nothing. Science and the null verdict are one result read from its two sides. The act can be logged. The person cannot be certified. And note the register: this is not a prohibition anyone is being scolded about; the certificate is a category error, an empty component — there is no throne here to refuse, because the throne was never load&#45;bearing.

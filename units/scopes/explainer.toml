@@ -45,6 +45,10 @@ unit = "sec:corpus:808c89283b28f05402f6e2c5070021c9c2a2069a6a7cb0b519c3fc483d1ee
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "sec:corpus:730830c7efae1b23e2bae1565c88c7d511e46880fda5dae9e5354b20b9b2c919"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:d432b639ab2edd8cd9435b6b19c2479d2fac478050775af0b971625600f4f6cc"
 role = "corpus-slot"
 
@@ -85,6 +89,10 @@ unit = "sec:corpus:369d10cf18e43c260ab975f856b67ce2c70f220c63dd181c927eb9141d9a7
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "sec:corpus:ae2e18e557c31d8aad66e3b3eda66c8593593861c25a50c99cabba3326cba9ea"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:explainer:will"
 role = "corpus-slot"
 
@@ -110,11 +118,23 @@ unit = "sec:corpus:334625febf447c86feca7b23b14daac28b1cedd057b284ff61d277d8ee6cf
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "sec:corpus:7498e19df78352cbd27c6f6b2b6c4891e23e6a67fa371e5ff20c177f969ac487"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:935ed2d8bb5634323c6b4d49cdaa5a987e9030903d4bd24fe76bf593822f9b8f"
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "sec:corpus:177bc3d775451856a999c98deec372e7908234d0c5d428be345af6c1a0c4d2d4"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:explainer:good-wise"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:430bc8ae0d896d83d6ca482c15a7fa0f5f52aa036d816f906718a18850c651d4"
 role = "corpus-slot"
 
 [[scope.occurrences]]
@@ -134,7 +154,19 @@ unit = "sec:explainer:the-L"
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "sec:corpus:9fc81fcd889685c2f0f888adc648f8fa249fa1e11b2716f915e71e008f2630ff"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:corpus:bc42830ca6e38ec193586acac66421295cde68ce781b4ab850125fe250e3b1bc"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:39d2f7a2028b6c1c895c35675f255cce23aabe18985956b32696854621cd75cd"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:2258fe243fa8137687b189cc461f112356631ef0da359f3f2150bf573e8d036a"
 role = "corpus-slot"
 
 [[scope.occurrences]]
@@ -142,7 +174,27 @@ unit = "sec:explainer:accountability"
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "block:itemize:4f907a20149504dae21d"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:4e5af3fce0e1b8125fbfa2739255cc18bb538a5ff0c94f77dd8c34fc6a88bbac"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:explainer:witnesses"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:9eac4ae5e2fb3b3ed84c57732f482e31e7f7d5d2d1043d1ca14a5c28c49aa805"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:9a51aa4a92a695d7c65e22878ad968908146b4baae5acafa312e7ce01da2b2cd"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:e2d749f6fac301834e8448c2ee6b5cfb38ffdc6e35aca1aef671c1b63d6ce4ab"
 role = "corpus-slot"
 
 [[scope.occurrences]]
@@ -162,7 +214,15 @@ unit = "sec:explainer:falsifier"
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "sec:corpus:142abc091b17589ddce1bf5756018d40b8a3be4a094bed9ea2fe111208917cd4"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "sec:explainer:verdicts-lives"
+role = "corpus-slot"
+
+[[scope.occurrences]]
+unit = "sec:corpus:8a76651938f5e4238e315e45076d968d93ef2e8c8831707323394d1621af148f"
 role = "corpus-slot"
 
 [[scope.occurrences]]

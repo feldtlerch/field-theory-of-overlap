@@ -871,6 +871,10 @@ mod tests {
     fn sources() -> Vec<String> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         paths()
+            .map(|file| match file {
+                "documents/paper/parts/partA.tex" => "units/fixtures/inline-087-partA-source.tex",
+                other => other,
+            })
             .map(|file| std::fs::read_to_string(root.join(file)).unwrap())
             .collect()
     }

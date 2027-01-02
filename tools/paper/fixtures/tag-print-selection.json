@@ -35,8 +35,8 @@
     "key": "g:knock"
   },
   {
-    "source": "documents/paper/parts/partA.tex:403",
-    "site": "parts/partA.tex:420",
+    "source": "documents/paper/parts/partA.tex:397",
+    "site": "parts/partA.tex:415",
     "command": "ftag",
     "star": false,
     "key": "J:anchor"

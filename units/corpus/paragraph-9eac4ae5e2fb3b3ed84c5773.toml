@@ -1,0 +1,19 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:9eac4ae5e2fb3b3ed84c57732f482e31e7f7d5d2d1043d1ca14a5c28c49aa805"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "A report is not just a fact. It is a fact plus " },
+  { kind = "gloss", term = [
+  { kind = "text", decoded = "colour" },
+], explanation = [
+  { kind = "text", decoded = "the slant a witness’s own stakes put on their report — who they lean toward, times how much they stand to lose" },
+] },
+  { kind = "text", decoded = ": a witness leans toward the actor, the victim, both, or neither, and their testimony carries content and slant together. A reader can subtract slant only if they can read the witness’s position — so credibility is reader-relative. And the most motivated witness is, by construction, the actor’s enemy — which makes them the least de-colourable to exactly the actor’s own side. The victim’s true report is discounted precisely where it most needs hearing — by geometry, not malice; the silencing of victims is derived here, not assumed." },
+]

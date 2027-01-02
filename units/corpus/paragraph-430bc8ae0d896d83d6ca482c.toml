@@ -1,0 +1,19 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:430bc8ae0d896d83d6ca482c15a7fa0f5f52aa036d816f906718a18850c651d4"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "And the two are not symmetrically yours. The column is chosen now; the row settles later, partly by the network, " },
+  { kind = "gloss", term = [
+  { kind = "text", decoded = "in arrears" },
+], explanation = [
+  { kind = "text", decoded = "settled after the fact, like a debt paid late" },
+] },
+  { kind = "text", decoded = ". Helping settles into enlargement or martyrdom; harming settles into exploitation-that-paid or spite-that-backfired. The act is half-chosen and half-fated, and the row cannot be read at the instant it is authored." },
+]

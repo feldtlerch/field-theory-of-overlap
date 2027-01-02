@@ -128,6 +128,21 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:econ:witness document paper-pilot language en -->
+<table>
+<tr>
+<td>
+<p><a id="structural-holes-versus-closure"></a><strong>Economics 2.2. Structural holes versus closure</strong> (on f:eff<!-- label sem:field:effective-witness-density -->)</p><!-- econ sec:econ:witness e:witness -->
+
+The witness axis is network economics — <a href="#bibliography-burt-1992">Burt &#40;1992&#41;</a><!-- bibcite a:burt -->’s structural holes and broker rent against <a href="#bibliography-coleman-1988">Coleman &#40;1988&#41;</a><!-- bibcite a:coleman -->’s closure; the contribution sets them orthogonal and studies the field.
+
+<p align="right">e:witness<!-- label sem:membrane:delaxis --> · d:flatten<!-- label sem:departure:flatten --></p>
+</td>
+</tr>
+</table>
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit subsec:ont:density document paper-pilot language en -->
 ### Witness density
 
@@ -792,6 +807,11 @@ Not yet converted: intervening material is omitted from this excerpt.
 
 Not yet converted: intervening material is omitted from this excerpt.
 
+<!-- unit sec:corpus:e03eea7ca5212690e6c8688613ffc779bdd5532767cbc7666c5d793e65ac736a::paragraph:0 document paper-pilot language en -->
+<a id="paper-mint-dc1a7ccad5675fa529f17823c6d4bb12250540f340f07dcd49116808ace56e45"></a><!-- handle nrm:anchmetric nrm:anchmetric --><a id="paper-mint-99780bf86e72bd18d0b8e75207bcd5fcb180dce9dd711dc4fbfd562c75d2d5c5"></a><!-- handle nrm:anchbase nrm:anchbase -->The buildable artifact has one directive.
+
+Not yet converted: intervening material is omitted from this excerpt.
+
 <!-- unit subsec:artifact:buildables document paper-pilot language en -->
 ### Four buildables
 
@@ -1089,6 +1109,10 @@ Not yet converted: later material is omitted from this excerpt.
 <a id="virtue-health"></a>health. Not yet available in this rendering.
 
 # References
+
+<a id="bibliography-burt-1992"></a>Burt, Ronald S., 1992. Structural Holes: The Social Structure of Competition. Cambridge, MA: Harvard University Press.<!-- bibentry a:burt -->
+
+<a id="bibliography-coleman-1988"></a>Coleman, James S., 1988. Social Capital in the Creation of Human Capital. American Journal of Sociology 94, S95–S120. DOI: 10.1086&#47;228943.<!-- bibentry a:coleman -->
 
 <a id="bibliography-spence-1973"></a>Spence, Michael, 1973. Job Market Signaling. The Quarterly Journal of Economics 87&#40;3&#41;, 355–374. DOI: 10.2307&#47;1882010.<!-- bibentry a:signaling -->
 

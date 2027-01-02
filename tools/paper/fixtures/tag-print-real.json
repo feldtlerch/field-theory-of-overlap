@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "paper_pdf_sha256": "1744907b8e65e7cc6129bc5db94c1ba83bbc2751854c4eb0d74333439ffc17f8",
+  "paper_pdf_sha256": "dc77f132e8270fd32d6c74e0aa5b16f34a851d08da8e7aa71ea8bd74452dfada",
   "records": [
     {
       "source": "documents/paper/parts/partA.tex:26",
@@ -83,9 +83,9 @@
       "target_page": 10
     },
     {
-      "source": "documents/paper/parts/partA.tex:403",
+      "source": "documents/paper/parts/partA.tex:397",
       "source_line_sha256": "a73ea406071bdf07a38d6a8df74b3ec92004375ff2245ea7ef2ee6c42b848b02",
-      "site": "parts/partA.tex:420",
+      "site": "parts/partA.tex:415",
       "ordinal": 87,
       "command": "ftag",
       "star": false,

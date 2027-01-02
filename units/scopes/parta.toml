@@ -66,6 +66,10 @@ unit = "subsec:ont:zeros"
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "sec:corpus:fed8b383ac7fb44f53bf22f232046918c8148c8bb35e32d81397a7927900212e"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "subsec:ont:density"
 role = "corpus-slot"
 

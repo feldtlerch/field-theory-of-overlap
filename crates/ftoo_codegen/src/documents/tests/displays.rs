@@ -1755,6 +1755,35 @@ fn render_display_candidates(
         "appendices",
     ] {
         let path = format!("documents/paper/parts/{file}.tex");
+        let mut fixture;
+        let frozen_numbers;
+        let (sources, numbers) = if file == "partA" {
+            let frozen = root.join("units/fixtures/inline-087-partA-source.tex");
+            fixture = sources.clone();
+            fixture.insert(path.clone(), std::fs::read(frozen).unwrap());
+            if retain {
+                super::super::destinations::expand_heading_markers(root, &mut fixture);
+            }
+            let mut slots = BTreeMap::new();
+            if !retain {
+                let declaration = crate::UnitSource {
+                    file: "units/documents.toml".into(),
+                    bytes: super::super::input::read(root, "units/documents.toml").unwrap(),
+                };
+                let statements = super::super::input::sources(
+                    root,
+                    &super::super::input::discover(root, "units/statements", false).unwrap(),
+                )
+                .unwrap();
+                let corpus = crate::load_unit_sources(declaration, statements).unwrap();
+                (slots, _) = super::super::corpus::load(root, &corpus).unwrap();
+            }
+            frozen_numbers =
+                super::super::destinations::equation_row_numbers(&fixture, &slots).unwrap();
+            (&fixture, &frozen_numbers)
+        } else {
+            (sources, numbers)
+        };
         let text = std::str::from_utf8(&sources[&path]).unwrap();
         let source = ftoo_manifest::corpus::import_source(
             &path,

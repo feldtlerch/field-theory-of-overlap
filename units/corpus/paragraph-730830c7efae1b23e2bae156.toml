@@ -1,0 +1,35 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:730830c7efae1b23e2bae1565c88c7d511e46880fda5dae9e5354b20b9b2c919"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "First, " },
+  { kind = "style", style = "strong", children = [
+  { kind = "text", decoded = "alignment" },
+] },
+  { kind = "text", decoded = " — and it comes in two tenses. The " },
+  { kind = "style", style = "emphasis", children = [
+  { kind = "text", decoded = "standing" },
+] },
+  { kind = "text", decoded = " lean asks: do our fates lean together, on the whole? The " },
+  { kind = "style", style = "emphasis", children = [
+  { kind = "text", decoded = "event" },
+] },
+  { kind = "text", decoded = " lean asks: did this particular act lean with me or against me? Both are " },
+  { kind = "gloss", term = [
+  { kind = "text", decoded = "cosines" },
+], explanation = [
+  { kind = "text", decoded = "pure direction-numbers between " },
+  { kind = "math", source = "-1" },
+  { kind = "text", decoded = " and " },
+  { kind = "math", source = "1" },
+  { kind = "text", decoded = ", with all size divided out" },
+] },
+  { kind = "text", decoded = ", and they need not agree: a well-leaning friend can land an ill-leaning act." },
+]

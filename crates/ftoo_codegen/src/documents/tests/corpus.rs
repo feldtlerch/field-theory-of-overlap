@@ -576,23 +576,18 @@ runs = [
     }
     let prepared = generate_documents(root, &support)?;
     if !probes {
-        let tex = prepared
-            .artifacts()
-            .iter()
-            .find(|item| {
-                Path::new(item.path())
-                    .extension()
-                    .is_some_and(|ext| ext == "tex")
-                    && item
-                        .bytes()
-                        .windows(12)
-                        .any(|bytes| bytes == b"\\begin{econ}")
+        assert!(prepared.artifacts().iter().any(|item| {
+            if Path::new(item.path())
+                .extension()
+                .is_none_or(|ext| ext != "tex")
+            {
+                return false;
+            }
+            std::str::from_utf8(item.bytes()).is_ok_and(|text| {
+                text.contains(r"\begin{econ}")
+                    && text.contains(r"\emph{Compare} \(w\) at \textbf{stake} at \ftag{pr:agg}")
             })
-            .unwrap();
-        assert!(
-            std::str::from_utf8(tex.bytes())?
-                .contains(r"\emph{Compare} \(w\) at \textbf{stake} at \ftag{pr:agg}")
-        );
+        }));
         for suffix in ["en.md", "en.labels.md", "en.html"] {
             let path = format!("generated/documents/paper-pilot/{suffix}");
             let item = prepared
@@ -889,11 +884,30 @@ fn reviewed_paper_excerpt(root: &Path) -> Result<(), Box<dyn std::error::Error>>
         fs::write(path, text.replace(&marker, &command))?;
         writeln!(rows, "part:gw:{name}\tdocuments/paper/parts/gateways.tex")?;
     }
+    for (key, part) in [
+        ("e:witness", "partA"),
+        ("nrm:anchbase", "partG"),
+        ("nrm:anchmetric", "partG"),
+    ] {
+        writeln!(rows, "{key}\tdocuments/paper/parts/{part}.tex")?;
+    }
     let mut lines: Vec<_> = rows.lines().collect();
     lines.sort_unstable();
     fs::write(mints, format!("{}\n", lines.join("\n")))?;
 
     for (part, unit, file, role) in [
+        (
+            "partA",
+            "sec:corpus:fed8b383ac7fb44f53bf22f232046918c8148c8bb35e32d81397a7927900212e",
+            "corpus/econ-witness",
+            "corpus-slot",
+        ),
+        (
+            "partG",
+            "sec:corpus:e03eea7ca5212690e6c8688613ffc779bdd5532767cbc7666c5d793e65ac736a",
+            "corpus/paragraph-e03eea7ca5212690e6c86886",
+            "corpus-slot",
+        ),
         (
             "gateways",
             "block:gateway:anchor",
@@ -915,13 +929,27 @@ fn reviewed_paper_excerpt(root: &Path) -> Result<(), Box<dyn std::error::Error>>
     ] {
         let path = root.join(format!("documents/paper/parts/{part}.tex"));
         let source = fs::read_to_string(&path)?;
-        fs::write(path, source.replace(&format!("% generated: {unit}\n"), ""))?;
+        // Restore the paper text that supplies the excerpt's authored mint evidence.
+        let body = if let Some(hash) = unit.strip_prefix("sec:corpus:") {
+            let fragment = format!("generated/documents/paper-pilot/sec-corpus-{hash}.tex");
+            // The authored counter walk reads the environment close on its own line.
+            fs::read_to_string(root.join(fragment))?.replace("\\end{econ}", "\n\\end{econ}")
+        } else {
+            String::new()
+        };
+        fs::write(
+            path,
+            source.replace(&format!("% generated: {unit}\n"), &body),
+        )?;
         let scope = root.join(format!("units/scopes/{}.toml", part.to_lowercase()));
         let order = fs::read_to_string(&scope)?;
         let row = format!("[[scope.occurrences]]\nunit = \"{unit}\"\nrole = \"{role}\"\n");
         assert_eq!(order.matches(&row).count(), 1);
         fs::write(scope, order.replace(&row, ""))?;
         fs::remove_file(root.join(format!("units/{file}.toml")))?;
+        if let Some(name) = file.strip_prefix("corpus/econ-") {
+            fs::remove_file(root.join(format!("units/statements/econ-{name}.toml")))?;
+        }
     }
     Ok(())
 }

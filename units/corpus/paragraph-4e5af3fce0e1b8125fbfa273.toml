@@ -1,0 +1,19 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:4e5af3fce0e1b8125fbfa2739255cc18bb538a5ff0c94f77dd8c34fc6a88bbac"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "Only the third removes accountability. That distinction is crucial for institutions: a system should not price a person’s declared care; it should price the " },
+  { kind = "gloss", term = [
+  { kind = "text", decoded = "externality" },
+], explanation = [
+  { kind = "text", decoded = "the part of an act’s effect that lands on someone else’s ledger" },
+] },
+  { kind = "text", decoded = " — the actual movement of another’s welfare. Price what moves, not how someone says it leans. And a wall built on leans would not even stand: a lean is a direction either party can dissolve by re-weighing; only the anchored magnitude resists both parties’ drift." },
+]

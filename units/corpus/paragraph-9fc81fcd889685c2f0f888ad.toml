@@ -1,0 +1,23 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:9fc81fcd889685c2f0f888adc648f8fa249fa1e11b2716f915e71e008f2630ff"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "Every person carries a " },
+  { kind = "gloss", term = [
+  { kind = "text", decoded = "readout" },
+], explanation = [
+  { kind = "text", decoded = "the map from what actually happened to what gets recorded — by a ledger, or by your own memory and self-story" },
+] },
+  { kind = "text", decoded = ". Self-deception is not random noise on that map. It is a specific corruption: the warm feeling that genuine virtue earns is " },
+  { kind = "style", style = "emphasis", children = [
+  { kind = "text", decoded = "installed" },
+] },
+  { kind = "text", decoded = " over an L-act, so that exploitation reads, from inside, as enlargement — and self-erasure reads as love. The counterfeit does not invent a new feeling; it spends the true one." },
+]

@@ -2330,7 +2330,7 @@ fn equal_prose_has_distinct_series_item_ownership() {
 
 #[test]
 fn explainer_itemize_keeps_all_three_boundaries() {
-    let path = "documents/paper/explainer/explainer.tex";
+    let path = "units/fixtures/inline-087-explainer-source.tex";
     let source = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
@@ -2563,8 +2563,8 @@ fn live_display_owners_retain_instructions_and_the_following_break() {
             visit(child, seen);
         }
     }
-    for (name, expected) in [
-        ("A", vec![658]),
+    for (name, mut expected) in [
+        ("A", vec![]),
         ("B", vec![30, 558, 665]),
         ("D", vec![20, 140, 174]),
         ("F", vec![287]),
@@ -2582,6 +2582,15 @@ fn live_display_owners_retain_instructions_and_the_following_break() {
             visit(block, &mut seen);
         }
         let body = std::str::from_utf8(&text).unwrap();
+        let a_line = if name == "A" {
+            let label = body.find("\\label{eq:w:signed}").unwrap();
+            let begin = body[..label].rfind("\\PaperAlignSep{2pt}").unwrap();
+            let line = body[..begin].lines().count();
+            expected.push(line);
+            Some(line)
+        } else {
+            None
+        };
         for line in expected {
             let at = body
                 .split_inclusive('\n')
@@ -2594,7 +2603,7 @@ fn live_display_owners_retain_instructions_and_the_following_break() {
             assert_eq!(layout.prefix, body[at..begin].trim_start(), "{name}:{line}");
             assert!(layout.prefix.starts_with('\\'));
             // These two alignments independently refuse a reference in tag prose.
-            if !matches!((name, line), ("A", 658) | ("B", 30)) {
+            if !matches!((name, line), ("B", 30)) && Some(line) != a_line {
                 assert!(seen.contains(&line), "{name}:{line} {seen:?}");
             }
         }

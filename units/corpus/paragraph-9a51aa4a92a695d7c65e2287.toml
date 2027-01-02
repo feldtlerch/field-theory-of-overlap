@@ -1,0 +1,27 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:9a51aa4a92a695d7c65e22878ad968908146b4baae5acafa312e7ce01da2b2cd"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "The cure is not “more witnesses.” A crowd can be one copied voice, or one shared slant — and those are different diseases with different cures. Independence — not authored by one hand; the " },
+  { kind = "gloss", term = [
+  { kind = "text", decoded = "Sybil problem" },
+], explanation = [
+  { kind = "text", decoded = "one author minting many fake witnesses that look like a crowd" },
+] },
+  { kind = "text", decoded = " is why independence can never be computed from inside the system — kills the copies. " },
+  { kind = "style", style = "strong", children = [
+  { kind = "text", decoded = "Colour-span" },
+] },
+  { kind = "text", decoded = " — witnesses of different slants whose reports bracket the fact — kills the cliques. If the actor’s friend and the victim’s friend independently converge, that is powerful; a hundred accounts of one colour cannot separate the fact from the slant, and the paper proves the point as arithmetic: the information a crowd carries about the bare fact is its count " },
+  { kind = "style", style = "emphasis", children = [
+  { kind = "text", decoded = "times its span" },
+] },
+  { kind = "text", decoded = ". A single-slant crowd, however vast, multiplies by zero." },
+]

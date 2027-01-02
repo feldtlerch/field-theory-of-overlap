@@ -1,0 +1,23 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:7498e19df78352cbd27c6f6b2b6c4891e23e6a67fa371e5ff20c177f969ac487"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "Where a tie loosens when left alone — and most do — some become self-reinforcing once enough surplus and witness density are present; below that " },
+  { kind = "gloss", term = [
+  { kind = "text", decoded = "threshold" },
+], explanation = [
+  { kind = "text", decoded = "a tipping point past which a process feeds itself instead of dying out" },
+] },
+  { kind = "text", decoded = " nothing starts by itself. Note what the threshold does " },
+  { kind = "style", style = "emphasis", children = [
+  { kind = "text", decoded = "not" },
+] },
+  { kind = "text", decoded = " contain: the will. The will seeds a crossing; it does not set the bar." },
+]

@@ -1,0 +1,23 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:e2d749f6fac301834e8448c2ee6b5cfb38ffdc6e35aca1aef671c1b63d6ce4ab"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "This machinery has a bright side, and the paper dwells on it: some things " },
+  { kind = "style", style = "emphasis", children = [
+  { kind = "text", decoded = "can" },
+] },
+  { kind = "text", decoded = " be settled globally. When a claim is cheap to check — anyone can re-run the test, whatever they lean toward — it recruits witnesses across the whole spectrum of slants, and when opposed slants converge on one answer, the slant has been subtracted and what remains is the fact. That is the scientific method, read in this vocabulary: " },
+  { kind = "gloss", term = [
+  { kind = "text", decoded = "reproducibility" },
+], explanation = [
+  { kind = "text", decoded = "independent parties re-querying the world and getting the same answer" },
+] },
+  { kind = "text", decoded = " is colour-span with the world itself as the anchor. Proof-of-work is the same corner engineered: costly to produce, cheap to verify, so every colour can adjudicate it — the burned cost measures no virtue and certifies no verdict; it buys the chance that witnesses of more than one colour will look. So the theory is not skepticism, and the wall it builds later is not a wall against knowledge: facts travel." },
+]

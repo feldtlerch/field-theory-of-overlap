@@ -1,0 +1,27 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:177bc3d775451856a999c98deec372e7908234d0c5d428be345af6c1a0c4d2d4"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "So there is a hidden region: the " },
+  { kind = "gloss", term = [
+  { kind = "text", decoded = "kernel" },
+], explanation = [
+  { kind = "text", decoded = "the part of reality an instrument maps to zero — its built-in blind spot" },
+] },
+  { kind = "text", decoded = ", the still center. The paper counts " },
+  { kind = "style", style = "strong", children = [
+  { kind = "text", decoded = "seven tenants" },
+] },
+  { kind = "text", decoded = ". Five are occupied — a standing rate held on a slope, work, dark: restraint (the declined harm that would have paid), fidelity (the held edge), severance-resolve (the will to leave, held against an attachment that pulls toward staying), self-fidelity (the holder’s own weighting, kept against its own drift — the inward tenant, dark even to its holder), and toll-keeping (the anti-will’s tenancy: the same silence that keeps the faithful keeps the rent-guard). One room is genuinely empty: lapse, the good left undone with no push either way — rest, not restraint; the paper’s word is " },
+  { kind = "style", style = "emphasis", children = [
+  { kind = "text", decoded = "insufficiency" },
+] },
+  { kind = "text", decoded = ", neither vice nor virtue, but not nothing to regret. And one tenant straddles the doorway: duty kept from bind rather than pull, whose acting phase is public and judged, and whose source is dark in a deeper way than all the others — not a rate too still to read, but a thing with no units at all." },
+]

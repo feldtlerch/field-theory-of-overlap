@@ -96,16 +96,17 @@ const REFUSALS: &[&str] = &[
 ];
 
 fn part(code: &str) -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let path = match code {
-        "X" => "explainer/explainer".into(),
-        "T" => "parts/front".into(),
-        "H" => "parts/gateways".into(),
-        "Z" => "parts/appendices".into(),
-        "K" => "parts/coda".into(),
-        _ => format!("parts/part{code}"),
+        "X" => "units/fixtures/inline-087-explainer-source.tex".into(),
+        "A" => "units/fixtures/inline-087-partA-source.tex".into(),
+        "T" => "documents/paper/parts/front.tex".into(),
+        "H" => "documents/paper/parts/gateways.tex".into(),
+        "Z" => "documents/paper/parts/appendices.tex".into(),
+        "K" => "documents/paper/parts/coda.tex".into(),
+        _ => format!("documents/paper/parts/part{code}.tex"),
     };
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../documents/paper");
-    std::fs::read_to_string(root.join(format!("{path}.tex"))).unwrap()
+    std::fs::read_to_string(root.join(path)).unwrap()
 }
 
 fn excerpt(lines: &[&str], first: usize, last: usize) -> String {

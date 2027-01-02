@@ -1,0 +1,35 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:142abc091b17589ddce1bf5756018d40b8a3be4a094bed9ea2fe111208917cd4"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "The third rung is the network claim. In the paper’s simplest witnessing model — reports are instantaneous, and nothing in a tie stores momentum — symmetric witnessing can " },
+  { kind = "style", style = "emphasis", children = [
+  { kind = "text", decoded = "stand" },
+] },
+  { kind = "text", decoded = " in any pattern: everyone rising and falling together, or neighbours frozen in alternation. What it can never do is " },
+  { kind = "style", style = "emphasis", children = [
+  { kind = "text", decoded = "circulate" },
+] },
+  { kind = "text", decoded = ". A wave of opening-and-closing travelling around a loop of communities, with no change in fundamentals, would prove part of the model false — and the paper names the exits in advance: either the witnessing is directed (flowing one way around the loop, like rumour along a one-way street), or the reports carry a delay, or the ties themselves store momentum. Hold the last two shut, and a travelling wave certifies directed witnessing. That is a " },
+  { kind = "gloss", term = [
+  { kind = "text", decoded = "falsifiable" },
+], explanation = [
+  { kind = "text", decoded = "the theory names, in advance, an observation that would prove it wrong" },
+] },
+  { kind = "text", decoded = " statement about real networks. And the rungs are not redundant: the first two read the turn " },
+  { kind = "style", style = "emphasis", children = [
+  { kind = "text", decoded = "inside" },
+] },
+  { kind = "text", decoded = " one tie, the third the turn " },
+  { kind = "style", style = "emphasis", children = [
+  { kind = "text", decoded = "between" },
+] },
+  { kind = "text", decoded = " ties — so a mismatch across scales is not noise but a location: it tells you where the turning lives. A theory that only refused things would be safe; this one predicts, in triplicate, with a cross-check." },
+]

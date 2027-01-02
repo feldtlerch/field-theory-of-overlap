@@ -1,0 +1,27 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:8a76651938f5e4238e315e45076d968d93ef2e8c8831707323394d1621af148f"
+document = "explainer-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "text", decoded = "There can be local verdicts: given my stake, my access, my de-colouring of the reports, this act matters this way " },
+  { kind = "style", style = "emphasis", children = [
+  { kind = "text", decoded = "to me" },
+] },
+  { kind = "text", decoded = ". Within a community that shares an anchor and a " },
+  { kind = "gloss", term = [
+  { kind = "text", decoded = "commensuration" },
+], explanation = [
+  { kind = "text", decoded = "a shared rule for comparing unlike goods — an agreed answer to “how much health per unit of dignity?”" },
+] },
+  { kind = "text", decoded = ", those verdicts can genuinely agree. But the portable scalar — “safe,” “dangerous,” “high score” — is the component the paper proves carries zero information across anchors: the aggregate is the projection onto the " },
+  { kind = "style", style = "emphasis", children = [
+  { kind = "text", decoded = "kernel" },
+] },
+  { kind = "text", decoded = " of the signal — the direction along which the data carry nothing at all." },
+]

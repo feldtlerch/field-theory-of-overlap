@@ -1,0 +1,19 @@
+schema = 1
+
+[unit]
+id = "sec:corpus:e03eea7ca5212690e6c8688613ffc779bdd5532767cbc7666c5d793e65ac736a"
+document = "paper-pilot"
+composition = "corpus-slot"
+language = "en"
+
+[unit.documentary-targets]
+"nrm:anchmetric" = "nrm:anchmetric"
+"nrm:anchbase" = "nrm:anchbase"
+
+[[unit.blocks]]
+kind = "paragraph"
+runs = [
+  { kind = "invisible-handle", key = "nrm:anchmetric" },
+  { kind = "invisible-handle", key = "nrm:anchbase" },
+  { kind = "text", decoded = "The buildable artifact has one directive." },
+]

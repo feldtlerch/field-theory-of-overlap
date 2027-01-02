@@ -1,0 +1,21 @@
+schema = 1
+
+[unit]
+id = "sec:econ:witness"
+document = "paper-pilot"
+
+[unit.math]
+
+[unit.documentary-targets]
+box = "e:witness"
+
+[unit.texts]
+en = "The witness axis is network economics — @textcite{a:burt}’s structural holes and broker rent against @textcite{a:coleman}’s closure; the contribution sets them orthogonal and studies the field."
+
+[unit.econ]
+target = "box"
+reference = "f:eff"
+citations = ["a:burt", "a:coleman"]
+departure = "flatten"
+title = { en = "Structural holes versus closure" }
+stops-at = { en = "one axis (broker rent) where the field needs two (rent and density)" }

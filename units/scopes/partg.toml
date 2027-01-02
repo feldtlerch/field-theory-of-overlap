@@ -17,6 +17,10 @@ unit = "subsec:artifact:directive"
 role = "corpus-slot"
 
 [[scope.occurrences]]
+unit = "sec:corpus:e03eea7ca5212690e6c8688613ffc779bdd5532767cbc7666c5d793e65ac736a"
+role = "corpus-slot"
+
+[[scope.occurrences]]
 unit = "subsec:artifact:buildables"
 role = "corpus-slot"
 

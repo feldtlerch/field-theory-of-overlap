@@ -150,7 +150,6 @@ e:robbins	documents/paper/parts/partE.tex
 e:smith	documents/paper/parts/partD.tex
 e:stock	documents/paper/parts/partB.tex
 e:sybil	documents/paper/parts/gateways.tex
-e:witness	documents/paper/parts/partA.tex
 epi:blind	documents/paper/parts/partB.tex
 epi:conv	documents/paper/parts/front.tex
 epi:fact	documents/paper/parts/partA.tex
@@ -363,8 +362,6 @@ mod:facets	documents/paper/explainer/explainer.tex
 mod:recruit	documents/paper/parts/appendices.tex
 mod:reg	documents/paper/parts/front.tex
 nrm:anch	documents/paper/parts/gateways.tex
-nrm:anchbase	documents/paper/parts/partG.tex
-nrm:anchmetric	documents/paper/parts/partG.tex
 nrm:annex	documents/paper/parts/partA.tex
 nrm:assign	documents/paper/parts/gateways.tex
 nrm:expo	documents/paper/parts/partA.tex
